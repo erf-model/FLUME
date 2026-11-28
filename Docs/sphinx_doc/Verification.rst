@@ -460,7 +460,7 @@ plotfile, and its discharge is its depth times the velocity:
      - 1.3 epsilons of 0.5 m
    * - :math:`k = 0.226`, :math:`\alpha = -0.5`: to 171.3 mm at 60 s
      - 2.9 epsilons of 0.5 m
-   * - :math:`\alpha = 0`: to 419.5 mm at 60 s
+   * - :math:`\alpha = 0`: to 123.1 mm at 60 s
      - 0.6 epsilons of 0.5 m
    * - To 120 s in 145 steps: every cell empty after :math:`t_e = 87.05` s,
        none before the closed form reaches the dry depth, no depth below 0

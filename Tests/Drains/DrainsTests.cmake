@@ -224,7 +224,7 @@ flume_add_regtest(drains_approach_empty_small_steps NPROCS 4
     ARGS ${ap_all} flume.stop_time=120 flume.cfl=0.011 flume.plot_int=500
     CHECK ${check_dr} plt ${ap_check} --approach 0.4 --n-plotfiles 10)
 # An exponent of 0, the upper end of its range: Q = k u A, a linear law
-# (to 0.4195 m at 60 s).
+# (to 0.1231 m at 60 s).
 flume_add_regtest(drains_approach_exponent_0 NPROCS 1
     INPUTS ${dr_dir}/inputs_approach
     ARGS ${ap_all} flume.drains.street.froude_exponent=0

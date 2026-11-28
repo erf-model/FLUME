@@ -176,6 +176,7 @@ with the fluxes and bed-slope term above (Heun's method):
 depth non-negative and conserves mass, so the mean does.
 
 **Limitations.** The minmod limiter is first order at a maximum or minimum
-of a field, so the error of a smooth solution falls at a rate below 2 in the
-largest norm (1.9 measured, :doc:`../Verification`). Next to a dry cell the
-scheme is close to first order.
+of a field, so the error of a smooth solution falls at a rate below 2. The
+mean error of the simple wave falls at a rate of 1.9
+(:doc:`../Verification`); the largest error is not measured. Next to a dry
+cell the scheme is close to first order.

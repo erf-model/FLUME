@@ -15,39 +15,37 @@ where its rain can be the surface precipitation of ERF's microphysics
 
 .. list-table:: Capabilities
    :header-rows: 1
-   :widths: 22 42 36
+   :widths: 28 72
 
    * - Area
      - Available
-     - Planned
    * - Scheme
      - HLLC flux with hydrostatic reconstruction; first and second order
-     -
    * - Wet and dry ground
      - Moving shorelines, non-negative depth, mass conserved
-     -
    * - Boundaries
-     - Walls, periodic sides, outflow segments
-     - Prescribed discharge and stage
+     - Walls, periodic sides, outflow and zero-gradient segments, discharge
+       segments with a hydrograph; inflows at a point or along a line inside
+       the domain
    * - Friction
      - Manning, one coefficient or a map
-     -
    * - Rain
      - Constant rate, hyetograph, gridded rain, moving storm cell; inside
        ERF, the surface precipitation of ERF's microphysics
-     -
    * - Terrain
      - Bed, buildings and Manning map from ESRI ASCII grids
-     - Other raster formats through GDAL
    * - Losses
      - Infiltration: Green-Ampt and the runoff curve number; storm-drain
        inlets (weir and orifice capacity, or capacity from the approach
        flow), one by one or from a list file
-     -
+   * - Grid
+     - One uniform grid; the full shallow-water equations on every cell
    * - Output
      - AMReX plotfiles, flood maps, water-balance log, gauge time series,
        checkpoint and restart
-     -
+   * - Verification
+     - Closed-form solutions; conservation, regression and decomposition
+       checks (:doc:`Verification`)
 
 .. toctree::
    :caption: USER GUIDE
