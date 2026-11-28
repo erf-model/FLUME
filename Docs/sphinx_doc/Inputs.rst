@@ -399,24 +399,25 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
      - ``none``, ``green_ampt`` or ``curve_number``. ``curve_number`` needs
        rain (``flume.rain.type``).
    * - ``flume.infiltration.green_ampt.conductivity``,
-       ``_conductivity_file``
+       ``flume.infiltration.green_ampt.conductivity_file``
      - real or string
      - required with ``green_ampt``
      - Saturated hydraulic conductivity :math:`K_s`, mm/h. Finite, at least
        0; 0 is impervious.
    * - ``flume.infiltration.green_ampt.suction``,
-       ``_suction_file``
+       ``flume.infiltration.green_ampt.suction_file``
      - real or string
      - required with ``green_ampt``
      - Suction head at the wetting front :math:`\psi_s`, mm. Finite, at
        least 0.
    * - ``flume.infiltration.green_ampt.deficit``,
-       ``_deficit_file``
+       ``flume.infiltration.green_ampt.deficit_file``
      - real or string
      - required with ``green_ampt``
      - Initial moisture deficit :math:`\theta_d`, the porosity less the
        initial moisture content (a fraction). Finite, from 0 to 1.
-   * - ``flume.infiltration.cn.number``, ``_number_file``
+   * - ``flume.infiltration.cn.number``,
+       ``flume.infiltration.cn.number_file``
      - real or string
      - required with ``curve_number``
      - Runoff curve number :math:`CN`. Finite, above 0 and at most 100;
@@ -433,7 +434,12 @@ Canopy interception
 The model is in :ref:`sec:Interception`. The capacity is one value for every
 cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
-range), not both. Without either key there is no canopy.
+range), not both. Without either key there is no canopy. With a key the
+model is on, also when the capacity is 0 everywhere: the run then has the
+``intercepted`` column and the ``intercepted_depth`` field, both 0, and its
+checkpoints restart only inputs that have the key. Building cells
+(``flume.buildings.file``) take the capacity given for them like any other
+cell; give 0 there for roofs without canopy.
 
 .. list-table::
    :header-rows: 1
@@ -443,7 +449,8 @@ range), not both. Without either key there is no canopy.
      - Type
      - Default
      - Meaning and allowed values
-   * - ``flume.interception.capacity``, ``_capacity_file``
+   * - ``flume.interception.capacity``,
+       ``flume.interception.capacity_file``
      - real or string
      - none
      - Storage capacity of the canopy :math:`C`, mm. Finite, at least 0; 0 is
@@ -453,7 +460,11 @@ Evaporation
 -----------
 
 The model is in :ref:`sec:Evaporation`. The rate is one value or a table,
-not both. Without either key nothing evaporates.
+not both. Without either key nothing evaporates. With a key the model is
+on, also when the rate is 0: the run then has the ``evaporated`` column and
+the ``evaporated_depth`` field, and its checkpoints restart only inputs that
+have a key. Water on building cells (``flume.buildings.file``) evaporates
+like water on any other cell.
 
 .. list-table::
    :header-rows: 1

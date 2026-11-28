@@ -225,8 +225,9 @@ WaterBalance::resume (const CheckpointReader& chk, const amrex::MultiFab& state,
         for (const auto& w : chk.get_words("balance/columns")) { msg += " " + w; }
         msg += " ) differ from those of the inputs (";
         for (const auto& w : column_names(sources)) { msg += " " + w; }
-        chk.fail(msg + " ): the rain, infiltration, outflow and discharge segments must be"
-                       " those of the run that wrote it");
+        chk.fail(msg + " ): the rain, interception, inflows, infiltration, drain inlets,"
+                       " evaporation and the outflow, zero-gradient and discharge segments"
+                       " must be those of the run that wrote it");
     }
     if (chk.get_words("balance/segments") != segment_words()) {
         std::string msg = "its outflow and discharge segments (";
