@@ -44,7 +44,8 @@ where its rain can be the surface precipitation of ERF's microphysics
      - AMReX plotfiles, flood maps, water-balance log, gauge time series,
        checkpoint and restart
    * - Verification
-     - Closed-form solutions (:doc:`Verification`)
+     - Closed-form solutions; conservation, regression and decomposition
+       checks (:doc:`Verification`)
 
 .. toctree::
    :caption: USER GUIDE
