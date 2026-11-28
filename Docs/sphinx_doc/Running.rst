@@ -104,16 +104,16 @@ last state. An existing plotfile of the same name is first renamed to
      - m
      - Water-surface elevation, :math:`z_b + h`; the bed elevation in a dry
        cell.
+   * - ``intercepted_depth``
+     - m
+     - Depth of rain the canopy of each cell holds
+       (:ref:`sec:Interception`). Written only with
+       ``flume.interception.capacity`` or ``flume.interception.capacity_file``.
    * - ``infiltrated_depth``
      - m
      - Depth of water each cell has lost to the soil since the start
        (:ref:`sec:Infiltration`). Written only with
        ``flume.infiltration.type`` other than ``none``.
-   * - ``intercepted_depth``
-     - m
-     - Depth of rain the canopy of each cell holds
-       (:ref:`sec:Interception`). Written only with
-       ``flume.interception.capacity`` or ``_capacity_file``.
    * - ``drained_depth``
      - m
      - Depth of water each cell has lost to a storm-drain inlet since the
@@ -223,7 +223,12 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
        ``none``), the part the canopy holds included.
    * - ``intercepted``
      - Rain held by the canopy, as a positive number (with
-       ``flume.interception.capacity`` or ``_capacity_file``).
+       ``flume.interception.capacity`` or
+       ``flume.interception.capacity_file``).
+   * - ``inflow_<name>``
+     - Water added by inflow ``<name>`` inside the domain
+       (``flume.inflows.names``): the integral of its hydrograph from the
+       start, to round-off.
    * - ``infiltrated``
      - Water lost to the soil, as a positive number (with
        ``flume.infiltration.type`` other than ``none``).
@@ -248,8 +253,11 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
 The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the columns that
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
-A domain without outflow, zero-gradient or discharge segments, rain, infiltration, drain inlets or evaporation has only ``stored``
-and ``residual``. ``Tests/check_balance.py`` checks a log against the bound
+A domain without outflow, zero-gradient or discharge segments, rain,
+interception, inflows inside the domain, infiltration, drain inlets or
+evaporation has only ``stored`` and ``residual``. The segment columns come
+in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
+an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
 
 .. _sec:Gauges:
@@ -336,14 +344,23 @@ ends, a build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
 without maps when ``flume.flood_maps = 1``. It also stops on a checkpoint of
 another version, one with a key given twice, and a state that is not finite
-in some cell. Other inputs, such as the CFL number, the Manning coefficient,
+in some cell. Other inputs, such as the CFL number, the Manning coefficient
+(between values above 0; a change to or from 0 changes the list of sources),
 ``flume.bed.continue_slope`` (which sets the bed outside the domain), a
-segment changed from ``outflow`` to ``zero_gradient`` or back, the capacity
-of the canopy, the evaporation rate or table, or the
+segment changed from ``outflow`` to ``zero_gradient`` or back,
+``flume.dry_depth``, the rain (its rate, its file, or one type in place of
+another; only ``none`` changes the list of sources), the capacity of the
+canopy, the soil parameters of the infiltration model (conductivity, suction
+and deficit, or the curve number and ``flume.infiltration.cn.ia_ratio``),
+each as a value or a map, the evaporation rate or table, or the
 hydrograph file and interpolation of a discharge segment or of an inflow
 inside the domain, are not checked: a change there changes the result from
 the checkpoint on. A canopy capacity below the store of the checkpoint
-leaves that store as it is, above the capacity.
+leaves that store as it is, above the capacity. A new curve number or
+``ia_ratio`` applies to the rain after the checkpoint: the infiltrated depth
+of the checkpoint is kept, and each later step adds the change of the new
+curve over that step, so the total is not that of the new curve over the
+whole storm.
 
 The restart may use another rank count and other boxes. The state, the
 infiltrated depth, the store of the canopy, the drained depth, the
