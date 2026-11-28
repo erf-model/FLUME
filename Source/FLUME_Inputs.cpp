@@ -1189,6 +1189,62 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // interception.capacity or interception.capacity_file: optional, one of
+    // the two; the value finite and >= 0, the file's values checked when the
+    // file is read (FLUME_Interception.cpp). The canopy takes from the rain.
+    {
+        SoilParameter& p = in.interception_capacity;
+        const bool value = query_finite(pp, "interception.capacity", p.value);
+        const bool file = query_file(pp, "interception.capacity_file", p.file);
+        if (value && !(p.value >= amrex::Real(0.0))) {
+            amrex::Abort("flume.interception.capacity must be >= 0 (mm); it is "
+                         + all_digits(p.value));
+        }
+        if (value && file) {
+            defer("flume.interception.capacity_file cannot be used with"
+                  " flume.interception.capacity: the file gives the value of every cell");
+        }
+        in.interception = value || file;
+        if (in.interception && in.rain_type == RainType::none) {
+            defer(std::string("flume.interception.capacity") + (value ? "" : "_file")
+                  + " needs rain (flume.rain.type): the canopy takes its water from the rain"
+                    " that falls on each cell");
+        }
+    }
+
+    // evaporation.rate (finite, >= 0) or evaporation.file (a table), not
+    // both; evaporation.interpolation (step or linear) only with the file.
+    {
+        const bool rate = query_finite(pp, "evaporation.rate", in.evaporation_rate);
+        if (!(in.evaporation_rate >= 0.0)) {
+            amrex::Abort("flume.evaporation.rate must be >= 0 (mm/h); it is "
+                         + all_digits(in.evaporation_rate));
+        }
+        const bool file = query_file(pp, "evaporation.file", in.evaporation_file,
+                                     "a table (a time in s and an evaporation rate in mm/h per"
+                                     " line)");
+        if (rate && file) {
+            defer("flume.evaporation.file cannot be used with flume.evaporation.rate: the file"
+                  " gives the rate at every time");
+        }
+        in.evaporation = rate || file;
+        if (pp.contains("evaporation.interpolation")) {
+            require_count(pp, "evaporation.interpolation", 1);
+            std::string v;
+            pp.get("evaporation.interpolation", v);
+            if (v == "step") {
+                in.evaporation_interpolation = RainInterpolation::step;
+            } else if (v == "linear") {
+                in.evaporation_interpolation = RainInterpolation::linear;
+            } else {
+                amrex::Abort("flume.evaporation.interpolation must be step or linear; it is " + v);
+            }
+            if (!file) {
+                defer("flume.evaporation.interpolation is read only with flume.evaporation.file");
+            }
+        }
+    }
+
     // init.surface_slope, init.surface_curvature: optional, finite
     const bool surface_slope = query_finite_pair(pp, "init.surface_slope", in.init_surface_slope);
     const bool surface_curvature = query_finite(pp, "init.surface_curvature",

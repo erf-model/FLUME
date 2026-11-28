@@ -101,13 +101,16 @@ public:
 
 /**
  * The sources the inputs switch on, in the order they act: rain when
- * `forcing` is not null (flume.rain.type), then one inflow inside the domain
+ * `forcing` is not null (flume.rain.type), with the canopy interception
+ * (flume.interception.capacity) that takes its part of the rain before the
+ * cells get it, then one inflow inside the domain
  * per name of flume.inflows.names, in that order, then infiltration
  * (flume.infiltration.type), which so sees the rain and the inflows of the
  * step, then the
  * storm-drain inlets (flume.drains.names), which take what the soil left,
- * then Manning friction (flume.friction.manning > 0 or
- * flume.friction.manning_file), which sees the depth after both.
+ * then evaporation (flume.evaporation.rate or .file), which takes from what
+ * both left, then Manning friction (flume.friction.manning > 0 or
+ * flume.friction.manning_file), which sees the depth after all of them.
  * `forcing` must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
  * infiltrate nothing and hold no inlet and no inflow. Prints the names, or "none", at start-up.

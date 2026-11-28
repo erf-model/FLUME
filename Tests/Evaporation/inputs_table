@@ -1,0 +1,13 @@
+# Evaporation from a table (rate_day.txt): the pond of inputs_pond, 20 mm
+# deep, for 5 h. With the rate held between the entries the pond loses
+# 0 + 1.8 + 3.6 + 3.6 = 9 mm; with the rate linear between them (given on
+# the command line) 0.9 + 2.7 + 3.6 + 1.8 = 9 mm, by another path.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = evt
+flume.plot_int      = 25
+flume.stop_time     = 18000.0
+flume.max_dt        = 60.0
+
+flume.init.surface_elevation = 0.02

@@ -1853,6 +1853,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Outflow/OutflowTests.cmake)
 # After the restart tests, whose function it uses.
 include(${CMAKE_CURRENT_SOURCE_DIR}/Drains/DrainsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/InflowSource/InflowSourceTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/Interception/InterceptionTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/Evaporation/EvaporationTests.cmake)
 
 # --- flume.max_dt: the longest step, s (finite, > 0) ------------------------
 # max_dt_plane: rain of 50 mm/h on a sloping plane of 64 x 8 cells of 1 m,

@@ -1,0 +1,17 @@
+# Evaporation under rain, from a dry start: the domain of inputs_pond, dry
+# for the first 600 s, then 36 mm/h (hyetograph_late.txt), with 3.6 mm/h of
+# evaporation all along, to 1 h. A dry cell loses nothing and owes nothing:
+# from 600 s the depth rises at 32.4 mm/h, to 27 mm at the end, with 3 mm
+# evaporated. The dry steps are of flume.max_dt = 20 s, so one of them ends at
+# 600 s: the step in which the rain starts is wet from its start.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = evr
+flume.plot_int      = 20
+flume.stop_time     = 3600.0
+flume.max_dt        = 20.0
+
+flume.rain.type     = hyetograph
+
+flume.evaporation.rate = 3.6

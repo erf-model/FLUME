@@ -1,6 +1,6 @@
 #include "FLUME_Infiltration.H"
+#include "FLUME_CellParameter.H"
 #include "FLUME_Forcing.H"
-#include "FLUME_Raster.H"
 #include "FLUME_RemoveWater.H"
 #include "FLUME_State.H"
 #include "FLUME_WaterBalance.H"
@@ -15,60 +15,10 @@
 
 #include <algorithm>
 #include <limits>
-#include <sstream>
 
 namespace flume {
 
 namespace {
-
-//! Number of valid cells, over all ranks, whose value is outside the range
-//! from `lo` to `hi` (each end allowed or not), or not finite.
-amrex::Long
-count_outside (const amrex::MultiFab& mf, amrex::Real lo, bool lo_in, amrex::Real hi, bool hi_in)
-{
-    const auto& a = mf.const_arrays();
-    amrex::Long n = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpSum>{},
-                                     amrex::TypeList<amrex::Long>{}, mf, amrex::IntVect(0),
-        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
-            -> amrex::GpuTuple<amrex::Long>
-        {
-            const amrex::Real v = a[box_no](i, j, k);
-            const bool ok = (lo_in ? v >= lo : v > lo) && (hi_in ? v <= hi : v < hi);
-            return {ok ? amrex::Long(0) : amrex::Long(1)};
-        });
-    amrex::ParallelDescriptor::ReduceLongSum(n);
-    return n;
-}
-
-/**
- * Fill `dst` with the soil parameter `p` (flume.infiltration.<key>): its
- * value, or its file sampled at each cell centre. A file whose cells take a
- * value outside the range aborts, naming the key and the file. Returns a
- * description of what was used, in the units of the input, for the
- * start-up message.
- */
-std::string
-fill_soil (amrex::MultiFab& dst, const SoilParameter& p, const std::string& key,
-           const amrex::Geometry& geom, amrex::Real lo, bool lo_in, amrex::Real hi, bool hi_in,
-           const std::string& range)
-{
-    std::ostringstream what;
-    if (p.file.empty()) {
-        dst.setVal(p.value);
-        what << p.value;
-        return what.str();
-    }
-    const Raster r = read_raster("infiltration." + key + "_file", p.file, geom);
-    sample_nearest(dst, 0, r, geom);
-    const amrex::Long bad = count_outside(dst, lo, lo_in, hi, hi_in);
-    if (bad > 0) {
-        amrex::Abort("flume.infiltration." + key + "_file (" + p.file + "): "
-                     + std::to_string(bad) + " cell(s) of the domain take a value that is not "
-                     + range);
-    }
-    what << "from " << dst.min(0) << " to " << dst.max(0) << " (" << p.file << ")";
-    return what.str();
-}
 
 //! Set `field` to `value` in the cells where `buildings` (may be null) is
 //! above 0. Returns the number of such cells over all ranks.
@@ -150,14 +100,16 @@ GreenAmpt::GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex
 {
     const amrex::Real zero = amrex::Real(0.0);
     const amrex::Real inf = std::numeric_limits<amrex::Real>::infinity();
-    const std::string k = fill_soil(m_conductivity, in.ga_conductivity,
-                                    "green_ampt.conductivity", geom, zero, true, inf, false,
-                                    ">= 0 (mm/h)");
+    const std::string k = fill_cell_parameter(m_conductivity, in.ga_conductivity,
+                                              "infiltration.green_ampt.conductivity", geom,
+                                              zero, true, inf, false, ">= 0 (mm/h)");
     amrex::MultiFab deficit(ba, dm, 1, 0);
-    const std::string psi = fill_soil(m_storage, in.ga_suction, "green_ampt.suction", geom, zero,
-                                      true, inf, false, ">= 0 (mm)");
-    const std::string theta = fill_soil(deficit, in.ga_deficit, "green_ampt.deficit", geom, zero,
-                                        true, amrex::Real(1.0), true, ">= 0 and <= 1");
+    const std::string psi = fill_cell_parameter(m_storage, in.ga_suction,
+                                                "infiltration.green_ampt.suction", geom, zero,
+                                                true, inf, false, ">= 0 (mm)");
+    const std::string theta = fill_cell_parameter(deficit, in.ga_deficit,
+                                                  "infiltration.green_ampt.deficit", geom, zero,
+                                                  true, amrex::Real(1.0), true, ">= 0 and <= 1");
     // mm/h to m/s; M = psi theta, mm to m.
     m_conductivity.mult(static_cast<amrex::Real>(mm_per_h));
     amrex::MultiFab::Multiply(m_storage, deficit, 0, 0, 1, 0);
@@ -203,9 +155,10 @@ CurveNumber::CurveNumber (const Inputs& in, const amrex::Geometry& geom,
     : Infiltration(ba, dm, geom, in.dry_depth), m_rain(rain), m_retention(ba, dm, 1, 0),
       m_rain_total(ba, dm, 1, 0), m_rain_carry(ba, dm, 1, 0), m_ia_ratio(in.cn_ia_ratio)
 {
-    const std::string cn = fill_soil(m_retention, in.cn_number, "cn.number", geom,
-                                     amrex::Real(0.0), false, amrex::Real(100.0), true,
-                                     "> 0 and <= 100");
+    const std::string cn = fill_cell_parameter(m_retention, in.cn_number,
+                                               "infiltration.cn.number", geom, amrex::Real(0.0),
+                                               false, amrex::Real(100.0), true,
+                                               "> 0 and <= 100");
     retention_from_curve_number(m_retention);
     m_rain_total.setVal(amrex::Real(0.0));
     m_rain_carry.setVal(amrex::Real(0.0));

@@ -1,0 +1,3 @@
+# Dry for 10 minutes, then 36 mm/h. Time in s, rain rate in mm/h.
+0     0
+600   36

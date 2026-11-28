@@ -4,9 +4,10 @@ Source terms
 A source term changes the state in a cell without a flux between cells. Each
 source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
-act once per step, after all the explicit stages, in this order: rain,
-inflows inside the domain, infiltration, storm-drain inlets, then Manning
-friction. They act on a dry domain too.
+act once per step, after all the explicit stages, in this order: rain (less
+what the canopy intercepts), inflows inside the domain, infiltration,
+storm-drain inlets, evaporation, then Manning friction. They act on a dry
+domain too.
 
 The bed-slope term is not one of these sources: it is part of each explicit
 stage (:ref:`sec:HydrostaticReconstruction`).
@@ -197,6 +198,68 @@ and the bed and the pressure of the water around it set it moving.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 
+.. _sec:Interception:
+
+Canopy interception
+-------------------
+
+Leaves and branches hold part of the rain before any reaches the ground
+(``flume.interception.capacity``). Each cell has a storage capacity
+:math:`C \ge 0` (a depth: one value, or a map) and a store :math:`S` that
+starts empty. With :math:`P(t)` the rain fallen on the cell since the start,
+
+.. math::
+
+   S(t) = \min\bigl(P(t),\, C\bigr) , \qquad
+   T(t) = P(t) - S(t) ,
+
+and :math:`T`, the throughfall, is the water that reaches the ground.
+
+**Step.** With :math:`\Delta P` the rain of the step on the cell, the store
+takes
+
+.. math::
+
+   \Delta S = \min\bigl(\Delta P,\; C - S\bigr)
+
+and the depth of the cell rises by :math:`\Delta P - \Delta S`. The canopy
+acts on the rain before it is added to the cell: the water it holds never
+enters the state, so the depth and the discharges of the cell are not
+touched.
+
+**Properties.**
+
+* :math:`S` depends on the rain fallen and not on the steps: a store that
+  fills inside a step takes what it lacked, to one rounding of :math:`C`.
+* :math:`S` is a compensated sum, like the rain's, so a run of many small
+  steps keeps it in single precision. The rain of each step is split
+  between the store and the ground without loss: each cell's depth plus
+  :math:`S` stays the rain it got, to a few epsilons.
+* The rain may come from any provider (:ref:`sec:Rain`,
+  :ref:`sec:RainSpace`, or ERF's microphysics); the store of a cell fills
+  from the rain of that cell.
+* The curve-number infiltration (:ref:`sec:Infiltration`) takes its loss
+  from the throughfall :math:`T`, not from :math:`P`.
+* :math:`C = 0` is a cell with no canopy: its store stays at exactly 0.
+* :math:`S` is written to the plotfiles as ``intercepted_depth`` and its
+  sum is the ``intercepted`` column of the water-balance log
+  (:doc:`WaterBalance`). The ``rain`` column counts all the rain,
+  :math:`P`.
+
+**Limitations.**
+
+* One storm: the store does not drain to the ground and does not
+  evaporate, so it does not empty between two bursts of rain.
+* The capacity is an input. It is not computed from a leaf area index or a
+  land-cover class.
+* Water that runs onto a cell from its neighbours is not intercepted.
+* Rain from ERF's microphysics can be corrected below 0 in a step. The
+  correction does not empty the store: it is taken from the later rain that
+  reaches the ground. Until the store is full, :math:`S` can then be above
+  :math:`\min(P, C)` by the correction, and a replayed run
+  (:ref:`sec:RainReplay`), which holds the net rain, can differ from the
+  coupled one by as much. The water balance closes in both.
+
 .. _sec:Infiltration:
 
 Infiltration
@@ -284,7 +347,10 @@ compensated sum, like the rain's, so a run of many small steps keeps it in
 single precision. Each step the
 cell loses :math:`L(P_{n+1}) - L(P_n)`, which is at most the rain of the step
 (:math:`dL/dP \le 1`). Water that runs onto a cell from its neighbours is
-not infiltrated: the loss depends on the cell's own rain only.
+not infiltrated: the loss depends on the cell's own rain only. Under a
+canopy (:ref:`sec:Interception`) :math:`P` is the throughfall of the cell.
+The initial abstraction and the canopy store are then both taken: FLUME
+does not reduce one for the other.
 
 **Which CN.** The handbook tables of curve numbers assume
 :math:`\lambda = 0.2`. FLUME does not convert: the curve number given must
@@ -496,6 +562,69 @@ coefficients :math:`a`, :math:`b` and :math:`c` are multiplied by
   wet.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
+
+.. _sec:Evaporation:
+
+Evaporation
+-----------
+
+Evaporation takes water from the surface at a prescribed rate
+:math:`E(t) \ge 0`, the same in every cell (``flume.evaporation.rate``, or a
+table of times and rates, ``flume.evaporation.file``, read like a
+hyetograph: held from each entry to the next, or linear between them with
+``flume.evaporation.interpolation``).
+
+**Step.** The step from :math:`t^n` to :math:`t^{n+1}` asks every cell for
+the depth
+
+.. math::
+
+   \Delta E = J(t^{n+1}) - J(t^{n}) , \qquad
+   J(t) = \int_{t_0}^{t} E(\tau)\, d\tau ,
+
+evaluated in closed form from the table, and a cell loses that or all the
+water it holds, whichever is less:
+
+.. math::
+
+   h^{n+1} = \max\bigl(h - \Delta E,\; 0\bigr) ,
+
+with :math:`h` the depth after the rain, the inflows, the infiltration and
+the inlets of the step. The water that leaves takes its share of the
+discharge, as for infiltration: :math:`\mathbf{q}` is scaled by
+:math:`h^{n+1}/h`, so the velocity does not change, and a cell left at or
+below :math:`h_{\mathrm{dry}}` holds no discharge.
+
+**Properties.**
+
+* A cell with no water (:math:`h = 0`) loses nothing, and what it could
+  not lose is not owed later. A film at or below :math:`h_{\mathrm{dry}}`
+  does evaporate. A cell never loses more than the water it got.
+* A change of rate inside a step is integrated exactly.
+* The depth each cell has lost is written to the plotfiles as
+  ``evaporated_depth``. It adds the depth actually removed, in a
+  compensated sum, and the part of :math:`\Delta E` that the subtraction
+  from :math:`h` rounded away is asked for again in the next step. So the
+  loss of a wet cell stays :math:`J` to a few epsilons over any number of
+  steps, also when :math:`\Delta E` is below the rounding of :math:`h`.
+* The sum over the cells is the ``evaporated`` column of the water-balance
+  log (:doc:`WaterBalance`).
+
+**Limitations.**
+
+* The rate is an input. It is not computed from the radiation, the wind or
+  the humidity, and it does not vary in space. Evaporation from the
+  surface fluxes of ERF is not part of this model.
+* Only water on the surface evaporates: not the canopy store
+  (:ref:`sec:Interception`) and not the water in the soil.
+* Evaporation is first order in time at both orders of the scheme, like the
+  other sources.
+* A cell that gets its first water inside a step loses the
+  :math:`\Delta E` of the whole step, not of the part after the water
+  came. A cell wet from :math:`t_w` on has then lost up to one step's
+  :math:`\Delta E` more than :math:`J(t) - J(t_w)`: 5 :math:`\mu\mathrm{m}`
+  for 3.6 mm/h and a step that starts 5 s before the rain. The excess is 0
+  when a step ends at :math:`t_w`.
 
 .. _sec:Friction:
 

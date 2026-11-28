@@ -4,8 +4,10 @@ add_library(flume_lib STATIC
     FLUME_Advance.cpp
     FLUME_Boundary.cpp
     FLUME_Buildings.cpp
+    FLUME_CellParameter.cpp
     FLUME_Checkpoint.cpp
     FLUME_Drains.cpp
+    FLUME_Evaporation.cpp
     FLUME_Flood.cpp
     FLUME_FloodMaps.cpp
     FLUME_Forcing.cpp
@@ -14,6 +16,7 @@ add_library(flume_lib STATIC
     FLUME_Inflow.cpp
     FLUME_InflowSource.cpp
     FLUME_Infiltration.cpp
+    FLUME_Interception.cpp
     FLUME_IO.cpp
     FLUME_Init.cpp
     FLUME_Inputs.cpp
