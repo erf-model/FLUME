@@ -47,7 +47,7 @@ It is verified against a lake at rest, the wet and dry dam-break solutions,
 Thacker's solutions in a bowl, a smooth wave (rate of convergence), uniform
 flow with friction and the kinematic wave of rain on a plane.
 
-## Planned scope
+## Scope
 
 - Full shallow-water equations, finite volume, HLLC flux with hydrostatic
   reconstruction; wetting and drying; first and second order.
@@ -59,8 +59,6 @@ flow with friction and the kinematic wave of rain on a plane.
 - Terrain, roughness and building footprints from rasters.
 - A water-balance log, flood outputs (maximum depth, speed, arrival time),
   checkpoint and restart.
-
-Not yet available: rasters other than ESRI ASCII grids.
 
 ## Layout
 
