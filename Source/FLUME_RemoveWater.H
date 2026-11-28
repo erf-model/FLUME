@@ -17,8 +17,8 @@ namespace flume {
  * total of the cell stays the water it got: adding `loss`, which h - loss
  * rounds, or rounding the sum would let them drift apart with the steps. The
  * discharge keeps the velocity, and a cell left at or below `dry_depth`
- * holds none. Used by the sinks: infiltration (FLUME_Infiltration.H) and the
- * drain inlets (FLUME_Drains.H).
+ * holds none. Used by the sinks: infiltration (FLUME_Infiltration.H), the
+ * drain inlets (FLUME_Drains.H) and evaporation (FLUME_Evaporation.H).
  */
 AMREX_GPU_DEVICE AMREX_FORCE_INLINE void
 remove_water (amrex::Array4<amrex::Real> const& a, amrex::Real& f, amrex::Real& carry, int i,

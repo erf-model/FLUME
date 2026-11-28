@@ -437,7 +437,8 @@ holds its centre, and every cell of the domain must take a value in the
 range), not both. Without either key there is no canopy. With a key the
 model is on, also when the capacity is 0 everywhere: the run then has the
 ``intercepted`` column and the ``intercepted_depth`` field, both 0, and its
-checkpoints restart only inputs that have the key. Building cells
+checkpoints restart only inputs that have one of the two keys (otherwise
+the restart stops on the list of sources). Building cells
 (``flume.buildings.file``) take the capacity given for them like any other
 cell; give 0 there for roofs without canopy.
 
@@ -463,8 +464,10 @@ The model is in :ref:`sec:Evaporation`. The rate is one value or a table,
 not both. Without either key nothing evaporates. With a key the model is
 on, also when the rate is 0: the run then has the ``evaporated`` column and
 the ``evaporated_depth`` field, and its checkpoints restart only inputs that
-have a key. Water on building cells (``flume.buildings.file``) evaporates
-like water on any other cell.
+have a key (otherwise the restart stops on the list of sources). Water on
+building cells (``flume.buildings.file``) evaporates by the same rule as on
+any other cell; a roof drains, so it has little left to lose once the rain
+has stopped.
 
 .. list-table::
    :header-rows: 1
