@@ -1,8 +1,10 @@
 #include "FLUME_Source.H"
 #include "FLUME_Drains.H"
+#include "FLUME_Evaporation.H"
 #include "FLUME_InflowSource.H"
 #include "FLUME_Friction.H"
 #include "FLUME_Infiltration.H"
+#include "FLUME_Interception.H"
 #include "FLUME_Rain.H"
 
 #include <AMReX.H>
@@ -20,9 +22,13 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     std::vector<std::unique_ptr<Source>> sources;
     const Rain* rain = nullptr;
     if (forcing != nullptr) {
-        auto r = std::make_unique<Rain>(ba, dm, geom, *forcing);
+        // read_inputs requires rain with the canopy, which the rain calls.
+        std::unique_ptr<Interception> canopy;
+        if (in.interception) { canopy = std::make_unique<Interception>(in, geom, ba, dm); }
+        auto r = std::make_unique<Rain>(ba, dm, geom, *forcing, canopy.get());
         rain = r.get();
         sources.push_back(std::move(r));
+        if (canopy) { sources.push_back(std::move(canopy)); }
     }
     for (const auto& spec : in.inflows) {
         sources.push_back(std::make_unique<InflowSource>(spec, geom, ba, dm, buildings));
@@ -36,6 +42,9 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (!in.drains.empty()) {
         sources.push_back(std::make_unique<Drains>(in, geom, ba, dm, buildings));
+    }
+    if (in.evaporation) {
+        sources.push_back(std::make_unique<Evaporation>(in, geom, ba, dm));
     }
     if (!in.friction_manning_file.empty()) {
         sources.push_back(std::make_unique<Friction>(ba, dm, geom, in.friction_manning_file,

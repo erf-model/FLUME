@@ -501,6 +501,86 @@ independently of the solver.
        place of the list, another coefficient or exponent, or the other law
        stops with a message naming the inlets.
 
+Canopy interception
+-------------------
+
+Decks in ``Tests/Interception``, checked by ``check_interception.py``, which
+computes the rain fallen and :math:`\min(P, C)` from the time of each
+plotfile, independently of the solver.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``interception_rain``, ``interception_rain_columns``
+     - 36 mm/h on a canopy of 2 mm: the store of every cell, the water on
+       the ground, and the rain, intercepted and stored columns of the log.
+   * - ``interception_never_full``, ``interception_capacity_zero``
+     - A canopy the storm does not fill (the ground stays dry) and no
+       canopy (every store exactly 0).
+   * - ``interception_many_steps``
+     - A pond on 2 cm cells, 132934 steps: the store within a few epsilons,
+       with a bound that does not grow with the steps (compensated sum;
+       needed in single precision).
+   * - ``interception_map``
+     - A map of capacities with flow, a hyetograph, 4 ranks in 9 boxes: each
+       store is that of its own cell, and the water balances.
+   * - ``interception_curve_number``
+     - Curve-number infiltration under the canopy: the loss of the
+       throughfall.
+   * - ``interception_restart_reference``, ``interception_restart_np1``,
+       ``_np2_np1_boxes_8``
+     - A restart while the stores fill gives every plotfile (one every 5
+       steps) to the last bit, on the same and on other ranks and boxes.
+
+Evaporation
+-----------
+
+Decks in ``Tests/Evaporation``, checked by ``check_evaporation.py``, which
+computes the integral of the rate and the depth of a cell from the time of
+each plotfile, independently of the solver.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``evaporation_pond``, ``evaporation_pond_columns``
+     - A pond of 2 mm at 7.2 mm/h: the depth falls in a straight line, the
+       cells dry at 1000 s and lose exactly their water; the columns of the
+       log.
+   * - ``evaporation_pond_moving``
+     - Moving water on a periodic domain: the velocity is kept.
+   * - ``evaporation_late_rain``
+     - Rain that starts at 600 s on a dry domain: the dry cells lose nothing
+       and owe nothing.
+   * - ``evaporation_light_rain``
+     - Rain below the evaporation rate, then above it: a cell loses no more
+       than its rain while it is dry, and the rest is not taken later.
+   * - ``evaporation_table_step``, ``evaporation_table_linear``
+     - The rate from a table, held and linear: the integral at every
+       plotfile.
+   * - ``evaporation_table_late_start``
+     - A table whose first time is above 0: its first rate acts from the
+       start of the run, and the log says so.
+   * - ``evaporation_many_steps``
+     - A pond of 0.5 m on 2 cm cells, 265608 steps: the loss within a few
+       epsilons, with a bound that does not grow with the steps.
+   * - ``evaporation_all_losses``
+     - Canopy, curve number and evaporation at once: one column per loss,
+       the log closes, and the rain, intercepted and infiltrated columns
+       against closed forms.
+   * - ``evaporation_all_losses_evaporated``
+     - The evaporated and stored columns of that run against the closed
+       form of short steps, to 1e-3.
+   * - ``evaporation_restart_reference``, ``evaporation_restart_np1``,
+       ``_np2_np1_boxes_8``
+     - A restart gives every plotfile to the last bit, on the same and on
+       other ranks and boxes.
+
 Inflows inside the domain
 -------------------------
 
@@ -672,6 +752,14 @@ Input checks
      - Each infiltration key: ranges, missing and excluded keys, a value
        with a file, the curve number without rain, and files with values
        out of range or NODATA cells.
+   * - ``abort_interception_*``
+     - The capacity: a value below 0 or not finite, two values, a value with
+       a file, a canopy without rain, an empty or missing file name, and
+       files with values below 0 or NODATA cells.
+   * - ``abort_evaporation_*``
+     - The rate: a value below 0 or not finite, two values, a rate with a
+       table, the interpolation without a table or with an unknown name, and
+       each check of the table reader, on files in ``Tests/Rain/bad``.
    * - ``abort_drains_*``
      - Each drain key: names, missing keys, ranges, a location outside the
        domain, an unknown key, a key of a name not listed, two inlets in one

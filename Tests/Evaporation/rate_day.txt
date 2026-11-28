@@ -1,0 +1,6 @@
+# An evaporation rate that rises, holds and falls. Time in s, rate in mm/h.
+0      0
+3600   1.8
+7200   3.6
+10800  3.6
+14400  0

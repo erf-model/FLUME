@@ -109,11 +109,21 @@ last state. An existing plotfile of the same name is first renamed to
      - Depth of water each cell has lost to the soil since the start
        (:ref:`sec:Infiltration`). Written only with
        ``flume.infiltration.type`` other than ``none``.
+   * - ``intercepted_depth``
+     - m
+     - Depth of rain the canopy of each cell holds
+       (:ref:`sec:Interception`). Written only with
+       ``flume.interception.capacity`` or ``_capacity_file``.
    * - ``drained_depth``
      - m
      - Depth of water each cell has lost to a storm-drain inlet since the
        start (:ref:`sec:Drains`); 0 in a cell without an inlet. Written only
        with ``flume.drains.names``.
+   * - ``evaporated_depth``
+     - m
+     - Depth of water each cell has lost to evaporation since the start
+       (:ref:`sec:Evaporation`). Written only with
+       ``flume.evaporation.rate`` or ``flume.evaporation.file``.
    * - ``max_depth``, ``max_speed``, ``max_depth_speed``, ``arrival_time``
      - m, m/s, m\ :sup:`2`/s, s
      - The flood maps, written only with ``flume.flood_maps = 1``
@@ -209,14 +219,20 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
    * - ``stored``
      - Water on the surface, :math:`V`.
    * - ``rain``
-     - Rain added to the domain (with ``flume.rain.type`` other than
-       ``none``).
+     - Rain fallen on the domain (with ``flume.rain.type`` other than
+       ``none``), the part the canopy holds included.
+   * - ``intercepted``
+     - Rain held by the canopy, as a positive number (with
+       ``flume.interception.capacity`` or ``_capacity_file``).
    * - ``infiltrated``
      - Water lost to the soil, as a positive number (with
        ``flume.infiltration.type`` other than ``none``).
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
        ``flume.drains.names``).
+   * - ``evaporated``
+     - Water lost to evaporation, as a positive number (with
+       ``flume.evaporation.rate`` or ``flume.evaporation.file``).
    * - ``out_<segment>``
      - Water that has left through ``outflow`` or ``zero_gradient``
        segment ``<segment>``. That of an ``outflow`` segment never falls;
@@ -232,7 +248,7 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
 The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the columns that
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
-A domain without outflow, zero-gradient or discharge segments, rain, infiltration or drain inlets has only ``stored``
+A domain without outflow, zero-gradient or discharge segments, rain, infiltration, drain inlets or evaporation has only ``stored``
 and ``residual``. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
 
@@ -271,7 +287,8 @@ With ``flume.check_int > 0`` the run writes a checkpoint directory
 ``flume.check_int`` steps and at the last step. An existing directory of
 that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
-curve number, the rain fallen on each cell), the drained depth with the inlets it belongs to, the flood maps, and the
+curve number, the rain fallen on each cell), the store of the canopy, the drained depth with the inlets it belongs to,
+the evaporated depth, the flood maps, and the
 water-balance totals with their compensation terms. The fields are AMReX
 ``VisMF`` files of the valid cells; ``Header`` is a text file of keys and
 values, with times and volumes written to 17 digits.
@@ -307,8 +324,8 @@ step, off the plot interval, stays. ``flume.check_file`` must differ from
 The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
-columns (rain, inflows, infiltration, drain inlets, outflow, zero-gradient
-and discharge segments),
+columns (rain, interception, inflows, infiltration, drain inlets,
+evaporation, outflow, zero-gradient and discharge segments),
 outflow, zero-gradient or discharge segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
@@ -321,13 +338,16 @@ without maps when ``flume.flood_maps = 1``. It also stops on a checkpoint of
 another version, one with a key given twice, and a state that is not finite
 in some cell. Other inputs, such as the CFL number, the Manning coefficient,
 ``flume.bed.continue_slope`` (which sets the bed outside the domain), a
-segment changed from ``outflow`` to ``zero_gradient`` or back, or the
+segment changed from ``outflow`` to ``zero_gradient`` or back, the capacity
+of the canopy, the evaporation rate or table, or the
 hydrograph file and interpolation of a discharge segment or of an inflow
 inside the domain, are not checked: a change there changes the result from
-the checkpoint on.
+the checkpoint on. A canopy capacity below the store of the checkpoint
+leaves that store as it is, above the capacity.
 
 The restart may use another rank count and other boxes. The state, the
-infiltrated depth, the drained depth, the depth the rain and the inflows
+infiltrated depth, the store of the canopy, the drained depth, the
+evaporated depth, the depth the rain and the inflows
 inside the domain still carry in their compensated sums, the maps, the
 plotfiles and the gauge files are then
 those of the run without a break, to the last bit. The water-balance totals

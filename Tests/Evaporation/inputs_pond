@@ -1,0 +1,16 @@
+# Evaporation of a still pond: 8 x 8 cells of 10 m in 4 boxes, walls on all
+# four sides, flat bed at 0, still water 2 mm deep, no rain. At 7.2 mm/h
+# (2e-6 m/s) the depth falls in a straight line and the pond is dry at
+# 1000 s; the run goes on to 1500 s. Every cell then holds no water and no
+# discharge, and has lost exactly its 2 mm.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = evp
+flume.plot_int      = 10
+flume.stop_time     = 1500.0
+flume.max_dt        = 20.0
+
+flume.init.surface_elevation = 0.002
+
+flume.evaporation.rate = 7.2

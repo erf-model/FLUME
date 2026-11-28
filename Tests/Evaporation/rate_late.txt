@@ -1,0 +1,4 @@
+# The first time is above 0: its rate acts from the start of the run.
+# Time in s, evaporation rate in mm/h.
+600   7.2
+1200  0

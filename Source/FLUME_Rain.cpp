@@ -1,4 +1,5 @@
 #include "FLUME_Rain.H"
+#include "FLUME_Interception.H"
 #include "FLUME_State.H"
 #include "FLUME_WaterBalance.H"
 
@@ -9,8 +10,8 @@
 namespace flume {
 
 Rain::Rain (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
-            const amrex::Geometry& geom, const Forcing& forcing)
-    : m_forcing(forcing), m_depth(ba, dm, 1, 0), m_carry(ba, dm, 1, 0),
+            const amrex::Geometry& geom, const Forcing& forcing, Interception* interception)
+    : m_forcing(forcing), m_interception(interception), m_depth(ba, dm, 1, 0), m_carry(ba, dm, 1, 0),
       m_cell_area(cell_area(geom))
 {
     m_carry.setVal(amrex::Real(0.0));
@@ -22,8 +23,11 @@ Rain::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt*
     // The ends of the step in double precision, as the run's time is: in
     // single precision the step dt differs from time_end - time by rounding.
     m_forcing.rain_depth(m_depth, ctx.time, ctx.time_end);
+    // The rain that fell, before the canopy takes its part.
+    const double fallen = volume(m_cell_area, local_sum(m_depth));
+    if (m_interception != nullptr) { m_interception->take(m_depth); }
     add_rain_depth(state, m_depth, m_carry);
-    compensated_add(m_volume, m_volume_carry, volume(m_cell_area, local_sum(m_depth)));
+    compensated_add(m_volume, m_volume_carry, fallen);
 }
 
 double

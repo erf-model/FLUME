@@ -130,6 +130,11 @@ flume_add_regtest(rain_plane_kinematic_wave_order2 NPROCS 2
     INPUTS ${rain_dir}/inputs_plane
     ARGS flume.order=2 flume.cfl=0.125 flume.plot_int=1600
     CHECK ${check_rain} plane ${rain_kw} --depth-l1-max 0.005 --q-out-max 0.016)
+# 32485 steps on 2000 cells: 107 to 116 s in the Debug job of the CI when it
+# passes, against the 120 s that flume_add_regtest allows. It gets 300 s.
+if(TEST rain_plane_kinematic_wave_order2)
+    set_tests_properties(rain_plane_kinematic_wave_order2 PROPERTIES TIMEOUT 300)
+endif()
 
 # Rain inputs. ${ok} is the 8 x 8 deck of the input checks above.
 set(rain_bad ${rain_dir}/bad)

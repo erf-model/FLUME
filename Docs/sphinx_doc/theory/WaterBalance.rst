@@ -2,7 +2,8 @@ Water balance
 =============
 
 The water on the surface changes only through the sources (rain and
-inflows inside the domain in, infiltration and drain inlets out) and through the faces of the outflow,
+inflows inside the domain in, interception, infiltration, drain inlets and
+evaporation out) and through the faces of the outflow,
 zero-gradient and discharge segments. The
 balance log (:ref:`sec:WaterBalanceLog`) counts each of these where it
 happens and checks that they add up.
@@ -31,7 +32,10 @@ which is zero in exact arithmetic.
   sum still holds back from the state (at most the rounding of a depth); the
   infiltration from the depth each cell has lost to the soil, with the part
   its compensated sum carries (:ref:`sec:Infiltration`); the drain inlets
-  likewise (:ref:`sec:Drains`); each inflow inside the domain, column
+  and the evaporation likewise (:ref:`sec:Drains`,
+  :ref:`sec:Evaporation`); the interception from the store of each cell,
+  with the part its compensated sum carries (:ref:`sec:Interception`), the
+  rain being counted before the canopy takes its part; each inflow inside the domain, column
   ``inflow_<name>``, as the rain, from the depth it gives its cells less the
   part its compensated sum holds back (:ref:`sec:InflowSource`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
@@ -55,8 +59,9 @@ zero up to the rounding of one product, and what it carries shows in
 
 All sums are formed in double precision, also in a single-precision build.
 The rain, outflow and inflow totals add a volume each step to a compensated (Kahan)
-sum, so their rounding does not grow with the steps; the infiltration total
-is summed again from the cells at each line.
+sum, so their rounding does not grow with the steps; the infiltration,
+interception, drain and evaporation totals are summed again from the cells
+at each line.
 
 Bound
 -----

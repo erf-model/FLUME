@@ -1,0 +1,21 @@
+# Canopy interception from a map, with flow: 40 x 40 cells of 1 m in 9
+# boxes, walls, a bed sloping towards x = 0 and y = 0, n = 0.03, second
+# order, under the storm of Tests/Rain/hyetograph_steps.txt (36 mm/h for
+# 10 minutes, 72 mm/h for 10 minutes, then dry: 18 mm) for 22 minutes. The
+# capacities are columns (capacity_columns.asc: 0, 0.5, 1, 2, 5, 12, 17.5 and
+# 50 mm); Tests/Interception/InterceptionTests.cmake gives both files on the
+# command line. The water runs between cells, but the store of each cell
+# holds the smaller of its capacity and the rain that fell on it.
+flume.n_cell        = 40 40
+flume.prob_hi       = 40.0 40.0
+flume.max_grid_size = 14
+flume.plot_file     = icm
+flume.plot_int      = 300
+flume.stop_time     = 1320.0
+flume.order         = 2
+
+flume.friction.manning = 0.03
+flume.bed.elevation    = 1.0
+flume.bed.slope        = 0.02 0.01
+
+flume.rain.type     = hyetograph

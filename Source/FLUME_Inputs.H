@@ -33,9 +33,10 @@ enum class DrainType : int { weir_orifice, approach_flow };
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
 /**
- * A soil parameter of the infiltration model: one value for every cell, or
- * an ESRI ASCII grid of values (flume.infiltration.<model>.<name> or
- * flume.infiltration.<model>.<name>_file; exactly one of the two).
+ * A per-cell parameter: one value for every cell, or an ESRI ASCII grid of
+ * values (flume.<key> or flume.<key>_file; not both). The soil parameters of
+ * the infiltration models (flume.infiltration.<model>.<name>) and the
+ * storage of the canopy (flume.interception.capacity) are such parameters.
  */
 struct SoilParameter
 {
@@ -383,6 +384,35 @@ struct Inputs
     //! (flume.infiltration.cn.ia_ratio; default 0.2; finite, >= 0 and < 1;
     //! read only with flume.infiltration.type = curve_number)
     amrex::Real cn_ia_ratio = amrex::Real(0.2);
+
+    //! Whether a canopy intercepts rain: set when either key below is given.
+    bool interception = false;
+
+    //! Storage capacity of the canopy, mm of rain
+    //! (flume.interception.capacity or .capacity_file, an ESRI ASCII grid;
+    //! default none: no canopy; finite, >= 0; not both; needs rain,
+    //! flume.rain.type). 0 is a cell with no canopy. The rain fills the
+    //! store of a cell before any reaches the ground.
+    SoilParameter interception_capacity;
+
+    //! Whether the water on the surface evaporates: set when
+    //! flume.evaporation.rate or .file is given.
+    bool evaporation = false;
+
+    //! Evaporation rate of the water on the surface, mm/h
+    //! (flume.evaporation.rate; default none: no evaporation; finite, >= 0;
+    //! not with flume.evaporation.file)
+    double evaporation_rate = 0.0;
+
+    //! A table of the evaporation rate: lines of a time in s and a rate in
+    //! mm/h (flume.evaporation.file; default none; not empty; not with
+    //! flume.evaporation.rate)
+    std::string evaporation_file;
+
+    //! How the rate runs between the entries of the table
+    //! (flume.evaporation.interpolation; default step; step or linear; read
+    //! only with flume.evaporation.file)
+    RainInterpolation evaporation_interpolation = RainInterpolation::step;
 
     //! Elevation of the initial, level water surface, m, on the same datum
     //! (flume.init.surface_elevation; no default: the domain starts dry; finite)

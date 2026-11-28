@@ -427,6 +427,61 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
      - Initial abstraction ratio :math:`\lambda = I_a / S`. Finite, at least
        0 and below 1. Only with ``curve_number``.
 
+Canopy interception
+-------------------
+
+The model is in :ref:`sec:Interception`. The capacity is one value for every
+cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
+holds its centre, and every cell of the domain must take a value in the
+range), not both. Without either key there is no canopy.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.interception.capacity``, ``_capacity_file``
+     - real or string
+     - none
+     - Storage capacity of the canopy :math:`C`, mm. Finite, at least 0; 0 is
+       a cell with no canopy. Needs rain (``flume.rain.type``).
+
+Evaporation
+-----------
+
+The model is in :ref:`sec:Evaporation`. The rate is one value or a table,
+not both. Without either key nothing evaporates.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.evaporation.rate``
+     - real
+     - none
+     - Evaporation rate :math:`E`, mm/h, the same at all times. Finite, at
+       least 0.
+   * - ``flume.evaporation.file``
+     - string
+     - none
+     - A table of times (s) and evaporation rates (mm/h), in the format of a
+       hyetograph (:ref:`sec:HyetographFiles`): times increasing, rates
+       finite and at least 0. The first rate acts before the first time and
+       the last rate after the last; a first time above 0 with a rate above
+       0 prints a note.
+   * - ``flume.evaporation.interpolation``
+     - string
+     - ``step``
+     - ``step`` (each rate held to the next entry) or ``linear``. Only with
+       ``flume.evaporation.file``.
+
 Storm-drain inlets
 ------------------
 

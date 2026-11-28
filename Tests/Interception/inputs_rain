@@ -1,0 +1,16 @@
+# Canopy interception under constant rain: 8 x 8 cells of 10 m in 4 boxes,
+# walls on all four sides, flat bed at 0, dry at the start. 36 mm/h for 1 h
+# (36 mm) on a canopy that stores 2 mm. The store fills at 200 s; from then
+# on all the rain reaches the ground: at the end every cell holds 34 mm on
+# the surface and 2 mm in the canopy.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = icp
+flume.plot_int      = 20
+flume.stop_time     = 3600.0
+
+flume.rain.type     = constant
+flume.rain.rate     = 36.0
+
+flume.interception.capacity = 2.0

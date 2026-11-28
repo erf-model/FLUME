@@ -397,6 +397,98 @@ domain with a hyetograph, a conductivity map and buildings (second order, 3
 ranks), the water on the surface plus the infiltrated water equals the rain
 to :math:`5.7 \times 10^{-14}` of 28.8 m\ :sup:`3` per m\ :sup:`2` of cell.
 
+.. _sec:VerifyInterception:
+
+Canopy interception
+-------------------
+
+The store of every cell is checked against :math:`\min(P, C)` of
+:ref:`sec:Interception`, with :math:`P` computed from the time of each
+plotfile (``Tests/Interception``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 64 36
+
+   * - Case
+     - Largest difference
+   * - 36 mm/h for 1 h, :math:`C = 2` mm: full at 200 s, 34 mm on the ground
+     - 0 (store); 0.8 epsilons of 36 mm (each cell's water)
+   * - :math:`C = 50` mm: all 36 mm held, the ground dry
+     - 0
+   * - :math:`C = 0`: every store exactly 0
+     - 0
+   * - A pond of 0.5 m on 2 cm cells, 132934 steps, the store full after
+       about 88600
+     - 0 (0.8 epsilons of the rain in single precision)
+   * - A map of eight capacities with flow, a storm of 18 mm, 4 ranks
+     - 0.6 epsilons of the store, per cell
+   * - Curve number 75 under :math:`C = 2` mm: the loss of 34 mm of
+       throughfall, 31.14 mm
+     - 0 (loss); 0.9 epsilons of 36 mm (each cell's water)
+
+In double precision the store is exact in these runs: the rain of a step is
+the difference of two values of the integral :math:`I`, so the sum
+telescopes. The compensated sum matters in single precision, where the
+many-step case fails without it. In the first case the log holds
+230.4 m\ :sup:`3` of rain, 12.8 m\ :sup:`3` intercepted and
+217.6 m\ :sup:`3` stored, to :math:`10^{-14}`. On the map the 1200 cells
+with a capacity from 0.5 to 17.5 mm end full, the 200 with none hold
+exactly 0, and the water on the surface plus the stores is the rain to
+:math:`2 \times 10^{-14}` of 28.8 m\ :sup:`3`. A restart from a checkpoint
+taken while the stores fill gives every plotfile of the run without a break
+to the last bit.
+
+.. _sec:VerifyEvaporation:
+
+Evaporation
+-----------
+
+Closed, flat domains where every cell is the same, against the closed forms
+of :ref:`sec:Evaporation`, with the integral of the rate computed from the
+time of each plotfile (``Tests/Evaporation``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 64 36
+
+   * - Case
+     - Largest difference
+   * - A pond of 2 mm at 7.2 mm/h: dry at 1000 s, 2 mm lost at 1500 s
+     - 0.2 epsilons of 2 mm; the loss is 2 mm to the last bit
+   * - A pond of 20 mm moving at (0.5, 0.25) m/s, periodic: 3 mm lost, the
+       velocity kept
+     - 0.4 epsilons of 20 mm
+   * - Dry for 600 s, then 36 mm/h, 3.6 mm/h of evaporation: 3 mm lost at
+       1 h
+     - 1.0 epsilon of 30 mm
+   * - 1.8 mm/h for 600 s, then 36 mm/h, 3.6 mm/h of evaporation: 3.3 mm
+       lost at 1 h
+     - 1.3 epsilons of 30.3 mm
+   * - A table of five entries over 5 h, held and linear: 9 mm lost
+     - 0.4 epsilons of 20 mm
+   * - A pond of 0.5 m on 2 cm cells, 265608 steps: 1.2 mm lost
+     - 0.2 epsilons of 0.5 m
+
+In the many-step case each step asks for :math:`9 \times 10^{-9}` of the
+depth; without the demand carried from step to step the loss leaves the
+bound, in both precisions. With a canopy of 2 mm, curve number 75 and
+1.8 mm/h of evaporation under 36 mm/h for 1 h, the log holds one column per
+loss: 230.4 m\ :sup:`3` of rain, 12.8 m\ :sup:`3` intercepted,
+199.276 m\ :sup:`3` infiltrated (the curve-number loss of the 34 mm of
+throughfall), 5.115 m\ :sup:`3` evaporated and 13.209 m\ :sup:`3` stored,
+with a residual of :math:`8 \times 10^{-14}` m\ :sup:`3`. The evaporated
+volume depends on the steps, since the ground is wet only from 2113 s: it
+is 5.1139 m\ :sup:`3` in the limit of short steps, and the run is within
+:math:`2 \times 10^{-4}` of that (the test allows :math:`10^{-3}`). The two
+cases with rain have a step that ends at 600 s, when the rain starts or
+rises; with steps of 7 s that do not, the late-rain case loses 19.232
+m\ :sup:`3` and not 19.2 (:ref:`sec:Evaporation`). On the sloped domain of
+the interception map with 20 mm/h of evaporation the evaporated volume is
+6.840, 6.861 and 6.873 m\ :sup:`3` at CFL numbers of 0.5, 0.25 and 0.1:
+first order in the step. A restart gives every plotfile of the run without
+a break to the last bit.
+
 .. _sec:VerifyDrains:
 
 Storm-drain inlets
