@@ -9,6 +9,7 @@
 #include "FLUME_Inputs.H"
 #include "FLUME_RainReplay.H"
 #include "FLUME_Source.H"
+#include "FLUME_Stage.H"
 #include "FLUME_WaterBalance.H"
 
 #include <AMReX_Array.H>
@@ -176,10 +177,11 @@ public:
 private:
     //! One forward-Euler stage of `dt` on m_state, at the order of the run,
     //! in the step that ends at `time_end`, s (the inflow hydrographs give the
-    //! mean discharge of the step). The water balance counts the outflow of
+    //! mean discharge of the step), with the levels of the stage segments at
+    //! `time_bc`, s. The water balance counts the outflow of
     //! the stage over `dt_weight`, s: the step, or half of it for each stage
     //! of the two-stage step.
-    void advance_stage (amrex::Real dt, double dt_weight, double time_end);
+    void advance_stage (amrex::Real dt, double dt_weight, double time_end, double time_bc);
 
     //! The water-balance line and the gauge lines of the current step.
     void write_logs ();
@@ -214,6 +216,8 @@ private:
     std::vector<std::unique_ptr<Source>> m_sources;
     //! The inflow hydrographs of the discharge segments (flume.bc.*)
     std::unique_ptr<Inflow> m_inflow;
+    //! The water levels of the stage segments (flume.bc.*)
+    std::unique_ptr<Stage> m_stage;
     //! The water-balance log (flume.log_int)
     std::unique_ptr<WaterBalance> m_balance;
     //! The flood maps (flume.flood_maps = 1), or null

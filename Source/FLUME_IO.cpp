@@ -174,6 +174,7 @@ Flood::restart (const std::string& dir)
     // The first stage fills the ghost cells again; they are filled here so
     // that no ghost cell holds what the state had before the restart.
     m_boundary.fill_state(m_state);
+    if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, m_time); }
     for (auto& s : m_sources) { s->read_checkpoint(chk); }
     // The run without a break has a log line at this step only when it is a
     // multiple of flume.log_int; the first part also wrote one at its last

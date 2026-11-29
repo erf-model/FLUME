@@ -104,6 +104,27 @@ entries, the interpolation, the largest discharge and the width of the
 segment, and a note when the first time is after 0 with a discharge above
 0. A hydrograph that ends needs a last line of discharge 0.
 
+.. _sec:LevelFiles:
+
+Level files
+-----------
+
+``flume.bc.<name>.file`` of a ``stage`` segment holds lines of a time in s
+and a water surface elevation in m, on the datum of the bed:
+
+.. code-block:: text
+
+   # time (s)  level (m)
+   0       0.20
+   3600    0.85   # high water
+   7200    0.10
+
+The format and the checks of the lines are those of the hyetograph files
+above, with two differences: the level may be below 0, and no note is printed
+for a first time after 0. Before the first time the level is the first one,
+after the last the last. The run prints the number of entries, the
+interpolation, the lowest and the highest level and the side.
+
 .. _sec:RainIndexFiles:
 
 Gridded rain index files

@@ -25,6 +25,7 @@ add_library(flume_lib STATIC
     FLUME_RainReplay.cpp
     FLUME_Raster.cpp
     FLUME_Source.cpp
+    FLUME_Stage.cpp
     FLUME_TimeStep.cpp
     FLUME_TimeTable.cpp
     FLUME_WaterBalance.cpp)

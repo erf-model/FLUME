@@ -43,7 +43,8 @@ all_digits (double v)
 //! check, or an empty string.
 std::string
 parse_table (const std::string& key, const std::string& path, const std::string& quantity,
-             const std::string& unit, std::vector<double>& time, std::vector<double>& value)
+             const std::string& unit, std::vector<double>& time, std::vector<double>& value,
+             bool any_sign)
 {
     const std::string w = key + " (" + path + ")";
     std::error_code ec;
@@ -83,7 +84,7 @@ parse_table (const std::string& key, const std::string& path, const std::string&
             return where + ": the " + quantity + " must be a finite number; it is \"" + tok[1]
                    + "\"";
         }
-        if (!(vv >= 0.0)) {
+        if (!any_sign && !(vv >= 0.0)) {
             return where + ": the " + quantity + " must be >= 0 " + unit + "; it is "
                    + all_digits(vv);
         }
@@ -156,16 +157,29 @@ TimeTable::max_value (double t0, double t1) const
     return r;
 }
 
+double
+TimeTable::min_value (double t0, double t1) const
+{
+    // As max_value: at an end of the interval or at an entry inside it.
+    double r = std::min(value(t0), (t1 >= m_time.back()) ? m_value.back() : value(t1));
+    const auto first = std::upper_bound(m_time.begin(), m_time.end(), t0);
+    for (auto it = first; it != m_time.end() && *it < t1; ++it) {
+        r = std::min(r, m_value[static_cast<std::size_t>(it - m_time.begin())]);
+    }
+    return r;
+}
+
 void
 read_time_table (const std::string& key, const std::string& path, const std::string& quantity,
-                 const std::string& unit, std::vector<double>& time, std::vector<double>& value)
+                 const std::string& unit, std::vector<double>& time, std::vector<double>& value,
+                 bool any_sign)
 {
     const int io = amrex::ParallelDescriptor::IOProcessorNumber();
     time.clear();
     value.clear();
     std::string error;
     if (amrex::ParallelDescriptor::IOProcessor()) {
-        error = parse_table(key, path, quantity, unit, time, value);
+        error = parse_table(key, path, quantity, unit, time, value, any_sign);
     }
     // The message (empty when the file is good), then the table.
     long long len = static_cast<long long>(error.size());

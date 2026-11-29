@@ -1,0 +1,2 @@
+# time (s)  surface elevation (m): 1.5 m from the start
+0 1.5

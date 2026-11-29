@@ -161,6 +161,7 @@ type_name (BoundaryType t)
     if (t == BoundaryType::outflow) { return "outflow"; }
     if (t == BoundaryType::zero_gradient) { return "zero_gradient"; }
     if (t == BoundaryType::discharge) { return "discharge"; }
+    if (t == BoundaryType::stage) { return "stage"; }
     return "wall";
 }
 

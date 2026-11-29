@@ -48,10 +48,11 @@ inline void compensated_add (double& sum, double& carry, double x)
  *
  * The volume of water on the surface, V, changes only through the sources
  * (rain in, infiltration out) and through the faces of the outflow,
- * zero_gradient and discharge segments. With V_0 the volume at the start,
- * S_n the volume source n has added since the start (below 0 for a sink),
- * Q_m the volume that has left through outflow or zero_gradient segment m
- * (below 0 for water that entered, which only zero_gradient lets in)
+ * zero_gradient, stage and discharge segments. With V_0 the volume at the
+ * start, S_n the volume source n has added since the start (below 0 for a
+ * sink), Q_m the volume that has left through outflow, zero_gradient or
+ * stage segment m (below 0 for water that entered, which zero_gradient and
+ * stage let in)
  * and I_l the volume that has entered through discharge segment l, the
  * residual
  *
@@ -121,7 +122,7 @@ public:
     [[nodiscard]] double residual () const { return m_residual; }
 
 private:
-    //! One outflow or discharge segment: the boundary faces of cells lo to
+    //! One outflow, zero-gradient, stage or discharge segment: the boundary faces of cells lo to
     //! hi along the side, on the low (high = 0) or high side across
     //! direction d.
     struct Segment

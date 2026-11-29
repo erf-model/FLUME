@@ -1,0 +1,17 @@
+# A dry bed that rises along the side, under a level on the upper half of the
+# side: one step, whose length the state outside the segment sets
+# (Tests/Stage/README.md).
+
+flume.n_cell    = 10 20
+flume.prob_hi   = 10.0 40.0
+flume.plot_file = step
+flume.max_step  = 1
+
+flume.bed.elevation = 0.2
+flume.bed.slope     = 0.0 0.01
+
+flume.bc.segments  = sea
+flume.bc.sea.side  = xlo
+flume.bc.sea.type  = stage
+flume.bc.sea.level = 1.0
+flume.bc.sea.range = 20.0 40.0
