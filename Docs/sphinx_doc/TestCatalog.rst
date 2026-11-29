@@ -279,6 +279,71 @@ forms and by ``check_balance.py`` against the integral of the hydrograph.
      - A restart while hydrograph ``a`` rises gives every plotfile to the
        last bit, and the log byte for byte on the same ranks.
 
+Prescribed level
+----------------
+
+Decks in ``Tests/Stage``, checked by ``check_stage.py`` against closed
+forms (:doc:`Verification`) and by ``check_balance.py``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``stage_rest_order1``, ``_order2``
+     - Still water under three stage segments at its level, over a rough,
+       partly dry bed, stays at rest to round-off on 3 ranks.
+   * - ``stage_fill_order1``, ``_order2``; ``stage_drain_order1``,
+       ``_order2``
+     - A dry sloping channel fills to the level, and a flat one drains to
+       it: level surface, stored volume, and water entered equal to water
+       stored.
+   * - ``stage_rarefaction_order1``, ``_order2``, ``_{xhi,ylo,yhi}``
+     - A level below still water: the state behind the rarefaction, on
+       each of the four sides.
+   * - ``stage_bore_order1``, ``_order2``, ``_{xhi,ylo,yhi}``
+     - A level above still water: the state behind the bore and its
+       position, on each of the four sides.
+   * - ``stage_overfall_order1``, ``_order2``;
+       ``stage_below_critical_order2``
+     - A level below the bed, and one below the critical depth: the
+       critical point at the side.
+   * - ``stage_dry_bed_order1``, ``_order2``; ``stage_dry_bed_late``
+     - A level above a dry bed, from the start and from 10 s (a file):
+       the fan to the dry front; the level sets the step of a dry domain.
+   * - ``stage_fast_outflow_{low,high,below_conjugate}_order1``, ``_order2``;
+       ``stage_jump_order1``, ``_order2``
+     - Water that leaves faster than the waves: uniform to round-off under
+       a level below the bed and under two levels below its conjugate depth; under a
+       higher level, the jump that runs up the channel.
+   * - ``stage_bore_along_side``
+     - Water that moves along the side: the water that enters carries no
+       momentum along it.
+   * - ``stage_bore_file``, ``_file_step``, ``_file_linear_differs``
+     - A level file of one entry, and one of two entries held between
+       them, give the bore of the constant level; read linearly, the same
+       file does not.
+   * - ``stage_file_negative_level``
+     - A level file may hold levels below 0.
+   * - ``stage_step_dry_bed``, ``stage_step_level_drop``
+     - The first step against its closed form where the state outside the
+       segment bounds it: over a dry bed that rises along the side, and
+       beside still water under a level that drops within the step.
+   * - ``stage_level_time_order1``
+     - At first order each step takes the level at its start: water under
+       a level that rises at 10 s is at rest at 10 s.
+   * - ``stage_one_cell_order1``
+     - One cell across the side at first order: the water balance closes.
+       At second order the run stops (``abort_stage_one_cell_order2``).
+   * - ``stage_tide_order2``, ``_order2_coarse``, ``_order1``
+     - A small tide in a closed frictionless channel against the linear
+       closed form with its reflections, at three gauges, the time by
+       which the surface is late, and the volume that entered.
+   * - ``stage_restart_reference``, ``stage_restart_np2``, ``_np2_np1``
+     - A restart of the tide run gives every plotfile to the last bit,
+       and the log byte for byte on the same ranks.
+
 Rasters
 -------
 
@@ -790,6 +855,15 @@ Input checks
        check of the hydrograph reader on the files of ``Tests/Rain/bad``, a
        dry domain without a stop time and with no more inflow, and a
        restart whose segment covers other faces.
+   * - ``abort_stage_*``
+     - Each key of a stage segment (no level and no file, both, two
+       values, a level that is not finite or beyond 1e5 m in size (as a value and in a
+       file), one cell across the side at second order, a level with each other type,
+       an interpolation with a level or with a wall, an unknown
+       interpolation, a file with an outflow segment, an empty file name,
+       a periodic side), five checks of the reader on files of
+       ``Tests/Rain/bad``, and a dry domain under a level below the bed, or
+       above it by less than ``flume.dry_depth``, without a stop time.
    * - ``abort_rain_gridded_*``, ``abort_rain_cell_*``
      - Each check of the index reader and the grids (files in
        ``Tests/RainField/bad``), each cell key, cell keys with another type,

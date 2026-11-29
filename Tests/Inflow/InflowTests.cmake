@@ -241,13 +241,13 @@ endforeach()
 # A dry domain, no stop time, and no discharge from now on: nothing sets the
 # step.
 flume_add_abort_test(abort_inflow_zero_dry_without_stop_time
-    EXPECT "and no rain falls and no water enters through a discharge segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
+    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${ok} ${in_seg} flume.bc.a.type=discharge flume.bc.a.file=${in_dir}/hydrograph_zero.txt
          flume.max_step=1)
 # A restart whose segment b covers more faces than in the run that wrote
 # the checkpoint: the balance of its inflow cannot go on.
 rs_abort(abort_inflow_restart_segment_range inflow_restart_reference
-    EXPECT "its outflow, zero-gradient and discharge segments [(] a:xlo:5:14 b:yhi:0:4 [)] cover other faces than those of the inputs [(] a:xlo:5:14 b:yhi:0:9 [)]"
+    EXPECT "its outflow, zero-gradient, discharge and stage segments [(] a:xlo:5:14 b:yhi:0:4 [)] cover other faces than those of the inputs [(] a:xlo:5:14 b:yhi:0:9 [)]"
     ARGS ${in_basin} flume.restart=${FLUME_TEST_RUN_DIR}/inflow_restart_reference/chk00100
          flume.bc.a.file=${in_dir}/hydrograph_triangle.txt
          flume.bc.b.file=${in_dir}/hydrograph_steps.txt "flume.bc.b.range=0 20")

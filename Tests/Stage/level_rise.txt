@@ -1,0 +1,3 @@
+# time (s)  surface elevation (m): the level of the water, then 1.5 m from 10 s
+0    1.0
+10   1.5

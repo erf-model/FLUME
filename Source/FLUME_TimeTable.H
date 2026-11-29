@@ -10,21 +10,23 @@ namespace flume {
 
 /**
  * A value that is a function of time, given by a table: times
- * t_0 < t_1 < ... < t_N (s) and values v_0 ... v_N (>= 0). With
+ * t_0 < t_1 < ... < t_N (s) and values v_0 ... v_N (>= 0, or of either sign
+ * for the level of a stage segment). With
  * RainInterpolation::step the value is v_k from t_k to t_{k+1}; with
  * RainInterpolation::linear it is linear in time between the entries. Before
  * t_0 the value is v_0, and from t_N on it is v_N, in both modes.
  *
- * The rate of a hyetograph (FLUME_Forcing.H) and the discharge of an inflow
- * hydrograph (FLUME_Inflow.H) are such tables. The integral over an interval
+ * The rate of a hyetograph (FLUME_Forcing.H), the discharge of an inflow
+ * hydrograph (FLUME_Inflow.H) and the water level of a stage segment
+ * (FLUME_Stage.H) are such tables. The integral over an interval
  * is I(t1) - I(t0), with I the integral of the value from t_0, exact for the
  * piecewise-constant or piecewise-linear value.
  */
 class TimeTable
 {
 public:
-    //! `time` strictly increasing, `value` >= 0 and finite, the same size, at
-    //! least one entry.
+    //! `time` strictly increasing, `value` finite, the same size, at least
+    //! one entry.
     TimeTable (std::vector<double> time, std::vector<double> value, RainInterpolation mode);
 
     //! The value at time t.
@@ -34,6 +36,8 @@ public:
     //! The largest value at any time from t0 to t1 (t1 >= t0; t1 may be
     //! +infinity).
     [[nodiscard]] double max_value (double t0, double t1) const;
+    //! The smallest value at any time from t0 to t1 (as max_value).
+    [[nodiscard]] double min_value (double t0, double t1) const;
 
     [[nodiscard]] const std::vector<double>& times () const { return m_time; }
     [[nodiscard]] const std::vector<double>& values () const { return m_value; }
@@ -53,13 +57,13 @@ private:
  * rank reads the file and sends the table to every rank. Every rank aborts
  * with the same message, naming the input, the file and the line, when the
  * file cannot be opened or is not a regular file, a line does not hold
- * exactly two finite numbers, a value is below 0, a time is not above the one
- * before, or the file holds no entry. Returns the times (s) and the values
- * (as written). Collective.
+ * exactly two finite numbers, a value is below 0 (unless `any_sign`), a time
+ * is not above the one before, or the file holds no entry. Returns the times
+ * (s) and the values (as written). Collective.
  */
 void read_time_table (const std::string& key, const std::string& path, const std::string& quantity,
                       const std::string& unit, std::vector<double>& time,
-                      std::vector<double>& value);
+                      std::vector<double>& value, bool any_sign = false);
 
 } // namespace flume
 

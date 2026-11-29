@@ -15,8 +15,13 @@ namespace flume {
 //! int for ghost-cell and node indices.
 inline constexpr int n_cell_max = 1073741824;
 
+//! Largest size of the level of a stage segment, m (flume.bc.<name>.level
+//! and the entries of flume.bc.<name>.file): well above any elevation, and
+//! small enough for g * level to stay finite in single precision.
+inline constexpr double stage_level_max = 1.0e5;
+
 //! The type of a boundary segment (flume.bc.<name>.type).
-enum class BoundaryType : int { wall, outflow, zero_gradient, discharge };
+enum class BoundaryType : int { wall, outflow, zero_gradient, discharge, stage };
 
 //! Where the rain comes from (flume.rain.type).
 enum class RainType : int { none, constant, hyetograph, gridded, moving_cell, microphysics };
@@ -58,11 +63,18 @@ struct BoundarySegment
     int cell_lo = 0;    //!< first boundary cell along the side
     int cell_hi = -1;   //!< last boundary cell along the side
     //! With type = discharge: the hydrograph file, lines of a time in s and
-    //! a discharge in m3/s (flume.bc.<name>.file; required; not empty)
+    //! a discharge in m3/s (flume.bc.<name>.file; required; not empty).
+    //! With type = stage: the file of the water level, lines of a time in s
+    //! and a surface elevation in m, of either sign (flume.bc.<name>.file;
+    //! this or .level; not empty), or empty for a level that does not change.
     std::string file;
-    //! With type = discharge: how the discharge runs between the entries of
-    //! the file (flume.bc.<name>.interpolation; default linear; step or linear)
+    //! With type = discharge or stage: how the value runs between the
+    //! entries of the file (flume.bc.<name>.interpolation; default linear;
+    //! step or linear; read only with .file)
     RainInterpolation interpolation = RainInterpolation::linear;
+    //! With type = stage and no file: the surface elevation at the side, m,
+    //! on the datum of the bed (flume.bc.<name>.level; this or .file; finite)
+    double level = 0.0;
 };
 
 //! A gauge point (flume.gauges.<name>.location): the time series of the
@@ -139,8 +151,9 @@ struct Inputs
     amrex::Array<int, 2> periodic{{0, 0}};
 
     //! Segments of the sides that are not periodic (flume.bc.segments and
-    //! flume.bc.<name>.side, .type, .range, and with type = discharge .file
-    //! and .interpolation; default none: every such side is a wall), in the
+    //! flume.bc.<name>.side, .type, .range, with type = discharge .file and
+    //! .interpolation, and with type = stage .level, or .file and
+    //! .interpolation; default none: every such side is a wall), in the
     //! order listed.
     std::vector<BoundarySegment> bc_segments;
 

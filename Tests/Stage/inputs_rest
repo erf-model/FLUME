@@ -1,0 +1,31 @@
+# Water at rest under three stage segments: 50 x 30 cells of 2 m in boxes of
+# at most 16 cells, a bed that rises by 1 cm per metre in x from 0 m with a
+# roughness of 5 cm, and the surface at 0.3 m, so the bed is above the water
+# from about x = 30 m on. Segment sea holds 0.3 m over the whole of side xlo
+# (wet cells), segment south over part of side ylo (wet cells, and cells
+# whose bed is above the level), segment hill on side xhi, where the bed is
+# 0.7 m above the level. No friction. The tests give the order.
+flume.n_cell        = 50 30
+flume.prob_hi       = 100.0 60.0
+flume.max_grid_size = 16
+flume.plot_file     = rest
+flume.plot_int      = 100000
+flume.log_int       = 1
+flume.max_step      = 200
+
+flume.bed.elevation = 0.0
+flume.bed.slope     = 0.01 0.0
+flume.bed.noise     = 0.05
+flume.init.surface_elevation = 0.3
+
+flume.bc.segments    = sea south hill
+flume.bc.sea.side    = xlo
+flume.bc.sea.type    = stage
+flume.bc.sea.level   = 0.3
+flume.bc.south.side  = ylo
+flume.bc.south.type  = stage
+flume.bc.south.level = 0.3
+flume.bc.south.range = 10.0 60.0
+flume.bc.hill.side   = xhi
+flume.bc.hill.type   = stage
+flume.bc.hill.level  = 0.3

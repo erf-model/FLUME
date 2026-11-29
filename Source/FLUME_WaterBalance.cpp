@@ -225,11 +225,11 @@ WaterBalance::resume (const CheckpointReader& chk, const amrex::MultiFab& state,
         for (const auto& w : chk.get_words("balance/columns")) { msg += " " + w; }
         msg += " ) differ from those of the inputs (";
         for (const auto& w : column_names(sources)) { msg += " " + w; }
-        chk.fail(msg + " ): the sources with a column and the outflow, zero-gradient and"
-                       " discharge segments must be those of the run that wrote it");
+        chk.fail(msg + " ): the sources with a column and the outflow, zero-gradient,"
+                       " discharge and stage segments must be those of the run that wrote it");
     }
     if (chk.get_words("balance/segments") != segment_words()) {
-        std::string msg = "its outflow, zero-gradient and discharge segments (";
+        std::string msg = "its outflow, zero-gradient, discharge and stage segments (";
         for (const auto& w : chk.get_words("balance/segments")) { msg += " " + w; }
         msg += " ) cover other faces than those of the inputs (";
         for (const auto& w : segment_words()) { msg += " " + w; }

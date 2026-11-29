@@ -33,10 +33,12 @@ covers are walls.
      - Take the boundary cell next to them (zero gradient), as for
        ``zero_gradient``; the fluxes of the boundary faces are then replaced
        by those of the inflow hydrograph (:ref:`sec:Inflow`).
+   * - ``stage``
+     - Take the prescribed water level and a velocity that follows from the
+       boundary cell, with the bed of the boundary cell. Water leaves or
+       enters (:ref:`sec:Stage`).
    * - periodic
      - Take the cell they cover.
-
-``stage`` is reserved for a prescribed water level.
 
 .. _sec:Outflow:
 
@@ -72,8 +74,8 @@ until it turns back: a wave that reaches the side while the flow there
 points inward is reflected. The choice is made cell by cell and stage by
 stage from the state alone, so it needs no memory and a restart repeats it.
 Water from outside, such as a tide or a surge, cannot enter through an
-``outflow`` segment; a prescribed level (``stage``) is reserved and not
-implemented.
+``outflow`` segment; a prescribed level (``stage``, :ref:`sec:Stage`) lets
+it in.
 
 Where the flow leaving is supercritical the side sets nothing the flow
 inside depends on. Where it is subcritical, zero gradient is an
@@ -237,6 +239,150 @@ enters a steep channel, and the flow a short distance inside is set by the
 slope and the friction. Because of the limitation of the outflow side
 above, a subcritical channel on a slope is tested here only with a
 supercritical (steep) slope.
+
+
+.. _sec:Stage:
+
+Prescribed level
+----------------
+
+A ``stage`` segment holds the water surface at its faces at the elevation
+:math:`\eta(t)` (m, on the datum of the bed): one value
+(``flume.bc.<name>.level``) or a file of times and elevations
+(``flume.bc.<name>.file``, :ref:`sec:LevelFiles`). Water leaves or enters as
+the level and the flow inside decide: a tide or a river level at an outlet,
+or a level downstream that backs water up into the domain. It needs no wind
+and no pressure field.
+
+**The state outside.** Let :math:`z` be the bed of a boundary cell,
+:math:`h` its depth, :math:`u_n` its velocity along the normal that points
+out of the domain and :math:`u_t` its velocity along the side; a cell at or
+below ``flume.dry_depth`` (:math:`h_{\text{dry}}`) counts as dry,
+:math:`h = u_n = u_t = 0`. The ghost cells of that boundary cell take its
+bed and the depth of the level above it,
+
+.. math::
+
+   h_g = \begin{cases} \eta - z & \eta - z > h_{\text{dry}} \\
+                       0 & \text{otherwise.} \end{cases}
+
+With :math:`g` the gravity, :math:`c = \sqrt{g h}` and
+:math:`c_g = \sqrt{g h_g}`, the characteristic of speed :math:`u_n + c`
+leaves the domain and carries the invariant :math:`u_n + 2c` to the side.
+The state outside keeps it:
+
+.. math::
+
+   u_g = u_n + 2 \, (c - c_g) .
+
+Two cases replace this state, with :math:`u_g` the velocity of the ghost
+cells along the normal that points out of the domain:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 34 36
+
+   * - Case
+     - State outside
+     - Meaning
+   * - :math:`u_g > c_g`
+     - :math:`c_s^2 / g`, :math:`c_s`, with :math:`c_s = (u_n + 2c) / 3`
+     - The level is below the critical depth of the water that leaves and
+       cannot hold it back. The state is the critical point of the
+       rarefaction from the cell. A level at or below the bed is the case
+       :math:`h_g = 0`: the water falls freely off the side.
+   * - :math:`u_g < -c_g`, or a dry boundary cell
+     - :math:`h_g`, :math:`-c_g`
+     - The level would drive the water in faster than the waves. The level
+       alone does not set such a flow; the velocity is kept at the critical
+       speed of the prescribed depth.
+
+Water that leaves faster than the waves (:math:`u_n \ge c`) passes any
+level below its conjugate depth,
+:math:`h_c = \tfrac{1}{2} h \left(\sqrt{1 + 8 u_n^2 / (g h)} - 1\right)`:
+a jump to such a level would move out of the domain. For
+:math:`h_g < h_c` the state outside is therefore the critical point above,
+and the solver then takes the flux of the boundary cell: the level does not
+act. Under a level above :math:`h_c` the state outside is
+:math:`(h_g, u_g)`, and the solver sends a jump into the domain.
+
+The discharge of the ghost cells along the side is their depth times
+:math:`u_t` where
+the water leaves (:math:`u_g \ge 0`) and zero where it enters: the water
+outside is taken to have no velocity along the side. The fluxes of the
+faces then come from the solver as for any other face.
+
+**Why.** Still water under the level (:math:`u_n = 0`,
+:math:`h = \eta - z`) gives :math:`h_g = h` and :math:`u_g = 0` exactly:
+the two states of the face are equal, on the same bed, and a lake at rest
+stays at rest. For the states above, the two-rarefaction estimate that the
+solver uses for the depth between its two waves,
+:math:`\left( \tfrac{1}{2}(c + c_g) + \tfrac{1}{4}(u_n - u_g) \right)^2 / g`,
+is :math:`h_g`: the face holds the prescribed depth. Because the ghost
+cells take the bed of the boundary cell, the hydrostatic reconstruction
+changes nothing at the face. Both statements are exact at first order; at
+second order the face takes the reconstructed state of the cell, while the
+state outside is built from its mean. Where the velocity is held at
+:math:`-c_g` the depth between the waves is not :math:`h_g`.
+
+**In time.** The first stage of a step takes the level at the start of the
+step and the second stage, at second order, the level at its end. Nothing
+but the time changes from step to step, so a checkpoint holds nothing for a
+stage segment and a restart repeats the run.
+
+**The time step.** The step is bounded by the wave rate of the states
+outside as well as by that of the cells:
+:math:`(|u_g| + c_g) / \Delta n + c_g / \Delta s`, with :math:`\Delta n` the
+cell size along the normal and :math:`\Delta s` along the side, at the
+lowest and at the highest level from the current time to the end of the
+longest step the cells and the stop time allow. A level above the bed of a
+dry domain therefore sets the first step. A domain that is dry, with every
+level at or below the bed beside it (or above it by no more than
+``flume.dry_depth``) and no rain or inflow, still needs
+``flume.stop_time`` or ``flume.max_dt``.
+
+**The water balance.** The faces of a stage segment are counted in the
+column ``out_<name>`` (:ref:`sec:WaterBalanceLog`), which falls while water
+enters and is below 0 when more has entered than left.
+
+**Limitations.**
+
+* The level is one value along the segment at each time; a level that
+  varies along a side is given as several segments.
+* The water that enters has no velocity along the side. Where a current
+  runs along a stage side, the water exchanged through it, in either
+  direction over time, slows the strip it reaches. With a current of 1 m/s
+  along the side over a rough bed and the level at the surface, the mean
+  speed in the boundary cells fell to 0.5 m/s in 200 s, against 0.88 m/s
+  beside a wall; the momentum along the side of the whole domain differed
+  by 0.5 %. Uniform flow along the side over a flat bed is kept exactly.
+* At second order the domain needs at least two cells across the side of a
+  stage segment; the run stops otherwise. With one cell, a wall on the far
+  side would mirror ghost cells that the stage segment writes afterwards.
+* A level that rises abruptly above the water inside sends a bore into the
+  domain. The boundary cell overshoots while the bore forms, so too much
+  water enters during the first steps. For still water 1 m deep in cells of
+  1 m, the volume that has entered after 20 s is 0.5 % too large for a
+  level 1.5 m above the bed, 1.4 % for 2 m and 3.6 % for 2.5 m (second order). The error
+  falls with the cell size: 5.6 %, 2.5 % and 1.1 % for a level of 2.5 m
+  in cells of 2 m, 0.5 m and 0.125 m. A level that rises over many steps,
+  as a tide does, has no such start.
+* Inflow close to the critical speed. Where the inflow behind the bore is
+  near or above the critical speed, the state outside is held at the
+  critical speed of the level, :math:`-c_g`, and too much water enters while
+  it is held. For still water this starts at a level about 2.5 times the
+  depth inside. In cells of 1 m the state is held for 5 to 20 s at a ratio
+  of 2.8 and for 20 to 100 s at 3; the inflow is then 13 % and 6 % too
+  large. After the release about 1 % remains. The time scales with the cell
+  size. Water that already moves in lowers the ratio: at a Froude number of
+  0.8 into the domain the state is held from a ratio of 1.5. For a level
+  more than 3.21 times the depth of still water the exact inflow is
+  supercritical, and a level alone does not set it; a ``discharge`` segment
+  gives such an inflow. These numbers are from runs of the review, not from
+  a test.
+* The ghost cells take the bed of the boundary cell, as for an ``outflow``
+  segment. Steady flow down a sloping bed toward a stage segment has not
+  been compared with a backwater curve.
 
 Periodic sides and a sloping bed
 --------------------------------

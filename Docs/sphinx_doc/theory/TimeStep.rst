@@ -16,7 +16,9 @@ taken over all boxes and all MPI ranks, and the time step is
 
 with the CFL number :math:`C` (``flume.cfl``) and the longest step
 :math:`\Delta t_{\max}` (``flume.max_dt``, no limit if not set). The rates of the two
-directions are added because the scheme is unsplit.
+directions are added because the scheme is unsplit. The states outside the
+stage segments take part in :math:`r` as cells do (:ref:`sec:Stage`), so a
+level above the bed of a dry domain sets a step.
 
 .. list-table::
    :header-rows: 1

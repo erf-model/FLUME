@@ -1,0 +1,4 @@
+# time (s)  surface elevation (m): 1.5 m held to 100 s (step), or falling from
+# the start (linear)
+0 1.5
+100 -1.0

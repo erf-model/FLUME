@@ -25,7 +25,8 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Moving shorelines, non-negative depth, mass conserved
    * - Boundaries
      - Walls, periodic sides, outflow and zero-gradient segments, discharge
-       segments with a hydrograph; inflows at a point or along a line inside
+       segments with a hydrograph, stage segments with a prescribed water
+       level; inflows at a point or along a line inside
        the domain
    * - Friction
      - Manning, one coefficient or a map

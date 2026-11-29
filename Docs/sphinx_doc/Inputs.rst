@@ -128,7 +128,8 @@ Output
        and of the gauge files, from 0 to 2147483647; 0 writes no log. With
        a log, the first and the last step are always written
        (:ref:`sec:WaterBalanceLog`). Each line adds a reduction over the
-       ranks; with outflow, zero-gradient or discharge segments, every stage adds one
+       ranks; with outflow, zero-gradient, discharge or stage segments, every stage
+       of the time integration adds one
        reduction per segment; ``0`` adds none.
    * - ``flume.check_file``
      - string
@@ -200,9 +201,9 @@ gives it another type (:doc:`theory/Boundaries`).
      - ``wall``; ``outflow`` (water leaves and does not enter,
        :ref:`sec:Outflow`); ``zero_gradient`` (water leaves or enters as
        the flow at the side carries it, with no bound on what enters,
-       :ref:`sec:ZeroGradient`); or ``discharge`` (an inflow hydrograph,
-       :ref:`sec:Inflow`). Any other value stops the run; ``stage`` is
-       reserved.
+       :ref:`sec:ZeroGradient`); ``discharge`` (an inflow hydrograph,
+       :ref:`sec:Inflow`); or ``stage`` (a prescribed water level,
+       :ref:`sec:Stage`). Any other value stops the run.
    * - ``flume.bc.<name>.range``
      - 2 reals
      - whole side
@@ -210,6 +211,14 @@ gives it another type (:doc:`theory/Boundaries`).
        segment takes the boundary cells whose centre is at the first value
        or above and below the second: at least one, and no cell in two
        segments.
+   * - ``flume.bc.<name>.level``
+     - real
+     - none
+     - Water surface elevation of a ``stage`` segment, m, on the datum of
+       the bed, for the whole run. From -1e5 to 1e5; a level at or
+       below the bed lets the water fall freely off the side. Only with
+       ``stage``, which needs this key or ``flume.bc.<name>.file``, not
+       both.
    * - ``flume.bc.<name>.file``
      - string
      - required for ``discharge``
@@ -217,13 +226,18 @@ gives it another type (:doc:`theory/Boundaries`).
        discharge in m3/s (>= 0), the times strictly increasing; ``#``
        starts a comment (:ref:`sec:HydrographFiles`). The discharge is
        spread evenly over the width of the segment. Before the first time it is the first discharge, after
-       the last the last. Only with ``discharge``; not empty.
+       the last the last. For a ``stage`` segment, in place of
+       ``flume.bc.<name>.level``: lines of a time in s and a surface
+       elevation in m, from -1e5 to 1e5, under the same rules
+       (:ref:`sec:LevelFiles`). Only with ``discharge`` or ``stage``; not
+       empty.
    * - ``flume.bc.<name>.interpolation``
      - string
      - ``linear``
-     - ``linear`` interpolates the discharge in time between the entries;
-       ``step`` holds each discharge until the next time. Only with
-       ``discharge``. The default differs from that of
+     - ``linear`` interpolates the discharge or the level in time between
+       the entries; ``step`` holds each value until the next time. Only
+       with ``flume.bc.<name>.file``, so with ``discharge`` or with a
+       ``stage`` segment that reads a file. The default differs from that of
        ``flume.rain.interpolation``: hydrographs are usually given as
        points of a continuous curve.
 

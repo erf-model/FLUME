@@ -292,7 +292,8 @@ read_inputs (const amrex::Geometry* host_grid)
     const auto defer = [&needs] (const std::string& msg) { if (needs.empty()) { needs = msg; } };
 
     // bc.segments and bc.<name>.side, .type, .range (and .file and
-    // .interpolation with type = discharge): segments of the sides that are
+    // .interpolation with type = discharge; .level, or .file and
+    // .interpolation, with type = stage): segments of the sides that are
     // not periodic, each with its own type. Checked here against
     // the grid: on a side that is not periodic, inside it, holding at least
     // one cell centre, not overlapping another segment.
@@ -324,8 +325,8 @@ read_inputs (const amrex::Geometry* host_grid)
             if (!has_side || !has_type) {
                 defer(!has_side ? "flume." + key + "side is required: xlo, xhi, ylo or yhi"
                                 : "flume." + key + "type is required: wall, outflow,"
-                                  " zero_gradient or discharge");
-                for (const char* k : {"range", "file", "interpolation"}) {
+                                  " zero_gradient, discharge or stage");
+                for (const char* k : {"range", "file", "interpolation", "level"}) {
                     static_cast<void>(pp.contains(key + k));
                 }
                 continue;
@@ -357,31 +358,57 @@ read_inputs (const amrex::Geometry* host_grid)
             } else if (type == "discharge") {
                 seg.type = BoundaryType::discharge;
             } else if (type == "stage") {
-                amrex::Abort("flume." + key + "type = stage is reserved for a later version (a"
-                             " prescribed water level from a time series) and is not available"
-                             " yet: use wall, outflow, zero_gradient or discharge");
+                seg.type = BoundaryType::stage;
             } else {
-                amrex::Abort("flume." + key + "type must be wall, outflow, zero_gradient or"
-                             " discharge; it is " + type);
+                amrex::Abort("flume." + key + "type must be wall, outflow, zero_gradient,"
+                             " discharge or stage; it is " + type);
             }
 
-            // file and interpolation: the hydrograph of a discharge segment.
+            // file and interpolation: the hydrograph of a discharge segment,
+            // or the water level of a stage segment, which takes one value
+            // (level) in place of the file.
             const bool inflow = seg.type == BoundaryType::discharge;
+            const bool stage = seg.type == BoundaryType::stage;
             const bool file = query_file(pp, key + "file", seg.file,
-                                         "a hydrograph file (a time in s and a discharge in m3/s"
-                                         " per line)");
+                                         stage ? "a file of the water level (a time in s and a"
+                                                 " surface elevation in m per line)"
+                                               : "a hydrograph file (a time in s and a discharge"
+                                                 " in m3/s per line)");
             if (inflow && !file) {
                 defer("flume." + key + "type = discharge needs flume." + key + "file: lines of a"
                       " time in s and a discharge in m3/s");
             }
-            if (!inflow && file) {
-                defer("flume." + key + "file is read only with flume." + key + "type = discharge");
+            if (!inflow && !stage && file) {
+                defer("flume." + key + "file is read only with flume." + key
+                      + "type = discharge or stage");
+            }
+            // level: the surface elevation of a stage segment, of either
+            // sign, when it does not change in time.
+            const bool level = query_finite(pp, key + "level", seg.level);
+            if (level && stage && !(std::abs(seg.level) <= stage_level_max)) {
+                amrex::Abort("flume." + key + "level must be from -1e5 to 1e5 m; it is "
+                             + all_digits(seg.level));
+            }
+            if (level && !stage) {
+                defer("flume." + key + "level is read only with flume." + key + "type = stage");
+            }
+            if (stage && level && file) {
+                defer("flume." + key + "level and flume." + key + "file are both given: a stage"
+                      " segment takes one of them, a surface elevation in m or a file of it");
+            }
+            if (stage && !level && !file) {
+                defer("flume." + key + "type = stage needs flume." + key + "level, a surface"
+                      " elevation in m, or flume." + key + "file: lines of a time in s and a"
+                      " surface elevation in m");
             }
             // The type is checked before the value: on another type the
             // key itself is the fault, whatever its value.
-            if (pp.contains(key + "interpolation") && !inflow) {
+            if (pp.contains(key + "interpolation") && !inflow && !stage) {
                 defer("flume." + key + "interpolation is read only with flume." + key
-                      + "type = discharge");
+                      + "type = discharge or stage");
+            } else if (pp.contains(key + "interpolation") && stage && !file) {
+                defer("flume." + key + "interpolation is read only with flume." + key
+                      + "file: flume." + key + "level does not change in time");
             } else if (pp.contains(key + "interpolation")) {
                 require_count(pp, key + "interpolation", 1);
                 std::string v;
@@ -568,6 +595,19 @@ read_inputs (const amrex::Geometry* host_grid)
     // the scheme loses its order above half the first-order bound.
     if (in.order == 2 && !(in.cfl <= amrex::Real(0.5))) {
         amrex::Abort("flume.cfl must be <= 0.5 with flume.order = 2; it is " + all_digits(in.cfl));
+    }
+    // A stage segment writes the ghost cells of its side after the sides are
+    // filled. With fewer cells across the side than ghost layers, a wall on
+    // the far side mirrors those ghost cells before they are written, and
+    // water would pass the wall uncounted.
+    for (const auto& seg : in.bc_segments) {
+        if (seg.type == BoundaryType::stage && in.n_cell[seg.direction] < in.order) {
+            amrex::Abort("flume.bc." + seg.name + ".type = stage needs at least "
+                         + std::to_string(in.order) + " cells across its side with flume.order = "
+                         + std::to_string(in.order) + "; flume.n_cell is "
+                         + std::to_string(in.n_cell[seg.direction]) + " in "
+                         + (seg.direction == 0 ? "x" : "y"));
+        }
     }
 
     // gravity: optional, one finite real > 0

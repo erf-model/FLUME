@@ -192,7 +192,7 @@ overwritten (plotfiles are renamed instead), except on a restart
 (:ref:`sec:Restart`). At the end the run prints the
 last line as ``FLUME: water balance (m3): ...``. Each line holds, in m\ :sup:`3` and summed from the start of the run,
 the water on the surface, the water each source has added or removed, the
-water that has left through each outflow or zero-gradient segment, the water that has
+water that has left through each outflow, zero-gradient or stage segment, the water that has
 entered through each discharge segment, and the residual of the
 balance (:doc:`theory/WaterBalance`). The header names the columns:
 
@@ -239,10 +239,11 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
    * - ``out_<segment>``
-     - Water that has left through ``outflow`` or ``zero_gradient``
-       segment ``<segment>``. That of an ``outflow`` segment never falls;
-       that of a ``zero_gradient`` segment falls while water enters, and is
-       below 0 where more has come in than gone out.
+     - Water that has left through ``outflow``, ``zero_gradient`` or
+       ``stage`` segment ``<segment>``. That of an ``outflow`` segment
+       never falls; that of a ``zero_gradient`` or ``stage`` segment falls
+       while water enters, and is below 0 where more has come in than gone
+       out.
    * - ``in_<segment>``
      - Water that has entered through discharge segment ``<segment>``: the
        integral of its hydrograph from the start, to round-off.
@@ -253,7 +254,7 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
 The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the columns that
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
-A domain without outflow, zero-gradient or discharge segments, rain,
+A domain without outflow, zero-gradient, stage or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets or
 evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
@@ -333,8 +334,8 @@ The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
 columns (rain, interception, inflows, infiltration, drain inlets,
-evaporation, outflow, zero-gradient and discharge segments),
-outflow, zero-gradient or discharge segments on other faces, gauges in other cells, drain inlets with another
+evaporation, outflow, zero-gradient, stage and discharge segments),
+outflow, zero-gradient, stage or discharge segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
 inlets in them; the name of the file may change, but a ``location`` in
@@ -347,7 +348,8 @@ another version, one with a key given twice, and a state that is not finite
 in some cell. Other inputs, such as the CFL number, the Manning coefficient
 (between values above 0; a change to or from 0 changes the list of sources),
 ``flume.bed.continue_slope`` (which sets the bed outside the domain), a
-segment changed from ``outflow`` to ``zero_gradient`` or back,
+segment changed between ``outflow``, ``zero_gradient`` and ``stage``,
+the level, level file and interpolation of a stage segment,
 ``flume.dry_depth``, the rain (its rate, its file, or one type in place of
 another; only ``none`` changes the list of sources), the capacity of the
 canopy, the soil parameters of the infiltration model (conductivity, suction

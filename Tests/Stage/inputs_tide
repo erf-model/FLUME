@@ -1,0 +1,28 @@
+# A tide in a channel closed at the far end: 240 x 2 cells of 2.5 x 5 m,
+# periodic in y, a flat bed at 0 m, no friction, water 10 m deep at rest, to
+# 300 s. Segment sea on side xlo takes the level of tide.txt (named by the
+# tests): 10 m + 1 mm sin(2 pi t / 60 s). The wave is 594 m long and the
+# channel 600 m: it reaches the wall at 60.6 s and is back at the side at
+# 121 s. Three gauges, written every step. Second order unless a test says
+# otherwise.
+flume.n_cell        = 240 2
+flume.prob_hi       = 600.0 10.0
+flume.periodic      = 0 1
+flume.max_grid_size = 64
+flume.plot_file     = tide
+flume.plot_int      = 100000
+flume.log_int       = 1
+flume.stop_time     = 300.0
+flume.order         = 2
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 10.0
+
+flume.bc.segments = sea
+flume.bc.sea.side = xlo
+flume.bc.sea.type = stage
+
+flume.gauges.names         = near mid wall
+flume.gauges.near.location = 1.25 2.5
+flume.gauges.mid.location  = 301.25 2.5
+flume.gauges.wall.location = 598.75 2.5

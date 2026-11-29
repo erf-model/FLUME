@@ -753,6 +753,153 @@ water that has entered by 300 s equals the integral of each hydrograph:
 The difference is that of the stored water from 800 m\ :sup:`3` plus the
 two integrals. The steps do not land on the times of the files.
 
+Prescribed level
+----------------
+
+Stage segments (:ref:`sec:Stage`, ``Tests/Stage``), with :math:`g` = 9.81
+m/s\ :sup:`2`, in double precision.
+
+* **At rest.** A bed of 100 m by 60 m that rises by 1 cm per metre with
+  0.05 m of noise, under a surface at 0.3 m, so partly dry, with three stage
+  segments at 0.3 m (one of them on the dry side, above the level). After
+  200 steps on 3 ranks the depth has changed by at most 5.6e-17 m and the
+  largest discharge is 9.1e-16 m\ :sup:`2`/s at both orders; the segment
+  columns of the water balance hold at most 1.7e-13 m\ :sup:`3`.
+* **Fill.** A dry channel of 100 m by 16 m that rises by 0.5 cm per metre
+  with 0.02 m of noise, :math:`n` = 0.1 s/m\ :sup:`1/3`, and a stage segment
+  at 0.3 m on 8 m of the lower end. At 3000 s the water is level at 0.3 m
+  wherever the bed is below it, :math:`\sum \max(\eta - z, 0) \, A` =
+  144.3734 m\ :sup:`3`: the largest depth error is 8.5e-9 m at first order
+  and 7.0e-8 m at second, and the water that entered equals the water
+  stored. **Drain:** the same channel flat, with 0.5 m of water, drains to
+  the level within 5.6e-7 m and 2.0e-5 m.
+* **Riemann problems.** A flat channel of 200 m in cells of 1 m, without
+  friction, with still water of depth :math:`h_0` = 1 m (:math:`c_0 =
+  \sqrt{g h_0}`) and a level set at the start. The exact solution next to
+  the side is a state of depth :math:`h_g` and velocity
+  :math:`2 (c_0 - c_g)` out of the domain behind a rarefaction (level
+  0.7 m); a state of depth :math:`h_g` behind a bore that satisfies the jump
+  conditions (level 1.5 m); the critical point of the rarefaction,
+  :math:`c_s = 2 c_0 / 3`, depth 4/9 m and discharge
+  :math:`\tfrac{8}{27} h_0 c_0` = 0.928 m\ :sup:`2`/s, for a level below
+  it (0.2 m and -1 m, a free overfall). Onto a dry bed (level 0.5 m) the
+  side holds :math:`h_g` at its critical speed and a rarefaction runs to
+  the dry front, :math:`c = c_g - x / (3 t)`. Compared at 20 s; the volume
+  is that of the column ``out_sea`` against the integral of the exact
+  discharge at the side.
+
+.. list-table:: Stage channel at 20 s: largest relative error
+   :header-rows: 1
+   :widths: 28 12 12 12 12 12 12
+
+   * - Run
+     - Depth, order 1
+     - Discharge, order 1
+     - Volume, order 1
+     - Depth, order 2
+     - Discharge, order 2
+     - Volume, order 2
+   * - Rarefaction, first 20 m
+     - 1.3e-3
+     - 5.1e-3
+     - 5.4e-3
+     - 1.1e-4
+     - 5.4e-4
+     - 1.7e-3
+   * - Bore, first 40 m
+     - 5.6e-4
+     - 2.8e-3
+     - 1.0e-2
+     - 1.4e-4
+     - 6.5e-4
+     - 5.1e-3
+   * - Overfall, first 40 m
+     - 1.36e-2
+     - 2.14e-2
+     - 4.2e-3
+     - 2.4e-3
+     - 4.2e-3
+     - 2.6e-3
+   * - Dry bed, first 100 m
+     - 2.3e-2
+     - 2.7e-2
+     - 1e-15
+     - 5.5e-3
+     - 1.05e-2
+     - 1e-15
+
+The bore volume is too large by the start-up overshoot of
+:ref:`sec:Stage`; the other three sides give the same numbers as the first.
+Water that leaves at 6 m/s in 1 m of water (Froude number 1.9), fed from
+the far end, stays uniform to round-off under a level below the bed and under levels
+of 1.5 m and 2 m, both below its conjugate depth of 2.26 m, at both orders. Under a level of 2.5 m a jump runs up the
+channel at 0.551 m/s with the depth of the level behind it; at 20 s, over
+the first 8 m, the depth is within 1.3e-3, the discharge within 4.6e-3 and
+the volume within 1.0e-2 at first order, and within 8.6e-3, 2.1e-2 and
+5.8e-3 at second order, where the slow jump leaves ripples behind it.
+With the water moving along the side at 1 m/s, the bore run keeps the depth
+within 4.0e-4 and the discharge along the side behind the bore within 6.0e-4
+m\ :sup:`2`/s of zero. A level that starts below the bed and steps to
+0.5 m at 10 s (a file, held between entries) gives the dry-bed solution
+20 s later within 6.1e-3 in the depth and 1.2e-2 in the discharge.
+
+* **Tide.** A channel of 600 m, 10 m deep, flat and without friction,
+  closed by a wall at its far end. The level at the open end is
+  :math:`\eta = H + a \sin(2 \pi t / T)`, :math:`H` = 10 m, :math:`a` =
+  1 mm, :math:`T` = 60 s, from a file with an entry each second. In the
+  linear limit the wave travels at :math:`c = \sqrt{g H}` = 9.905 m/s
+  (wavelength 594 m), is reflected by the wall and again by the level,
+  with a change of sign there:
+
+  .. math::
+
+     \eta(x, t) - H = F\!\left(t - \frac{x}{c}\right)
+                      + F\!\left(t - \frac{2D - x}{c}\right) , \qquad
+     F(t) = \sum_{n \ge 0} (-1)^n f\!\left(t - \frac{2 n D}{c}\right) ,
+
+  with :math:`D` the length of the channel, :math:`f(t) = a \sin(2 \pi t /
+  T)` for :math:`t \ge 0` and 0 before. The surface at three gauges, at
+  every step to 300 s (2.5 passages of the channel and back), is compared
+  with it; the error is the root mean square over the run divided by
+  :math:`a`. The time by which the computed surface is late, from a
+  least-squares fit of a shift, is 2.1e-3 s at the middle gauge and
+  5.1e-3 s at the wall (the step is 0.084 s). At the gauge in the first
+  cell it is 0.077 s, most of a step: the boundary cell is first-order
+  accurate, and that gauge is left out of the check of the time. The volume that entered is compared with :math:`W H
+  \int_0^{t} (c / H) \left( F(\tau) - F(\tau - 2D/c) \right) d\tau`,
+  :math:`W` the width.
+
+.. list-table:: Tide in a closed channel at 300 s: error of the surface relative to the amplitude, and of the volume relative to :math:`W c a T / (2 \pi)`
+   :header-rows: 1
+   :widths: 32 17 17 17 17
+
+   * - Run
+     - Open end
+     - Middle
+     - Wall
+     - Volume
+   * - Order 2, cells of 2.5 m
+     - 6.7e-3
+     - 6.5e-3
+     - 8.2e-3
+     - 2.8e-3
+   * - Order 2, cells of 5 m
+     - 1.4e-2
+     - 1.6e-2
+     - 2.0e-2
+     - 1.1e-2
+   * - Order 1, cells of 2.5 m
+     - 1.0e-2
+     - 8.5e-2
+     - 1.1e-1
+     - 1.8e-1
+
+At second order the error of the surface halves with the cell size: the boundary cell
+is first-order accurate. The first-order scheme damps the wave as it
+travels, so its error grows from the open end to the wall. A restart of the tide run at step 600, on
+the same ranks and on another number, gives every plotfile to the last
+bit.
+
 Rasters
 -------
 

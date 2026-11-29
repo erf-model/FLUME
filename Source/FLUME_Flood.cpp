@@ -172,6 +172,7 @@ Flood::build ()
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
                              m_buildings.ok() ? &m_buildings : nullptr);
     m_inflow = std::make_unique<Inflow>(in, m_geom);
+    m_stage = std::make_unique<Stage>(in, m_geom);
     m_balance = std::make_unique<WaterBalance>(in, m_geom);
     if (in.flood_maps == 1) { m_maps = std::make_unique<FloodMaps>(in, m_ba, m_dm); }
     m_gauges = std::make_unique<Gauges>(in, m_geom);
@@ -202,10 +203,11 @@ Flood::check_state () const
 }
 
 void
-Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end)
+Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double time_bc)
 {
     // The update leaves the ghost cells of the state out of date.
     m_boundary.fill_state(m_state);
+    if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, time_bc); }
     if (m_in.order == 2) {
         compute_fluxes_second_order(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth);
     } else {
@@ -247,6 +249,19 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
         }
         rate = std::max(rate, m_inflow->max_rate(m_state, m_time, m_time + dt_max));
     }
+    // The states outside the stage segments take part in the same way, with
+    // the lowest and the highest level up to then. A level above the bed of
+    // a boundary cell makes the domain wet.
+    if (!m_stage->empty()) {
+        if (rate > amrex::Real(0.0)) {
+            dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate));
+        }
+        // A step that lands on a target time may be longer than dt_max by
+        // the landing tolerance, and the second stage takes the level at
+        // its end: the span is widened to hold that time.
+        rate = std::max(rate, m_stage->max_rate(m_state, m_bed, m_time,
+                                                m_time + dt_max * (1.0 + 2.0e-6)));
+    }
     dry = !(rate > amrex::Real(0.0));
     if (!dry) { dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate)); }
     // The largest rain rate over that span bounds the rain of the step, which
@@ -266,8 +281,9 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
     } else if (dry) {
         if (!target.has_value() && !m_in.max_dt.has_value()) {
             amrex::Abort("No cell has a wave speed above zero (no depth is above flume.dry_depth),"
-                         " and no rain falls and no water enters through a discharge segment"
-                         " or an inflow (flume.inflows.names) from this time on, so nothing"
+                         " and no rain falls and no water enters through a discharge segment,"
+                         " a stage segment or an inflow (flume.inflows.names) from this time on,"
+                         " so nothing"
                          " sets the time step: set flume.stop_time or flume.max_dt");
         }
         // To the target time, or a step of flume.max_dt.
@@ -367,14 +383,15 @@ Flood::step_to (const std::optional<double>& target)
             // uses it, for the outflow of the balance.
             const double half = 0.5 * static_cast<double>(dt_real);
             amrex::MultiFab::Copy(m_state_old, m_state, 0, 0, State::ncomp, 0);
-            advance_stage(dt_real, half, time_end);
+            advance_stage(dt_real, half, time_end, m_time);
             // The second stage does not start from a state that a step
-            // would stop on.
+            // would stop on. It is at the end of the step: the stage
+            // segments take their level there.
             check_state();
-            advance_stage(dt_real, half, time_end);
+            advance_stage(dt_real, half, time_end, time_end);
             average_with(m_state, m_state_old, m_in.dry_depth);
         } else {
-            advance_stage(dt_real, static_cast<double>(dt_real), time_end);
+            advance_stage(dt_real, static_cast<double>(dt_real), time_end, m_time);
         }
     } else {
         // Every cell is dry: zero its discharges, as a step with fluxes
