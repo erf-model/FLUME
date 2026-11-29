@@ -350,7 +350,8 @@ in some cell. Other inputs, such as the CFL number, the Manning coefficient
 ``flume.bed.continue_slope`` (which sets the bed outside the domain), a
 segment changed between ``outflow``, ``zero_gradient`` and ``stage``,
 the level, level file and interpolation of a stage segment,
-``flume.dry_depth``, the rain (its rate, its file, or one type in place of
+``flume.dry_depth``, ``flume.skip_dry_cells`` (which changes no result),
+the rain (its rate, its file, or one type in place of
 another; only ``none`` changes the list of sources), the capacity of the
 canopy, the soil parameters of the infiltration model (conductivity, suction
 and deficit, or the curve number and ``flume.infiltration.cn.ia_ratio``),

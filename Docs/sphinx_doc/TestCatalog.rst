@@ -344,6 +344,41 @@ forms (:doc:`Verification`) and by ``check_balance.py``.
      - A restart of the tide run gives every plotfile to the last bit,
        and the log byte for byte on the same ranks.
 
+Dry cells in the step
+---------------------
+
+Decks in ``Tests/DryCells`` and of other folders. Each name is a pair:
+``<name>_all`` runs with ``flume.skip_dry_cells = 0`` and is checked as the
+test it is taken from; ``<name>`` runs with the default and is compared with
+it by ``check_same.py``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``dry_cells_town_order1``, ``_order2``
+     - A dry town with a discharge, a stage and an outflow segment on 5
+       ranks: plotfiles and log the same byte for byte, 40 m\ :sup:`3`
+       entered, at least 400 dry and 400 wet cells at the end.
+   * - ``dry_cells_town_one_box``
+     - The same on one rank and one box, at second order.
+   * - ``dry_cells_film_order1``, ``_order2``
+     - Rain and a dry depth of 5 mm: at least 400 cells hold a film that
+       counts as dry.
+   * - ``dry_cells_bowl_order1``, ``_order2``
+     - Half a period of the planar surface in the bowl on 3 ranks: a
+       shoreline that moves in every step.
+   * - ``dry_cells_streets_order1``, ``_order2``
+     - The dam break through streets on 2 ranks.
+   * - ``dry_cells_column_order1``, ``_order2``
+     - The draining column on 3 ranks, where the outflow limit scales the
+       fluxes.
+   * - ``abort_skip_dry_cells_two``, ``_negative``, ``_two_values``
+     - ``flume.skip_dry_cells`` other than 0 or 1, or with two values,
+       stops the run.
+
 Rasters
 -------
 

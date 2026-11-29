@@ -208,24 +208,25 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     // The update leaves the ghost cells of the state out of date.
     m_boundary.fill_state(m_state);
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, time_bc); }
+    const bool skip = m_in.skip_dry_cells != 0;
     if (m_in.order == 2) {
-        compute_fluxes_second_order(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth);
+        compute_fluxes_second_order(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
     } else {
-        compute_fluxes(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth);
+        compute_fluxes(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
     }
     // Before the outflow limit, which leaves water that enters as it is.
     if (!m_inflow->empty()) {
         m_inflow->set_fluxes(m_flux, m_state, m_time, time_end, static_cast<double>(dt));
     }
-    limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt);
+    limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip);
     m_balance->add_outflow(m_flux, dt_weight);
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, m_bed, m_in.gravity,
-                                        m_in.dry_depth);
+                                        m_in.dry_depth, skip);
     } else {
-        compute_bed_source(m_bed_source, m_state, m_bed, m_in.gravity, m_in.dry_depth);
+        compute_bed_source(m_bed_source, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
     }
-    update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt);
+    update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip);
 }
 
 double

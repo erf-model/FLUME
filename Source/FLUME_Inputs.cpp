@@ -622,6 +622,9 @@ read_inputs (const amrex::Geometry* host_grid)
         amrex::Abort("flume.dry_depth must be >= 0; it is " + all_digits(in.dry_depth));
     }
 
+    // skip_dry_cells: optional, 0 or 1
+    query_int(pp, "skip_dry_cells", 0, 1, in.skip_dry_cells);
+
     // flood_maps: optional, 0 or 1; flood_maps.arrival_depth: optional,
     // finite, >= dry_depth (a shallower cell is dry, with speed 0), needs
     // flood_maps = 1, default dry_depth

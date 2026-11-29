@@ -8,6 +8,27 @@
 
 namespace flume {
 
+/*
+ * `skip_dry` (flume.skip_dry_cells), the last argument of the kernels below,
+ * leaves out arithmetic whose result is known. It does not change a result:
+ *
+ *  - a face between two cells whose depth is from 0 to `dry_depth` has the
+ *    flux zero (face_depths gives both sides no depth, and a dry cell is not
+ *    reconstructed): compute_fluxes writes the zeros without the solver;
+ *  - such a cell has the bed-slope term zero: compute_bed_source writes it;
+ *  - a flux times a factor of exactly 1 is the flux: limit_outflow leaves it;
+ *  - a cell whose new depth is at or below `dry_depth` ends with no momentum
+ *    whatever its momentum fluxes are: update_state does not read them.
+ *
+ * A negative depth, or one that is not finite, does not make a face or a
+ * bed-slope term skipped, and the new depth of every cell is computed in
+ * full, so the check of the state sees what it saw before. A cell whose new
+ * depth is negative ends with no momentum either way. Where invalid
+ * operations trap, a momentum flux that is not finite no longer traps in a
+ * cell that ends dry. With `skip_dry` false every face and every cell goes
+ * through the full arithmetic (Tests/DryCells compares the two).
+ */
+
 /**
  * HLLC flux on every face of every box, in x (flux[0]) and y (flux[1]).
  *
@@ -20,7 +41,8 @@ namespace flume {
  * of the state: mass, x momentum, y momentum.
  */
 void compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
-                     const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth);
+                     const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
+                     bool skip_dry);
 
 /**
  * As compute_fluxes, second order in space: each face takes the two cells
@@ -31,7 +53,7 @@ void compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiF
  */
 void compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux,
                                   const amrex::MultiFab& state, const amrex::MultiFab& bed,
-                                  amrex::Real gravity, amrex::Real dry_depth);
+                                  amrex::Real gravity, amrex::Real dry_depth, bool skip_dry);
 
 /**
  * Scale the fluxes so that no cell gives away more water in the step `dt`
@@ -49,7 +71,8 @@ void compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux,
  * boxes of `state`. The ghost cells of `state` are not read.
  */
 void limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
-                    const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt);
+                    const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt,
+                    bool skip_dry);
 
 /**
  * Bed-slope term of the hydrostatic reconstruction in every valid cell:
@@ -62,7 +85,8 @@ void limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& fac
  * cells. `state` and `bed` need one layer of filled ghost cells.
  */
 void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
-                         const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth);
+                         const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
+                         bool skip_dry);
 
 /**
  * As compute_bed_source, for compute_fluxes_second_order:
@@ -79,7 +103,7 @@ void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
  */
 void compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed, amrex::Real gravity,
-                                      amrex::Real dry_depth);
+                                      amrex::Real dry_depth, bool skip_dry);
 
 /**
  * One forward-Euler step of the valid cells:
@@ -96,7 +120,7 @@ void compute_bed_source_second_order (amrex::MultiFab& source, const amrex::Mult
  */
 void update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& flux,
                    const amrex::MultiFab& source, const amrex::Geometry& geom,
-                   amrex::Real dry_depth, amrex::Real dt);
+                   amrex::Real dry_depth, amrex::Real dt, bool skip_dry);
 
 /**
  * Last part of the two-stage step: the valid cells of `state` (the result of

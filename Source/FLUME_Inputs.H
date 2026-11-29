@@ -256,6 +256,10 @@ struct Inputs
     //! Depth at or below which a cell, or the depth a cell presents to a
     //! face, counts as dry, m (flume.dry_depth; default 1e-6; finite, >= 0)
     amrex::Real dry_depth = amrex::Real(1.0e-6);
+    //! Whether the step leaves out the arithmetic of faces and cells that
+    //! hold no water, with the same results
+    //! (flume.skip_dry_cells; default 1; 0 or 1)
+    int skip_dry_cells = 1;
 
     //! Manning coefficient of the bed, s/m^(1/3) (flume.friction.manning;
     //! default 0: no friction; finite, >= 0). The same in every cell.
