@@ -1,0 +1,29 @@
+# A dry town with three open sides: the streets domain of
+# Tests/Raster/inputs_streets (40 x 40 cells of 1 m on [0, 40]^2 m in 9 boxes
+# of up to 16 x 16; flat bed, blocks of 4 x 4 m, 3 to 8 m high, with 4 m
+# streets east of x = 12 m). The bed (flume.bed.file), the buildings
+# (flume.buildings.file) and the hydrograph of the segment `north` are given
+# on the command line by Tests/DryCells/DryCellsTests.cmake. 2 m3/s enter
+# over 8 m of the side y = 40 m, west of the blocks; the level 0.15 m is held
+# on the side x = 40 m; the side y = 0 lets water out west of the blocks.
+# Every cell is dry at the start and the roofs stay dry. Some tests add rain
+# and a larger flume.dry_depth.
+flume.n_cell        = 40 40
+flume.prob_hi       = 40.0 40.0
+flume.max_grid_size = 16
+flume.plot_file     = town
+flume.plot_int      = 50
+flume.stop_time     = 20.0
+
+flume.friction.manning = 0.02
+
+flume.bc.segments    = south north east
+flume.bc.south.side  = ylo
+flume.bc.south.type  = outflow
+flume.bc.south.range = 0 12
+flume.bc.north.side  = yhi
+flume.bc.north.type  = discharge
+flume.bc.north.range = 0 8
+flume.bc.east.side   = xhi
+flume.bc.east.type   = stage
+flume.bc.east.level  = 0.15

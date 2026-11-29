@@ -916,3 +916,16 @@ Decomposition
 Runs on 1, 2 and 4 ranks, in boxes down to one cell wide, give the same
 cells. An outflow side given as one segment or as two that meet inside a box
 gives plotfiles identical to the last bit.
+
+Dry cells in the step
+---------------------
+
+``flume.skip_dry_cells`` (:ref:`sec:SkipDryCells`, ``Tests/DryCells``) is
+checked by running each of five cases with 0 and with 1 on the same ranks
+and boxes, at both orders: a dry town with a discharge, a stage and an
+outflow segment (5 ranks, 9 boxes, and at second order also 1 rank and 1
+box); the same town under rain with a film below the dry depth; the planar surface in a bowl for half a period (3 ranks); the dam
+break through streets (2 ranks); and the draining column, where the outflow
+limit acts (3 ranks). Every plotfile and the water-balance log are the same
+byte for byte. At the end of the runs 16 to 79 % of the cells are dry, so
+both the skipped and the computed branches are taken.

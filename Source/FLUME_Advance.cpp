@@ -12,9 +12,25 @@
 
 namespace flume {
 
+namespace {
+
+/**
+ * Whether a cell of depth `h` holds no water for the step: 0 <= h <=
+ * `dry_depth`. A depth below zero or one that is not a number is not counted:
+ * such a cell takes the full arithmetic.
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE bool
+holds_no_water (amrex::Real h, amrex::Real dry_depth) noexcept
+{
+    return h >= amrex::Real(0.0) && h <= dry_depth;
+}
+
+} // namespace
+
 void
 compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
-                const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth)
+                const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
+                bool skip_dry)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -34,6 +50,14 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
                 const auto& a = s[box_no];
                 const amrex::Real hL = a(L, State::h);
                 const amrex::Real hR = a(R, State::h);
+                // Neither cell presents a depth to the face: face_depths
+                // gives zero on both sides and hllc_flux no flux.
+                if (skip_dry && holds_no_water(hL, dry_depth) && holds_no_water(hR, dry_depth)) {
+                    for (int n = 0; n < State::ncomp; ++n) {
+                        f[box_no](i, j, k, n) = amrex::Real(0.0);
+                    }
+                    return;
+                }
                 const amrex::Real zL = zb[box_no](L);
                 const amrex::Real zR = zb[box_no](R);
                 // The velocity of a dry cell is not defined: zero.
@@ -55,7 +79,7 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
 void
 compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                              const amrex::MultiFab& bed, amrex::Real gravity,
-                             amrex::Real dry_depth)
+                             amrex::Real dry_depth, bool skip_dry)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -71,6 +95,16 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
                 const amrex::IntVect L = R - e;
                 const auto& a = s[box_no];
                 const auto& z = zb[box_no];
+                // A cell that holds no water is not reconstructed and
+                // presents its own depth: with two of them, face_depths
+                // gives zero on both sides and hllc_flux no flux.
+                if (skip_dry && holds_no_water(a(L, State::h), dry_depth)
+                    && holds_no_water(a(R, State::h), dry_depth)) {
+                    for (int n = 0; n < State::ncomp; ++n) {
+                        f[box_no](i, j, k, n) = amrex::Real(0.0);
+                    }
+                    return;
+                }
                 // The high side of the cell below the face and the low side
                 // of the cell above it.
                 const CellSides lo = reconstruct(a, z, L, e, i_norm, i_tang, dry_depth);
@@ -90,7 +124,8 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
 
 void
 limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
-               const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt)
+               const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt,
+               bool skip_dry)
 {
     const amrex::Real dtdx = dt / geom.CellSize(0);
     const amrex::Real dtdy = dt / geom.CellSize(1);
@@ -142,6 +177,10 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
                 } else if (mass < amrex::Real(0.0)) {
                     scale = p[box_no](R);
                 }
+                // A product with 1 is the number itself: it need not be
+                // written. (A build that flushes subnormal numbers to zero
+                // would make of a subnormal flux a zero only in the product.)
+                if (skip_dry && scale == amrex::Real(1.0)) { return; }
                 for (int n = 0; n < State::ncomp; ++n) { f[box_no](R, n) *= scale; }
             });
     }
@@ -150,7 +189,8 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
 
 void
 compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
-                    const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth)
+                    const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
+                    bool skip_dry)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -162,6 +202,12 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
             const auto& a = s[box_no];
             const auto& z = zb[box_no];
             const amrex::Real h = a(i, j, k, State::h);
+            // The cell presents no depth to any of its four faces.
+            if (skip_dry && holds_no_water(h, dry_depth)) {
+                src[box_no](i, j, k, 0) = amrex::Real(0.0);
+                src[box_no](i, j, k, 1) = amrex::Real(0.0);
+                return;
+            }
             const amrex::Real zc = z(i, j, k);
             // The same calls as in compute_fluxes: low cell first.
             const amrex::Real h_xlo =
@@ -184,7 +230,7 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
 void
 compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                  const amrex::MultiFab& bed, amrex::Real gravity,
-                                 amrex::Real dry_depth)
+                                 amrex::Real dry_depth, bool skip_dry)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -200,6 +246,12 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
                 const amrex::IntVect c(i, j, k);
                 const auto& a = s[box_no];
                 const auto& z = zb[box_no];
+                // The cell is not reconstructed (its d_eta is zero) and
+                // presents no depth to its two faces.
+                if (skip_dry && holds_no_water(a(c, State::h), dry_depth)) {
+                    src[box_no](c, d) = amrex::Real(0.0);
+                    return;
+                }
                 const CellSides below = reconstruct(a, z, c - e, e, i_norm, i_tang, dry_depth);
                 const CellSides here = reconstruct(a, z, c, e, i_norm, i_tang, dry_depth);
                 const CellSides above = reconstruct(a, z, c + e, e, i_norm, i_tang, dry_depth);
@@ -223,7 +275,7 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
 void
 update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& flux,
               const amrex::MultiFab& source, const amrex::Geometry& geom,
-              amrex::Real dry_depth, amrex::Real dt)
+              amrex::Real dry_depth, amrex::Real dt, bool skip_dry)
 {
     const auto& s = state.arrays();
     const auto& sb = source.const_arrays();
@@ -242,18 +294,28 @@ update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& fl
             const auto& f = fx[box_no];
             const auto& g = fy[box_no];
             const amrex::Real h = a(i, j, k, State::h);
-            for (int n = 0; n < State::ncomp; ++n) {
-                a(i, j, k, n) -= dtdx * (f(i + 1, j, k, n) - f(i, j, k, n))
-                                 + dtdy * (g(i, j + 1, k, n) - g(i, j, k, n));
-            }
-            a(i, j, k, State::hu) += dtdx * sb[box_no](i, j, k, 0);
-            a(i, j, k, State::hv) += dtdy * sb[box_no](i, j, k, 1);
+            // The depth first: the momentum is not needed where it stays dry.
+            a(i, j, k, State::h) -= dtdx * (f(i + 1, j, k, State::h) - f(i, j, k, State::h))
+                                    + dtdy * (g(i, j + 1, k, State::h) - g(i, j, k, State::h));
             // The rounding of a cell that limit_outflow emptied. A depth
             // further below zero is left for the check of the state to stop.
             const amrex::Real h_new = a(i, j, k, State::h);
             if (h_new < amrex::Real(0.0) && h_new >= -round_off * h) {
                 a(i, j, k, State::h) = amrex::Real(0.0);
             }
+            // A cell that is dry after the step holds no momentum, whatever
+            // its momentum fluxes are: they are not read.
+            if (skip_dry && a(i, j, k, State::h) <= dry_depth) {
+                a(i, j, k, State::hu) = amrex::Real(0.0);
+                a(i, j, k, State::hv) = amrex::Real(0.0);
+                return;
+            }
+            for (int n = State::hu; n < State::ncomp; ++n) {
+                a(i, j, k, n) -= dtdx * (f(i + 1, j, k, n) - f(i, j, k, n))
+                                 + dtdy * (g(i, j + 1, k, n) - g(i, j, k, n));
+            }
+            a(i, j, k, State::hu) += dtdx * sb[box_no](i, j, k, 0);
+            a(i, j, k, State::hv) += dtdy * sb[box_no](i, j, k, 1);
             // A dry cell holds no momentum. A depth that is not finite is
             // kept for the check of the state (or stops here, where invalid
             // operations trap).

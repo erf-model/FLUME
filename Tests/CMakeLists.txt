@@ -1847,6 +1847,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Restart/RestartTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Inflow/InflowTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Outflow/OutflowTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Stage/StageTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/DryCells/DryCellsTests.cmake)
 # After the restart tests, whose function it uses.
 include(${CMAKE_CURRENT_SOURCE_DIR}/Drains/DrainsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/InflowSource/InflowSourceTests.cmake)
