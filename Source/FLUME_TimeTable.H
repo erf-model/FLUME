@@ -65,6 +65,18 @@ void read_time_table (const std::string& key, const std::string& path, const std
                       const std::string& unit, std::vector<double>& time,
                       std::vector<double>& value, bool any_sign = false);
 
+/**
+ * As read_time_table, for a table whose first column is not a time: lines of
+ * a `first` in `first_unit` (for example "surface elevation" and "m"),
+ * strictly increasing and of either sign, and a `quantity` in `unit`. The
+ * curve of a rating_curve segment (FLUME_RatingCurve.H) is such a table.
+ * Collective.
+ */
+void read_table (const std::string& key, const std::string& path, const std::string& first,
+                 const std::string& first_unit, const std::string& quantity,
+                 const std::string& unit, std::vector<double>& x, std::vector<double>& y,
+                 bool any_sign = false);
+
 } // namespace flume
 
 #endif

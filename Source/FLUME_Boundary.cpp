@@ -28,8 +28,9 @@ using Pieces = amrex::Array<amrex::Array<std::vector<Boundary::Piece>, 2>, 2>;
  * Fill the ghost layers outside every side that is not periodic, piece by
  * piece. Layer m (1 is next to the side) of a wall piece takes the m-th cell
  * inside, times `sign[d][n]` for component n at a side whose normal is
- * direction d. Every layer of a zero_gradient or a discharge piece takes the
- * boundary cell. So does an outflow piece, except, with `one_way` (the state),
+ * direction d. Every layer of a zero_gradient, a discharge, a stage, a
+ * normal_depth or a rating_curve piece takes the boundary cell. So does an
+ * outflow piece, except, with `one_way` (the state),
  * beside a boundary cell whose discharge along the normal points into the
  * domain: there its layers are filled as those of a wall, so the face carries
  * no water in. A discharge of exactly zero takes the copy, so still water
@@ -162,6 +163,8 @@ type_name (BoundaryType t)
     if (t == BoundaryType::zero_gradient) { return "zero_gradient"; }
     if (t == BoundaryType::discharge) { return "discharge"; }
     if (t == BoundaryType::stage) { return "stage"; }
+    if (t == BoundaryType::normal_depth) { return "normal_depth"; }
+    if (t == BoundaryType::rating_curve) { return "rating_curve"; }
     return "wall";
 }
 

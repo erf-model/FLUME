@@ -1,0 +1,6 @@
+# Rating curve for the outlet of inputs_channel (bed of the last cells at
+# 9.8005 m): surface elevation (m), discharge (m3/s). 2 m3/s near the level
+# of uniform flow.
+9.8    0.0
+10.77  2.0
+13.0   20.0

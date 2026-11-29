@@ -37,6 +37,14 @@ covers are walls.
      - Take the prescribed water level and a velocity that follows from the
        boundary cell, with the bed of the boundary cell. Water leaves or
        enters (:ref:`sec:Stage`).
+   * - ``normal_depth``
+     - Take the depth at which the flow of the boundary cell leaves as
+       uniform flow on a given slope, with the bed of the boundary cell.
+       Water leaves and does not enter (:ref:`sec:RatingCurve`).
+   * - ``rating_curve``
+     - Take the depth at which the segment passes the discharge of a curve
+       of surface elevation against discharge, with the bed of the boundary
+       cell. Water leaves and does not enter (:ref:`sec:RatingCurve`).
    * - periodic
      - Take the cell they cover.
 
@@ -383,6 +391,211 @@ enters and is below 0 when more has entered than left.
 * The ghost cells take the bed of the boundary cell, as for an ``outflow``
   segment. Steady flow down a sloping bed toward a stage segment has not
   been compared with a backwater curve.
+
+.. _sec:RatingCurve:
+
+Normal depth and rating curve
+-----------------------------
+
+Through a ``normal_depth`` or a ``rating_curve`` segment the water leaves by
+a law that ties the discharge to the depth at the side. Neither needs a
+level from outside: the level at the side follows from the flow that
+arrives. Both let water out and none in.
+
+**The law.** Let :math:`h_s` be the depth at a face of the segment and
+:math:`q(h_s)` (m\ :sup:`2`/s) the discharge per unit width that the law
+passes at that depth.
+
+* ``normal_depth``: uniform flow on the slope :math:`S`
+  (``flume.bc.<name>.slope``) by Manning's law,
+
+  .. math::
+
+     q(h_s) = \frac{\sqrt{S}}{n} \, h_s^{5/3} ,
+
+  with :math:`n` the Manning coefficient of the boundary cell
+  (:ref:`sec:Friction`). :math:`S` is the slope of the friction line at the
+  side. With the slope of the bed the channel runs out as if it went on
+  without change; a steeper :math:`S` draws the surface down towards the
+  side and a milder one backs it up. The run needs Manning friction, and
+  every boundary cell of the segment a coefficient above 0; it stops
+  otherwise.
+* ``rating_curve``: the segment as a whole passes the discharge
+  :math:`Q(e)` (m\ :sup:`3`/s) of its file (``flume.bc.<name>.file``,
+  :ref:`sec:RatingFiles`) for the surface elevation :math:`e` (m, on the
+  datum of the bed), linear between the lines of the file. A face whose
+  boundary cell has the bed :math:`z` holds the level :math:`e = z + h_s`
+  and passes
+
+  .. math::
+
+     q(h_s) = h_s \, \frac{Q(e)}{A(e)}, \qquad
+     A(e) = \sum_{j} \Delta s \, \max(e - z_j, 0) ,
+
+  with the sum over the boundary cells :math:`j` of the segment and
+  :math:`\Delta s` the cell size along the side. :math:`A` is the wet
+  section of the segment under the level :math:`e`, and :math:`Q / A` its
+  mean velocity.
+
+**Why this share.** Under one level :math:`e` along the segment the faces
+sum to :math:`\sum_j \Delta s \, (e - z_j) \, Q / A = Q(e)`: the segment
+passes the discharge of the curve. Each face takes the mean velocity of the
+section, so a deep face passes more than a shallow one and a face whose bed
+is above the level passes nothing. Where the level differs from face to
+face, each face reads the curve at its own level. On a level bed the sum is
+then between the values of the curve at the lowest and at the highest of
+them; on a section with several bed levels it need not be.
+
+**The state outside.** Let :math:`h` be the depth of a boundary cell,
+:math:`u_n` its velocity along the normal that points out of the domain,
+:math:`u_t` its velocity along the side, :math:`c = \sqrt{g h}` and
+:math:`R = u_n + 2c`, which the characteristic of speed :math:`u_n + c`
+carries to the side. The face state keeps :math:`R` and lies on the law:
+
+.. math::
+
+   u_s = R - 2 c_s, \qquad c_s = \sqrt{g h_s}, \qquad h_s \, u_s = q(h_s) .
+
+Along :math:`R` the discharge :math:`h_s u_s` rises from 0 at
+:math:`c_s = R / 2` to the critical discharge at :math:`c_s = R / 3`.
+Where :math:`q` rises with the depth (``normal_depth``, and a rating curve
+over a level bed) the two cross once for :math:`c_s` between :math:`R / 3`
+and :math:`R / 2`, and bisection on :math:`c_s` finds the crossing, with
+one halving for each bit of the mantissa. Where the share of a face falls
+as the level rises (see the limitations) there can be more than one
+crossing, and bisection finds one of them. The ghost cells then take the state of a ``stage`` segment whose
+level is :math:`z + h_s` (:ref:`sec:Stage`), on the bed of the boundary
+cell, with the discharge :math:`h_g u_t` along the side. Three cases
+replace the crossing:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 26 40
+
+   * - Case
+     - State outside
+     - Meaning
+   * - :math:`q` above the critical discharge at :math:`c_s = R / 3`
+     - :math:`c_s^2 / g`, :math:`c_s`, with :math:`c_s = R / 3`
+     - The law would draw more than the critical flow of the water that
+       arrives. The water falls freely off the side, as under a ``stage``
+       level below the critical depth.
+   * - :math:`q = 0` at :math:`c_s = R / 2`
+     - :math:`h`, :math:`-u_n`
+     - The level at which the water that arrives comes to rest,
+       :math:`R^2 / (4 g)` above the bed, is at or below the first
+       elevation of the curve: nothing leaves. Moving water whose surface
+       is below the first elevation passes once that level is above it;
+       water at rest is tested at its own depth. The ghost cells mirror the cells inside, layer by layer, as
+       at a wall: the mass flux of the face is zero at both orders, and
+       still water stays at rest to round-off.
+   * - A dry boundary cell, or :math:`R \le 0`
+     - dry
+     - There is no water to pass, or it moves away from the side faster
+       than twice its wave speed.
+
+Water that leaves faster than the waves passes the side under the rule of
+:ref:`sec:Stage`: the law does not act while :math:`h_s` is below the
+conjugate depth of that flow, and above it a jump moves into the domain.
+
+**One way.** The state outside lies on the invariant :math:`R` of the cell,
+and its velocity is never into the domain. Where the law holds a depth far
+above that of the cell (thin water that arrives faster than the law lets it
+leave, as the front of a flood on a dry bed), the two states are joined by
+a jump and not by the invariant, and the flux of the solver between them
+can point in. On the faces of these segments a mass flux that points in is
+therefore set to zero, with the flux of momentum along the side that it
+carries; the flux of momentum along the normal stays. Without this, 4e-3
+m\ :sup:`3` entered over 26 steps while a front of 1 m\ :sup:`2`/s reached
+a dry ``normal_depth`` segment at second order.
+
+The flux of a face is that of the solver between the cell and the state
+outside. It is the discharge of the law where the two are close, as in the
+steady states of :doc:`../Verification`. Where the depth held is far from
+that of the cell the flux differs from the law: it is zero where it would
+point in, and it is above the law while water draws back from the side.
+
+**In time.** The law depends on the state alone. Every stage of a step
+solves it again from the state of that stage, a checkpoint holds nothing
+for these segments, and a restart repeats the run.
+
+**The time step.** The step is bounded by the wave rate of the states
+outside, :math:`(|u_g| + c_g) / \Delta n + c_g / \Delta s`, as for a
+``stage`` segment. No water enters, so a dry domain with only these
+segments still needs ``flume.stop_time`` or ``flume.max_dt``.
+
+**Above the curve.** The run stops, with the level and the name of the
+file, when the level at which a rating curve is read at a face is above the
+last elevation of its file: the curve says nothing there. That level is the
+one the curve holds or, where the curve asks for more than the critical
+flow, the critical level of the water that arrives. The check is made once
+a step, when the time step is computed. Within a step, and for that
+check, the curve goes on above its last elevation with the slope of its
+last two lines.
+
+**The water balance.** The faces of both types are counted in the column
+``out_<name>`` (:ref:`sec:WaterBalanceLog`), which never falls.
+
+**Limitations.**
+
+* No water enters. Where the level outside can rise above the level
+  inside, a ``stage`` segment gives the backflow.
+* The law holds its depth on the bed of the boundary cell, whose centre is
+  half a cell up the slope from the face. On a sloping bed the level at
+  the side is therefore :math:`S \Delta n / 2` too high, and a steady
+  profile converges to that of the law at first order in the cell size, at
+  both orders of the scheme. In uniform flow on a slope of 0.001 at a
+  depth of 0.97 m the largest departure of the depth, in the boundary
+  cell, was 1.0e-3, 5.1e-4, 2.6e-4 and 1.3e-4 of the depth at first order
+  and 1.6e-3, 8.1e-4, 4.1e-4 and 2.0e-4 at second for cells of 2 m, 1 m,
+  0.5 m and 0.25 m. The offset is that of the side: the same channel with
+  periodic ends holds Manning's depth to 1e-15.
+* At second order the face takes the reconstructed state of the cell while
+  the law is solved from its mean. In a transient the discharge passed
+  then differs from the curve by a term proportional to the cell size: for
+  a basin of 20 m that drains through a curve the stored volume was off by
+  0.46 %, 0.22 % and 0.11 % of the volume that left for cells of 2 m, 1 m
+  and 0.5 m, against 0.07 %, 0.04 % and 0.02 % at first order. A uniform
+  steady state is not affected.
+* A rating curve is one relation for the whole segment, read at the level
+  of each face. It describes a section whose level is nearly the same from
+  face to face; a level that varies strongly along a side is given as
+  several segments with their own curves.
+* The share by the mean velocity of the section takes no account of the
+  friction of each face. A curve from a gauge fixes the total discharge,
+  not its distribution over the section.
+* On a section with several bed levels the discharge of a face,
+  :math:`(e - z) Q / A`, can fall as the level rises: where the level
+  passes the bed of higher cells the wet section grows faster than the
+  discharge of the curve, and the share of the faces below falls. The
+  state at such a face is then not unique, and its outflow can alternate
+  from step to step about the curve. The run prints a note at the start,
+  with the range of levels and the number of bed levels this holds for.
+  A curve whose discharge grows at least as fast as the wet section, or
+  one segment with its own curve for each bed level, avoids it.
+* In fast (supercritical) flow the law does not act, and the cell beside
+  the side behaves as beside any other outflow type: at second order on a
+  slope of 0.02 the last cell was 3.3 % deeper than the cells up the
+  channel, as beside a ``stage`` segment (3.1 % beside an ``outflow`` or a
+  ``zero_gradient`` segment). At first order every cell up to the side
+  had one depth, 0.77 % above that of Manning's law, with each of the
+  four types.
+* A ``normal_depth`` slope so mild that its depth is above the conjugate
+  depth of fast flow that arrives sends a jump into the domain. This is
+  what the law asks for. Only the arrival of a front on a dry bed has been
+  run (the face then passes nothing until the depth has risen); a steady
+  jump held by the law has not been tested.
+* In single precision the velocity outside, :math:`R - 2 c_s`, is the
+  difference of two numbers that are close in slow flow, and the discharge
+  of the state outside is good to about the machine epsilon over the Froude
+  number: 4e-6 at a Froude number of 0.1 and 4e-4 at 0.001. The water
+  balance still closes, since the fluxes come from the solver. A ``stage``
+  segment has the same property. A rating curve is read at the level
+  :math:`z + h_s`, which single precision resolves to 6e-5 m at an
+  elevation of 1000 m: there the bed is best given on a datum near the
+  site.
+* At second order the domain needs at least two cells across the side of
+  these segments, as for a ``stage`` segment; the run stops otherwise.
 
 Periodic sides and a sloping bed
 --------------------------------

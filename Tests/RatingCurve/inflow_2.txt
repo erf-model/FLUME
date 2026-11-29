@@ -1,0 +1,2 @@
+# 2 m3/s from t = 0 on (1 m2/s over 2 m)
+0 2

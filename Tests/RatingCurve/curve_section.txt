@@ -1,0 +1,5 @@
+# surface elevation (m), discharge (m3/s). The first elevation lies between
+# the two beds of inputs_section (0.1 m and 0.3 m).
+0.2 0
+1.0 1.6
+2.0 6

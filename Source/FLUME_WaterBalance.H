@@ -48,10 +48,12 @@ inline void compensated_add (double& sum, double& carry, double x)
  *
  * The volume of water on the surface, V, changes only through the sources
  * (rain in, infiltration out) and through the faces of the outflow,
- * zero_gradient, stage and discharge segments. With V_0 the volume at the
+ * zero_gradient, stage, normal_depth, rating_curve and discharge segments.
+ * With V_0 the volume at the
  * start, S_n the volume source n has added since the start (below 0 for a
- * sink), Q_m the volume that has left through outflow, zero_gradient or
- * stage segment m (below 0 for water that entered, which zero_gradient and
+ * sink), Q_m the volume that has left through outflow, zero_gradient,
+ * stage, normal_depth or rating_curve segment m (below 0 for water that
+ * entered, which zero_gradient and
  * stage let in)
  * and I_l the volume that has entered through discharge segment l, the
  * residual

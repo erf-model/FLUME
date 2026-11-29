@@ -1,0 +1,20 @@
+# Still water 1 m deep beside a rating curve that would draw more than the
+# critical flow: 200 x 2 cells of 1 m by 4 m, periodic across, flat bed, no
+# friction. The state outside segment out is the critical point, 4/9 m deep
+# at 2/3 sqrt(g) m/s, and sets the first step.
+flume.n_cell        = 200 2
+flume.prob_hi       = 200.0 8.0
+flume.periodic      = 0 1
+flume.max_grid_size = 64
+flume.plot_file     = fall
+flume.plot_int      = 1000000
+flume.log_int       = 1
+flume.max_step      = 1
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 1.0
+
+flume.bc.segments = out
+flume.bc.out.side = xlo
+flume.bc.out.type = rating_curve
+flume.bc.out.file = curve_fall.txt

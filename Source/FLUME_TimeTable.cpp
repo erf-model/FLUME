@@ -42,9 +42,9 @@ all_digits (double v)
 //! Parse the file on the I/O rank. Returns the message of the first failed
 //! check, or an empty string.
 std::string
-parse_table (const std::string& key, const std::string& path, const std::string& quantity,
-             const std::string& unit, std::vector<double>& time, std::vector<double>& value,
-             bool any_sign)
+parse_table (const std::string& key, const std::string& path, const std::string& first,
+             const std::string& first_unit, const std::string& quantity, const std::string& unit,
+             std::vector<double>& time, std::vector<double>& value, bool any_sign)
 {
     const std::string w = key + " (" + path + ")";
     std::error_code ec;
@@ -72,13 +72,13 @@ parse_table (const std::string& key, const std::string& path, const std::string&
         while (in >> t) { tok.push_back(t); }
         if (tok.empty()) { continue; }
         if (tok.size() != 2) {
-            return where + ": a line holds two numbers, a time in s and a " + quantity + " in "
-                   + unit + "; it holds " + std::to_string(tok.size()) + " item(s)";
+            return where + ": a line holds two numbers, a " + first + " in " + first_unit
+                   + " and a " + quantity + " in " + unit + "; it holds " + std::to_string(tok.size()) + " item(s)";
         }
         double tv = 0.0;
         double vv = 0.0;
         if (!to_double(tok[0], tv)) {
-            return where + ": the time must be a finite number; it is \"" + tok[0] + "\"";
+            return where + ": the " + first + " must be a finite number; it is \"" + tok[0] + "\"";
         }
         if (!to_double(tok[1], vv)) {
             return where + ": the " + quantity + " must be a finite number; it is \"" + tok[1]
@@ -89,16 +89,17 @@ parse_table (const std::string& key, const std::string& path, const std::string&
                    + all_digits(vv);
         }
         if (!time.empty() && !(tv > time.back())) {
-            return where + ": the time must be above the time of the entry before ("
-                   + all_digits(time.back()) + " s); it is " + all_digits(tv);
+            return where + ": the " + first + " must be above the " + first
+                   + " of the entry before (" + all_digits(time.back()) + " " + first_unit
+                   + "); it is " + all_digits(tv);
         }
         time.push_back(tv);
         value.push_back(vv);
     }
     if (f.bad()) { return w + ": the file cannot be read"; }
     if (time.empty()) {
-        return w + ": the file holds no entry: it needs at least one line with a time in s and a "
-               + quantity + " in " + unit;
+        return w + ": the file holds no entry: it needs at least one line with a " + first
+               + " in " + first_unit + " and a " + quantity + " in " + unit;
     }
     return {};
 }
@@ -174,12 +175,20 @@ read_time_table (const std::string& key, const std::string& path, const std::str
                  const std::string& unit, std::vector<double>& time, std::vector<double>& value,
                  bool any_sign)
 {
+    read_table(key, path, "time", "s", quantity, unit, time, value, any_sign);
+}
+
+void
+read_table (const std::string& key, const std::string& path, const std::string& first,
+            const std::string& first_unit, const std::string& quantity, const std::string& unit,
+            std::vector<double>& time, std::vector<double>& value, bool any_sign)
+{
     const int io = amrex::ParallelDescriptor::IOProcessorNumber();
     time.clear();
     value.clear();
     std::string error;
     if (amrex::ParallelDescriptor::IOProcessor()) {
-        error = parse_table(key, path, quantity, unit, time, value, any_sign);
+        error = parse_table(key, path, first, first_unit, quantity, unit, time, value, any_sign);
     }
     // The message (empty when the file is good), then the table.
     long long len = static_cast<long long>(error.size());

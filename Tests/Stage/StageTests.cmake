@@ -252,7 +252,7 @@ flume_add_restart_test(stage_restart_np2_np1 REFERENCE stage_restart_reference I
     RESTART_ARGS ${st_rs} flume.restart=chk00600
     CHECK_ARGS --gauges 3 --rewound --balance-rtol 1e-14)
 rs_abort(abort_stage_restart_range stage_restart_reference
-    EXPECT "flume\\.restart: [^ ]*chk00600: its outflow, zero-gradient, discharge and stage segments \\( sea:xlo:0:1 \\) cover other faces than those of the inputs \\( sea:xlo:0:0 \\)"
+    EXPECT "flume\\.restart: [^ ]*chk00600: its outflow, zero-gradient, discharge, stage, normal-depth and rating-curve segments \\( sea:xlo:0:1 \\) cover other faces than those of the inputs \\( sea:xlo:0:0 \\)"
     ARGS ${st_tide} ${st_rs} flume.restart=${FLUME_TEST_RUN_DIR}/stage_restart_reference/chk00600
          flume.bc.sea.range=0\ 5)
 
@@ -311,7 +311,7 @@ flume_add_abort_test(abort_stage_interpolation_with_wall
     EXPECT "flume\\.bc\\.a\\.interpolation is read only with flume\\.bc\\.a\\.type = discharge or stage"
     ARGS ${ok} ${st_seg} flume.bc.a.type=wall flume.bc.a.interpolation=step)
 flume_add_abort_test(abort_stage_file_with_outflow
-    EXPECT "flume\\.bc\\.a\\.file is read only with flume\\.bc\\.a\\.type = discharge or stage"
+    EXPECT "flume\\.bc\\.a\\.file is read only with flume\\.bc\\.a\\.type = discharge, stage or rating_curve"
     ARGS ${ok} ${st_seg} flume.bc.a.type=outflow flume.bc.a.file=${st_dir}/level_one.txt)
 flume_add_abort_test(abort_stage_file_empty_name
     EXPECT "flume\\.bc\\.a\\.file must not be empty: the name of a file of the water level"

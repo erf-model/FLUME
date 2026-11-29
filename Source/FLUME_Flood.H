@@ -9,6 +9,7 @@
 #include "FLUME_Inputs.H"
 #include "FLUME_RainReplay.H"
 #include "FLUME_Source.H"
+#include "FLUME_RatingCurve.H"
 #include "FLUME_Stage.H"
 #include "FLUME_WaterBalance.H"
 
@@ -218,6 +219,9 @@ private:
     std::unique_ptr<Inflow> m_inflow;
     //! The water levels of the stage segments (flume.bc.*)
     std::unique_ptr<Stage> m_stage;
+    //! The depth-discharge laws of the normal_depth and rating_curve
+    //! segments (flume.bc.*)
+    std::unique_ptr<RatingCurve> m_rating;
     //! The water-balance log (flume.log_int)
     std::unique_ptr<WaterBalance> m_balance;
     //! The flood maps (flume.flood_maps = 1), or null

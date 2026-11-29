@@ -21,7 +21,13 @@ inline constexpr int n_cell_max = 1073741824;
 inline constexpr double stage_level_max = 1.0e5;
 
 //! The type of a boundary segment (flume.bc.<name>.type).
-enum class BoundaryType : int { wall, outflow, zero_gradient, discharge, stage };
+enum class BoundaryType : int {
+    wall, outflow, zero_gradient, discharge, stage, normal_depth, rating_curve
+};
+
+//! Largest slope of a normal_depth segment (flume.bc.<name>.slope): the
+//! slope of the friction line, above 0 and at most 1.
+inline constexpr double normal_depth_slope_max = 1.0;
 
 //! Where the rain comes from (flume.rain.type).
 enum class RainType : int { none, constant, hyetograph, gridded, moving_cell, microphysics };
@@ -67,6 +73,9 @@ struct BoundarySegment
     //! With type = stage: the file of the water level, lines of a time in s
     //! and a surface elevation in m, of either sign (flume.bc.<name>.file;
     //! this or .level; not empty), or empty for a level that does not change.
+    //! With type = rating_curve: the file of the curve, lines of a surface
+    //! elevation in m (rising) and the discharge of the segment in m3/s
+    //! (flume.bc.<name>.file; required; not empty).
     std::string file;
     //! With type = discharge or stage: how the value runs between the
     //! entries of the file (flume.bc.<name>.interpolation; default linear;
@@ -75,6 +84,9 @@ struct BoundarySegment
     //! With type = stage and no file: the surface elevation at the side, m,
     //! on the datum of the bed (flume.bc.<name>.level; this or .file; finite)
     double level = 0.0;
+    //! With type = normal_depth: the slope of the friction line at the side
+    //! (flume.bc.<name>.slope; required; above 0, at most 1)
+    double slope = 0.0;
 };
 
 //! A gauge point (flume.gauges.<name>.location): the time series of the
