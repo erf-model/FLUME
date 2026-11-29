@@ -49,6 +49,11 @@ namespace flume {
  *   stage     the ghost cells are filled as for zero_gradient, and the bed
  *             stays so; Stage::fill then writes the state of the prescribed
  *             level over the ghost cells of the state (FLUME_Stage.H).
+ *   normal_depth, rating_curve
+ *             the ghost cells are filled as for zero_gradient, and the bed
+ *             stays so; RatingCurve::fill then writes the state of the
+ *             depth-discharge law over the ghost cells of the state
+ *             (FLUME_RatingCurve.H).
  *
  * No kernel reads a corner ghost cell (one that is outside the box in both x
  * and y). Those outside a side that is not periodic are not filled.

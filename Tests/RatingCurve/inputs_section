@@ -1,0 +1,34 @@
+# A section of two bed levels under a rating curve: 100 x 2 cells of 1 m
+# between walls, flat along x, the bed 0.1 m in the lane y < 1 m and 0.3 m in
+# the lane y > 1 m (a cross slope of 0.2). The surface is at 1 m and the
+# water moves at 1 m/s: 0.9 m3/s enter the deep lane and 0.7 m3/s the shallow
+# one. The curve of segment out (curve_section.txt) passes 1.6 m3/s at 1 m:
+# the wet section is 1.6 m2, so each face takes its depth times 1 m/s.
+flume.n_cell        = 100 2
+flume.prob_hi       = 100.0 2.0
+flume.max_grid_size = 32
+flume.plot_file     = sect
+flume.plot_int      = 1000000
+flume.log_int       = 100
+flume.cfl           = 0.45
+flume.stop_time     = 200.0
+flume.order         = 2
+
+flume.bed.elevation = 0.0
+flume.bed.slope     = 0.0 0.2
+
+flume.init.surface_elevation = 1.0
+flume.init.velocity          = 1.0 0.0
+
+flume.bc.segments   = in_a in_b out
+flume.bc.in_a.side  = xlo
+flume.bc.in_a.type  = discharge
+flume.bc.in_a.range = 0.0 1.0
+flume.bc.in_a.file  = inflow_09.txt
+flume.bc.in_b.side  = xlo
+flume.bc.in_b.type  = discharge
+flume.bc.in_b.range = 1.0 2.0
+flume.bc.in_b.file  = inflow_07.txt
+flume.bc.out.side   = xhi
+flume.bc.out.type   = rating_curve
+flume.bc.out.file   = curve_section.txt

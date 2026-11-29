@@ -247,7 +247,7 @@ flume_add_abort_test(abort_inflow_zero_dry_without_stop_time
 # A restart whose segment b covers more faces than in the run that wrote
 # the checkpoint: the balance of its inflow cannot go on.
 rs_abort(abort_inflow_restart_segment_range inflow_restart_reference
-    EXPECT "its outflow, zero-gradient, discharge and stage segments [(] a:xlo:5:14 b:yhi:0:4 [)] cover other faces than those of the inputs [(] a:xlo:5:14 b:yhi:0:9 [)]"
+    EXPECT "its outflow, zero-gradient, discharge, stage, normal-depth and rating-curve segments [(] a:xlo:5:14 b:yhi:0:4 [)] cover other faces than those of the inputs [(] a:xlo:5:14 b:yhi:0:9 [)]"
     ARGS ${in_basin} flume.restart=${FLUME_TEST_RUN_DIR}/inflow_restart_reference/chk00100
          flume.bc.a.file=${in_dir}/hydrograph_triangle.txt
          flume.bc.b.file=${in_dir}/hydrograph_steps.txt "flume.bc.b.range=0 20")

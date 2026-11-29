@@ -4,7 +4,7 @@ Water balance
 The water on the surface changes only through the sources (rain and
 inflows inside the domain in, interception, infiltration, drain inlets and
 evaporation out) and through the faces of the outflow,
-zero-gradient, stage and discharge segments. The
+zero-gradient, stage, normal-depth, rating-curve and discharge segments. The
 balance log (:ref:`sec:WaterBalanceLog`) counts each of these where it
 happens and checks that they add up.
 
@@ -14,7 +14,8 @@ Residual
 With :math:`V(t)` the volume on the surface at time :math:`t`,
 :math:`V_0 = V(0)`, :math:`S_n(t)` the volume source :math:`n` has added
 since the start (below 0 for a sink) and :math:`Q_m(t)` the volume that has
-left through outflow, zero-gradient or stage segment :math:`m` (below 0
+left through outflow, zero-gradient, stage, normal-depth or rating-curve
+segment :math:`m` (below 0
 where water has come in through a zero-gradient or stage segment)
 and :math:`P_l(t)` the volume that has entered through discharge segment
 :math:`l`, the residual is

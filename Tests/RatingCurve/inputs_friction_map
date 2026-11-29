@@ -1,0 +1,16 @@
+# 8 x 8 cells of 1 m with 0.5 m of still water and the Manning coefficient of
+# manning_zero.asc, which is 0 in the cells of xlo with y above 5 m. The
+# normal_depth segment a covers the cells of xlo below 5 m, which have
+# friction: the run starts. Five steps.
+flume.n_cell    = 8 8
+flume.prob_hi   = 8.0 8.0
+flume.plot_file = map
+flume.max_step  = 5
+
+flume.init.surface_elevation = 0.5
+
+flume.bc.segments = a
+flume.bc.a.side   = xlo
+flume.bc.a.type   = normal_depth
+flume.bc.a.slope  = 0.001
+flume.bc.a.range  = 0.0 5.0

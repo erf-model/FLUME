@@ -1,0 +1,24 @@
+# A basin that drains through a rating curve: 20 x 20 cells of 1 m, a bed
+# that rises by 5 cm per metre in y (0.025 m to 0.975 m), still water at
+# 1 m. Segment out is the whole of xhi with the curve curve_pool.txt, which
+# passes nothing at 0.5 m and below. The water moves slowly (below 0.03 m/s),
+# so the surface stays level and the stored volume follows
+# dV/dt = -Q(e(V)).
+flume.n_cell        = 20 20
+flume.prob_hi       = 20.0 20.0
+flume.max_grid_size = 8
+flume.plot_file     = pool
+flume.plot_int      = 1000000
+flume.log_int       = 100
+flume.stop_time     = 600.0
+flume.order         = 2
+
+flume.bed.elevation = 0.0
+flume.bed.slope     = 0.0 0.05
+
+flume.init.surface_elevation = 1.0
+
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = rating_curve
+flume.bc.out.file = curve_pool.txt

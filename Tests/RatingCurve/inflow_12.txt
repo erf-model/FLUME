@@ -1,0 +1,2 @@
+# 12 m3/s from t = 0 on: above the last discharge of curve_flat.txt
+0 12

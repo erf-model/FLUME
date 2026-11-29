@@ -1,0 +1,32 @@
+# Uniform flow down a channel: 200 x 2 cells of 1 m, periodic across, a bed
+# that falls by 1 mm per metre towards xhi, Manning 0.03. 2 m3/s enter on xlo
+# (1 m2/s) and leave through the normal_depth segment out on xhi. The water
+# starts as the uniform flow of Manning's law, 0.968886 m deep
+# ((q n / sqrt(S))^(3/5)). Tests give the other sides, slopes and starts.
+flume.n_cell        = 200 2
+flume.prob_hi       = 200.0 2.0
+flume.periodic      = 0 1
+flume.max_grid_size = 64
+flume.plot_file     = chan
+flume.plot_int      = 1000000
+flume.log_int       = 200
+flume.cfl           = 0.45
+flume.stop_time     = 600.0
+flume.order         = 2
+
+flume.bed.elevation    = 10.0
+flume.bed.slope        = -0.001 0.0
+flume.friction.manning = 0.03
+
+# The surface slopes about the centre of the domain, where the bed is at 9.9 m.
+flume.init.surface_elevation = 10.8688861611972635
+flume.init.surface_slope     = -0.001 0.0
+flume.init.velocity          = 1.03211299742819 0.0
+
+flume.bc.segments  = in out
+flume.bc.in.side   = xlo
+flume.bc.in.type   = discharge
+flume.bc.in.file   = inflow_2.txt
+flume.bc.out.side  = xhi
+flume.bc.out.type  = normal_depth
+flume.bc.out.slope = 0.001

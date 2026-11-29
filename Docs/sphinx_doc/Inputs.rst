@@ -134,7 +134,7 @@ Output
        and of the gauge files, from 0 to 2147483647; 0 writes no log. With
        a log, the first and the last step are always written
        (:ref:`sec:WaterBalanceLog`). Each line adds a reduction over the
-       ranks; with outflow, zero-gradient, discharge or stage segments, every stage
+       ranks; with outflow, zero-gradient, discharge, stage, normal-depth or rating-curve segments, every stage
        of the time integration adds one
        reduction per segment; ``0`` adds none.
    * - ``flume.check_file``
@@ -208,8 +208,14 @@ gives it another type (:doc:`theory/Boundaries`).
        :ref:`sec:Outflow`); ``zero_gradient`` (water leaves or enters as
        the flow at the side carries it, with no bound on what enters,
        :ref:`sec:ZeroGradient`); ``discharge`` (an inflow hydrograph,
-       :ref:`sec:Inflow`); or ``stage`` (a prescribed water level,
-       :ref:`sec:Stage`). Any other value stops the run.
+       :ref:`sec:Inflow`); ``stage`` (a prescribed water level,
+       :ref:`sec:Stage`); ``normal_depth`` (water leaves as uniform flow
+       on the slope ``flume.bc.<name>.slope``); or ``rating_curve`` (water
+       leaves by the curve of surface elevation against discharge in
+       ``flume.bc.<name>.file``; both :ref:`sec:RatingCurve`). Any other
+       value stops the run. With ``flume.order = 2`` a ``stage``,
+       ``normal_depth`` or ``rating_curve`` segment needs at least two
+       cells across its side.
    * - ``flume.bc.<name>.range``
      - 2 reals
      - whole side
@@ -235,15 +241,29 @@ gives it another type (:doc:`theory/Boundaries`).
        the last the last. For a ``stage`` segment, in place of
        ``flume.bc.<name>.level``: lines of a time in s and a surface
        elevation in m, from -1e5 to 1e5, under the same rules
-       (:ref:`sec:LevelFiles`). Only with ``discharge`` or ``stage``; not
-       empty.
+       (:ref:`sec:LevelFiles`). For a ``rating_curve`` segment, which
+       requires it: lines of a surface elevation in m, rising and from
+       -1e5 to 1e5, and a discharge in m3/s that is 0 on the first line,
+       does not fall and is above 0 on the last; at least two lines
+       (:ref:`sec:RatingFiles`). Only with ``discharge``, ``stage`` or
+       ``rating_curve``; not empty.
+   * - ``flume.bc.<name>.slope``
+     - real
+     - required for ``normal_depth``
+     - Slope of the friction line at a ``normal_depth`` segment, m/m:
+       above 0 and at most 1. The slope of the bed towards the side lets
+       uniform flow leave without change. Needs Manning friction
+       (``flume.friction.manning`` above 0 or
+       ``flume.friction.manning_file``) with a coefficient above 0 in
+       every boundary cell of the segment. Only with ``normal_depth``.
    * - ``flume.bc.<name>.interpolation``
      - string
      - ``linear``
      - ``linear`` interpolates the discharge or the level in time between
        the entries; ``step`` holds each value until the next time. Only
        with ``flume.bc.<name>.file``, so with ``discharge`` or with a
-       ``stage`` segment that reads a file. The default differs from that of
+       ``stage`` segment that reads a file; not with ``rating_curve``,
+       whose curve is always linear between its lines. The default differs from that of
        ``flume.rain.interpolation``: hydrographs are usually given as
        points of a continuous curve.
 

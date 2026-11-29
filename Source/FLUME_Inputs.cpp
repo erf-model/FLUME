@@ -325,8 +325,9 @@ read_inputs (const amrex::Geometry* host_grid)
             if (!has_side || !has_type) {
                 defer(!has_side ? "flume." + key + "side is required: xlo, xhi, ylo or yhi"
                                 : "flume." + key + "type is required: wall, outflow,"
-                                  " zero_gradient, discharge or stage");
-                for (const char* k : {"range", "file", "interpolation", "level"}) {
+                                  " zero_gradient, discharge, stage, normal_depth or"
+                                  " rating_curve");
+                for (const char* k : {"range", "file", "interpolation", "level", "slope"}) {
                     static_cast<void>(pp.contains(key + k));
                 }
                 continue;
@@ -359,28 +360,56 @@ read_inputs (const amrex::Geometry* host_grid)
                 seg.type = BoundaryType::discharge;
             } else if (type == "stage") {
                 seg.type = BoundaryType::stage;
+            } else if (type == "normal_depth") {
+                seg.type = BoundaryType::normal_depth;
+            } else if (type == "rating_curve") {
+                seg.type = BoundaryType::rating_curve;
             } else {
                 amrex::Abort("flume." + key + "type must be wall, outflow, zero_gradient,"
-                             " discharge or stage; it is " + type);
+                             " discharge, stage, normal_depth or rating_curve; it is " + type);
             }
 
             // file and interpolation: the hydrograph of a discharge segment,
             // or the water level of a stage segment, which takes one value
-            // (level) in place of the file.
+            // (level) in place of the file. The file of a rating_curve
+            // segment is its curve, which has no time in it.
             const bool inflow = seg.type == BoundaryType::discharge;
             const bool stage = seg.type == BoundaryType::stage;
+            const bool normal = seg.type == BoundaryType::normal_depth;
+            const bool rating = seg.type == BoundaryType::rating_curve;
             const bool file = query_file(pp, key + "file", seg.file,
                                          stage ? "a file of the water level (a time in s and a"
                                                  " surface elevation in m per line)"
-                                               : "a hydrograph file (a time in s and a discharge"
-                                                 " in m3/s per line)");
+                                         : rating ? "a rating curve file (a surface elevation in"
+                                                    " m and a discharge in m3/s per line)"
+                                                  : "a hydrograph file (a time in s and a discharge"
+                                                    " in m3/s per line)");
             if (inflow && !file) {
                 defer("flume." + key + "type = discharge needs flume." + key + "file: lines of a"
                       " time in s and a discharge in m3/s");
             }
-            if (!inflow && !stage && file) {
+            if (rating && !file) {
+                defer("flume." + key + "type = rating_curve needs flume." + key + "file: lines of"
+                      " a surface elevation in m and a discharge in m3/s");
+            }
+            if (!inflow && !stage && !rating && file) {
                 defer("flume." + key + "file is read only with flume." + key
-                      + "type = discharge or stage");
+                      + "type = discharge, stage or rating_curve");
+            }
+            // slope: the slope of the friction line of a normal_depth
+            // segment. The type is checked before the value, as for level.
+            if (pp.contains(key + "slope") && !normal) {
+                static_cast<void>(query_finite(pp, key + "slope", seg.slope));
+                defer("flume." + key + "slope is read only with flume." + key
+                      + "type = normal_depth");
+            } else if (query_finite(pp, key + "slope", seg.slope)) {
+                if (!(seg.slope > 0.0 && seg.slope <= normal_depth_slope_max)) {
+                    amrex::Abort("flume." + key + "slope must be above 0 and at most 1; it is "
+                                 + all_digits(seg.slope));
+                }
+            } else if (normal) {
+                defer("flume." + key + "type = normal_depth needs flume." + key + "slope: the"
+                      " slope of the friction line at the side, above 0 and at most 1");
             }
             // level: the surface elevation of a stage segment, of either
             // sign, when it does not change in time.
@@ -596,13 +625,17 @@ read_inputs (const amrex::Geometry* host_grid)
     if (in.order == 2 && !(in.cfl <= amrex::Real(0.5))) {
         amrex::Abort("flume.cfl must be <= 0.5 with flume.order = 2; it is " + all_digits(in.cfl));
     }
-    // A stage segment writes the ghost cells of its side after the sides are
-    // filled. With fewer cells across the side than ghost layers, a wall on
-    // the far side mirrors those ghost cells before they are written, and
-    // water would pass the wall uncounted.
+    // A stage, normal_depth or rating_curve segment writes the ghost cells
+    // of its side after the sides are filled. With fewer cells across the
+    // side than ghost layers, a wall on the far side mirrors those ghost
+    // cells before they are written, and water would pass the wall
+    // uncounted.
     for (const auto& seg : in.bc_segments) {
-        if (seg.type == BoundaryType::stage && in.n_cell[seg.direction] < in.order) {
-            amrex::Abort("flume.bc." + seg.name + ".type = stage needs at least "
+        const char* const written = (seg.type == BoundaryType::stage) ? "stage"
+            : (seg.type == BoundaryType::normal_depth) ? "normal_depth"
+            : (seg.type == BoundaryType::rating_curve) ? "rating_curve" : nullptr;
+        if (written != nullptr && in.n_cell[seg.direction] < in.order) {
+            amrex::Abort("flume.bc." + seg.name + ".type = " + written + " needs at least "
                          + std::to_string(in.order) + " cells across its side with flume.order = "
                          + std::to_string(in.order) + "; flume.n_cell is "
                          + std::to_string(in.n_cell[seg.direction]) + " in "
@@ -948,6 +981,16 @@ read_inputs (const amrex::Geometry* host_grid)
     if (query_file(pp, "friction.manning_file", in.friction_manning_file) && manning_value) {
         defer("flume.friction.manning_file cannot be used with flume.friction.manning: the file"
               " gives the coefficient of every cell");
+    }
+    // A normal_depth segment takes the Manning coefficient of its boundary
+    // cells: without friction there is no normal depth. The cells of a map
+    // are checked where the map is read (FLUME_RatingCurve.cpp).
+    for (const auto& seg : in.bc_segments) {
+        if (seg.type == BoundaryType::normal_depth && in.friction_manning_file.empty()
+            && !(in.friction_manning > amrex::Real(0.0))) {
+            defer("flume.bc." + seg.name + ".type = normal_depth needs Manning friction:"
+                  " flume.friction.manning above 0, or flume.friction.manning_file");
+        }
     }
 
     // rain.type: none, constant, hyetograph, gridded or moving_cell, and

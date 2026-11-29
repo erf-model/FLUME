@@ -1,0 +1,5 @@
+# surface elevation (m), discharge (m3/s)
+0.5 0
+0.6 0.02
+0.8 0.2
+1.2 0.5

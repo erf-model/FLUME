@@ -192,7 +192,7 @@ overwritten (plotfiles are renamed instead), except on a restart
 (:ref:`sec:Restart`). At the end the run prints the
 last line as ``FLUME: water balance (m3): ...``. Each line holds, in m\ :sup:`3` and summed from the start of the run,
 the water on the surface, the water each source has added or removed, the
-water that has left through each outflow, zero-gradient or stage segment, the water that has
+water that has left through each outflow, zero-gradient, stage, normal-depth or rating-curve segment, the water that has
 entered through each discharge segment, and the residual of the
 balance (:doc:`theory/WaterBalance`). The header names the columns:
 
@@ -239,10 +239,11 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
    * - ``out_<segment>``
-     - Water that has left through ``outflow``, ``zero_gradient`` or
-       ``stage`` segment ``<segment>``. That of an ``outflow`` segment
-       never falls; that of a ``zero_gradient`` or ``stage`` segment falls
-       while water enters, and is below 0 where more has come in than gone
+     - Water that has left through ``outflow``, ``zero_gradient``,
+       ``stage``, ``normal_depth`` or ``rating_curve`` segment
+       ``<segment>``. That of an ``outflow``, ``normal_depth`` or
+       ``rating_curve`` segment never falls; that of a ``zero_gradient`` or
+       ``stage`` segment falls while water enters, and is below 0 where more has come in than gone
        out.
    * - ``in_<segment>``
      - Water that has entered through discharge segment ``<segment>``: the
@@ -254,7 +255,7 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
 The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the columns that
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
-A domain without outflow, zero-gradient, stage or discharge segments, rain,
+A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets or
 evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
@@ -334,8 +335,8 @@ The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
 columns (rain, interception, inflows, infiltration, drain inlets,
-evaporation, outflow, zero-gradient, stage and discharge segments),
-outflow, zero-gradient, stage or discharge segments on other faces, gauges in other cells, drain inlets with another
+evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
+discharge segments), such segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
 inlets in them; the name of the file may change, but a ``location`` in
@@ -348,8 +349,11 @@ another version, one with a key given twice, and a state that is not finite
 in some cell. Other inputs, such as the CFL number, the Manning coefficient
 (between values above 0; a change to or from 0 changes the list of sources),
 ``flume.bed.continue_slope`` (which sets the bed outside the domain), a
-segment changed between ``outflow``, ``zero_gradient`` and ``stage``,
-the level, level file and interpolation of a stage segment,
+segment changed between ``outflow``, ``zero_gradient``, ``stage``,
+``normal_depth`` and ``rating_curve`` (to ``normal_depth`` only where the
+run that wrote the checkpoint had Manning friction, which that type needs),
+the level, level file and interpolation of a stage segment, the slope of a
+normal-depth segment and the curve of a rating-curve segment,
 ``flume.dry_depth``, ``flume.skip_dry_cells`` (which changes no result),
 the rain (its rate, its file, or one type in place of
 another; only ``none`` changes the list of sources), the capacity of the

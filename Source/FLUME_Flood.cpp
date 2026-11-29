@@ -2,6 +2,7 @@
 #include "FLUME_Advance.H"
 #include "FLUME_Boundary.H"
 #include "FLUME_Buildings.H"
+#include "FLUME_Friction.H"
 #include "FLUME_Init.H"
 #include "FLUME_Raster.H"
 #include "FLUME_State.H"
@@ -173,6 +174,14 @@ Flood::build ()
                              m_buildings.ok() ? &m_buildings : nullptr);
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
+    {
+        // A normal_depth segment takes the Manning coefficient of its cells.
+        const amrex::MultiFab* manning = nullptr;
+        for (const auto& s : m_sources) {
+            if (const auto* f = dynamic_cast<const Friction*>(s.get())) { manning = &f->manning(); }
+        }
+        m_rating = std::make_unique<RatingCurve>(in, m_geom, m_bed, manning);
+    }
     m_balance = std::make_unique<WaterBalance>(in, m_geom);
     if (in.flood_maps == 1) { m_maps = std::make_unique<FloodMaps>(in, m_ba, m_dm); }
     m_gauges = std::make_unique<Gauges>(in, m_geom);
@@ -208,12 +217,14 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     // The update leaves the ghost cells of the state out of date.
     m_boundary.fill_state(m_state);
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, time_bc); }
+    if (!m_rating->empty()) { m_rating->fill(m_state, m_bed); }
     const bool skip = m_in.skip_dry_cells != 0;
     if (m_in.order == 2) {
         compute_fluxes_second_order(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
     } else {
         compute_fluxes(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
     }
+    if (!m_rating->empty()) { m_rating->close_inflow(m_flux); }
     // Before the outflow limit, which leaves water that enters as it is.
     if (!m_inflow->empty()) {
         m_inflow->set_fluxes(m_flux, m_state, m_time, time_end, static_cast<double>(dt));
@@ -263,6 +274,10 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
         rate = std::max(rate, m_stage->max_rate(m_state, m_bed, m_time,
                                                 m_time + dt_max * (1.0 + 2.0e-6)));
     }
+    // The states outside the normal_depth and rating_curve segments depend
+    // on the state alone. They hold no water beside a dry cell, so they do
+    // not make a dry domain wet.
+    if (!m_rating->empty()) { rate = std::max(rate, m_rating->max_rate(m_state, m_bed)); }
     dry = !(rate > amrex::Real(0.0));
     if (!dry) { dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate)); }
     // The largest rain rate over that span bounds the rain of the step, which

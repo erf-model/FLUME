@@ -1,0 +1,3 @@
+# surface elevation (m), discharge (m3/s): far above the critical flow
+0 0
+2 1000

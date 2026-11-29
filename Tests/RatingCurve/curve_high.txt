@@ -1,0 +1,3 @@
+# surface elevation (m), discharge (m3/s): nothing leaves at 2 m and below
+2 0
+3 5

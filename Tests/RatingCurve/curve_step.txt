@@ -1,0 +1,8 @@
+# A curve that is nearly level between 0.3 m and 1 m: surface elevation (m),
+# discharge (m3/s). Over that stretch the wet section of inputs_section grows
+# from 0.2 m2 to 1.6 m2 while the discharge grows by 5 %, so the face of the
+# lane with its bed at 0.1 m passes less as the level rises.
+0.1  0.0
+0.3  1.0
+1.0  1.05
+2.0  6.0

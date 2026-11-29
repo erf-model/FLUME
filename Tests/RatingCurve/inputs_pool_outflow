@@ -1,0 +1,20 @@
+# The basin of inputs_pool with an outflow segment in place of the
+# rating_curve segment: for the restart of rating_curve_restart_reference
+# with another type (rating_curve_restart_as_outflow).
+flume.n_cell        = 20 20
+flume.prob_hi       = 20.0 20.0
+flume.max_grid_size = 8
+flume.plot_file     = pool
+flume.plot_int      = 1000000
+flume.log_int       = 100
+flume.stop_time     = 600.0
+flume.order         = 2
+
+flume.bed.elevation = 0.0
+flume.bed.slope     = 0.0 0.05
+
+flume.init.surface_elevation = 1.0
+
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = outflow

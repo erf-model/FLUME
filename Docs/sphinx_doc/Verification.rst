@@ -900,6 +900,74 @@ travels, so its error grows from the open end to the wall. A restart of the tide
 the same ranks and on another number, gives every plotfile to the last
 bit.
 
+Normal depth and rating curve
+-----------------------------
+
+Normal-depth and rating-curve segments (:ref:`sec:RatingCurve`,
+``Tests/RatingCurve``), with :math:`g` = 9.81 m/s\ :sup:`2`, in double
+precision.
+
+* **Uniform flow.** A channel of 200 m in cells of 1 m that falls by 1 mm
+  per metre, :math:`n` = 0.03 s/m\ :sup:`1/3`, fed with 1 m\ :sup:`2`/s.
+  The depth of uniform flow is :math:`(q n / \sqrt{S})^{3/5}` = 0.968886 m.
+  With a ``normal_depth`` segment of slope 0.001 at the lower end, the
+  depth of every cell is within 5.1e-4 of it and the discharge within
+  1.5e-3 at first order, 8.1e-4 and 1.9e-3 at second order and on each of
+  the four sides, and the segment passes 2 m\ :sup:`3`/s. The offset is
+  that of the side, which holds the depth of the law half a cell up the
+  slope, and halves with the cell size (:ref:`sec:RatingCurve`). The same
+  state is reached from a dry bed,
+  and the segment column never falls while the front arrives.
+* **Each cell its coefficient.** Two lanes between walls, with :math:`n` =
+  0.03 and 0.06 and 1 and 0.5 m\ :sup:`2`/s, so both 0.968886 m deep,
+  under one segment: the depth is within 8.6e-4 and the discharge of each
+  lane within 3.5e-3.
+* **Drawdown and backwater.** The same channel with an outlet slope of
+  0.004 and of 0.00025. The depth at the face is that of uniform flow on
+  the outlet slope, 0.6392 m and 1.4685 m, and up the channel it follows
+  the equation of gradually varied flow,
+
+  .. math::
+
+     \frac{dh}{dx} = \frac{S_b - n^2 q^2 / h^{10/3}}{1 - q^2 / (g h^3)} ,
+
+  with :math:`x` down the channel and :math:`S_b` the slope of the bed,
+  integrated by the classical Runge-Kutta scheme in steps of 1/64 of a
+  cell. The depth of every cell is within 2.3e-3 of it at 1200 s
+  (drawdown) and within 4.0e-4 at 2400 s (backwater), at second order;
+  neither changes in the fourth digit by 4800 s.
+* **Fast flow.** On a slope of 0.02 the uniform flow of 1 m\ :sup:`2`/s is
+  0.3944 m deep with a Froude number of 1.29, and the law does not act. Up
+  to 150 m from the side the depth is within 1 % at first order (0.77 %
+  above, in every cell) and 4 % at second (3.3 % in the last cell;
+  :ref:`sec:RatingCurve`).
+* **A section under its curve.** A channel two cells wide whose bed rises
+  by 0.2 m across it and is level along it, without friction, with the
+  surface at 1 m (depths 0.9 m and 0.7 m) and 1 m/s along it, so
+  1.6 m\ :sup:`3`/s. The curve gives 1.6 m\ :sup:`3`/s at 1 m. The share
+  by depth gives each face the velocity 1 m/s, and the state stays within
+  2.2e-13 at both orders. From still water at 1.2 m, with the same inflow,
+  the run reaches that state within 9e-8 by 1500 s.
+* **A basin that drains.** A basin of 20 m by 20 m whose bed rises by
+  5 cm per metre along the side, with still water at 1 m, drains through
+  a curve of three pieces. The surface stays level, so the stored volume
+  follows :math:`dV/dt = -Q(e(V))`. The largest departure of the stored
+  volume over 600 s, relative to the volume that left, is 3.8e-4 at first
+  order and 2.2e-3 at second in cells of 1 m, and 1.1e-3 at second order
+  in cells of 0.5 m. The column ``out_out`` equals the volume lost to
+  round-off.
+* **Below the curve.** Still water at 1 m over a rough bed, under a curve
+  whose first elevation is 2 m, stays at rest for 200 steps: the segment
+  column holds at most 3e-16 m\ :sup:`3`. Water that runs towards such a
+  segment at 1 m/s meets a wall: the column stays within 1e-19 of the
+  stored volume. Under a curve that is nearly closed (1 l/s at 3 m) the
+  same water is held at the level at which it comes to rest: 4e-5 of the
+  stored volume leaves in 20 s, and the column, written every step, never
+  falls.
+* **The step.** Beside a curve that asks for more than the critical flow,
+  the first step of 1 m of still water in cells of 1 m by 4 m is
+  0.10642514 s, that of the critical point outside.
+
 Rasters
 -------
 

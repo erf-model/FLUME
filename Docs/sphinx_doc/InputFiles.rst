@@ -125,6 +125,44 @@ for a first time after 0. Before the first time the level is the first one,
 after the last the last. The run prints the number of entries, the
 interpolation, the lowest and the highest level and the side.
 
+.. _sec:RatingFiles:
+
+Rating-curve files
+------------------
+
+``flume.bc.<name>.file`` of a ``rating_curve`` segment holds lines of a
+water surface elevation in m, on the datum of the bed, and the discharge in
+m\ :sup:`3`/s that the whole segment passes at that level:
+
+.. code-block:: text
+
+   # level (m)  discharge (m3/s)
+   12.40    0.0    # no flow at and below this level
+   12.90    3.5
+   13.60   14.0
+   15.00   52.0
+
+``#`` starts a comment and blank lines are skipped. The checks, each of
+which stops the run with a message naming the key and the file:
+
+* every line holds two finite numbers;
+* at least two lines;
+* the elevations rise from line to line and are from -1e5 to 1e5 m;
+* the first discharge is 0: its elevation is the level at and below which
+  no water leaves;
+* no discharge is below 0 or below that of the line before, and the last
+  is above 0.
+
+Between lines the discharge is linear in the elevation
+(:ref:`sec:RatingCurve`). The file must reach the highest level of the run:
+the run stops when the level at which the curve is read at a face (the level
+it holds, or the critical level where it asks for more than the critical
+flow) is above the last elevation at the start of a step. Within a step the
+curve goes on with the slope of its last two lines.
+The run prints the number of entries, the range of the elevations, the
+largest discharge, the side and the lowest and highest bed of the boundary
+cells of the segment.
+
 .. _sec:RainIndexFiles:
 
 Gridded rain index files

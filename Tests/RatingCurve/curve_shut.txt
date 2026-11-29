@@ -1,0 +1,5 @@
+# A curve that is nearly closed: surface elevation (m), discharge (m3/s).
+# 1 l/s at 3 m. The water of inputs_section, which arrives at 1 m/s, is held
+# near the level at which it comes to rest.
+0.2  0.0
+3.0  0.001

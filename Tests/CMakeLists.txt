@@ -1696,10 +1696,10 @@ flume_add_abort_test(abort_segment_side_two
     EXPECT "flume\\.bc\\.a\\.side needs exactly 1 value. it has 2"
     ARGS ${ok} ${seg} flume.bc.a.side=xlo\ xhi flume.bc.a.type=wall)
 flume_add_abort_test(abort_segment_type_missing
-    EXPECT "flume\\.bc\\.a\\.type is required: wall, outflow, zero_gradient, discharge or stage"
+    EXPECT "flume\\.bc\\.a\\.type is required: wall, outflow, zero_gradient, discharge, stage, normal_depth or rating_curve"
     ARGS ${ok} ${seg} flume.bc.a.side=xlo)
 flume_add_abort_test(abort_segment_type_unknown
-    EXPECT "flume\\.bc\\.a\\.type must be wall, outflow, zero_gradient, discharge or stage. it is inflow"
+    EXPECT "flume\\.bc\\.a\\.type must be wall, outflow, zero_gradient, discharge, stage, normal_depth or rating_curve. it is inflow"
     ARGS ${ok} ${seg} flume.bc.a.side=xlo flume.bc.a.type=inflow)
 flume_add_abort_test(abort_segment_periodic_side
     EXPECT "flume\\.bc\\.a\\.side is yhi, but flume\\.periodic is 1 in y: a periodic side has no boundary to set"
@@ -1848,6 +1848,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Inflow/InflowTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Outflow/OutflowTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Stage/StageTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/DryCells/DryCellsTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/RatingCurveTests.cmake)
 # After the restart tests, whose function it uses.
 include(${CMAKE_CURRENT_SOURCE_DIR}/Drains/DrainsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/InflowSource/InflowSourceTests.cmake)

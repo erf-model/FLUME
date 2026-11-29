@@ -379,6 +379,73 @@ it by ``check_same.py``.
      - ``flume.skip_dry_cells`` other than 0 or 1, or with two values,
        stops the run.
 
+Normal depth and rating curve
+-----------------------------
+
+Decks in ``Tests/RatingCurve``, checked by ``check_rating.py`` against
+closed forms (:doc:`Verification`), by ``check_stage.py`` and by
+``check_balance.py``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``normal_depth_uniform_order1``, ``_order2``, ``_{xlo,yhi,ylo}``
+     - Uniform flow down a channel passes a segment of the bed slope
+       without change: depth, discharge and outflow rate, on 3 ranks and on
+       each of the four sides.
+   * - ``normal_depth_dry_start``
+     - The same state from a dry bed; the segment column never falls while
+       the front arrives.
+   * - ``normal_depth_supercritical_order1``, ``_order2``
+     - Fast uniform flow leaves without the law acting.
+   * - ``normal_depth_manning_map``
+     - Two lanes with their own Manning coefficient under one segment:
+       the law takes the coefficient of each boundary cell.
+   * - ``normal_depth_drawdown``, ``normal_depth_backwater``
+     - An outlet slope steeper or milder than the bed: the profile of
+       gradually varied flow up the channel.
+   * - ``rating_curve_section_order1``, ``_order2``, ``_serial``;
+       ``rating_curve_section_settle``
+     - A section with two depths under its curve: steady to round-off,
+       each face with the mean velocity; the same state reached from still
+       water at another level.
+   * - ``rating_curve_pool_order1``, ``_order2``, ``_order2_fine``,
+       ``_serial``
+     - A basin that drains through a curve of three pieces: the stored
+       volume in time against the closed form, and the segment column.
+   * - ``rating_curve_rest_order1``, ``_order2``;
+       ``rating_curve_closed_order1``, ``_order2``
+     - Below the first elevation of the curve nothing leaves: still water
+       over a rough bed stays at rest, and water that runs towards the
+       segment meets a wall.
+   * - ``rating_curve_nearly_closed_order1``, ``_order2``
+     - Water that runs towards a curve that passes 1 l/s: the segment
+       column, written every step, never falls.
+   * - ``rating_curve_falling_share``
+     - A curve under which the discharge of a face falls as the level
+       rises: the note at the start of the run.
+   * - ``rating_curve_step``
+     - The first step where the state outside the segment bounds it.
+   * - ``rating_curve_restart_reference``, ``_np2``, ``_np2_np1``;
+       ``normal_depth_restart_reference``, ``_np2_np1``
+     - A restart gives every plotfile to the last bit, on the same ranks
+       and on another number.
+   * - ``rating_curve_restart_as_outflow``,
+       ``normal_depth_restart_as_rating_curve``
+     - A restart with the type of the segment changed starts, prints the
+       new segment and closes its water balance.
+   * - ``normal_depth_cells_with_friction``
+     - Cells without friction outside the segment do not stop the run.
+   * - ``dry_cells_normal_depth_order1``, ``_order2``;
+       ``dry_cells_rating_curve_order1``, ``_order2``
+     - With and without ``flume.skip_dry_cells``: a channel that fills
+       towards a dry normal-depth side, and the basin whose cells fall dry
+       beside the rating curve, give the same plotfiles and log byte for
+       byte.
+
 Rasters
 -------
 
@@ -890,6 +957,20 @@ Input checks
        check of the hydrograph reader on the files of ``Tests/Rain/bad``, a
        dry domain without a stop time and with no more inflow, and a
        restart whose segment covers other faces.
+   * - ``abort_normal_depth_*``
+     - Each key of a normal-depth segment (no slope, a slope of 0, below 0,
+       above 1 or not finite, two values, a slope with each other type
+       (``abort_normal_depth_slope_with_*``), no
+       Manning friction, a boundary cell with a coefficient of 0, a file or
+       a level, one cell across the side at second order), and a dry domain
+       without a stop time.
+   * - ``abort_rating_curve_*``
+     - Each key of a rating-curve segment (no file, a file that cannot be
+       opened, a level or an interpolation, one cell across the
+       side at second order), each check of the curve on the files of
+       ``Tests/RatingCurve/bad``, a level that rises above the last
+       elevation during the run, on the curve and at the critical point,
+       and a restart whose segment covers other faces.
    * - ``abort_stage_*``
      - Each key of a stage segment (no level and no file, both, two
        values, a level that is not finite or beyond 1e5 m in size (as a value and in a
