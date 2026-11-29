@@ -1,0 +1,24 @@
+# The validation basin of Annis, Badas and Mascaro (2026) in Brooklyn: 0.8 km2
+# on 771 x 587 cells of 2 m (the paper: 1 m), 18 h of a measured storm. The grid, the bed,
+# the buildings, the roughness, the soil, the canopy, the rain, the inlets and
+# the gauges come from prepare_brooklyn.py (FILE=<case>/brooklyn.inputs).
+flume.max_grid_size = 300
+flume.plot_file     = flood
+flume.plot_int      = 0
+flume.log_int       = 200
+flume.flood_maps    = 1
+flume.flood_maps.arrival_depth = 0.03
+
+# First order, as the FV1 solver of LISFLOOD-FP in the paper.
+flume.order = 1
+
+# Rain grids of 5 min, each held until the next.
+flume.rain.type = gridded
+
+# Green-Ampt on grass, bare soil and tree pits; the canopy fills once.
+flume.infiltration.type = green_ampt
+
+# The west side is open (the outlet); the others are walls, as in the paper.
+flume.bc.segments   = west
+flume.bc.west.side  = xlo
+flume.bc.west.type  = outflow
