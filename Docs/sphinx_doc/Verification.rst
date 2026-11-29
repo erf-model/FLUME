@@ -597,6 +597,9 @@ that rate to 64 epsilons. Otherwise the tests do not compare the law with
 measurements: Annis et al.
 (2026) calibrated it against street sensors, and Xia et al. (2022) against
 laboratory runs.
+The Brooklyn example (:doc:`BrooklynExample`) runs the law with the
+coefficient of Annis et al. against two street sensors; its data are
+downloaded, so it is not a test.
 
 Water balance and flood maps
 ----------------------------

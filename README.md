@@ -42,6 +42,10 @@ cells (see the docs, Town example).
 with lidar terrain and the city's building footprints, under a simplified
 rain (see the docs, Gowanus example). Its data are downloaded, so it has no
 CTest.
+`Tests/Brooklyn` compares FLUME with FloodNet street-flood sensors in the
+validation basin of Annis, Badas and Mascaro (2026): three measured storms,
+with and without stormwater inlets (see the docs, Brooklyn example). Its
+data are downloaded too.
 
 It is verified against a lake at rest, the wet and dry dam-break solutions,
 Thacker's solutions in a bowl, a smooth wave (rate of convergence), uniform
