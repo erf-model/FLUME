@@ -968,6 +968,104 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // pumps.names and pumps.<name>.*: an intake and optionally an outlet
+    // inside the domain (on its edge too), a fixed rate or a curve file, and
+    // optionally the levels that switch the pump on and off.
+    if (pp.contains("pumps.names")) {
+        std::vector<std::string> names;
+        pp.getarr("pumps.names", names);
+        for (const auto& name : names) {
+            const bool ok_name = !name.empty()
+                && std::all_of(name.begin(), name.end(), [] (char c) {
+                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+                   });
+            if (!ok_name) {
+                amrex::Abort("flume.pumps.names: a name may hold only letters, digits and _; "
+                             "it is \"" + name + "\"");
+            }
+            // Names that differ only in case are two pumps: a pump writes no
+            // file of its own.
+            for (const auto& f : in.pumps) {
+                if (f.name == name) { amrex::Abort("flume.pumps.names lists " + name + " twice"); }
+            }
+            // pump_<name>_return is the source of the column returned_<name>.
+            const std::string tail = "_return";
+            if (name.size() >= tail.size()
+                && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                amrex::Abort("flume.pumps.names: a name must not end in _return (the source"
+                             " pump_<name>_return holds the returned water of pump <name>); it"
+                             " is \"" + name + "\"");
+            }
+            PumpSpec p;
+            p.name = name;
+            const std::string key = "pumps." + name + ".";
+            bool complete = true;
+            // A point inside the domain, in x and y.
+            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
+                for (int dd = 0; dd < 2; ++dd) {
+                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
+                        std::string msg = "flume." + k + " must be inside the domain: from ";
+                        msg += all_digits(in.prob_lo[dd]);
+                        msg += " to ";
+                        msg += all_digits(in.prob_hi[dd]);
+                        msg += " in ";
+                        msg += dir_name[dd];
+                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
+                        msg += all_digits(xy[dd]);
+                        amrex::Abort(msg);
+                    }
+                }
+            };
+            if (query_finite_pair(pp, key + "intake", p.intake)) {
+                inside(key + "intake", p.intake);
+            } else {
+                defer("flume.pumps.names lists " + name + ", which needs flume." + key
+                      + "intake (x y of the point the pump takes water from, m)");
+                complete = false;
+            }
+            p.has_outlet = query_finite_pair(pp, key + "outlet", p.outlet);
+            if (p.has_outlet) { inside(key + "outlet", p.outlet); }
+            const bool fixed = query_finite(pp, key + "rate", p.rate);
+            const bool curve = query_file(pp, key + "file", p.file,
+                                          "a pump curve file (a level difference in m and a"
+                                          " discharge in m3/s per line)");
+            if (fixed && curve) {
+                amrex::Abort("flume." + key + "rate and flume." + key + "file cannot both be"
+                             " given: a pump has a fixed rate or a curve");
+            }
+            if (fixed && !(p.rate >= amrex::Real(0.0))) {
+                amrex::Abort("flume." + key + "rate must be >= 0 (m3/s); it is "
+                             + all_digits(p.rate));
+            }
+            if (curve && !p.has_outlet) {
+                amrex::Abort("flume." + key + "file gives the discharge against the level"
+                             " difference between the outlet and the intake, so it needs flume."
+                             + key + "outlet; a pump that takes water out of the domain has a"
+                             " fixed rate (flume." + key + "rate)");
+            }
+            if (!fixed && !curve) {
+                defer("flume.pumps.names lists " + name + ", which needs flume." + key
+                      + "rate (m3/s) or flume." + key
+                      + "file (lines of a level difference in m and a discharge in m3/s)");
+                complete = false;
+            }
+            const bool on = query_finite(pp, key + "on_level", p.on_level);
+            const bool off = query_finite(pp, key + "off_level", p.off_level);
+            if (on != off) {
+                amrex::Abort("flume." + key + "on_level and flume." + key + "off_level must be"
+                             " given together (surface elevations at the intake, m); only flume."
+                             + key + (on ? "on_level" : "off_level") + " is given");
+            }
+            if (on && !(p.off_level < p.on_level)) {
+                amrex::Abort("flume." + key + "off_level must be below flume." + key
+                             + "on_level; they are " + all_digits(p.off_level) + " and "
+                             + all_digits(p.on_level));
+            }
+            p.switched = on;
+            if (complete) { in.pumps.push_back(p); }
+        }
+    }
+
     // friction.manning: optional, one finite real >= 0
     query_finite(pp, "friction.manning", in.friction_manning);
     if (!(in.friction_manning >= amrex::Real(0.0))) {

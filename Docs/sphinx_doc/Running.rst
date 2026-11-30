@@ -235,6 +235,12 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
        ``flume.drains.names``).
+   * - ``pumped_<name>``
+     - Water taken at the intake of pump ``<name>``, as a positive number
+       (``flume.pumps.names``).
+   * - ``returned_<name>``
+     - Water pump ``<name>`` has added at its outlet (a pump with an
+       outlet): equal to ``pumped_<name>`` to round-off.
    * - ``evaporated``
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
@@ -256,8 +262,8 @@ The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the column
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
 A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
-interception, inflows inside the domain, infiltration, drain inlets or
-evaporation has only ``stored`` and ``residual``. The segment columns come
+interception, inflows inside the domain, infiltration, drain inlets, pumps
+or evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
@@ -334,7 +340,7 @@ step, off the plot interval, stays. ``flume.check_file`` must differ from
 The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
-columns (rain, interception, inflows, infiltration, drain inlets,
+columns (rain, interception, inflows, infiltration, drain inlets, pumps,
 evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
 discharge segments), such segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
@@ -342,7 +348,10 @@ file: another number of inlets or of cells, or other cells or numbers of
 inlets in them; the name of the file may change, but a ``location`` in
 place of a ``file``, or the reverse, stops the restart), inflows inside the domain
 (``flume.inflows.*``) with a point in another cell or a line with other
-ends, a build of the other precision, a checkpoint
+ends, a pump (``flume.pumps.*``) with its intake or its outlet in another
+cell (its rate, curve and levels may change; a pump given on and off
+levels at the restart is off, and the restart prints the state of every
+switched pump), a build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
 without maps when ``flume.flood_maps = 1``. It also stops on a checkpoint of
 another version, one with a key given twice, and a state that is not finite

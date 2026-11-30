@@ -6,7 +6,7 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-storm-drain inlets, evaporation, the wind stress (:ref:`sec:Surge`), then
+storm-drain inlets, pumps, evaporation, the wind stress (:ref:`sec:Surge`), then
 Manning friction. They act on a dry domain too.
 
 The bed-slope term is not one of these sources: it is part of each explicit
@@ -560,6 +560,111 @@ coefficients :math:`a`, :math:`b` and :math:`c` are multiplied by
   the orifice formulas hold; the smaller of the two is taken there.
 * The water does not come back: an inlet always drains while its cell is
   wet.
+* The source is first order in time at both orders of the scheme, like the
+  other sources.
+
+.. _sec:Pumps:
+
+Pumps
+-----
+
+A pump (``flume.pumps.*``) takes water from the cell that holds its intake
+and returns it to the cell that holds its outlet, or removes it from the
+domain when it has no outlet: a pumping station behind a levee, a drained
+underpass, a temporary pump that empties a basin.
+
+**Discharge.** The discharge :math:`Q`, m\ :sup:`3`/s, is a fixed rate, or
+the value of a curve at the level difference
+
+.. math::
+
+   H = (z + h)_{\mathrm{outlet}} - (z + h)_{\mathrm{intake}} ,
+
+the height the pump lifts the water, with :math:`z` the bed and :math:`h`
+the depth of the two cells at the start of the pump's step. The curve is a
+table of level differences :math:`H_1 < \dots < H_N` and discharges
+:math:`Q_1 \ge \dots \ge Q_N \ge 0` (:ref:`sec:PumpCurveFiles`):
+:math:`Q(H)` is linear between the entries, :math:`Q_1` below :math:`H_1`
+and :math:`Q_N` above :math:`H_N`. A curve whose last discharge is 0 has
+its shut-off head at :math:`H_N`.
+
+**On and off levels.** With ``on_level`` and ``off_level``,
+:math:`\eta_{\mathrm{off}} < \eta_{\mathrm{on}}`, the pump starts when the
+surface elevation :math:`\eta = z + h` of the intake cell is at or above
+:math:`\eta_{\mathrm{on}}`, and stops when it is at or below
+:math:`\eta_{\mathrm{off}}`. Between the two it stays as it is. It is off
+at the start of a run. The run prints a line at each change, and the state
+is in the checkpoint. The off level must be at or above the bed of the
+intake cell: a level below it is never met, and the run stops.
+
+**Step.** Over the step :math:`\Delta t` the intake cell loses the depth
+
+.. math::
+
+   \Delta h = \min\!\left(\frac{Q\, \Delta t}{\Delta x\, \Delta y},\; h\right) ,
+
+so the pump takes no more than the cell holds, as the inlets do. The
+intake cell keeps its velocity: its discharges are multiplied by
+:math:`(h - \Delta h) / h`, and are 0 when the cell is left at or below
+``flume.dry_depth``. The outlet cell gains :math:`\Delta h` and its
+discharges are not changed: the water arrives with no horizontal momentum,
+as that of an inflow inside the domain (:ref:`sec:InflowSource`).
+
+**Properties.**
+
+* The volume added at the outlet is the volume taken at the intake, to
+  round-off. The balance columns ``pumped_<name>`` and ``returned_<name>``
+  hold the two (:doc:`WaterBalance`).
+* No depth falls below 0, whatever the rate and the step.
+* :math:`0 \le Q \le Q_1` for a curve, whatever the step, because the
+  discharge is read from the table and not extrapolated.
+* Both depths are changed with a compensated sum, so a small discharge
+  into deep water is not lost.
+* With an outlet, the largest discharge of the pump over the cell area is
+  added to the rate of the step bound of the rain (:ref:`sec:RainStep`),
+  whether the pump is on or off. In the test cases this shortens the step
+  by 2 to 13 %; a strong pump over shallow water costs more (1
+  m\ :sup:`3`/s into water 0.2 m deep on 1 m cells: 42 %). On a dry domain
+  the rate is left out (:ref:`sec:DryDomain`).
+* The pumps act after the storm-drain inlets and before the evaporation,
+  in the order of ``flume.pumps.names``. A pump sees the water the pumps
+  before it have moved in the same step.
+* The numbers of a pump are the same on every rank count and box layout.
+
+**Limitations.**
+
+* The intake and the outlet are one cell each. A line of cells is not
+  available.
+* The levels are those of the two cells, not of the water bodies around
+  them. A running pump holds a drawdown in its intake cell and a mound in
+  its outlet cell, so it reads a level difference larger than that of the
+  two water bodies, and meets its off level early. In the test runs the
+  drawdown is 0.15 to 0.3 of :math:`Q / (\sqrt{g h}\, \Delta x)`, a few
+  millimetres for 0.05 m\ :sup:`3`/s in water 0.2 to 1 m deep on 1 m
+  cells. It is linear in :math:`Q`, it does not go to 0 with the step, and
+  it grows as the cells shrink: it is the answer of the scheme to a sink
+  of one cell, about a hundred times the drawdown of a real intake of that
+  size. A start adds a transient of the order of :math:`Q \Delta t /
+  (\Delta x\, \Delta y)`. Curves and switch levels should be set with
+  this offset in mind (:doc:`../Verification`).
+* On and off levels closer together than this drawdown make the pump
+  switch every step or two, with a line printed each time. The volume
+  moved stays right. The band :math:`\eta_{\mathrm{on}} -
+  \eta_{\mathrm{off}}` should be several times the drawdown.
+* The level difference is that of the start of the step (explicit). The
+  discharge of a step is bounded by the table, but a piece of the curve
+  whose fall of discharge, :math:`(Q_n - Q_{n+1}) \Delta t / (\Delta x\,
+  \Delta y)`, is above about its width :math:`H_{n+1} - H_n` can switch
+  between its two ends from step to step. The balance still closes, and
+  the water bodies can pass the shut-off head by about the drawdown.
+* A fixed rate does not depend on the levels: the pump runs against any
+  lift, and into an outlet cell however deep.
+* No momentum at the outlet: a jet that enters fast has its speed set by
+  the flow around it.
+* A pump has no pipe: the water arrives in the step in which it is taken.
+  There is no start-up or run-down time, no minimum run time, and no limit
+  on the number of starts.
+* Gates, weirs and breaches are not pumps and are not available.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 

@@ -175,7 +175,8 @@ set(rs_ref_first ${FLUME_TEST_RUN_DIR}/restart_first_order_reference)
 # A function, not a macro: a macro would remove one more level of the
 # backslashes in EXPECT.
 function(rs_abort name fixture)
-    flume_add_abort_test(${name} ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 2 R "" "EXPECT" "ARGS")
+    flume_add_abort_test(${name} EXPECT "${R_EXPECT}" ARGS ${R_ARGS})
     if(TEST ${name} AND TEST ${fixture})
         set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ${fixture})
     elseif(TEST ${name})

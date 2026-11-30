@@ -1,0 +1,19 @@
+# A pump in a uniform stream (Tests/Pumps/README.md): 8 x 8 cells of 1 m in
+# 4 boxes, periodic in x and y, flat bed. Water 1 m deep (or as given on the
+# command line) moving at 1 m/s in x, which the scheme keeps uniform, and one
+# step of it, so the plotfile at step 1 shows what the pump alone did to its
+# two cells. The pump is given on the command line by
+# Tests/Pumps/PumpsTests.cmake.
+flume.n_cell        = 8 8
+flume.prob_hi       = 8.0 8.0
+flume.periodic      = 1 1
+flume.max_grid_size = 4
+flume.plot_file     = stream
+flume.plot_int      = 1
+flume.max_step      = 1
+flume.cfl           = 0.5
+flume.order         = 2
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 1.0
+flume.init.velocity          = 1.0 0.0

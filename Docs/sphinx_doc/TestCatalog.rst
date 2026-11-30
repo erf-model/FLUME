@@ -855,6 +855,63 @@ and the closed-form step, independently of the solver.
      - A restart with the point in another cell, or with the line moved,
        stops with a message naming the inflow.
 
+Pumps
+-----
+
+Decks in ``Tests/Pumps``. ``inputs_basins`` is two basins of 72 and
+40 m\ :sup:`2` with beds at 0 and 1 m, apart from each other behind a dry
+ridge, with still water at 2 m; ``inputs_stream`` is one step of a uniform
+stream. ``check_pumps.py`` checks the volumes of the basins, the pump
+columns of the balance and the cells of the stream against closed forms.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``pumps_fixed_np1``, ``_np3``, ``pumps_fixed_down_np2``
+     - 0.05 m\ :sup:`3`/s for 200 s from one basin to the other, either
+       way: 10 m\ :sup:`3` in each column and in each basin, within 1e-12.
+   * - ``pumps_out_np1``, ``_np2``, ``pumps_rate_zero``,
+       ``pumps_dry_intake``
+     - Without an outlet the water leaves the domain and the balance has
+       the column ``pumped_p`` alone; a rate of 0 and an intake on dry
+       ground move nothing, and the columns read 0 on 1 and 2 ranks.
+   * - ``pumps_chain_np1``, ``_np2``
+     - Two pumps through one cell of the ridge: the second takes in the
+       same step what the first brought, in the order of the names.
+   * - ``pumps_curve_np4``, ``pumps_curve_floor_np1``, ``_np2``,
+       ``pumps_curve_constant``
+     - A curve that falls in a straight line to its shut-off head: the
+       level difference against its exponential closed form. A curve that
+       ends above 0: the last discharge is held above the last level
+       difference. A curve of one entry: a constant discharge.
+   * - ``pumps_switch_np1``, ``_np2``, ``pumps_switch_bed_np2``
+     - A basin fed at 0.004 m\ :sup:`3`/s and pumped at 0.01
+       m\ :sup:`3`/s between 2.0 and 2.05 m: the time from each switch to
+       the next, over two cycles, against its closed form. An intake on a bed at 1 m: the
+       levels are surface elevations, not depths.
+   * - ``pumps_restart_np1``, ``_np2``, ``_np2_np3``,
+       ``pumps_restart_off_np2``
+     - A restart with the pump on, or off, and the level between the two
+       switch levels gives every plotfile to the last bit, on the same and
+       on another rank count.
+   * - ``pumps_restart_levels``
+     - A pump given on and off levels at the restart is off, and the
+       restart says so.
+   * - ``abort_pumps_restart_moved``, ``_outlet_moved``, ``_no_outlet``
+     - A restart with the intake or the outlet in another cell, or without
+       the outlet, stops.
+   * - ``pumps_runs_dry_np1``, ``_np2``
+     - A pump that asks for more than its basin holds: the full rate while
+       the basin is deep, then what reaches its cell; no depth below 0.
+   * - ``pumps_stream_np1``, ``_np2``, ``pumps_stream_empty_np1``, ``_np2``
+     - One step in a uniform stream: the intake cell keeps its velocity,
+       the outlet cell keeps its discharge, the other cells are unchanged,
+       and the step is the root of the cubic of the rain-limited step. A
+       cell emptied in one step holds no water and no discharge.
+
 Water balance, flood maps and gauges
 ------------------------------------
 
@@ -999,6 +1056,18 @@ Input checks
        outside the domain; inlets of a list whose areas exceed their cell,
        in the cell of another name, or in a building cell; a coefficient
        so small that the rate of the cell is 0 (double precision).
+   * - ``abort_pumps_*``
+     - Each pump key: names (also one that ends in ``_return``), a missing
+       intake, a missing rate, a rate and a file together, a rate below 0,
+       a file without an outlet, the count of values, values not finite or
+       outside the domain, one switch level without the other, an off
+       level at or above the on level or below the bed of the intake
+       cell, the intake and the outlet in one
+       cell or in a building cell, a curve file that is missing, has a
+       discharge below 0 or one that rises, or a level difference given
+       twice, or is empty, an unknown key, a key of a name not listed and
+       a pump key without ``flume.pumps.names``; a dry domain with a pump
+       and ``flume.max_step`` alone.
    * - ``abort_inflow_source_*``
      - Each inflow key: names (also two that differ only in case), missing
        keys, the count of values, a point and a line together,

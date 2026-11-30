@@ -190,6 +190,37 @@ The run prints the number of entries, the range of the elevations, the
 largest discharge, the side and the lowest and highest bed of the boundary
 cells of the segment.
 
+.. _sec:PumpCurveFiles:
+
+Pump curve files
+----------------
+
+``flume.pumps.<name>.file`` holds lines of a level difference in m, the
+surface elevation of the outlet cell minus that of the intake cell, and the
+discharge in m\ :sup:`3`/s the pump moves against it:
+
+.. code-block:: text
+
+   # level difference (m)  discharge (m3/s)
+   0.0    0.050
+   2.0    0.040
+   4.0    0.020
+   5.0    0.0     # shut-off head
+
+``#`` starts a comment and blank lines are skipped. The checks, each of
+which stops the run with a message naming the key and the file:
+
+* every line holds two finite numbers;
+* at least one line;
+* the level differences rise from line to line (they may be below 0);
+* no discharge is below 0 or above that of the line before.
+
+Between lines the discharge is linear in the level difference
+(:ref:`sec:Pumps`). Below the first level difference the pump moves the
+first discharge, and above the last one the last discharge: a curve that
+should stop the pump at its shut-off head ends with a discharge of 0. The
+run prints the number of entries and the largest discharge.
+
 .. _sec:RainIndexFiles:
 
 Gridded rain index files

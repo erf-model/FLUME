@@ -89,6 +89,12 @@ public:
     //! adds no water.
     [[nodiscard]] virtual double max_depth_rate (double /*t0*/, double /*t1*/) const { return 0.0; }
 
+    //! Whether the rate of max_depth_rate() is water this source moves from
+    //! another cell (a pump) and not water it brings into the domain (an
+    //! inflow): Flood::compute_dt leaves such a rate out while no cell holds
+    //! water above the dry depth. False by default.
+    [[nodiscard]] virtual bool depth_rate_needs_water () const { return false; }
+
     //! The fields this source adds to the plotfiles, after the fields of the
     //! state, in this order (none by default).
     [[nodiscard]] virtual std::vector<PlotField> plot_fields () const { return {}; }
@@ -110,14 +116,16 @@ public:
  * (flume.infiltration.type), which so sees the rain and the inflows of the
  * step, then the
  * storm-drain inlets (flume.drains.names), which take what the soil left,
+ * then one pump per name of flume.pumps.names, in that order (with an outlet
+ * also the source of its returned_<name> column, which changes nothing),
  * then evaporation (flume.evaporation.rate or .file), which takes from what
- * both left, then the wind stress when `surge` is not null and holds a wind
+ * they left, then the wind stress when `surge` is not null and holds a wind
  * (flume.surge.*), then Manning friction (flume.friction.manning > 0 or
  * flume.friction.manning_file), which sees the depth after all of them and
  * the discharge with the stress added.
  * `forcing` and `surge` must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
- * infiltrate nothing and hold no inlet and no inflow. Prints the names, or "none", at start-up.
+ * infiltrate nothing and hold no inlet, no inflow and no end of a pump. Prints the names, or "none", at start-up.
  */
 std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex::Geometry& geom,
                                                    const amrex::BoxArray& ba,

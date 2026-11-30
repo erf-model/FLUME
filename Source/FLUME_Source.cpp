@@ -5,6 +5,7 @@
 #include "FLUME_Friction.H"
 #include "FLUME_Infiltration.H"
 #include "FLUME_Interception.H"
+#include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
 #include "FLUME_Surge.H"
 
@@ -43,6 +44,12 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (!in.drains.empty()) {
         sources.push_back(std::make_unique<Drains>(in, geom, ba, dm, buildings));
+    }
+    for (const auto& spec : in.pumps) {
+        auto p = std::make_unique<Pump>(spec, geom, buildings, in.dry_depth);
+        const Pump& pump = *p;
+        sources.push_back(std::move(p));
+        if (pump.has_outlet()) { sources.push_back(std::make_unique<PumpReturn>(pump)); }
     }
     if (in.evaporation) {
         sources.push_back(std::make_unique<Evaporation>(in, geom, ba, dm));

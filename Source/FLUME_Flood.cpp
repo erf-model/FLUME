@@ -326,11 +326,16 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
     dry = !(rate > amrex::Real(0.0));
     if (!dry) { dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate)); }
     // The largest rain rate over that span bounds the rain of the step, which
-    // is no longer; the inflows inside the domain add their fastest rise of
-    // a depth (0 for the other sources, so a run without them is unchanged).
+    // is no longer; the inflows inside the domain and the pumps with an
+    // outlet add their fastest rise of a depth (0 for the other sources, so
+    // a run without them is unchanged). A pump moves water that is there: on
+    // a dry domain its rate is left out.
     double r_max = (m_forcing != nullptr)
         ? m_forcing->max_rain_rate(m_time, m_time + dt_max) : 0.0;
-    for (const auto& s : m_sources) { r_max += s->max_depth_rate(m_time, m_time + dt_max); }
+    for (const auto& s : m_sources) {
+        if (dry && s->depth_rate_needs_water()) { continue; }
+        r_max += s->max_depth_rate(m_time, m_time + dt_max);
+    }
     double dt = dt_max;
     if (r_max > 0.0) {
         dt = std::min(dt_max, rain_limited_step(static_cast<double>(rate), r_max,

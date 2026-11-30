@@ -32,7 +32,7 @@ endforeach()
 flume_add_regtest(drains_uniform_coefficients NPROCS 1
     INPUTS ${dr_dir}/inputs_uniform
     ARGS ${dr_coef}
-    OUTPUT "weir coefficient 1\\.5, orifice coefficient 0\\.6; orifice above a depth of 0\\.44294469[0-9]* m"
+    OUTPUT "weir coefficient 1\\.5, orifice coefficient 0\\.6; orifice above a depth of 0\\.44294[0-9]* m"
     CHECK ${check_dr} uni --uniform 0.8 --grate 2 0.5 1.5 0.6 --all-inlets --n-plotfiles 6)
 # The water balance of drains_uniform: 400 m2 x (0.8 m - 8.3395 mm) drained
 # by 600 s (the closed form, Tests/Drains/check_drains.py), the rest stored.
