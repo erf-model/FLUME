@@ -1,4 +1,5 @@
 #include "FLUME_Weirs.H"
+#include "FLUME_DryBoxes.H"
 #include "FLUME_Reconstruct.H"
 #include "FLUME_Riemann.H"
 #include "FLUME_State.H"
@@ -328,6 +329,16 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         add_one(m_count, w.high);
     }
     amrex::Gpu::streamSynchronize();
+}
+
+std::vector<amrex::Box>
+Weirs::face_cells () const
+{
+    std::vector<amrex::Box> cells;
+    for (const auto& w : m_weirs) {
+        cells.push_back(cells_beside_faces(w.faces, w.d, m_geom.Domain()));
+    }
+    return cells;
 }
 
 void

@@ -5,6 +5,7 @@
 #include "FLUME_TimeTable.H"
 
 #include <AMReX_Array.H>
+#include <AMReX_Box.H>
 #include <AMReX_Extension.H>
 #include <AMReX_Geometry.H>
 #include <AMReX_GpuQualifiers.H>
@@ -97,6 +98,10 @@ public:
 
     //! Whether there is no discharge segment.
     [[nodiscard]] bool empty () const { return m_segments.empty(); }
+
+    //! The cells beside the faces whose fluxes set_fluxes writes
+    //! (FLUME_DryBoxes.H: their boxes are never left out of a stage).
+    [[nodiscard]] std::vector<amrex::Box> face_cells () const;
 
     /**
      * Replace the fluxes of `flux` on the boundary faces of each discharge

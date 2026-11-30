@@ -227,6 +227,16 @@ Flood::build ()
         }
         m_rating = std::make_unique<RatingCurve>(in, m_geom, m_bed, manning);
     }
+    if (in.skip_dry_cells != 0) {
+        // The boxes whose face fluxes a boundary segment or a weir writes
+        // are never left out.
+        std::vector<amrex::Box> forced = m_inflow->face_cells();
+        for (const amrex::Box& c : m_rating->face_cells()) { forced.push_back(c); }
+        if (m_weirs) {
+            for (const amrex::Box& c : m_weirs->face_cells()) { forced.push_back(c); }
+        }
+        m_dry_boxes = std::make_unique<DryBoxes>(m_ba, m_dm, forced);
+    }
     m_balance = std::make_unique<WaterBalance>(in, m_geom);
     if (in.flood_maps == 1) { m_maps = std::make_unique<FloodMaps>(in, m_ba, m_dm); }
     m_gauges = std::make_unique<Gauges>(in, m_geom);
@@ -288,10 +298,18 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     }
     const amrex::MultiFab& bed = *bed_stage;
     const bool skip = m_in.skip_dry_cells != 0;
+    // The boxes left out of this stage: from the state with its ghost cells
+    // filled, as the fluxes read it.
+    const int* boxes = nullptr;
+    if (m_dry_boxes) {
+        m_dry_boxes->mark(m_state, m_in.dry_depth);
+        boxes = m_dry_boxes->states();
+    }
     if (m_in.order == 2) {
-        compute_fluxes_second_order(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_fluxes_second_order(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip,
+                                    boxes);
     } else {
-        compute_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip, boxes);
     }
     if (!m_rating->empty()) { m_rating->close_inflow(m_flux); }
     // Before the outflow limit, which leaves water that enters as it is.
@@ -303,20 +321,21 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     if (m_weirs) {
         m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
     }
-    limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip);
+    limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip, boxes);
     m_balance->add_outflow(m_flux, dt_weight);
     if (m_weirs) { m_weirs->add_volume(m_flux, dt_weight); }
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
-                                        m_in.dry_depth, skip);
+                                        m_in.dry_depth, skip, boxes);
     } else {
-        compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip,
+                           boxes);
     }
     if (m_weirs) {
         m_weirs->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
                                 m_in.order);
     }
-    update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip);
+    update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip, boxes);
 }
 
 double
@@ -557,6 +576,7 @@ Flood::finish (bool write_plot)
         m_last_check = m_step;
     }
     m_balance->print_summary();
+    if (m_dry_boxes) { m_dry_boxes->print_summary(); }
     amrex::Print() << "FLUME: " << m_step << " step(s), time " << m_time << " s\n";
 }
 

@@ -101,6 +101,10 @@ public:
 
     [[nodiscard]] bool empty () const { return m_weirs.empty(); }
     [[nodiscard]] int size () const { return static_cast<int>(m_weirs.size()); }
+
+    //! The cells beside the faces whose fluxes set_fluxes writes
+    //! (FLUME_DryBoxes.H: their boxes are never left out of a stage).
+    [[nodiscard]] std::vector<amrex::Box> face_cells () const;
     [[nodiscard]] const std::string& name (int w) const { return m_weirs[static_cast<std::size_t>(w)].name; }
 
     //! Replace the fluxes of the faces of the weirs. `state` and `bed` are

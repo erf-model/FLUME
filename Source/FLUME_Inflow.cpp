@@ -1,4 +1,5 @@
 #include "FLUME_Inflow.H"
+#include "FLUME_DryBoxes.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -194,6 +195,17 @@ Inflow::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFa
         set_face_fluxes(flux[s.d], state, segment_faces(m_geom.Domain(), s.d, s.high, s.lo, s.hi),
                         s.d, s.high, q, m_gravity, m_dry_depth);
     }
+}
+
+std::vector<amrex::Box>
+Inflow::face_cells () const
+{
+    std::vector<amrex::Box> cells;
+    for (const auto& s : m_segments) {
+        cells.push_back(cells_beside_faces(segment_faces(m_geom.Domain(), s.d, s.high, s.lo, s.hi),
+                                           s.d, m_geom.Domain()));
+    }
+    return cells;
 }
 
 amrex::Real
