@@ -8,7 +8,7 @@ horizontal decomposition of the atmosphere and is advanced inside ERF's time
 loop, the way the fire front is in [FLARE](https://github.com/erf-model/FLARE),
 with rain from ERF's microphysics. Rainfall-driven flooding comes first. River
 inflow and a coastal surge model (wind and air pressure, uniform or from
-grids) are available.
+grids, or the wind from ERF) are available.
 
 Documentation of the FLUME theory and implementation is available
 [here](https://erf-model.github.io/FLUME/).
@@ -30,7 +30,8 @@ hydrostatic reconstruction), writing plotfiles.
 | Friction   | Manning, one coefficient or a raster map.                         |
 | Rain       | Constant, hyetograph, gridded (ESRI ASCII series), moving cell;   |
 |            | inside ERF, the surface precipitation of ERF's microphysics.      |
-| Surge      | Wind stress and air pressure: uniform (constant, table) or grids. |
+| Surge      | Wind stress and air pressure: uniform (constant, table) or grids; |
+|            | inside ERF, the wind of ERF's lowest cell, brought to 10 m.       |
 | Losses     | Infiltration (Green-Ampt, curve number); storm-drain inlets.      |
 | Output     | Plotfiles, flood maps, water-balance log, gauges, checkpoints.    |
 

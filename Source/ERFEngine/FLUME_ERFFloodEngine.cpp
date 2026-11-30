@@ -16,7 +16,12 @@
  * flume.rain.type = microphysics, the surface precipitation of ERF's
  * microphysics over the ERF step: liquid and frozen (snow, graupel, hail) as
  * liquid water, each column's on the flood cells under it, at a rate held
- * constant over the ERF step (HostRain, FLUME_Forcing.H). With ERF's fixed step equal to
+ * constant over the ERF step (HostRain, FLUME_Forcing.H). With
+ * flume.surge.erf_wind = 1 the wind of the storm surge is ERF's: the
+ * velocity at the centre of the lowest cell of each column after the ERF
+ * step, brought to 10 m by the neutral log law with the roughness length
+ * flume.surge.roughness_length, on the flood cells under the column and held
+ * over the ERF step (HostWind, FLUME_HostWind.H). With ERF's fixed step equal to
  * flume.max_dt, and FLUME's own step not shorter, every ERF step is one
  * FLUME step, and with prescribed rain the run is that of the stand-alone run
  * with the same flume.max_dt, to the last bit.
@@ -29,6 +34,7 @@
  * atmospheric column. FLUME's water-balance and gauge files are written as in
  * a stand-alone run, every flume.log_int FLUME steps.
  */
+#include <ERF.H>
 #include <ERF_FloodEngineRegistry.H>
 #include <ERF_FloodGrid.H>
 
@@ -47,6 +53,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -75,6 +82,93 @@ const std::map<std::string, Field>& plot_fields ()
     return fields;
 }
 
+// The kernels are free functions: nvcc does not take a device lambda in a
+// private member function.
+
+//! depth = (rain + snow) / 1000, in m, from the two components of `precip`
+//! (kg/m2) on the flood grid.
+void precip_depth (amrex::MultiFab& depth, const amrex::MultiFab& precip)
+{
+    const amrex::Real kg_per_m2_to_m = amrex::Real(1.0e-3);
+    const auto& p = precip.const_arrays();
+    const auto& d = depth.arrays();
+    amrex::ParallelFor(depth, [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+    {
+        d[b](i, j, k) = (p[b](i, j, k, 0) + p[b](i, j, k, 1)) * kg_per_m2_to_m;
+    });
+    amrex::Gpu::streamSynchronize();
+}
+
+//! ground = the mean of the four nodes at the bottom of each cell of the
+//! slab, from ERF's heights of the nodes.
+void column_ground (amrex::MultiFab& ground, const amrex::MultiFab& z_nd)
+{
+    for (amrex::MFIter mfi(ground); mfi.isValid(); ++mfi) {
+        const auto z = z_nd.const_array(mfi);
+        const auto g = ground.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            g(i, j, k) = amrex::Real(0.25) * (z(i, j, k) + z(i + 1, j, k) + z(i, j + 1, k)
+                                              + z(i + 1, j + 1, k));
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
+//! f = zc - ground: the height of the centre of the lowest cell above the
+//! ground of its column.
+void height_above_ground (amrex::MultiFab& f, const amrex::MultiFab& zc,
+                          const amrex::MultiFab& ground)
+{
+    for (amrex::MFIter mfi(f); mfi.isValid(); ++mfi) {
+        const auto c = zc.const_array(mfi);
+        const auto g = ground.const_array(mfi);
+        const auto a = f.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            a(i, j, k) = c(i, j, k) - g(i, j, k);
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
+//! f = ln(10 / z0) / ln(f / z0): the factor of the neutral log law, from
+//! the height f.
+void log_law_factor (amrex::MultiFab& f, amrex::Real z0)
+{
+    const amrex::Real ln10 = std::log(amrex::Real(10.0) / z0);
+    for (amrex::MFIter mfi(f); mfi.isValid(); ++mfi) {
+        const auto a = f.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            a(i, j, k) = ln10 / std::log(a(i, j, k) / z0);
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
+//! w = f times the velocity at the centre of the lowest cell: the mean of
+//! the two faces in x (component 0) and of the two in y (component 1).
+void wind_at_ten (amrex::MultiFab& w, const amrex::MultiFab& xvel, const amrex::MultiFab& yvel,
+                  const amrex::MultiFab& factor)
+{
+    const amrex::Real half = amrex::Real(0.5);
+    for (amrex::MFIter mfi(w); mfi.isValid(); ++mfi) {
+        const auto u = xvel.const_array(mfi);
+        const auto v = yvel.const_array(mfi);
+        const auto f = factor.const_array(mfi);
+        const auto a = w.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            const amrex::Real uc = half * (u(i, j, k) + u(i + 1, j, k));
+            const amrex::Real vc = half * (v(i, j, k) + v(i, j + 1, k));
+            a(i, j, k, 0) = f(i, j, k) * uc;
+            a(i, j, k, 1) = f(i, j, k) * vc;
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
 class FLUMEFloodEngine : public FloodEngine
 {
 public:
@@ -84,13 +178,14 @@ public:
     // checked (verify_flood_prerequisites).
     void verify_prerequisites (const ERF& /*erf*/, int /*lev*/) override {}
 
-    void initialize (const ERF& /*erf*/, int lev, const FloodGrid& fg,
-                     const amrex::MultiFab* /*z_phys_nd_atm*/) override
+    void initialize (const ERF& erf, int lev, const FloodGrid& fg,
+                     const amrex::MultiFab* z_phys_nd_atm) override
     {
         m_lev = lev;
         m_grid = fg;
         m_in = flume::read_inputs(&fg.geom);
         m_flood = std::make_unique<flume::Flood>(m_in, fg.ba, fg.dm);
+        if (m_in.surge_erf_wind) { start_wind(erf.pp_prefix, z_phys_nd_atm); }
         // Before the plotfile ERF writes at step 0, as a stand-alone run
         // updates the maps before its first plotfile. A restart replaces them.
         m_flood->start_maps();
@@ -147,6 +242,10 @@ public:
         if (flume::HostRain* rain = m_flood->host_rain()) {
             set_rain(*rain, forcing);
             m_flood->set_host_rain_step(forcing.time, t_end, "ERF's microphysics");
+        }
+        if (flume::HostWind* wind = m_flood->host_wind()) {
+            set_wind(*wind, forcing);
+            m_flood->set_host_wind_step(forcing.time, t_end, "ERF");
         }
         while (m_flood->time() < t_end) { m_flood->step_to(t_end); }
         ++m_steps;
@@ -248,13 +347,122 @@ private:
         }
         fill_flood_from_atm_k0(*m_precip, *forcing.precip_k0, m_grid, 0, 0);
         fill_flood_from_atm_k0(*m_precip, *forcing.precip_k0, m_grid, 1, 1);
-        const amrex::Real kg_per_m2_to_m = amrex::Real(1.0e-3);
-        const auto& p = m_precip->const_arrays();
-        const auto& d = depth.arrays();
-        amrex::ParallelFor(depth, [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
-        {
-            d[b](i, j, k) = (p[b](i, j, k, 0) + p[b](i, j, k, 1)) * kg_per_m2_to_m;
-        });
+        precip_depth(depth, *m_precip);
+    }
+
+    /**
+     * The wind with flume.surge.erf_wind = 1, at start-up: the terrain must
+     * stand still and lie under the mesh (erf.terrain_type None or
+     * StaticFittedMesh), so the lowest cell of each column is its first
+     * cell above the ground and stays so. Keeps the height of the ground of
+     * each column, the mean of the four nodes at the bottom of its lowest
+     * cell, on the k = 0 slabs of the flood grid's level.
+     */
+    void start_wind (const std::string& erf_prefix, const amrex::MultiFab* z_phys_nd)
+    {
+        std::string terrain = "None";
+        amrex::ParmParse(erf_prefix).query("terrain_type", terrain);
+        std::string t = terrain;
+        std::transform(t.begin(), t.end(), t.begin(),
+                       [] (unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (t != "none" && t != "staticfittedmesh") {
+            amrex::Abort("[FLOOD] flume: flume.surge.erf_wind = 1 needs " + erf_prefix
+                         + ".terrain_type = None or"
+                         " StaticFittedMesh (it is " + terrain + "): the wind is taken at the"
+                         " centre of the lowest cell of each column, which must be the first"
+                         " cell above a ground that does not move");
+        }
+        if (z_phys_nd == nullptr) {
+            amrex::Abort("[FLOOD] flume: flume.surge.erf_wind = 1, but ERF handed over no"
+                         " heights of the mesh nodes");
+        }
+        // A new list of boxes: BoxArray::set() would write into the boxes
+        // the copy shares with ERF's grids.
+        const amrex::BoxArray cells = amrex::convert(z_phys_nd->boxArray(), amrex::IntVect(0));
+        const int klo = cells.minimalBox().smallEnd(2);
+        amrex::BoxList bl;
+        for (int n = 0; n < cells.size(); ++n) {
+            amrex::Box b = cells[n];
+            b.setSmall(2, klo);
+            b.setBig(2, klo);
+            bl.push_back(b);
+        }
+        const amrex::BoxArray slab(std::move(bl));
+        const amrex::DistributionMapping& dm = z_phys_nd->DistributionMap();
+        m_ground = std::make_unique<amrex::MultiFab>(slab, dm, 1, 0);
+        m_log_factor = std::make_unique<amrex::MultiFab>(slab, dm, 1, 0);
+        m_wind_atm = std::make_unique<amrex::MultiFab>(slab, dm, 2, 0);
+        column_ground(*m_ground, *z_phys_nd);
+    }
+
+    /**
+     * At the first ERF step: the factor of the neutral log law of each
+     * column, ln(10 / z0) / ln(z1 / z0), with z0 the roughness length and z1
+     * the height of the centre of the column's lowest cell above its ground.
+     * Aborts, naming flume.surge.roughness_length, when z1 < 10 z0 in a column.
+     */
+    void start_log_law (const FloodForcing& forcing)
+    {
+        check_pairs(forcing.z_phys_cc, "the heights of the cell centres");
+        const amrex::Real z0 = static_cast<amrex::Real>(m_in.surge_roughness_length);
+        // The height of the centre above the ground first, for the check, in
+        // Real as the factor is: the log law holds well above z0, and its
+        // factor grows without bound as z1 comes down to z0.
+        height_above_ground(*m_log_factor, forcing.z_phys_cc, *m_ground);
+        const amrex::Real z1_lo = m_log_factor->min(0);
+        const amrex::Real z1_hi = m_log_factor->max(0);
+        if (!(z1_lo >= amrex::Real(10.0) * z0)) {
+            std::ostringstream msg;
+            msg << std::setprecision(17) << "flume.surge.roughness_length (" << m_in.surge_roughness_length
+                << " m) must be at most a tenth of the height of the centre of ERF's lowest cell"
+                   " above the ground in every column, which is as low as "
+                << z1_lo << " m: the log law that brings the wind there to 10 m holds well above"
+                   " the roughness length";
+            amrex::Abort(msg.str());
+        }
+        log_law_factor(*m_log_factor, z0);
+        amrex::Print() << "FLUME: surge: ERF's wind at the centre of its lowest cell, " << z1_lo
+                       << " to " << z1_hi << " m above the ground, brought to 10 m by the"
+                       << " neutral log law with roughness length " << m_in.surge_roughness_length
+                       << " m: times " << m_log_factor->min(0) << " to " << m_log_factor->max(0)
+                       << "\n";
+        m_log_law = true;
+    }
+
+    //! Stop unless `mf` pairs box for box with the k = 0 slabs (same boxes
+    //! in x and y, same owners).
+    void check_pairs (const amrex::MultiFab& mf, const char* what) const
+    {
+        const amrex::BoxArray& a = mf.boxArray();
+        bool ok = a.size() == m_ground->boxArray().size()
+                  && mf.DistributionMap() == m_ground->DistributionMap();
+        for (int n = 0; ok && n < a.size(); ++n) {
+            const amrex::Box b = amrex::enclosedCells(a[n]);
+            const amrex::Box s = m_ground->boxArray()[n];
+            ok = b.smallEnd(0) == s.smallEnd(0) && b.bigEnd(0) == s.bigEnd(0)
+                 && b.smallEnd(1) == s.smallEnd(1) && b.bigEnd(1) == s.bigEnd(1)
+                 && b.smallEnd(2) <= s.smallEnd(2) && b.bigEnd(2) >= s.smallEnd(2);
+        }
+        if (!ok) {
+            amrex::Abort(std::string("[FLOOD] flume: ") + what
+                         + " ERF handed over are not on the boxes of the flood grid's level");
+        }
+    }
+
+    /**
+     * Fill wind.wind() with ERF's wind at 10 m on the flood grid: in each
+     * column the velocity at the centre of its lowest cell, the mean of the
+     * two faces in x and of the two in y, times the factor of the log law,
+     * on every flood cell under the column.
+     */
+    void set_wind (flume::HostWind& wind, const FloodForcing& forcing)
+    {
+        if (!m_log_law) { start_log_law(forcing); }
+        check_pairs(forcing.xvel, "the velocities in x");
+        check_pairs(forcing.yvel, "the velocities in y");
+        wind_at_ten(*m_wind_atm, forcing.xvel, forcing.yvel, *m_log_factor);
+        fill_flood_from_atm_k0(wind.wind(), *m_wind_atm, m_grid, 0, 0);
+        fill_flood_from_atm_k0(wind.wind(), *m_wind_atm, m_grid, 1, 1);
         amrex::Gpu::streamSynchronize();
     }
 
@@ -373,6 +581,13 @@ private:
     FloodGrid m_grid;
     //! This ERF step's precipitation on the flood grid, kg/m2: liquid, frozen
     std::unique_ptr<amrex::MultiFab> m_precip;
+    //! With flume.surge.erf_wind = 1, on the k = 0 slabs of the flood grid's
+    //! level: the height of the ground, m; the factor of the log law; the
+    //! wind at 10 m of this ERF step, m/s, in x and in y
+    std::unique_ptr<amrex::MultiFab> m_ground;
+    std::unique_ptr<amrex::MultiFab> m_log_factor;
+    std::unique_ptr<amrex::MultiFab> m_wind_atm;
+    bool m_log_law = false;  //!< whether m_log_factor holds the factor
     //! The fields plot_var hands out, one per name, valid until the next advance
     mutable std::map<std::string, std::unique_ptr<amrex::MultiFab>> m_plot;
 };

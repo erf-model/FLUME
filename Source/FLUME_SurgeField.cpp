@@ -89,23 +89,6 @@ head_range_and_rise (const amrex::MultiFab& mf, int ihi, int jhi)
              static_cast<double>(amrex::get<2>(r)), static_cast<double>(amrex::get<3>(r))}};
 }
 
-//! dst = c |W| W of the wind W (x, y) of `uv`, in every valid cell.
-void
-stress_of_wind (amrex::MultiFab& dst, const amrex::MultiFab& uv, amrex::Real c)
-{
-    const auto& w = uv.const_arrays();
-    const auto& d = dst.arrays();
-    amrex::ParallelFor(dst,
-        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
-        {
-            const amrex::Real wx = w[b](i, j, kk, 0);
-            const amrex::Real wy = w[b](i, j, kk, 1);
-            const amrex::Real speed = std::hypot(wx, wy);
-            d[b](i, j, kk, 0) = c * speed * wx;
-            d[b](i, j, kk, 1) = c * speed * wy;
-        });
-}
-
 //! dst += a src, components 0 to nc - 1, in every valid cell.
 void
 add_scaled (amrex::MultiFab& dst, const amrex::MultiFab& src, amrex::Real a, int nc)
@@ -245,10 +228,27 @@ SurgeField::load (int k, amrex::MultiFab& dst) const
     }
     if (m_kind == Kind::wind) {
         // The stress of each cell, as Surge computes that of a table.
-        stress_of_wind(dst, uv, static_cast<amrex::Real>(m_stress_factor));
-        // `uv` goes out of scope.
-        amrex::Gpu::streamSynchronize();
+        wind_stress_of(uv, dst, m_stress_factor);
     }
+}
+
+void
+wind_stress_of (const amrex::MultiFab& wind, amrex::MultiFab& stress, double factor)
+{
+    const auto c = static_cast<amrex::Real>(factor);
+    const auto& w = wind.const_arrays();
+    const auto& d = stress.arrays();
+    amrex::ParallelFor(stress,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
+        {
+            const amrex::Real wx = w[b](i, j, kk, 0);
+            const amrex::Real wy = w[b](i, j, kk, 1);
+            const amrex::Real speed = std::hypot(wx, wy);
+            d[b](i, j, kk, 0) = c * speed * wx;
+            d[b](i, j, kk, 1) = c * speed * wy;
+        });
+    // The caller's `wind` may go out of scope.
+    amrex::Gpu::streamSynchronize();
 }
 
 const amrex::MultiFab&

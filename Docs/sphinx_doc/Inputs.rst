@@ -546,11 +546,13 @@ constant. ``flume.surge.wind_grids`` and ``.pressure_grids`` give a wind
 and an air pressure that vary in space, from grids
 (:ref:`sec:SurgeGrids`); each takes the place of the constant or the table
 of its own part, and the other part may come from a constant or from the
-other grids. Without one of these five keys nothing acts, and the other
-keys of this table are then not allowed. A checkpoint of a run with a wind
-(``flume.surge.wind``, ``.file`` or ``.wind_grids``) restarts only with one
-of the three keys, and a checkpoint without only without; the values, the
-grids and the pressure may change at a restart and are not checked.
+other grids. Inside ERF, ``flume.surge.erf_wind = 1`` takes the wind from
+ERF instead (:ref:`sec:SurgeERF`). Without one of these six keys nothing
+acts, and the other keys of this table are then not allowed. A checkpoint of
+a run with a wind (``flume.surge.wind``, ``.file``, ``.wind_grids`` or
+``.erf_wind``) restarts only with one of the four keys, and a checkpoint
+without only without; the values, the grids and the pressure may change at a
+restart and are not checked.
 
 .. list-table::
    :header-rows: 1
@@ -564,8 +566,8 @@ grids and the pressure may change at a restart and are not checked.
      - 2 reals
      - none
      - Wind at 10 m above the water in x and in y, m/s, the same at all
-       times. Each finite, from -200 to 200. Not with ``flume.surge.file``
-       or ``flume.surge.wind_grids``.
+       times. Each finite, from -200 to 200. Not with ``flume.surge.file``,
+       ``flume.surge.wind_grids`` or ``flume.surge.erf_wind``.
    * - ``flume.surge.pressure_gradient``
      - 2 reals
      - none
@@ -583,7 +585,8 @@ grids and the pressure may change at a restart and are not checked.
        gradient in x and y (Pa/m), with the ranges above
        (:ref:`sec:SurgeFiles`). The first line acts before the first time
        and the last line after the last. Not with ``flume.surge.wind``,
-       ``.pressure_gradient``, ``.wind_grids`` or ``.pressure_grids``;
+       ``.pressure_gradient``, ``.wind_grids``, ``.pressure_grids`` or
+       ``.erf_wind``;
        needs ``flume.surge.drag_coefficient``. A table that holds a
        pressure gradient cannot be used with weirs (``flume.weirs.names``)
        or bridges (``flume.bridges.names``).
@@ -593,8 +596,36 @@ grids and the pressure may change at a restart and are not checked.
      - An index of times (s) and two ESRI ASCII grids each, of the wind in
        x and in y (m/s) (:ref:`sec:SurgeGrids`). Every value of the part
        of a grid that is kept is from -200 to 200; each grid holds the domain. Not with
-       ``flume.surge.wind`` or ``flume.surge.file``; needs
-       ``flume.surge.drag_coefficient``.
+       ``flume.surge.wind``, ``flume.surge.file`` or
+       ``flume.surge.erf_wind``; needs ``flume.surge.drag_coefficient``.
+   * - ``flume.surge.erf_wind``
+     - integer
+     - 0
+     - 1: the wind is ERF's, at the centre of its lowest cell, brought to
+       10 m by the neutral log law and held over each ERF step
+       (:ref:`sec:SurgeERF`). 0 or 1. Only inside ERF
+       (``erf.flood.engine = flume``), with ``erf.terrain_type = None`` or
+       ``StaticFittedMesh``; not with ``flume.surge.wind``, ``.file`` or
+       ``.wind_grids``; needs ``flume.surge.drag_coefficient`` and
+       ``flume.surge.roughness_length``. Each value of the wind at 10 m must
+       be from -200 to 200 m/s in x and in y at every ERF step.
+   * - ``flume.surge.roughness_length``
+     - real
+     - none
+     - Roughness length :math:`z_0` of the log law, m (about 0.0002 over
+       open water). Finite, above 0 and below 10, and at most a tenth of the
+       height of the centre of ERF's lowest cell above the ground in every
+       column.
+       Required with ``flume.surge.erf_wind = 1`` and allowed only with it.
+   * - ``flume.surge.wind_replay_file``
+     - string
+     - none
+     - Index file to which the wind at 10 m that FLUME takes from ERF is
+       written, for a stand-alone replay with ``flume.surge.wind_grids``
+       and ``flume.surge.interpolation = step`` (:ref:`sec:SurgeERF`,
+       :ref:`sec:WindReplay`). Not empty; it must end in a file name (not
+       in ``/``), must not hold a blank or a ``#``, and must not be
+       ``flume.rain.replay_file``. Only with ``flume.surge.erf_wind = 1``.
    * - ``flume.surge.pressure_grids``
      - string
      - none
@@ -620,19 +651,20 @@ grids and the pressure may change at a restart and are not checked.
      - real
      - none
      - Drag coefficient :math:`C_d` of the wind on the water, no unit.
-       Required with ``flume.surge.wind``, ``.file`` or ``.wind_grids``
-       (also when the wind is zero), and allowed only with one of them. Finite,
-       above 0 and at most 0.1.
+       Required with ``flume.surge.wind``, ``.file``, ``.wind_grids`` or
+       ``.erf_wind = 1`` (also when the wind is zero), and allowed only with
+       one of them. Finite, above 0 and at most 0.1.
    * - ``flume.surge.air_density``
      - real
      - 1.225
      - Density of the air, kg/m\ :sup:`3`. Finite, above 0 and at most 10.
-       Only with ``flume.surge.wind``, ``.file`` or ``.wind_grids``.
+       Only with ``flume.surge.wind``, ``.file``, ``.wind_grids`` or
+       ``.erf_wind = 1``.
    * - ``flume.surge.water_density``
      - real
      - 1000
      - Density of the water, kg/m\ :sup:`3`. Finite, from 500 to 2000. Only
-       with one of the five keys above.
+       with one of the six keys above.
 
 Storm-drain inlets
 ------------------

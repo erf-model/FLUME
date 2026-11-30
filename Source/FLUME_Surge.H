@@ -1,6 +1,7 @@
 #ifndef FLUME_SURGE_H_
 #define FLUME_SURGE_H_
 
+#include "FLUME_HostWind.H"
 #include "FLUME_Inputs.H"
 #include "FLUME_Source.H"
 #include "FLUME_SurgeField.H"
@@ -50,8 +51,13 @@ namespace flume {
  * table, which is then zero; the head of the pressure grids takes the place
  * of the plane of the gradient, which is then zero.
  *
- * Nothing changes from step to step but the time, so a checkpoint holds
- * nothing of this class.
+ * The wind may instead come from a host model, per cell and held over each
+ * host step (flume.surge.erf_wind = 1): HostWind holds it, and its stress
+ * is added after that of the table, which is then zero.
+ *
+ * Nothing changes from step to step but the time and the host's wind, which
+ * the host sets before each of its steps, so a checkpoint holds nothing of
+ * this class.
  */
 class Surge
 {
@@ -61,13 +67,17 @@ public:
     Surge (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
            const amrex::DistributionMapping& dm);
 
-    //! Whether a wind is given (flume.surge.wind, flume.surge.file or
-    //! flume.surge.wind_grids), also one that is zero at every time.
+    //! Whether a wind is given (flume.surge.wind, flume.surge.file,
+    //! flume.surge.wind_grids or flume.surge.erf_wind), also one that is
+    //! zero at every time.
     [[nodiscard]] bool has_wind () const { return m_has_wind; }
     //! Whether the uniform pressure gradient is not zero at some time.
     [[nodiscard]] bool has_pressure () const { return m_has_pressure; }
     //! The wind grids, or null.
     [[nodiscard]] const SurgeField* wind_field () const { return m_wind_field.get(); }
+    //! The wind of the host model (flume.surge.erf_wind = 1), or null.
+    [[nodiscard]] HostWind* host_wind () { return m_host_wind.get(); }
+    [[nodiscard]] const HostWind* host_wind () const { return m_host_wind.get(); }
     //! The pressure grids, or null.
     [[nodiscard]] const SurgeField* pressure_field () const { return m_pressure_field.get(); }
     //! The largest size at any time of the slope G / (rho_w g), in x and in y.
@@ -87,6 +97,7 @@ private:
     std::vector<TimeTable> m_slope;   //!< x and y, no unit
     std::unique_ptr<SurgeField> m_wind_field;
     std::unique_ptr<SurgeField> m_pressure_field;
+    std::unique_ptr<HostWind> m_host_wind;
     bool m_has_wind = false;
     bool m_has_pressure = false;
     amrex::Array<double, 2> m_slope_max{{0.0, 0.0}};
@@ -96,7 +107,7 @@ private:
  * The wind stress on the water, a source on the discharge: over a step from
  * t0 to t1 every cell deeper than the dry depth gains the integral of the
  * kinematic stress of Surge from t0 to t1, that of the table and that of the
- * wind grids of the cell. The gain does not depend on the
+ * wind grids or of the host's wind of the cell. The gain does not depend on the
  * depth or on the flow (the velocity of the water is left out of the wind),
  * so the step is exact for the stress and needs no limit.
  *

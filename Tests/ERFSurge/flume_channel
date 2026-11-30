@@ -1,0 +1,15 @@
+# FLUME's half of the closed-form case (inputs_wind): the channel of
+# Tests/Surge/inputs_channel, periodic in x and in y, a flat bed, water 2 m
+# deep at rest at the start, Manning n = 0.03, under ERF's wind. The neutral
+# log law with a roughness length of 0.0002 m (open sea) brings the wind 5 m
+# above ERF's ground to 10 m, times ln(10 / 0.0002) / ln(5 / 0.0002) = 1.0684;
+# the drag coefficient is that of Tests/Surge. FLUME's bed is its own (0 m);
+# ERF's ground does not set it.
+flume.surge.erf_wind         = 1
+flume.surge.roughness_length = 0.0002
+flume.surge.drag_coefficient = 0.002
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 2.0
+flume.friction.manning       = 0.03
+flume.log_int                = 1000

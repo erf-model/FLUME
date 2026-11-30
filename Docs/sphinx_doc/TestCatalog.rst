@@ -1393,7 +1393,8 @@ ERF built with FLUME
 --------------------
 
 Registered only with ``FLUME_WITH_ERF=ON`` (``Tests/ERF``, ``Tests/ERFRain``,
-``Tests/ERFReplay``, ``Tests/ERFStorm``, ``Tests/ERFStormTown``). FLUME runs as
+``Tests/ERFReplay``, ``Tests/ERFSurge``, ``Tests/ERFStorm``,
+``Tests/ERFStormTown``). FLUME runs as
 ERF's flood engine (:ref:`sec:InsideERF`).
 
 .. list-table::
@@ -1530,6 +1531,38 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        ``abort_erf_flume_rain_replay_hash``
      - ``flume.rain.replay_file`` that does not end in a file name, or
        whose name holds a ``#``, stops the run.
+   * - ``erf_flume_surge_wind``
+     - ``flume.surge.erf_wind`` (``Tests/ERFSurge``): a uniform wind of
+       (6, -8) m/s in ERF, 5 m above its ground at 3 m, over the periodic
+       channel of ``Tests/Surge``, 2 ranks, 20000 ERF steps of 2 s. ERF's
+       log line gives the factor ln(10 / 0.0002) / ln(5 / 0.0002) =
+       1.068447954, and at 40000 s the discharge of every cell is the
+       steady one of Manning friction under that wind at 10 m, to
+       10\ :sup:`-6` of it (off by 1.8 :math:`\times` 10\ :sup:`-8`, the
+       drift of ERF's wind).
+   * - ``erf_flume_surge_wind_replay``
+     - ``flume.surge.wind_replay_file``: the dam break of
+       ``erf_flume_rain_volume`` without rain under the outflow of ERF's
+       cold bubble, 4 ranks, 120 steps of 0.25 s. The index holds 120
+       pairs of grids and closes at 30 s; the wind varies by 0.39 m/s over
+       the cells and 0.065 m/s in time. The stand-alone run of
+       ``Tests/ERFReplay/inputs_replay`` with ``flume.surge.wind_grids``
+       gives the coupled flood at 15 s and 30 s to the bit.
+       ``erf.restart`` from step 60 writes the same index and grids, to
+       the byte, and the flood at 30 s of the first run, to the bit; the
+       restart without the index, with the index cut short,
+       or from a checkpoint without the state of the index, stops.
+   * - ``abort_erf_flume_surge_*``, ``abort_surge_erf_wind_standalone``
+     - ``flume.surge.erf_wind`` other than 0 or 1, or with
+       ``flume.surge.wind``, ``.file``, ``.wind_grids`` or
+       ``.interpolation``; ``flume.surge.drag_coefficient`` missing;
+       ``flume.surge.roughness_length`` missing, 0, 10, above a tenth of the
+       height of the centre of ERF's lowest cell, or without ``erf_wind``;
+       ``flume.surge.wind_replay_file`` without ``erf_wind``, empty, not
+       ending in a file name, with a ``#``, or the same as
+       ``flume.rain.replay_file``; a wind above 200 m/s at 10 m; terrain that
+       moves; and ``erf_wind`` in a stand-alone run: each stops with the
+       message that names the key.
    * - ``erf_flume_storm_catchment``, ``erf_flume_storm``
      - The coupled example (``Tests/ERFStorm``, :ref:`sec:CoupledExample`):
        a convective cell from ERF's Kessler microphysics over a catchment

@@ -1,0 +1,54 @@
+# ERF with FLUME as its flood engine and the wind of the storm surge from ERF
+# (flume.surge.erf_wind = 1 in the FLUME deck, FILE=<path>/flume_channel). A
+# uniform atmosphere moving at (6, -8) m/s, 10 m/s in size, in a box periodic
+# in x and y with slip walls at the bottom and the top, no diffusion and no
+# boundary layer: 160 x 80 x 80 m in 4 x 2 x 8 cells of 40 x 40 x 10 m, boxes
+# of 2 x 2 x 8. The ground is at 3 m (geometry.prob_lo), so the centre of the
+# lowest cell is at 8 m, 5 m above the ground: the height FLUME takes is the
+# one above the ground. Nothing changes the wind but round-off (3e-8 of it
+# over the run), so the centre of the lowest cell holds (6, -8) m/s at every
+# step. The flood grid refines level 0 by 4 in x and y: 16 x 8 cells of 10 m,
+# the channel of Tests/Surge/inputs_channel. ERF's step is 2 s (a Courant
+# number of 0.7), 20000 steps to 40000 s; one flood plotfile, at the end.
+max_step  = 20000
+stop_time = 1.0e9
+
+erf.prob_name            = "bubble"
+erf.compressibility_type = Anelastic
+erf.init_type            = "uniform"
+prob.U_0    = 6.0
+prob.V_0    = -8.0
+prob.T_pert = 0.0
+prob.x_r    = 1.0
+prob.y_r    = 1.0
+prob.z_r    = 1.0
+
+geometry.prob_lo     = 0. 0. 3.
+geometry.prob_extent = 160. 80. 80.
+geometry.is_periodic = 1 1 0
+amr.n_cell           = 4 2 8
+amr.max_grid_size    = 2 2 8
+amr.max_level        = 0
+
+zlo.type = "SlipWall"
+zhi.type = "SlipWall"
+
+erf.fixed_dt        = 2.0
+erf.use_gravity     = true
+erf.molec_diff_type = "None"
+erf.les_type        = "None"
+erf.pbl_type        = "None"
+
+prob.rho_0 = 1.0
+prob.T_0   = 300.
+
+erf.check_file = chk
+erf.check_int  = 10000
+erf.plot_int_1 = -1
+erf.v = 0
+
+erf.flood.enable     = true
+erf.flood.engine     = flume
+erf.flood.grid_ratio = 4
+erf.flood.plot_file  = channel
+erf.flood.plot_int   = 20000

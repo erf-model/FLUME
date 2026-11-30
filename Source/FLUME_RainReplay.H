@@ -2,13 +2,13 @@
 #define FLUME_RAINREPLAY_H_
 
 #include "FLUME_Checkpoint.H"
+#include "FLUME_ReplayIndex.H"
 
 #include <AMReX_BoxArray.H>
 #include <AMReX_DistributionMapping.H>
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-#include <cstdint>
 #include <string>
 
 namespace flume {
@@ -35,7 +35,7 @@ namespace flume {
  * stopped between two steps leaves an index that ends with its closing line.
  * The checkpoint holds the state of the index (its size, its closing line and
  * the grids of rain in it); a restart cuts the index back to that state and
- * stops if the index does not hold it.
+ * stops if the index does not hold it. ReplayIndex keeps the index.
  *
  * A negative depth (a correction from a finer level of the host) is not
  * written in its step: it is held per cell and taken from the rain of the
@@ -86,32 +86,15 @@ public:
     //! with rain). Collective.
     void write_checkpoint (CheckpointWriter& chk) const;
 
-    //! The name of the grid of no rain, <stem>_zero.asc.
-    [[nodiscard]] std::string zero_name () const { return m_stem + "_zero.asc"; }
-
 private:
-    //! Write `depth` times `scale` (component 0, valid cells) as the grid
-    //! `name` in the index file's directory. Collective; the I/O rank writes.
-    void write_grid (const amrex::MultiFab& depth, const std::string& name,
-                     double scale = 1.0) const;
+    //! Write the grid of no rain. Collective.
+    void write_zero () const;
 
-    //! Write `lines` over the index from byte `at` on, and cut it after
-    //! them. I/O rank.
-    void write_at (std::uintmax_t at, const std::string& lines) const;
-
-    std::string m_index;       //!< the index file
-    std::string m_dir;         //!< its directory ("" for the current one)
-    std::string m_stem;        //!< its name without the extension
+    ReplayIndex m_index;       //!< the index file and its state
     amrex::Geometry m_geom;
     amrex::BoxArray m_ba;
     amrex::DistributionMapping m_dm;
     amrex::MultiFab m_held;    //!< the negative depth held back, m (<= 0)
-    // On the I/O rank only (m_grids on every rank):
-    std::uintmax_t m_size = 0;        //!< the index file's size, bytes
-    std::uintmax_t m_close_at = 0;    //!< where its closing line starts, bytes
-    double m_close_time = 0.0;        //!< the time of its closing line, s
-    double m_close_step = 0.0;        //!< the length of the last step with rain, s
-    long long m_grids = 0;            //!< the grids of rain written so far
 };
 
 } // namespace flume

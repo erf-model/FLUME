@@ -138,6 +138,15 @@ private:
 };
 
 /**
+ * The kinematic stress (rho_a / rho_w) C_d |W| W, m2/s2, in x and in y
+ * (components 0 and 1 of `stress`, valid cells), of the wind W at 10 m,
+ * m/s (components 0 and 1 of `wind`, on the same boxes), with `factor` =
+ * (rho_a / rho_w) C_d. The wind grids (SurgeField) and ERF's wind
+ * (HostWind) both compute their stress with it.
+ */
+void wind_stress_of (const amrex::MultiFab& wind, amrex::MultiFab& stress, double factor);
+
+/**
  * The weights of the entries of a table of times in the value at time t,
  * with the interpolation of entry_weights: held from the entry at or before
  * t, or linear between the two entries about t; before the first entry and

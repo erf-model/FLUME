@@ -245,6 +245,10 @@ Flood::build ()
     if (!in.rain_replay_file.empty()) {
         m_replay = std::make_unique<RainReplay>(in.rain_replay_file, m_geom, m_ba, m_dm);
     }
+    if (!in.surge_wind_replay_file.empty()) {
+        m_wind_replay = std::make_unique<WindReplay>(in.surge_wind_replay_file, m_geom, m_ba,
+                                                     m_dm);
+    }
 }
 
 amrex::Real
@@ -456,6 +460,7 @@ Flood::start_logs ()
 {
     m_balance->start(m_state, m_sources, m_time);
     if (m_replay) { m_replay->start(m_time); }
+    if (m_wind_replay) { m_wind_replay->start(m_time); }
     if (m_in.log_int > 0) {
         m_gauges->start();
         m_gauges->log(m_state, m_bed, m_step, m_time);
@@ -471,6 +476,16 @@ Flood::set_host_rain_step (double t0, double t1, const std::string& host)
     }
     rain->set_step(t0, t1, host);
     if (m_replay) { m_replay->record(rain->depth(), t0, t1); }
+}
+
+void
+Flood::set_host_wind_step (double t0, double t1, const std::string& host)
+{
+    HostWind* wind = host_wind();
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(wind != nullptr,
+                                     "set_host_wind_step: flume.surge.erf_wind is not 1");
+    wind->set_step(t0, t1, host);
+    if (m_wind_replay) { m_wind_replay->record(wind->wind(), t0, t1); }
 }
 
 void
