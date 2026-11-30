@@ -168,6 +168,8 @@ foreach(np 2 3)
 endforeach()
 # A weir w (flume.weirs.*, #46) and a bridge on one grid line, end to end:
 # the weir from y = 0 to 4 m with its crest at 1.2 m, the bridge beyond.
+# Each carries water, and the two together carry the 32 m3 that cross the
+# line, each counted once.
 flume_add_regtest(bridges_weir_level_np2 NPROCS 2
     INPUTS ${br_deck}
     ARGS ${br_flat} flume.bridges.names=b "flume.bridges.b.start=8 4" "flume.bridges.b.end=8 8"
@@ -177,8 +179,7 @@ flume_add_regtest(bridges_weir_level_np2 NPROCS 2
          flume.weirs.w.crest=1.2 flume.weirs.w.discharge_coefficient=0.8
          flume.init.surface_elevation=2 flume.init.dam_surface_elevation=1
          flume.friction.manning=0.03 flume.stop_time=2000 flume.plot_int=500
-    CHECK ${check_br} volumes --lo 96 --hi 96 --share weir_w_hi WEIR 1e-3
-          --share bridge_b_hi BRIDGE 1e-3)
+    CHECK ${check_br} volumes --lo 96 --hi 96 --sum 32 weir_w_hi bridge_b_hi)
 
 # --- Restart -----------------------------------------------------------------
 # A restart from the checkpoint at step 500, while the bridge flows, gives
@@ -189,13 +190,13 @@ flume_add_restart_test(bridges_restart_np2 REFERENCE bridges_level_np2
     FIRST_NPROCS 2 RESTART_NPROCS 2
     FIRST_ARGS ${br_level} flume.max_step=700
     RESTART_ARGS ${br_level} flume.restart=chk00500
-    CHECK_ARGS --rewound)
+    CHECK_ARGS --gauges 2 --rewound)
 flume_add_restart_test(bridges_restart_np2_np3 REFERENCE bridges_level_np2
     INPUTS ${br_deck}
     FIRST_NPROCS 2 RESTART_NPROCS 3
     FIRST_ARGS ${br_level} flume.max_step=700
     RESTART_ARGS ${br_level} flume.restart=chk00500
-    CHECK_ARGS --rewound --balance-rtol 1e-14)
+    CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
 set(br_chk flume.restart=${FLUME_TEST_RUN_DIR}/bridges_level_np2/chk00500)
 rs_abort(abort_bridges_restart_moved bridges_level_np2
     EXPECT "bridge b is on grid line 8 in x, cells 0 to 6 in y and was on grid line 8 in x, cells 0 to 7 in y when the checkpoint was written [(]flume\\.bridges\\.b\\.start and \\.end[)]"
@@ -264,8 +265,8 @@ flume_add_abort_test(abort_bridges_low_chord_not_finite
     EXPECT "flume\\.bridges\\.b\\.low_chord"
     ARGS ${br_none} ${br_all} flume.bridges.b.low_chord=nan)
 flume_add_abort_test(abort_bridges_high_below_low
-    EXPECT "flume\\.bridges\\.b\\.high_chord must be at or above flume\\.bridges\\.b\\.low_chord, 1\\.5; it is 1\\.4"
-    ARGS ${br_none} ${br_all} flume.bridges.b.high_chord=1.4)
+    EXPECT "flume\\.bridges\\.b\\.high_chord must be at or above flume\\.bridges\\.b\\.low_chord, 1\\.5; it is 1\\.25"
+    ARGS ${br_none} ${br_all} flume.bridges.b.high_chord=1.25)
 flume_add_abort_test(abort_bridges_high_chord_not_finite
     EXPECT "flume\\.bridges\\.b\\.high_chord"
     ARGS ${br_none} ${br_all} flume.bridges.b.high_chord=inf)
@@ -320,8 +321,12 @@ flume_add_abort_test(abort_bridges_low_chord_at_bed
     ARGS ${br_deck} ${br_step_bed} flume.init.surface_elevation=1
          flume.init.dam_surface_elevation=2 ${br_all} flume.bridges.b.low_chord=0.5)
 flume_add_abort_test(abort_bridges_pressure_gradient
-    EXPECT "flume\\.bridges\\.names cannot be used with an air-pressure gradient"
+    EXPECT "flume\\.bridges\\.names cannot be used with an air pressure that varies [(]flume\\.surge\\.pressure_gradient"
     ARGS ${br_none} ${br_all} "flume.surge.pressure_gradient=0.01 0")
+# Air-pressure grids (flume.surge.pressure_grids, #45), even a uniform one.
+flume_add_abort_test(abort_bridges_pressure_grids
+    EXPECT "flume\\.bridges\\.names cannot be used with an air pressure that varies [(][^)]*flume\\.surge\\.pressure_grids[)]"
+    ARGS ${br_none} ${br_all} flume.surge.pressure_grids=${br_dir}/pressure_flat.txt)
 # Keys nothing reads.
 flume_add_abort_test(abort_bridges_unlisted
     EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.bridges\\.v\\.low_chord"

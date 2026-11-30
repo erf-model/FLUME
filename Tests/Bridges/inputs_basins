@@ -5,6 +5,7 @@
 # flume.bed.file), the two levels and the bridges are given on the command
 # line by Tests/Bridges/BridgesTests.cmake. The grid line x = 8 m, between
 # the two basins, is the edge of the boxes.
+# Gauges "low" and "high" log the levels of the two basins.
 flume.n_cell        = 16 8
 flume.prob_hi       = 16.0 8.0
 flume.max_grid_size = 4
@@ -16,3 +17,7 @@ flume.order         = 2
 flume.log_int       = 50
 
 flume.init.dam_position = 8.0
+
+flume.gauges.names         = low high
+flume.gauges.low.location  = 2.5 6.5
+flume.gauges.high.location = 13.5 1.5

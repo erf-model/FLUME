@@ -216,10 +216,11 @@ Flood::build ()
     }
     if (!in.bridges.empty()) {
         // A bridge reads the bed itself, not the bed with the pressure head.
-        if (m_surge && m_surge->has_pressure()) {
-            amrex::Abort("flume.bridges.names cannot be used with an air-pressure gradient"
-                         " (flume.surge.pressure_gradient or the table of flume.surge.file):"
-                         " the bridges do not take the pressure head");
+        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr)) {
+            amrex::Abort("flume.bridges.names cannot be used with an air pressure that varies"
+                         " (flume.surge.pressure_gradient, the table of flume.surge.file or"
+                         " flume.surge.pressure_grids): the bridges do not take the pressure"
+                         " head");
         }
         m_bridges = std::make_unique<Bridges>(in, m_geom, m_bed,
                                               m_buildings.ok() ? &m_buildings : nullptr,

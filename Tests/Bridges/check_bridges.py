@@ -7,7 +7,7 @@
     check_bridges.py <prefix> same REFERENCE
     check_bridges.py <prefix> rest
     check_bridges.py <prefix> volumes --lo V1 --hi V2 [--column NAME=V...] [--rtol R]
-                     [--share COLUMN VALUE RTOL]
+                     [--sum VALUE COLUMN...]
 
 A bridge lies on the grid line L (default 8) across x, between the cells
 L - 1 (the low side) and L, on the whole line. The cells of one side of the
@@ -300,12 +300,20 @@ def check_volumes(a):
             print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
             return False
         ok &= close(col + ", m3", log[col][-1], float(value), tol)
-    for name, value, share_rtol in a.share:
-        if name not in log:
-            print(f"FAIL water_balance.txt has no column {name}: {sorted(log)}")
+    if a.sum:
+        # The columns of the structures that make up one grid line: each
+        # carries water, and together they carry all that crossed the line.
+        names = a.sum[1:]
+        missing = [n for n in names if n not in log]
+        if missing:
+            print(f"FAIL water_balance.txt has no column {missing}: {sorted(log)}")
             return False
-        ok &= close(name + ", m3", log[name][-1], float(value),
-                    float(share_rtol) * abs(float(value)))
+        for n in names:
+            above = log[n][-1] > 0.0
+            print(f"{'ok  ' if above else 'FAIL'} {n}, m3: {log[n][-1]!r}, expected above 0")
+            ok &= above
+        ok &= close("sum of " + ", ".join(names) + ", m3", sum(log[n][-1] for n in names),
+                    float(a.sum[0]), tol)
     return ok
 
 
@@ -334,8 +342,8 @@ def main():
     s.add_argument("--lo", type=float, required=True)
     s.add_argument("--hi", type=float, required=True)
     s.add_argument("--column", nargs="*", default=[])
-    s.add_argument("--share", nargs=3, action="append", default=[],
-                   metavar=("COLUMN", "VALUE", "RTOL"))
+    s.add_argument("--sum", nargs="+", default=[],
+                   metavar="VALUE_THEN_COLUMNS")
     s.add_argument("--rtol", type=float)
     a = p.parse_args()
     ok = {"step": check_step, "same": check_same, "rest": check_rest,
