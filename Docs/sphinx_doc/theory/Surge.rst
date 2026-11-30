@@ -242,7 +242,8 @@ Limitations
   segment does not fit the tilted surface, and water moves; split the side
   into segments.
 * A pressure gradient cannot be used with weirs (``flume.weirs.names``,
-  :ref:`sec:Weirs`): the run stops. The wind stress can.
+  :ref:`sec:Weirs`) or bridges (``flume.bridges.names``,
+  :ref:`sec:Bridges`): the run stops. The wind stress can.
 * Still water under a pressure gradient is exact where the surface can
   tilt. A basin that is periodic along a uniform gradient has no such
   state.

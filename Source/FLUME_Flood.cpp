@@ -214,9 +214,21 @@ Flood::build ()
         m_weirs = std::make_unique<Weirs>(in, m_geom, m_bed,
                                           m_buildings.ok() ? &m_buildings : nullptr);
     }
+    if (!in.bridges.empty()) {
+        // A bridge reads the bed itself, not the bed with the pressure head.
+        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr)) {
+            amrex::Abort("flume.bridges.names cannot be used with an air pressure that varies"
+                         " (flume.surge.pressure_gradient, the table of flume.surge.file or"
+                         " flume.surge.pressure_grids): the bridges do not take the pressure"
+                         " head");
+        }
+        m_bridges = std::make_unique<Bridges>(in, m_geom, m_bed,
+                                              m_buildings.ok() ? &m_buildings : nullptr,
+                                              m_weirs.get());
+    }
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
                              m_buildings.ok() ? &m_buildings : nullptr, m_surge.get(),
-                             m_weirs.get());
+                             m_weirs.get(), m_bridges.get());
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
@@ -303,9 +315,14 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     if (m_weirs) {
         m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
     }
+    // A bridge blends its law into the flux of the scheme, at the same place.
+    if (m_bridges) {
+        m_bridges->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
+    }
     limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip);
     m_balance->add_outflow(m_flux, dt_weight);
     if (m_weirs) { m_weirs->add_volume(m_flux, dt_weight); }
+    if (m_bridges) { m_bridges->add_volume(m_flux, dt_weight); }
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
                                         m_in.dry_depth, skip);
@@ -315,6 +332,10 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     if (m_weirs) {
         m_weirs->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
                                 m_in.order);
+    }
+    if (m_bridges) {
+        m_bridges->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
+                                  m_in.order);
     }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip);
 }

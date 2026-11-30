@@ -573,7 +573,7 @@ grids and the pressure may change at a restart and are not checked.
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
        to 100. Not with ``flume.surge.file`` or
        ``flume.surge.pressure_grids``, and not with weirs
-       (``flume.weirs.names``). The head
+       (``flume.weirs.names``) or bridges (``flume.bridges.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.file``
@@ -585,7 +585,8 @@ grids and the pressure may change at a restart and are not checked.
        and the last line after the last. Not with ``flume.surge.wind``,
        ``.pressure_gradient``, ``.wind_grids`` or ``.pressure_grids``;
        needs ``flume.surge.drag_coefficient``. A table that holds a
-       pressure gradient cannot be used with weirs (``flume.weirs.names``).
+       pressure gradient cannot be used with weirs (``flume.weirs.names``)
+       or bridges (``flume.bridges.names``).
    * - ``flume.surge.wind_grids``
      - string
      - none
@@ -601,7 +602,8 @@ grids and the pressure may change at a restart and are not checked.
        pressure (Pa, not hPa) (:ref:`sec:SurgeGrids`). Every value of the part of a
        grid that is kept is from 80000 to 110000; each grid holds the domain. Not with
        ``flume.surge.pressure_gradient`` or ``flume.surge.file``, and not
-       with weirs (``flume.weirs.names``). The
+       with weirs (``flume.weirs.names``) or bridges
+       (``flume.bridges.names``). The
        largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
        to the next must be 100 times the rounding of the largest bed
        elevation or more (:ref:`sec:Surge`).
@@ -968,6 +970,72 @@ meet at a corner.
 
 The keys of a weir are required for each name in ``flume.weirs.names``; a
 key for a name not listed is unknown.
+
+Bridges
+-------
+
+The model is in :ref:`sec:Bridges`. Each bridge is a line of cell faces
+along x or along y, between two cells of the domain (not on a side, also a
+periodic one), under a deck from the low chord to the high chord. Below the
+low chord the faces keep the flux of the scheme; above it the flux is
+blended with the discharge through the opening and over the deck. A bridge
+is placed on the grid as a weir is, and the run stops in the same cases
+(above), and also when a bridge shares a face with a weir, or a cell is
+beside a bridge and a weir that do not lie end to end on one grid line, and
+when bridges are given with an air pressure that varies
+(``flume.surge.*``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.bridges.names``
+     - strings
+     - none
+     - Names of the bridges, each of letters, digits and ``_``, none twice
+       and none that ends in ``_lo`` or ``_hi``. The water-balance columns
+       of each are ``bridge_<name>_lo`` and ``bridge_<name>_hi``.
+   * - ``flume.bridges.<name>.start``
+     - 2 reals
+     - required
+     - x and y of one end of the bridge, m, finite, inside the domain or on
+       its edge. It shares x or y with ``end``, and is not the same point.
+       The faces are chosen as for ``flume.weirs.<name>.start``. Two
+       bridges across the same direction are not on neighbouring grid
+       lines with a cell between them: the run stops. The run prints the
+       faces of each bridge at the start.
+   * - ``flume.bridges.<name>.end``
+     - 2 reals
+     - required
+     - x and y of the other end, m, finite, inside the domain or on its
+       edge.
+   * - ``flume.bridges.<name>.low_chord``
+     - real
+     - required
+     - Elevation of the underside of the deck, m, finite, above the bed of
+       every cell beside the bridge.
+   * - ``flume.bridges.<name>.high_chord``
+     - real
+     - required
+     - Elevation of the top of the deck, m, finite, at or above
+       ``low_chord``. Water above it also crosses over the deck.
+   * - ``flume.bridges.<name>.opening_coefficient``
+     - real
+     - required
+     - Coefficient :math:`C_O` of the opening under the deck, finite, above
+       0 and at most 1. 1 is the opening without losses.
+   * - ``flume.bridges.<name>.deck_coefficient``
+     - real
+     - required
+     - Coefficient :math:`C_W` of the flow over the deck, the weir law
+       with its crest at the high chord, finite, above 0 and at most 1.5.
+
+The keys of a bridge are required for each name in
+``flume.bridges.names``; a key for a name not listed is unknown.
 
 Initial state
 -------------

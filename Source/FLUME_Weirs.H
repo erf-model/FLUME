@@ -2,6 +2,7 @@
 #define FLUME_WEIRS_H_
 
 #include "FLUME_Checkpoint.H"
+#include "FLUME_FaceLine.H"
 #include "FLUME_Inputs.H"
 #include "FLUME_Source.H"
 
@@ -82,8 +83,8 @@ weir_discharge (amrex::Real head, amrex::Real tail, amrex::Real coefficient,
  * (add_volume), per rank, with a compensated sum. The sources WeirSide put it
  * in the water-balance log and in the checkpoint.
  *
- * The kernels are in free functions of FLUME_Weirs.cpp and capture no member.
- * The placement in the constructor is done in double precision with a
+ * The kernels are in free functions of FLUME_Weirs.cpp and FLUME_FaceLine.cpp
+ * and capture no member. The placement (place_face_line) in the constructor is done in double precision with a
  * tolerance, so single and double precision give the same faces.
  */
 class Weirs
@@ -102,6 +103,8 @@ public:
     [[nodiscard]] bool empty () const { return m_weirs.empty(); }
     [[nodiscard]] int size () const { return static_cast<int>(m_weirs.size()); }
     [[nodiscard]] const std::string& name (int w) const { return m_weirs[static_cast<std::size_t>(w)].name; }
+    //! The faces of weir `w` and the cells beside them.
+    [[nodiscard]] const FaceLine& line (int w) const { return m_weirs[static_cast<std::size_t>(w)].line; }
 
     //! Replace the fluxes of the faces of the weirs. `state` and `bed` are
     //! those compute_fluxes took (with their filled ghost cells), `order`
@@ -132,10 +135,7 @@ private:
     struct Weir
     {
         std::string name;
-        int d = 0;                 //!< the faces lie across direction d
-        amrex::Box faces;          //!< the faces, of the type of flux[d]
-        amrex::Box high;           //!< the cells on the high side of the faces
-        amrex::Box low;            //!< the cells on the low side
+        FaceLine line;             //!< the faces and the cells beside them
         amrex::Real crest = amrex::Real(0.0);        //!< m
         amrex::Real coefficient = amrex::Real(0.0);  //!< -
         double volume = 0.0;       //!< m3 towards higher coordinates, this rank

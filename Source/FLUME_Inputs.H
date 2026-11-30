@@ -198,6 +198,24 @@ struct WeirSpec
 inline constexpr double weir_coefficient_max = 1.5;
 
 /**
+ * A bridge (flume.bridges.<name>.*, FLUME_Bridges.H): a straight line of cell
+ * faces from `start` to `end`, along x or along y, under a deck from the low
+ * chord `low_chord` to the top of the deck `high_chord`. Below the low chord
+ * the faces keep the flux of the scheme; once the water reaches the deck the
+ * flow through the opening and over the deck takes its place.
+ */
+struct BridgeSpec
+{
+    std::string name;
+    amrex::Array<amrex::Real, 2> start{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    amrex::Array<amrex::Real, 2> end{{amrex::Real(0.0), amrex::Real(0.0)}};    //!< x y, m
+    amrex::Real low_chord = amrex::Real(0.0);   //!< underside of the deck, m (datum of the bed)
+    amrex::Real high_chord = amrex::Real(0.0);  //!< top of the deck, m, at or above low_chord
+    amrex::Real opening_coefficient = amrex::Real(0.0);  //!< -, above 0, at most 1
+    amrex::Real deck_coefficient = amrex::Real(0.0);     //!< -, above 0, at most weir_coefficient_max
+};
+
+/**
  * The run's inputs, all in the "flume" namespace of the inputs file.
  *
  * Every key has a range check that aborts with a message naming the key. A key
@@ -334,6 +352,19 @@ struct Inputs
     //! the bed on both sides (checked when the weirs are placed,
     //! FLUME_Weirs.H).
     std::vector<WeirSpec> weirs;
+
+    //! Bridges (flume.bridges.names, each with flume.bridges.<name>.*;
+    //! default none), in the order listed: each has two points inside the
+    //! domain (.start and .end = x y, m) that share x or y and differ in the
+    //! other, the elevation of the underside of the deck (.low_chord, m,
+    //! finite) and of its top (.high_chord, m, at or above .low_chord), and
+    //! two discharge coefficients, of the opening (.opening_coefficient,
+    //! above 0, at most 1) and of the deck (.deck_coefficient, above 0, at
+    //! most weir_coefficient_max). No key has a default. The faces are taken
+    //! as for a weir; the line holds a face, shares none with another bridge
+    //! or a weir, has no building cell beside it and its low chord above the
+    //! bed on both sides (checked when the bridges are placed, FLUME_Bridges.H).
+    std::vector<BridgeSpec> bridges;
 
     //! Time at which the run stops, s (flume.stop_time; no default; finite, >= 0).
     //! In double precision in every build, as the time is.
