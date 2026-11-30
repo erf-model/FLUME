@@ -172,8 +172,9 @@ Flood::build ()
 
     m_forcing = make_forcing(in, m_geom, m_ba, m_dm);
     if (in.surge) {
-        m_surge = std::make_unique<Surge>(in);
-        if (m_surge->has_pressure()) {
+        m_surge = std::make_unique<Surge>(in, m_geom, m_ba, m_dm);
+        const SurgeField* pf = m_surge->pressure_field();
+        if (m_surge->has_pressure() || pf != nullptr) {
             m_bed_pressure.define(m_ba, m_dm, 1, m_bed.nGrowVect());
             // The head is added to the bed elevation, so the rise of the head
             // from cell to cell must be well above the rounding of the bed:
@@ -182,12 +183,16 @@ Flood::build ()
             const double eps = static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
             const auto s_max = m_surge->max_pressure_slope();
             for (int d = 0; d < 2; ++d) {
-                const double rise = s_max[d] * static_cast<double>(m_geom.CellSize(d));
+                const double rise = (pf != nullptr)
+                    ? pf->max_head_rise()[d]
+                    : s_max[d] * static_cast<double>(m_geom.CellSize(d));
                 if (rise > 0.0 && rise < 100.0 * eps * z_max) {
                     std::ostringstream msg;
                     msg << std::setprecision(10)
-                        << "flume.surge.pressure_gradient (or the table of flume.surge.file):"
-                           " the pressure head rises by at most " << rise << " m per cell in "
+                        << ((pf != nullptr) ? "flume.surge.pressure_grids:"
+                                            : "flume.surge.pressure_gradient (or the table of"
+                                              " flume.surge.file):")
+                        << " the pressure head rises by at most " << rise << " m per cell in "
                         << (d == 0 ? "x" : "y") << "; it must rise by " << 100.0 * eps * z_max
                         << " m or more, 100 times the rounding of the bed elevation, which is"
                            " up to " << z_max << " m in size: lower the datum of the bed and of"
@@ -250,7 +255,14 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     // bed plus the pressure head of the mean gradient of the step, the same
     // in each stage. The stage and rating segments above keep the bed itself.
     const amrex::MultiFab* bed_stage = &m_bed;
-    if (m_bed_pressure.ok()) {
+    if (m_bed_pressure.ok() && m_surge->pressure_field() != nullptr) {
+        // The mean head of the grids over the step; a periodic side copies
+        // it from the other side, with the continued slope of the bed only.
+        if (m_surge->pressure_field()->fill_head(m_bed_pressure, m_bed, m_time, time_end)) {
+            m_boundary.fill_bed(m_bed_pressure, m_continued_slope);
+        }
+        bed_stage = &m_bed_pressure;
+    } else if (m_bed_pressure.ok()) {
         const auto slope = m_surge->pressure_slope(m_time, time_end);
         // A constant gradient gives the same bed in every stage.
         if (!m_bed_pressure_set || slope != m_bed_pressure_slope) {

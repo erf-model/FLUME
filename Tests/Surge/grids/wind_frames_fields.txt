@@ -1,0 +1,5 @@
+# Three frames of W_x linear in y, no W_y
+# time (s)  a0 a1 a2  b0 b1 b2: W_x = a0 + a1 x + a2 y, W_y = b0 + b1 x + b2 y
+50.0 4.0 0.0 0.1 0.0 0.0 0.0
+200.0 -6.0 0.0 0.2 0.0 0.0 0.0
+400.0 12.0 0.0 -0.15 0.0 0.0 0.0

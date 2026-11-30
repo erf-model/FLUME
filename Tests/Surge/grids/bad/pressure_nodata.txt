@@ -1,0 +1,2 @@
+# A NODATA value in the domain
+0 pressure_nodata.asc

@@ -1,0 +1,3 @@
+# Wind of -250 m/s in one cell
+0 ../ok_wind.asc ../ok_wind.asc
+30 ../ok_wind.asc wind_large.asc

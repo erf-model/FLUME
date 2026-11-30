@@ -1,0 +1,3 @@
+# W_y = 4 + 0.1 x, no W_x
+# time (s)  a0 a1 a2  b0 b1 b2: W_x = a0 + a1 x + a2 y, W_y = b0 + b1 x + b2 y
+0.0 0.0 0.0 0.0 4.0 0.1 0.0

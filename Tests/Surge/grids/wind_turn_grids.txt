@@ -1,0 +1,5 @@
+# The wind of wind_turn.txt in every cell; time (s), grid of W_x, grid of W_y (m/s)
+50.0 wind_turn_grids_0_x.asc wind_turn_grids_0_y.asc
+150.0 wind_turn_grids_1_x.asc wind_turn_grids_1_y.asc
+250.0 wind_turn_grids_2_x.asc wind_turn_grids_2_y.asc
+400.0 wind_turn_grids_3_x.asc wind_turn_grids_3_y.asc

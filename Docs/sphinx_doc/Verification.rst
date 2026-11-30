@@ -530,6 +530,30 @@ numbers, not taken from a publication.
    * - Wind setup between walls, 1600 m of water 2 m deep, 20 m/s: the
        surface :math:`h^2 = C + 2 \tau x / g`, a rise of 7.99 cm
      - 0.09 % of the rise at first order, 0.08 % at second
+   * - Still water with a shore under a low from a pressure grid, the
+       surface 0.68 m lower at the centre than at the corners, 200 steps
+     - Depth :math:`8.4 \times 10^{-16}` m, discharge below
+       :math:`2 \times 10^{-16}` m\ :sup:`2`/s, both orders
+   * - The pressure gradient above as a grid of 10 m cells offset from the
+       solver's 2 m cells; also under a pressure that rises and falls in
+       time
+     - Depth :math:`9.0 \times 10^{-16}` m, discharge below
+       :math:`2.5 \times 10^{-15}` m\ :sup:`2`/s, both orders, held and
+       linear
+   * - A wind grid that varies across a periodic channel against friction,
+       from 4.5 to 19.5 m/s: each row holds its own balance, up to 0.73
+       m\ :sup:`2`/s
+     - :math:`5.6 \times 10^{-12}` of the largest, both orders
+   * - Three frames of a wind grid that varies in y, no friction: each row
+       gains the integral of its own stress
+     - Below :math:`10^{-15}`, held and linear
+   * - A plane of pressure whose gradient swings in time, as grids and as a
+       table, water sloshing between walls
+     - :math:`1.3 \times 10^{-14}` of the largest discharge, held and
+       linear
+   * - Both grids: a wind of 12 m/s along x and a pressure that tilts the
+       surface by 0.8 m across the rows, against friction
+     - :math:`4.8 \times 10^{-12}` of the largest discharge, both orders
 
 The first-order difference of the pressure case is that of the bed-slope
 term of the first-order scheme on a plane; a bed of the same slope gives the
@@ -538,7 +562,7 @@ the setup case the stress rises over 3612 s, five periods of the longest
 wave between the walls (722.5 s). A rise over 5.5 periods leaves a wave of
 2 % of the rise, which the friction damps slowly at second order. A restart from
 a checkpoint gives every plotfile of a run with wind and pressure from a
-table to the last bit.
+table, or from grids, to the last bit.
 
 .. _sec:VerifyDrains:
 

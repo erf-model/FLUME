@@ -1,0 +1,4 @@
+# Wind that varies in x, y and time over the restart deck; time (s), grid of W_x, grid of W_y (m/s)
+0.0 restart_wind_0_x.asc restart_wind_0_y.asc
+25.0 restart_wind_1_x.asc restart_wind_1_y.asc
+50.0 restart_wind_2_x.asc restart_wind_2_y.asc

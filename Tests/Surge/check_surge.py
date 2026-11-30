@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the last plotfile of a run with wind or air pressure with a closed form.
 
-  check_surge.py PREFIX --mode rest|uniform|setup [options]
+  check_surge.py PREFIX --mode rest|uniform|field|setup|match [options]
 
 With W the wind (m/s), G the gradient of the air pressure (Pa/m), C_d the
 drag coefficient, rho_a and rho_w the densities of the air and of the water
@@ -15,8 +15,9 @@ stress T is computed at the entries of the table and runs between them as
 the interpolation says.
 
   rest      Still water under a pressure gradient: the surface is
-            eta = L - S . (x - x_c), with L (--level) the elevation at the
-            centre x_c of the domain. Every cell must hold the depth
+            eta = L - S . (x - x_c) + k |x - x_c|^2, with L (--level) the
+            elevation at the centre x_c of the domain and k (--curvature,
+            default 0) that of a pressure p = p_0 - rho_w g k |x - x_c|^2. Every cell must hold the depth
             max(eta - bed, 0) and no discharge, within --tol-eps machine
             epsilons of the largest depth; with --segment NAME the column
             out_NAME of every line of water_balance.txt must be 0 within
@@ -29,11 +30,30 @@ the interpolation says.
               without: the integral of F from 0 to the time of the plotfile
             within --rtol of its size. --still: the forcing is zero, and
             the discharge must be exactly zero.
+  field     A wind that varies in space, read from --fields: lines of
+            "time a0 a1 a2 b0 b1 b2", with W_x = a0 + a1 x + a2 y and
+            W_y = b0 + b1 x + b2 y at each time, run in time by
+            --interpolation as a table. The stress T of each cell is
+            computed at the times of the file from the formula at the cell
+            centre. The wind must not drive water across the rows (or
+            columns) it varies along: each cell then holds the depth
+            --depth less S . (x - x_c), S from a constant --gradient (0 by
+            default), within --tol-eps epsilons and
+              with --manning n: the steady discharge of size
+                sqrt(|T| h^(7/3) / (g n^2)) along T at the time of the
+                plotfile;
+              without: the integral of T from 0 to the time of the plotfile,
+            within --rtol of the largest discharge.
   setup     Wind setup in a closed basin along x with a flat bed: at rest
             g h dh/dx = T, so h^2 = C + 2 T x / g, with C set by the volume,
             the mean depth --depth. The mean depth of each column of cells
             must be within --rtol of the rise from one end to the other, and
             the largest speed below --speed (m/s).
+  match     The last plotfile is that of the run in --reference, of the
+            same step and time (within 1e-12 of it): the depth and the discharge of every cell
+            within --rtol of the largest of each, and the water must move
+            (a discharge above 1e-3 m2/s somewhere). For two decks that
+            give the same forcing in two ways.
 """
 import argparse
 import math
@@ -117,7 +137,7 @@ def forcing(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("prefix")
-    p.add_argument("--mode", choices=["rest", "uniform", "setup"], required=True)
+    p.add_argument("--mode", choices=["rest", "uniform", "field", "setup", "match"], required=True)
     p.add_argument("--wind", type=float, nargs=2, default=[0.0, 0.0])
     p.add_argument("--gradient", type=float, nargs=2, default=[0.0, 0.0])
     p.add_argument("--table")
@@ -127,9 +147,12 @@ def main():
     p.add_argument("--water", type=float, default=1000.0)
     p.add_argument("--gravity", type=float, default=9.81)
     p.add_argument("--level", type=float)
+    p.add_argument("--curvature", type=float, default=0.0)
+    p.add_argument("--fields")
     p.add_argument("--depth", type=float)
     p.add_argument("--manning", type=float)
     p.add_argument("--segment")
+    p.add_argument("--reference")
     p.add_argument("--rtol", type=float, default=1e-3)
     p.add_argument("--tol-eps", type=float, default=64.0)
     p.add_argument("--speed", type=float)
@@ -155,7 +178,8 @@ def main():
         for (i, j), c in cells.items():
             x = lo[0] + (i + 0.5) * dx[0]
             y = lo[1] + (j + 0.5) * dx[1]
-            eta = a.level - s[0] * (x - xc[0]) - s[1] * (y - xc[1])
+            r2 = (x - xc[0]) ** 2 + (y - xc[1]) ** 2
+            eta = a.level - s[0] * (x - xc[0]) - s[1] * (y - xc[1]) + a.curvature * r2
             want[(i, j)] = max(eta - c[3], 0.0)
         scale = max(1.0, max(want.values()))
         tol = a.tol_eps * eps * scale
@@ -170,12 +194,13 @@ def main():
                 errors.append(f"cell {ij}: depth {c[0]!r}, expected {want[ij]!r}")
             if not off_q <= tol:
                 errors.append(f"cell {ij}: discharge {c[1]!r}, {c[2]!r}, expected 0")
-        rise = max(abs(s[0]) * (hi[0] - lo[0]), abs(s[1]) * (hi[1] - lo[1]))
+        rise = max(abs(s[0]) * (hi[0] - lo[0]), abs(s[1]) * (hi[1] - lo[1]),
+                   abs(a.curvature) * 0.25 * ((hi[0] - lo[0]) ** 2 + (hi[1] - lo[1]) ** 2))
         print(f"surge: {wet} of {len(cells)} cells wet, surface rise {rise!r} m across the"
               f" domain, depth off by {worst_h!r} m, discharge by {worst_q!r} m2/s"
               f" (tolerance {tol!r})")
         if not rise > 1000.0 * tol:
-            errors.append("the pressure gradient does not tilt the surface: nothing is tested")
+            errors.append("the pressure does not tilt the surface: nothing is tested")
         if wet in (0, len(cells)) and a.segment is None:
             print("surge: note: no shore in this run")
         if a.segment is not None:
@@ -215,6 +240,74 @@ def main():
         if not spread <= tol:
             errors.append(f"the cells differ by {spread!r}; the state must be uniform")
         if not off_h <= tol:
+            errors.append(f"the depth is off by {off_h!r} m")
+        if not off_q <= a.rtol * size:
+            errors.append(f"the discharge is off by {off_q!r} m2/s")
+
+    elif a.mode == "match":
+        if a.reference is None:
+            sys.exit("FAIL: --mode match needs --reference")
+        ref_dir = Path(a.reference)
+        ref_pf = ref_dir / plotfile.name
+        if not ref_pf.is_dir():
+            sys.exit(f"FAIL: the reference has no plotfile {plotfile.name} in {ref_dir}")
+        rh, rcells, _ = cd.read(ref_pf)
+        if not abs(rh["time"] - time) <= 1e-12 * abs(time):
+            errors.append(f"the time is {time!r} s, the reference's {rh['time']!r} s")
+        if set(rcells) != set(cells):
+            sys.exit("FAIL: the cells are not those of the reference")
+        worst = []
+        for n in range(3):
+            scale = max(abs(c[n]) for c in rcells.values())
+            off = max(abs(cells[ij][n] - rcells[ij][n]) for ij in cells)
+            worst.append((off, scale))
+        print(f"surge: {plotfile} against {ref_pf}: depth off by {worst[0][0]!r} of up to"
+              f" {worst[0][1]!r} m, discharge by {max(worst[1][0], worst[2][0])!r} of up to"
+              f" {max(worst[1][1], worst[2][1])!r} m2/s (rtol {a.rtol!r})")
+        if not max(worst[1][1], worst[2][1]) > 1e-3:
+            errors.append("the water hardly moves: nothing is tested")
+        for n, (off, scale) in enumerate(worst):
+            if not off <= a.rtol * scale:
+                errors.append(f"component {n} is off by {off!r}, more than {a.rtol!r} of {scale!r}")
+
+    elif a.mode == "field":
+        if a.depth is None or a.fields is None:
+            sys.exit("FAIL: --mode field needs --depth and --fields")
+        s = (sx.value(time), sy.value(time))
+        xc = (0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]))
+        rows = read_table(a.fields)
+        ftime = [r[0] for r in rows]
+        linear = a.interpolation == "linear"
+        c_t = a.air / a.water * a.drag
+        want = {}
+        depth = {}
+        for (i, j) in cells:
+            x = lo[0] + (i + 0.5) * dx[0]
+            y = lo[1] + (j + 0.5) * dx[1]
+            hd = a.depth - s[0] * (x - xc[0]) - s[1] * (y - xc[1])
+            depth[(i, j)] = hd
+            wind = [(r[1] + r[2] * x + r[3] * y, r[4] + r[5] * x + r[6] * y) for r in rows]
+            tser = [Series(ftime, [c_t * math.hypot(*w) * w[d] for w in wind], linear)
+                    for d in (0, 1)]
+            if a.manning is not None:
+                f = (tser[0].value(time), tser[1].value(time))
+                size = math.sqrt(math.hypot(*f) * hd ** (7.0 / 3.0) / g) / a.manning
+                want[(i, j)] = tuple(size * c / math.hypot(*f) if size > 0 else 0.0 for c in f)
+            else:
+                want[(i, j)] = (tser[0].integral(0.0, time), tser[1].integral(0.0, time))
+        size = max(math.hypot(*w) for w in want.values())
+        if not size > 0.0:
+            sys.exit("FAIL: the expected discharge is zero in every cell: nothing is tested")
+        spread = max(math.hypot(*w) for w in want.values()) - min(math.hypot(*w) for w in want.values())
+        off_h = max(abs(c[0] - depth[ij]) for ij, c in cells.items())
+        off_q = max(math.hypot(c[1] - want[ij][0], c[2] - want[ij][1]) for ij, c in cells.items())
+        hd = max(depth.values())
+        print(f"surge: discharge up to {size!r} m2/s, varying by {spread!r} over the cells;"
+              f" off by {off_q!r} m2/s (tolerance {a.rtol * size!r}); depth off by {off_h!r} m")
+        if not spread > 0.1 * size:
+            errors.append("the expected discharge hardly varies over the cells: the field is"
+                          " not tested")
+        if not off_h <= a.tol_eps * eps * max(1.0, hd):
             errors.append(f"the depth is off by {off_h!r} m")
         if not off_q <= a.rtol * size:
             errors.append(f"the discharge is off by {off_q!r} m2/s")
