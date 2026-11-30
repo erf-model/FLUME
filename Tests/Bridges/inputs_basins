@@ -1,0 +1,18 @@
+# Two basins with a bridge between them (Tests/Bridges/README.md): 16 x 8
+# cells of 1 m in 8 boxes, walls on every side. Still water at the start, at
+# the level flume.init.surface_elevation for x < 8 m and at
+# flume.init.dam_surface_elevation beyond. The bed (flume.bed.elevation or
+# flume.bed.file), the two levels and the bridges are given on the command
+# line by Tests/Bridges/BridgesTests.cmake. The grid line x = 8 m, between
+# the two basins, is the edge of the boxes.
+flume.n_cell        = 16 8
+flume.prob_hi       = 16.0 8.0
+flume.max_grid_size = 4
+flume.plot_file     = basins
+flume.plot_int      = 100000
+flume.stop_time     = 200.0
+flume.cfl           = 0.5
+flume.order         = 2
+flume.log_int       = 50
+
+flume.init.dam_position = 8.0

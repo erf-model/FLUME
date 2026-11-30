@@ -1256,6 +1256,130 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // bridges.names and bridges.<name>.*: two points inside the domain (on
+    // its edge too) that share x or y, the low and the high chord and two
+    // discharge coefficients. Nothing has a default.
+    if (pp.contains("bridges.names")) {
+        std::vector<std::string> names;
+        pp.getarr("bridges.names", names);
+        for (const auto& name : names) {
+            const bool ok_name = !name.empty()
+                && std::all_of(name.begin(), name.end(), [] (char c) {
+                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+                   });
+            if (!ok_name) {
+                amrex::Abort("flume.bridges.names: a name may hold only letters, digits and _; "
+                             "it is \"" + name + "\"");
+            }
+            for (const auto& f : in.bridges) {
+                if (f.name == name) { amrex::Abort("flume.bridges.names lists " + name + " twice"); }
+            }
+            // bridge_<name>_lo and bridge_<name>_hi are the two sources of
+            // bridge <name>.
+            for (const std::string tail : {"_lo", "_hi"}) {
+                if (name.size() >= tail.size()
+                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                    amrex::Abort("flume.bridges.names: a name must not end in _lo or _hi (the"
+                                 " sources bridge_<name>_lo and bridge_<name>_hi hold the two"
+                                 " sides of bridge <name>); it is \"" + name + "\"");
+                }
+            }
+            BridgeSpec w;
+            w.name = name;
+            const std::string key = "bridges." + name + ".";
+            bool complete = true;
+            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
+                for (int dd = 0; dd < 2; ++dd) {
+                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
+                        std::string msg = "flume." + k + " must be inside the domain: from ";
+                        msg += all_digits(in.prob_lo[dd]);
+                        msg += " to ";
+                        msg += all_digits(in.prob_hi[dd]);
+                        msg += " in ";
+                        msg += dir_name[dd];
+                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
+                        msg += all_digits(xy[dd]);
+                        amrex::Abort(msg);
+                    }
+                }
+            };
+            const bool has_start = query_finite_pair(pp, key + "start", w.start);
+            if (has_start) {
+                inside(key + "start", w.start);
+            } else {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "start (x y of one end of the bridge, m)");
+                complete = false;
+            }
+            const bool has_end = query_finite_pair(pp, key + "end", w.end);
+            if (has_end) {
+                inside(key + "end", w.end);
+            } else {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "end (x y of the other end of the bridge, m)");
+                complete = false;
+            }
+            if (has_start && has_end) {
+                const bool same_x = w.start[0] == w.end[0];
+                const bool same_y = w.start[1] == w.end[1];
+                if (same_x && same_y) {
+                    amrex::Abort("flume." + key + "start and flume." + key + "end are the same"
+                                 " point, (" + all_digits(w.start[0]) + ", "
+                                 + all_digits(w.start[1]) + "): a bridge has a length");
+                }
+                if (!same_x && !same_y) {
+                    amrex::Abort("flume." + key + "start and flume." + key + "end must share x"
+                                 " or y: a bridge runs along the cell faces, along x or along y;"
+                                 " they are (" + all_digits(w.start[0]) + ", "
+                                 + all_digits(w.start[1]) + ") and (" + all_digits(w.end[0])
+                                 + ", " + all_digits(w.end[1]) + ")");
+                }
+            }
+            const bool has_low = query_finite(pp, key + "low_chord", w.low_chord);
+            if (!has_low) {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "low_chord (the elevation of the underside of the deck, m)");
+                complete = false;
+            }
+            if (query_finite(pp, key + "high_chord", w.high_chord)) {
+                if (has_low && !(w.high_chord >= w.low_chord)) {
+                    amrex::Abort("flume." + key + "high_chord must be at or above flume." + key
+                                 + "low_chord, " + all_digits(w.low_chord) + "; it is "
+                                 + all_digits(w.high_chord));
+                }
+            } else {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "high_chord (the elevation of the top of the deck, m)");
+                complete = false;
+            }
+            if (query_finite(pp, key + "opening_coefficient", w.opening_coefficient)) {
+                if (!(w.opening_coefficient > amrex::Real(0.0))
+                    || w.opening_coefficient > amrex::Real(1.0)) {
+                    amrex::Abort("flume." + key + "opening_coefficient must be above 0 and at"
+                                 " most 1; it is " + all_digits(w.opening_coefficient));
+                }
+            } else {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "opening_coefficient (above 0, at most 1)");
+                complete = false;
+            }
+            if (query_finite(pp, key + "deck_coefficient", w.deck_coefficient)) {
+                if (!(w.deck_coefficient > amrex::Real(0.0))
+                    || static_cast<double>(w.deck_coefficient) > weir_coefficient_max) {
+                    amrex::Abort("flume." + key + "deck_coefficient must be above 0 and at"
+                                 " most " + all_digits(weir_coefficient_max) + "; it is "
+                                 + all_digits(w.deck_coefficient));
+                }
+            } else {
+                defer("flume.bridges.names lists " + name + ", which needs flume." + key
+                      + "deck_coefficient (above 0, at most "
+                      + all_digits(weir_coefficient_max) + ")");
+                complete = false;
+            }
+            if (complete) { in.bridges.push_back(w); }
+        }
+    }
+
     // friction.manning: optional, one finite real >= 0
     query_finite(pp, "friction.manning", in.friction_manning);
     if (!(in.friction_manning >= amrex::Real(0.0))) {
