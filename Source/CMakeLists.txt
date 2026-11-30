@@ -1,3 +1,8 @@
+# EPA SWMM 5.2 (FLUME_WITH_SWMM): the static library flume_swmm.
+if(FLUME_WITH_SWMM)
+    add_subdirectory(SWMM)
+endif()
+
 # The solver is a library so the executable and later unit tests link the
 # same compiled code.
 add_library(flume_lib STATIC

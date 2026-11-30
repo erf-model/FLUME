@@ -1488,3 +1488,38 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        balance and floods differently. Water balances with factor 1024
        (equal rain on 100 x 100 flood cells per storm cell). The setup
        picks the square from ``erf_flume_storm``'s rain (a fixture).
+
+EPA SWMM built with FLUME
+-------------------------
+
+Registered with ``-DFLUME_WITH_SWMM=ON`` only, label ``swmm``. Files in
+``Tests/SWMM``: one circular pipe (D = 0.3 m, L = 100 m, n = 0.013, drop
+1 m) from a junction to a free outfall, kinematic-wave routing, 5 s steps,
+one hour. The inflow into the junction is more than the pipe carries, so
+the junction overflows.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``swmm_toolkit``
+     - Inflow 0.2 m\ :sup:`3`/s (2.07 times the full-pipe flow). The inflow
+       set through the SWMM toolkit before every step
+       (``swmm_setValue(swmm_NODE_LATFLOW)``) gives, at all 720 steps, the
+       time, pipe flow, node overflow and node inflow of the same inflow
+       given in the network file's ``[INFLOWS]``, to the bit. CMS units and
+       5 s steps. The full-pipe flow against Manning's formula in SWMM's
+       units and constants, 0.0967192447765544 m\ :sup:`3`/s, to 1e-12, and
+       its gap to the SI form (1.6616e-4) to 1e-8. At the last step the
+       pipe carries the full-pipe flow and the junction overflows the rest,
+       to 1e-12. The toolkit inflow stays set until set again, so the test
+       does not tell one call from a call before every step.
+   * - ``swmm_toolkit_near_full``
+     - The same with 0.1 m\ :sup:`3`/s (1.034 times the full-pipe flow).
+       Here SWMM's kinematic wave lets the pipe carry
+       0.4 Q\ :sub:`full` + 0.6 Q while the junction overflows
+       Q - Q\ :sub:`full`, so flow plus overflow exceed the inflow by
+       1.968e-3 m\ :sup:`3`/s. Both are pinned to 1e-12, as SWMM 5.2.4 gives
+       them (``Tests/SWMM/README.md``).

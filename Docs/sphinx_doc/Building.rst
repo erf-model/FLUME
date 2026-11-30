@@ -13,7 +13,9 @@ Getting the code
 ----------------
 
 FLUME needs two submodules: ERF, and the AMReX that ERF pins. The stand-alone
-build compiles no ERF code and needs none of ERF's other submodules.
+build compiles no ERF code and needs none of ERF's other submodules. A third,
+``Submodules/SWMM``, is needed only with ``-DFLUME_WITH_SWMM=ON``
+(`Building EPA SWMM with FLUME`_).
 
 .. code-block:: bash
 
@@ -22,7 +24,8 @@ build compiles no ERF code and needs none of ERF's other submodules.
    git submodule update --init Submodules/ERF
    git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
 
-``git clone --recursive`` also works; it fetches every submodule of ERF.
+``git clone --recursive`` also works; it fetches every submodule of ERF, and
+SWMM.
 
 Configure, build and test
 -------------------------
@@ -81,6 +84,42 @@ also make a device lambda that captures ``this`` a compile error.
 The continuous integration builds and tests this layout with gcc, MPI and
 double precision on the CPU. GPU builds with ERF are not tested there.
 
+Building EPA SWMM with FLUME
+----------------------------
+
+FLUME's drainage network is planned as a coupling to EPA SWMM 5.2, the Storm
+Water Management Model of the US Environmental Protection Agency
+(https://github.com/USEPA/Stormwater-Management-Model). SWMM is public
+domain and provided "as is". FLUME thanks its authors; its use here does
+not imply endorsement by the EPA. The coupling itself
+is not in FLUME yet; ``-DFLUME_WITH_SWMM=ON`` builds the SWMM library and
+its toolkit test only, and ``flume`` does not link it.
+
+.. code-block:: bash
+
+   git submodule update --init Submodules/SWMM
+   cmake -S . -B build-swmm -DCMAKE_BUILD_TYPE=Release -DFLUME_WITH_SWMM=ON
+   cmake --build build-swmm -j 8
+   ctest --test-dir build-swmm -L swmm --output-on-failure
+
+The submodule ``Submodules/SWMM`` is pinned to the release v5.2.4. FLUME
+compiles SWMM's ``src/solver/*.c``, unchanged, into its own static library
+``flume_swmm``. SWMM's own CMake is not used: it builds a shared library and
+links OpenMP when it finds it. Without the OpenMP flag, SWMM's OpenMP
+pragmas are ignored and it runs on one thread. Warnings in SWMM's sources
+are not shown, and ``FLUME_WERROR`` does not apply to them. SWMM keeps its
+state in global variables, so one process holds one network. SWMM keeps
+the folder of its input file in a buffer of 260 characters: give paths to
+``.inp`` files shorter than that. Its numbers can differ in the last bits
+from EPA's own Windows binaries, which are built with other compiler
+flags. The test is
+``swmm_toolkit`` (:doc:`TestCatalog`, EPA SWMM built with FLUME). With
+``FLUME_ENABLE_TESTS=OFF`` only the library is built.
+
+The continuous integration builds SWMM and runs its test with gcc, MPI and
+double precision on Linux. Other combinations (Clang, single precision, no
+MPI, MSVC, GPU backends, ``FLUME_WITH_ERF``) are not tested with SWMM.
+
 CMake options
 -------------
 
@@ -126,6 +165,14 @@ CMake options
        folder without AMReX stops the configure step. With
        ``FLUME_WITH_ERF``, a folder that is not an ERF tree with the flood
        coupling (erf-model/ERF#5375 or later) also stops it.
+   * - ``FLUME_WITH_SWMM``
+     - ``OFF``
+     - Also build EPA SWMM 5.2 from ``FLUME_SWMM_DIR`` as the static library
+       ``flume_swmm``, and its test. See `Building EPA SWMM with FLUME`_.
+   * - ``FLUME_SWMM_DIR``
+     - ``Submodules/SWMM``
+     - SWMM source tree. With ``FLUME_WITH_SWMM``, a folder without
+       ``src/solver/include/swmm5.h`` stops the configure step.
 
 A value outside the list of ``FLUME_PRECISION`` or ``FLUME_GPU_BACKEND`` stops
 the configure step. FLUME builds without OpenMP; ``FLUME_OMP=ON`` stops the

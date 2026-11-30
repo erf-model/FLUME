@@ -1899,3 +1899,9 @@ if(FLUME_WITH_ERF)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERFStorm/ERFStormTests.cmake)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERFStormTown/ERFStormTownTests.cmake)
 endif()
+
+# --- EPA SWMM built with FLUME (FLUME_WITH_SWMM) -------------------------------
+# The SWMM toolkit on its own, before any coupling (Tests/SWMM/README.md).
+if(FLUME_WITH_SWMM)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/SWMM/SWMMTests.cmake)
+endif()

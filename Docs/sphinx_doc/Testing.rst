@@ -34,6 +34,9 @@ registered.
        through ERF's CTest helpers (``Tests/ERFTestHelpers.cmake`` of
        ``FLUME_ERF_DIR``). An ``erf`` test labelled ``abort`` checks the
        message only, as ERF's helper does, not the exit code.
+   * - ``swmm``
+     - The EPA SWMM toolkit test (``Tests/SWMM``), registered only with
+       ``FLUME_WITH_SWMM=ON``. It is also labelled ``regression``.
 
 :doc:`Verification` gives the analytical cases and their errors;
 :doc:`TestCatalog` lists every test.
@@ -73,7 +76,9 @@ Three workflows run on every pull request to ``development``.
      - Jobs
    * - ``ci.yml``
      - GCC and Clang with MPI, and GCC Debug with AMReX's testing mode:
-       build with warnings as errors, then every test. No MPI with single
+       build with warnings as errors, then every test. The two GCC rows
+       also build EPA SWMM and run its test (``FLUME_WITH_SWMM=ON``); the
+       Clang row builds the default configuration. No MPI with single
        precision: build and the 1-rank tests. GCC with MPI and ERF built
        with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. CUDA, HIP
        and SYCL: compile only.
