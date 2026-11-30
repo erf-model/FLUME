@@ -549,8 +549,9 @@ and an air pressure that vary in space, from grids
 (:ref:`sec:SurgeGrids`); each takes the place of the constant or the table
 of its own part, and the other part may come from a constant or from the
 other grids. Inside ERF, ``flume.surge.erf_wind = 1`` takes the wind from
-ERF instead (:ref:`sec:SurgeERF`). Without one of these six keys nothing
-acts, and the other keys of this table are then not allowed. A checkpoint of
+ERF instead (:ref:`sec:SurgeERF`), and ``flume.surge.erf_pressure = 1`` the
+air pressure (:ref:`sec:SurgeERFPressure`). Without one of these seven keys
+nothing acts, and the other keys of this table are then not allowed. A checkpoint of
 a run with a wind (``flume.surge.wind``, ``.file``, ``.wind_grids`` or
 ``.erf_wind``) restarts only with one of the four keys, and a checkpoint
 without only without; the values, the grids and the pressure may change at a
@@ -575,8 +576,8 @@ restart and are not checked.
      - none
      - Gradient of the air pressure at the surface in x and in y, Pa/m (1
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
-       to 100. Not with ``flume.surge.file`` or
-       ``flume.surge.pressure_grids``, and not with weirs
+       to 100. Not with ``flume.surge.file``, ``.pressure_grids`` or
+       ``.erf_pressure``, and not with weirs
        (``flume.weirs.names``) or bridges (``flume.bridges.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
@@ -588,7 +589,7 @@ restart and are not checked.
        (:ref:`sec:SurgeFiles`). The first line acts before the first time
        and the last line after the last. Not with ``flume.surge.wind``,
        ``.pressure_gradient``, ``.wind_grids``, ``.pressure_grids`` or
-       ``.erf_wind``;
+       ``.erf_wind`` (nor with ``.erf_pressure``);
        needs ``flume.surge.drag_coefficient``. A table that holds a
        pressure gradient cannot be used with weirs (``flume.weirs.names``)
        or bridges (``flume.bridges.names``).
@@ -627,14 +628,41 @@ restart and are not checked.
        and ``flume.surge.interpolation = step`` (:ref:`sec:SurgeERF`,
        :ref:`sec:WindReplay`). Not empty; it must end in a file name (not
        in ``/``), must not hold a blank or a ``#``, and must not be
-       ``flume.rain.replay_file``. Only with ``flume.surge.erf_wind = 1``.
+       ``flume.rain.replay_file`` (nor ``flume.surge.pressure_replay_file``,
+       below). Only with ``flume.surge.erf_wind = 1``.
+   * - ``flume.surge.erf_pressure``
+     - integer
+     - 0
+     - 1: the air pressure is ERF's, at the ground of each column, brought
+       to FLUME's datum with ``flume.surge.air_density``, interpolated
+       bilinearly between the column centres and held over each ERF step
+       (:ref:`sec:SurgeERFPressure`). 0 or 1. Only inside ERF
+       (``erf.flood.engine = flume``), with ``erf.terrain_type = None`` or
+       ``StaticFittedMesh``; not with ``flume.surge.pressure_gradient``,
+       ``.file`` or ``.pressure_grids``, and not with weirs
+       (``flume.weirs.names``) or bridges (``flume.bridges.names``). The
+       pressure at the datum must be from 80000 to 110000 Pa in every cell
+       at every ERF step.
+   * - ``flume.surge.pressure_replay_file``
+     - string
+     - none
+     - Index file to which the air pressure at the datum that FLUME takes
+       from ERF is written, on the flood cells, for a stand-alone replay with
+       ``flume.surge.pressure_grids`` and ``flume.surge.interpolation =
+       step`` (:ref:`sec:SurgeERFPressure`, :ref:`sec:PressureReplay`). Not
+       empty; it must end in a file name (not in ``/``), must not hold a
+       blank or a ``#``, and must not be ``flume.rain.replay_file`` or
+       ``flume.surge.wind_replay_file``, nor have the directory and stem of
+       either (the grids are named after them). Only with
+       ``flume.surge.erf_pressure = 1``.
    * - ``flume.surge.pressure_grids``
      - string
      - none
      - An index of times (s) and one ESRI ASCII grid each, of the air
        pressure (Pa, not hPa) (:ref:`sec:SurgeGrids`). Every value of the part of a
        grid that is kept is from 80000 to 110000; each grid holds the domain. Not with
-       ``flume.surge.pressure_gradient`` or ``flume.surge.file``, and not
+       ``flume.surge.pressure_gradient``, ``flume.surge.file`` or
+       ``flume.surge.erf_pressure``, and not
        with weirs (``flume.weirs.names``) or bridges
        (``flume.bridges.names``). The
        largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
@@ -659,14 +687,16 @@ restart and are not checked.
    * - ``flume.surge.air_density``
      - real
      - 1.225
-     - Density of the air, kg/m\ :sup:`3`. Finite, above 0 and at most 10.
-       Only with ``flume.surge.wind``, ``.file``, ``.wind_grids`` or
-       ``.erf_wind = 1``.
+     - Density of the air, kg/m\ :sup:`3`: of the wind stress, and with
+       ``flume.surge.erf_pressure = 1`` of the air between ERF's ground and
+       FLUME's datum. Finite, above 0 and at most 10. Only with
+       ``flume.surge.wind``, ``.file``, ``.wind_grids``, ``.erf_wind = 1``
+       or ``.erf_pressure = 1``.
    * - ``flume.surge.water_density``
      - real
      - 1000
      - Density of the water, kg/m\ :sup:`3`. Finite, from 500 to 2000. Only
-       with one of the six keys above.
+       with one of the seven keys above.
 
 Storm-drain inlets
 ------------------

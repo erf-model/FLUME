@@ -598,7 +598,8 @@ struct Inputs
 
     //! Whether wind or air pressure acts on the water (FLUME_Surge.H): set
     //! when flume.surge.wind, .pressure_gradient, .file, .wind_grids or
-    //! .pressure_grids is given, or flume.surge.erf_wind = 1.
+    //! .pressure_grids is given, or flume.surge.erf_wind = 1 or
+    //! flume.surge.erf_pressure = 1.
     bool surge = false;
 
     //! Whether the inputs give a wind: flume.surge.wind, flume.surge.file,
@@ -623,6 +624,22 @@ struct Inputs
     //! (FLUME_WindReplay.H); empty: none (flume.surge.wind_replay_file;
     //! default none; not empty; read only with flume.surge.erf_wind = 1)
     std::string surge_wind_replay_file;
+
+    //! Whether the air pressure is ERF's, inside ERF (FLUME_HostPressure.H):
+    //! the pressure at the ground of each column, brought to FLUME's datum
+    //! with flume.surge.air_density and interpolated to the flood cells
+    //! (flume.surge.erf_pressure; default 0; 0 or 1; 1 only inside ERF; not
+    //! with flume.surge.pressure_gradient, flume.surge.file or
+    //! flume.surge.pressure_grids)
+    bool surge_erf_pressure = false;
+
+    //! With flume.surge.erf_pressure = 1, the index file to write ERF's air
+    //! pressure at the datum to, for a replay with flume.surge.pressure_grids
+    //! (FLUME_PressureReplay.H); empty: none
+    //! (flume.surge.pressure_replay_file; default none; not empty; read only
+    //! with flume.surge.erf_pressure = 1; not the same file as
+    //! flume.rain.replay_file or flume.surge.wind_replay_file)
+    std::string surge_pressure_replay_file;
 
     //! Wind at 10 m above the water, m/s, in x and in y, the same in every
     //! cell (flume.surge.wind; default none; two values, each finite and
@@ -666,15 +683,18 @@ struct Inputs
     //! of them)
     double surge_drag_coefficient = 0.0;
 
-    //! Density of the air, kg/m3 (flume.surge.air_density; default 1.225;
-    //! finite, > 0 and <= 10; read only with flume.surge.wind,
-    //! flume.surge.file, flume.surge.wind_grids or flume.surge.erf_wind = 1)
+    //! Density of the air, kg/m3: in the wind stress, and with
+    //! flume.surge.erf_pressure = 1 in the reduction of ERF's pressure to
+    //! the datum (flume.surge.air_density; default 1.225; finite, > 0 and
+    //! <= 10; read only with flume.surge.wind, flume.surge.file,
+    //! flume.surge.wind_grids, flume.surge.erf_wind = 1 or
+    //! flume.surge.erf_pressure = 1)
     double surge_air_density = 1.225;
 
     //! Density of the water, kg/m3 (flume.surge.water_density; default
     //! 1000; finite, >= 500 and <= 2000; read only with flume.surge.wind,
-    //! .pressure_gradient, .file, .wind_grids, .pressure_grids or .erf_wind
-    //! = 1)
+    //! .pressure_gradient, .file, .wind_grids, .pressure_grids, .erf_wind
+    //! = 1 or .erf_pressure = 1)
     double surge_water_density = 1000.0;
 
     //! Elevation of the initial, level water surface, m, on the same datum

@@ -265,8 +265,9 @@ Limitations
 * A bridge follows the cell faces. A line oblique to the grid is given as
   pieces along x and along y.
 * A bridge cannot be used with an air pressure that varies
-  (``flume.surge.pressure_gradient``, a surge file with a gradient, or
-  ``flume.surge.pressure_grids``, #45): the run stops. The wind stress can
+  (``flume.surge.pressure_gradient``, a surge file with a gradient,
+  ``flume.surge.pressure_grids``, #45, or ``flume.surge.erf_pressure = 1``):
+  the run stops. The wind stress can
   be used.
 * A bridge cannot lie on a side of the domain, also where the side is
   periodic.

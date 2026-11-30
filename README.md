@@ -31,7 +31,8 @@ hydrostatic reconstruction), writing plotfiles.
 | Rain       | Constant, hyetograph, gridded (ESRI ASCII series), moving cell;   |
 |            | inside ERF, the surface precipitation of ERF's microphysics.      |
 | Surge      | Wind stress and air pressure: uniform (constant, table) or grids; |
-|            | inside ERF, the wind of ERF's lowest cell, brought to 10 m.       |
+|            | inside ERF, the wind of ERF's lowest cell, brought to 10 m, and   |
+|            | ERF's surface pressure, brought to FLUME's datum.                 |
 | Losses     | Infiltration (Green-Ampt, curve number); storm-drain inlets.      |
 | Output     | Plotfiles, flood maps, water-balance log, gauges, checkpoints.    |
 

@@ -248,6 +248,85 @@ so a restart cuts it back to what the run had written then and goes on; a
 restart stops when the index does not hold that, and when the checkpoint
 was written without ``flume.surge.wind_replay_file``.
 
+.. _sec:SurgeERFPressure:
+
+Pressure from ERF
+-----------------
+
+**What.** Inside ERF, ``flume.surge.erf_pressure = 1`` takes :math:`p_a`
+from ERF. After each ERF step ERF hands over :math:`p_s`, the pressure at
+the ground of each column: the pressure of its lowest cell plus
+:math:`\rho g` times the height of that cell's centre above the ground, as
+ERF's 2D plotfile field ``surf_pres``. FLUME brings it to its datum,
+:math:`z = 0`, with the hydrostatic pressure of air of one density,
+
+.. math::
+
+   p_0 = p_s + \rho_a g z_g ,
+
+with :math:`\rho_a` the air density (``flume.surge.air_density``,
+kg/m\ :sup:`3`), :math:`g` = ``flume.gravity`` and :math:`z_g` the height of
+the ground of the column, m: the mean height of the four nodes at the
+bottom of its lowest cell, as for the wind. :math:`p_0` is then
+interpolated bilinearly between the column centres to the centre of each
+flood cell, and the head of each cell is that of the grids,
+:math:`\Phi = (p - p_\mathrm{ref}) / (\rho_w g)`, taken in double
+precision and held over the ERF step.
+
+**Why the datum.** Over ground of varying height :math:`p_s` carries the
+change of the hydrostatic pressure with height, about 12 Pa per m. As a
+head that is 1.2 mm per m of relief: a force that drives water from high
+ground to low ground under air at rest. Brought to one level, a pressure
+at rest is the same in every column and moves no water.
+
+**Why** :math:`\rho_a`. It is the density the wind stress takes, so a run
+has one air density. The air near the ground can differ from 1.225
+kg/m\ :sup:`3` by 0.1 kg/m\ :sup:`3` or more (warm, moist air is lighter);
+each 0.05 kg/m\ :sup:`3` gives about 4.9 Pa (0.5 mm of head) per 10 m of
+ground height. Against a hydrostatic reduction of a standard atmosphere
+at 15 °C the error is under 1 mm of head up to 100 m of ground and about
+14 mm at 500 m; at 30 °C or -5 °C it is about 7 to 9 mm at 100 m and 30
+to 45 mm at 500 m. Set ``flume.surge.air_density`` to the density of the
+air near the ground where the relief is large.
+
+**Why bilinear.** As for the grids: the value of the column that holds a
+centre would put a step in the head at each edge of a column. With an odd
+``erf.flood.grid_ratio`` the flood cell at the centre of a column takes the
+column's value, and with a ratio of 1 every cell does. Beyond an edge of the
+flood region the columns are those across a periodic side where the region
+spans a periodic domain, and otherwise the column at the edge, held. The
+result does not depend on how the region is cut into boxes.
+
+**Step.** Each flood step lies in one ERF step and takes the head of that
+step. This is the head a grid held over the ERF step gives with
+``flume.surge.interpolation = step``.
+
+**Range.** The run stops, naming ``flume.surge.erf_pressure``, when
+:math:`p_0` of a cell is not a number or is outside 80000 to 110000 Pa, the
+range of the pressure grids.
+
+**Replay.** With ``flume.surge.pressure_replay_file`` the run writes the
+pressure :math:`p` of each ERF step, on the flood cells after the
+interpolation, as ESRI ASCII grids with 17 significant digits, and an index
+of them for ``flume.surge.pressure_grids`` (:ref:`sec:SurgeGrids`). Line
+:math:`n` holds :math:`T_0` of step :math:`n` and its grid; the index ends
+with a grid of :math:`p_\mathrm{ref}` (a head of 0) at the end of the last
+step. A stand-alone run with the same grid, ``flume.surge.interpolation =
+step`` and the same ``flume.surge.water_density`` gives each cell the same
+head, and so the coupled flood to the bit, on the conditions of the wind
+replay above (the flood steps end where the coupled ones do). In single
+precision the replay can stop where the coupled run went on: the replay
+checks the rise of the head of its grids (:ref:`sec:SurgeGrids`), which the
+coupled run cannot check at start-up and only notes (Limitations). A checkpoint
+and a restart treat the index as that of the wind.
+
+**Finer level.** With the flood grid on a level below the finest level
+at start-up (``erf.flood.anchor_level`` set below it), ERF hands over
+the pressure of the flood grid's level before the finer level averages down
+onto it. FLUME prints a note. In ``erf_flume_surge_pressure_note``'s
+atmosphere with the flood on level 0 under the patch of level 1, the two
+differ by up to 5.5 Pa (0.6 mm of head) over the first 10 s.
+
 Properties
 ----------
 
@@ -269,12 +348,18 @@ Properties
   ``flume.surge.erf_wind``), and one without only without. The values of the wind and the pressure, and the grids, are not
   compared: a restart with others runs on with them.
 * Inside ERF the keys act as in a stand-alone run. With
-  ``flume.surge.erf_wind = 1`` the wind is ERF's; the surface pressure of
-  ERF is not used.
+  ``flume.surge.erf_wind = 1`` the wind is ERF's, and with
+  ``flume.surge.erf_pressure = 1`` the air pressure is ERF's.
 * With ``flume.surge.erf_wind = 1`` over a uniform wind the factor of the
   log law and the steady discharge are those of the closed form
   (``erf_flume_surge_wind``), and its replay gives the coupled flood to the
   bit (``erf_flume_surge_wind_replay``).
+* With ``flume.surge.erf_pressure = 1`` over a hill the pressure of each
+  flood cell is ERF's ``surf_pres`` brought to the datum and interpolated,
+  to :math:`10^{-12}` of itself, on a periodic level 0
+  (``erf_flume_surge_pressure``) and on a refined patch whose edges hold
+  (``erf_flume_surge_pressure_patch``); its replay gives the coupled flood
+  to the bit, and a restart writes the same index and grids.
 * With a wind and no Manning friction the run prints a note (see the
   limits below).
 * Wind and pressure add no water: the water balance has no column for them.
@@ -282,14 +367,27 @@ Properties
 Limitations
 -----------
 
-* The surface pressure of ERF is not used; give it as grids.
+* The pressure from ERF is brought to the datum with one air density,
+  ``flume.surge.air_density``, not ERF's own density of the air below the
+  ground's height. The error grows with the height of the ground and with
+  the gap between the two densities: about 0.5 mm of head per 10 m for
+  each 0.05 kg/m\ :sup:`3` (Why :math:`\rho_a` above). The force of the air's weight on a sloping water surface,
+  :math:`\rho_a g \nabla \eta`, about 1/800 of that of the water, is left
+  out, as everywhere on this page.
+* Under a finer level ERF hands over the pressure of the flood grid's level
+  before the finer level averages down onto it; leave
+  ``erf.flood.anchor_level`` unset to put the flood grid on the finest
+  level.
+* In single precision the rise check of the pressure head (below) cannot be
+  made for ERF's pressure, which is not known at start-up; the run prints a
+  note with the rise below which the head is not held.
 * The wind from ERF is that of the lowest cell, brought to 10 m by the
   neutral log law with one roughness length. Stability, a roughness that
   grows with the waves (Charnock) and the drag of land are not built in.
   The wind of a column is the same in all the flood cells under it, so it
   changes in steps at the edges of ERF's columns.
-* ``flume.surge.erf_wind`` needs terrain that does not move
-  (``erf.terrain_type = None`` or ``StaticFittedMesh``).
+* ``flume.surge.erf_wind`` and ``flume.surge.erf_pressure`` need terrain
+  that does not move (``erf.terrain_type = None`` or ``StaticFittedMesh``).
 * The log law holds in the surface layer, about the lowest tenth of the
   boundary layer. Over ERF cells much thicker near the ground (:math:`z_1`
   of 50 m or more) the wind at 10 m is a coarse estimate.
@@ -327,9 +425,11 @@ Limitations
   the boundary cell, :math:`s \Delta x / 2` from the level at the face. With a pressure gradient along a stage side the one level of the
   segment does not fit the tilted surface, and water moves; split the side
   into segments.
-* A pressure gradient cannot be used with weirs (``flume.weirs.names``,
-  :ref:`sec:Weirs`) or bridges (``flume.bridges.names``,
-  :ref:`sec:Bridges`): the run stops. The wind stress can.
+* A pressure that varies (a pressure gradient, pressure grids or
+  ``flume.surge.erf_pressure = 1``) cannot be used with weirs
+  (``flume.weirs.names``, :ref:`sec:Weirs`) or bridges
+  (``flume.bridges.names``, :ref:`sec:Bridges`): the run stops. The wind
+  stress can.
 * Still water under a pressure gradient is exact where the surface can
   tilt. A basin that is periodic along a uniform gradient has no such
   state.

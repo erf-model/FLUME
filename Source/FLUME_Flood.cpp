@@ -174,8 +174,20 @@ Flood::build ()
     if (in.surge) {
         m_surge = std::make_unique<Surge>(in, m_geom, m_ba, m_dm);
         const SurgeField* pf = m_surge->pressure_field();
-        if (m_surge->has_pressure() || pf != nullptr) {
+        const bool host = m_surge->host_pressure() != nullptr;
+        if (m_surge->has_pressure() || pf != nullptr || host) {
             m_bed_pressure.define(m_ba, m_dm, 1, m_bed.nGrowVect());
+        }
+        if (host && sizeof(amrex::Real) < sizeof(double)) {
+            // The host's pressure is not known before the run, so the rise
+            // of its head cannot be checked against the rounding of the bed.
+            amrex::Print() << "FLUME: surge: note: in single precision a rise of the pressure"
+                              " head from cell to cell below "
+                           << 100.0 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon())
+                                  * static_cast<double>(m_bed.norminf(0, 0))
+                           << " m (100 times the rounding of the bed elevation) is not held\n";
+        }
+        if (m_surge->has_pressure() || pf != nullptr) {
             // The head is added to the bed elevation, so the rise of the head
             // from cell to cell must be well above the rounding of the bed:
             // a high datum in single precision does not hold a small rise.
@@ -205,22 +217,24 @@ Flood::build ()
     }
     if (!in.weirs.empty()) {
         // A weir reads the bed itself, not the bed with the pressure head.
-        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr)) {
+        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
+                        || m_surge->host_pressure() != nullptr)) {
             amrex::Abort("flume.weirs.names cannot be used with an air pressure that varies"
-                         " (flume.surge.pressure_gradient, the table of flume.surge.file or"
-                         " flume.surge.pressure_grids): the weirs do not take the pressure"
-                         " head");
+                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
+                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
+                         " weirs do not take the pressure head");
         }
         m_weirs = std::make_unique<Weirs>(in, m_geom, m_bed,
                                           m_buildings.ok() ? &m_buildings : nullptr);
     }
     if (!in.bridges.empty()) {
         // A bridge reads the bed itself, not the bed with the pressure head.
-        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr)) {
+        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
+                        || m_surge->host_pressure() != nullptr)) {
             amrex::Abort("flume.bridges.names cannot be used with an air pressure that varies"
-                         " (flume.surge.pressure_gradient, the table of flume.surge.file or"
-                         " flume.surge.pressure_grids): the bridges do not take the pressure"
-                         " head");
+                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
+                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
+                         " bridges do not take the pressure head");
         }
         m_bridges = std::make_unique<Bridges>(in, m_geom, m_bed,
                                               m_buildings.ok() ? &m_buildings : nullptr,
@@ -268,6 +282,10 @@ Flood::build ()
         m_wind_replay = std::make_unique<WindReplay>(in.surge_wind_replay_file, m_geom, m_ba,
                                                      m_dm);
     }
+    if (!in.surge_pressure_replay_file.empty()) {
+        m_pressure_replay = std::make_unique<PressureReplay>(in.surge_pressure_replay_file, m_geom,
+                                                             m_ba, m_dm);
+    }
 }
 
 amrex::Real
@@ -302,7 +320,14 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     // bed plus the pressure head of the mean gradient of the step, the same
     // in each stage. The stage and rating segments above keep the bed itself.
     const amrex::MultiFab* bed_stage = &m_bed;
-    if (m_bed_pressure.ok() && m_surge->pressure_field() != nullptr) {
+    if (m_bed_pressure.ok() && m_surge->host_pressure() != nullptr) {
+        // The head of the host step, built once per host step; a periodic
+        // side copies it from the other side, as for the grids.
+        if (m_surge->host_pressure()->fill_head(m_bed_pressure, m_bed)) {
+            m_boundary.fill_bed(m_bed_pressure, m_continued_slope);
+        }
+        bed_stage = &m_bed_pressure;
+    } else if (m_bed_pressure.ok() && m_surge->pressure_field() != nullptr) {
         // The mean head of the grids over the step; a periodic side copies
         // it from the other side, with the continued slope of the bed only.
         if (m_surge->pressure_field()->fill_head(m_bed_pressure, m_bed, m_time, time_end)) {
@@ -489,6 +514,7 @@ Flood::start_logs ()
     m_balance->start(m_state, m_sources, m_time);
     if (m_replay) { m_replay->start(m_time); }
     if (m_wind_replay) { m_wind_replay->start(m_time); }
+    if (m_pressure_replay) { m_pressure_replay->start(m_time); }
     if (m_in.log_int > 0) {
         m_gauges->start();
         m_gauges->log(m_state, m_bed, m_step, m_time);
@@ -514,6 +540,16 @@ Flood::set_host_wind_step (double t0, double t1, const std::string& host)
                                      "set_host_wind_step: flume.surge.erf_wind is not 1");
     wind->set_step(t0, t1, host);
     if (m_wind_replay) { m_wind_replay->record(wind->wind(), t0, t1); }
+}
+
+void
+Flood::set_host_pressure_step (double t0, double t1, const std::string& host)
+{
+    HostPressure* pressure = host_pressure();
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(pressure != nullptr,
+                                     "set_host_pressure_step: flume.surge.erf_pressure is not 1");
+    pressure->set_step(t0, t1, host);
+    if (m_pressure_replay) { m_pressure_replay->record(pressure->pressure(), t0, t1); }
 }
 
 void

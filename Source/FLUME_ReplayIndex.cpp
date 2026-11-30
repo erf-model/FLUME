@@ -28,10 +28,11 @@ digits17 (double x)
 }
 
 ReplayIndex::ReplayIndex (std::string key, std::string index, int ngrids, std::string what,
-                          std::string grids, std::string step, std::string chk)
+                          std::string grids, std::string step, std::string chk,
+                          std::string close)
     : m_key(std::move(key)), m_index(std::move(index)), m_ngrids(ngrids),
       m_what(std::move(what)), m_grids_word(std::move(grids)), m_step_word(std::move(step)),
-      m_chk(std::move(chk))
+      m_chk(std::move(chk)), m_close(std::move(close))
 {
     AMREX_ALWAYS_ASSERT(m_ngrids == 1 || m_ngrids == 2);
     const std::filesystem::path p(m_index);
@@ -64,7 +65,8 @@ ReplayIndex::path (const std::string& name) const
 std::vector<std::string>
 ReplayIndex::zero_names () const
 {
-    return std::vector<std::string>(static_cast<std::size_t>(m_ngrids), m_stem + "_zero.asc");
+    return std::vector<std::string>(static_cast<std::size_t>(m_ngrids),
+                                    m_stem + "_" + m_close + ".asc");
 }
 
 std::vector<std::string>

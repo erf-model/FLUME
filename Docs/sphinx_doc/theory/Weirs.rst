@@ -246,8 +246,9 @@ Limitations
   of a fixed size, and a bridge (:ref:`sec:Bridges`) end to end with the
   weir on its grid line gives an opening under a deck.
 * A weir cannot be used with an air pressure that varies
-  (``flume.surge.pressure_gradient``, a surge file with a gradient, or
-  ``flume.surge.pressure_grids``, #45): the run stops. The wind stress can
+  (``flume.surge.pressure_gradient``, a surge file with a gradient,
+  ``flume.surge.pressure_grids``, #45, or ``flume.surge.erf_pressure = 1``):
+  the run stops. The wind stress can
   be used.
 * A weir cannot lie on a side of the domain, also where the side is
   periodic.

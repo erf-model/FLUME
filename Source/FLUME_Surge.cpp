@@ -93,7 +93,7 @@ Surge::Surge (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     // .file give. Grids alone print only their own lines.
     const bool table = !in.surge_file.empty() || table_wind || m_has_pressure
                        || (in.surge_wind_grids.empty() && in.surge_pressure_grids.empty()
-                           && !in.surge_erf_wind);
+                           && !in.surge_erf_wind && !in.surge_erf_pressure);
     if (table) {
         if (in.surge_file.empty()) {
             amrex::Print() << "FLUME: surge: constant";
@@ -138,9 +138,18 @@ Surge::Surge (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                        << in.surge_drag_coefficient << ", air " << in.surge_air_density
                        << " kg/m3), water " << in.surge_water_density << " kg/m3\n";
     }
-    // The host's wind is not known before the run: it is taken to act.
+    if (in.surge_erf_pressure) {
+        m_host_pressure = std::make_unique<HostPressure>(
+            ba, dm, 1.0 / (in.surge_water_density * static_cast<double>(in.gravity)));
+        amrex::Print() << "FLUME: surge: air pressure from the host model, brought to the datum"
+                          " with air "
+                       << in.surge_air_density << " kg/m3 and held over each host step, water "
+                       << in.surge_water_density << " kg/m3\n";
+    }
+    // The host's wind and pressure are not known before the run: they are
+    // taken to act.
     const bool field_acts = (m_wind_field && !m_wind_field->all_zero()) || m_pressure_field
-                            || m_host_wind;
+                            || m_host_wind || m_host_pressure;
     if (!any_wind && !m_has_pressure && !field_acts) {
         amrex::Print() << "FLUME: surge: note: the wind and the pressure gradient are zero at"
                           " every time: nothing acts on the water\n";

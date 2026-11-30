@@ -21,7 +21,12 @@
  * velocity at the centre of the lowest cell of each column after the ERF
  * step, brought to 10 m by the neutral log law with the roughness length
  * flume.surge.roughness_length, on the flood cells under the column and held
- * over the ERF step (HostWind, FLUME_HostWind.H). With ERF's fixed step equal to
+ * over the ERF step (HostWind, FLUME_HostWind.H). With
+ * flume.surge.erf_pressure = 1 the air pressure of the storm surge is ERF's:
+ * the pressure at the ground of each column after the ERF step, brought to
+ * FLUME's datum with flume.surge.air_density, interpolated bilinearly
+ * between the column centres to the flood cells and held over the ERF step
+ * (HostPressure, FLUME_HostPressure.H). With ERF's fixed step equal to
  * flume.max_dt, and FLUME's own step not shorter, every ERF step is one
  * FLUME step, and with prescribed rain the run is that of the stand-alone run
  * with the same flume.max_dt, to the last bit.
@@ -169,6 +174,86 @@ void wind_at_ten (amrex::MultiFab& w, const amrex::MultiFab& xvel, const amrex::
     amrex::Gpu::streamSynchronize();
 }
 
+//! p = ps + rho_g ground: the pressure at the ground of each column brought
+//! to the datum, z = 0, with the hydrostatic gradient rho_g (Pa/m).
+void pressure_at_datum (amrex::MultiFab& p, const amrex::MultiFab& ps,
+                        const amrex::MultiFab& ground, amrex::Real rho_g)
+{
+    for (amrex::MFIter mfi(p); mfi.isValid(); ++mfi) {
+        const auto s = ps.const_array(mfi);
+        const auto g = ground.const_array(mfi);
+        const auto a = p.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            a(i, j, k) = s(i, j, k) + rho_g * g(i, j, k);
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
+//! The ghost columns of `p` that lie beyond the flood region `region` (in x
+//! and y) in a direction d with fill[d] false take the value of the nearest
+//! column inside it. The others are the valid columns of a neighbouring box
+//! (or of one across a periodic side), which FillBoundary has filled. The
+//! nearest column inside is a valid column or one of those, so the result
+//! does not depend on how the region is cut into boxes.
+void hold_beyond_region (amrex::MultiFab& p, const amrex::Box& region,
+                         const amrex::GpuArray<int, 2>& fill)
+{
+    const int ilo = region.smallEnd(0);
+    const int ihi = region.bigEnd(0);
+    const int jlo = region.smallEnd(1);
+    const int jhi = region.bigEnd(1);
+    const auto& a = p.arrays();
+    amrex::ParallelFor(p, p.nGrowVect(), [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+    {
+        const int is = fill[0] ? i : amrex::Clamp(i, ilo, ihi);
+        const int js = fill[1] ? j : amrex::Clamp(j, jlo, jhi);
+        // Only cells beyond the region are written, from cells inside it.
+        if (is != i || js != j) { a[b](i, j, k) = a[b](is, js, k); }
+    });
+    amrex::Gpu::streamSynchronize();
+}
+
+//! Fill component 0 of the flood cells of `flood` from the column values of
+//! `p` (one filled ghost column) by bilinear interpolation between the
+//! column centres. The flood grid refines the columns by `ratio` in x and
+//! y, flood cell (0, 0) lies in column `atm_lo`, and box n of `flood` lies
+//! under box n of `p` on the same rank. With an odd ratio the flood cell at
+//! the centre of a column takes the column's value; with ratio 1 every cell
+//! does.
+void bilinear_to_flood (amrex::MultiFab& flood, const amrex::MultiFab& p, int ratio,
+                        const amrex::IntVect& atm_lo, int k_atm)
+{
+    const int two_r = 2 * ratio;
+    const amrex::Real inv_two_r = amrex::Real(1.0) / static_cast<amrex::Real>(two_r);
+    const amrex::Real one = amrex::Real(1.0);
+    const int ilo = atm_lo[0];
+    const int jlo = atm_lo[1];
+    const auto& a = p.const_arrays();
+    const auto& f = flood.arrays();
+    amrex::ParallelFor(flood, [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+    {
+        // The centre of flood cell i is at (2 i + 1 - ratio) / (2 ratio)
+        // column widths from the centre of the region's first column.
+        const int nx = 2 * i + 1 - ratio;
+        const int ny = 2 * j + 1 - ratio;
+        // Floor divisions: nx and ny are negative in the first half column.
+        const int ix = (nx >= 0) ? nx / two_r : -((-nx + two_r - 1) / two_r);
+        const int jy = (ny >= 0) ? ny / two_r : -((-ny + two_r - 1) / two_r);
+        const amrex::Real wx = static_cast<amrex::Real>(nx - two_r * ix) * inv_two_r;
+        const amrex::Real wy = static_cast<amrex::Real>(ny - two_r * jy) * inv_two_r;
+        const int i0 = ix + ilo;
+        const int j0 = jy + jlo;
+        const auto& c = a[b];
+        f[b](i, j, k) = (one - wx) * (one - wy) * c(i0, j0, k_atm)
+                        + wx * (one - wy) * c(i0 + 1, j0, k_atm)
+                        + (one - wx) * wy * c(i0, j0 + 1, k_atm)
+                        + wx * wy * c(i0 + 1, j0 + 1, k_atm);
+    });
+    amrex::Gpu::streamSynchronize();
+}
+
 class FLUMEFloodEngine : public FloodEngine
 {
 public:
@@ -185,7 +270,16 @@ public:
         m_grid = fg;
         m_in = flume::read_inputs(&fg.geom);
         m_flood = std::make_unique<flume::Flood>(m_in, fg.ba, fg.dm);
-        if (m_in.surge_erf_wind) { start_wind(erf.pp_prefix, z_phys_nd_atm); }
+        if (m_in.surge_erf_wind || m_in.surge_erf_pressure) {
+            start_columns(erf.pp_prefix, z_phys_nd_atm);
+        }
+        if (m_in.surge_erf_wind) {
+            m_log_factor = std::make_unique<amrex::MultiFab>(m_ground->boxArray(),
+                                                             m_ground->DistributionMap(), 1, 0);
+            m_wind_atm = std::make_unique<amrex::MultiFab>(m_ground->boxArray(),
+                                                           m_ground->DistributionMap(), 2, 0);
+        }
+        if (m_in.surge_erf_pressure) { start_pressure(erf); }
         // Before the plotfile ERF writes at step 0, as a stand-alone run
         // updates the maps before its first plotfile. A restart replaces them.
         m_flood->start_maps();
@@ -221,6 +315,9 @@ public:
         return m_in.rain_type == flume::RainType::microphysics;
     }
 
+    // ERF's surface pressure with flume.surge.erf_pressure = 1.
+    bool wants_surface_pressure () const override { return m_in.surge_erf_pressure; }
+
     void advance (const FloodForcing& forcing) override
     {
         if (!m_started) {
@@ -246,6 +343,10 @@ public:
         if (flume::HostWind* wind = m_flood->host_wind()) {
             set_wind(*wind, forcing);
             m_flood->set_host_wind_step(forcing.time, t_end, "ERF");
+        }
+        if (flume::HostPressure* pressure = m_flood->host_pressure()) {
+            set_pressure(*pressure, forcing);
+            m_flood->set_host_pressure_step(forcing.time, t_end, "ERF");
         }
         while (m_flood->time() < t_end) { m_flood->step_to(t_end); }
         ++m_steps;
@@ -351,29 +452,36 @@ private:
     }
 
     /**
-     * The wind with flume.surge.erf_wind = 1, at start-up: the terrain must
-     * stand still and lie under the mesh (erf.terrain_type None or
-     * StaticFittedMesh), so the lowest cell of each column is its first
-     * cell above the ground and stays so. Keeps the height of the ground of
-     * each column, the mean of the four nodes at the bottom of its lowest
-     * cell, on the k = 0 slabs of the flood grid's level.
+     * The wind or the pressure from ERF (flume.surge.erf_wind = 1 or
+     * flume.surge.erf_pressure = 1), at start-up: the terrain must stand
+     * still and lie under the mesh (erf.terrain_type None or
+     * StaticFittedMesh), so the lowest cell of each column is its first cell
+     * above the ground and stays so. Keeps the height of the ground of each
+     * column, the mean of the four nodes at the bottom of its lowest cell,
+     * on the k = 0 slabs of the flood grid's level: the wind is brought to
+     * 10 m above it, and the pressure from it to the datum.
      */
-    void start_wind (const std::string& erf_prefix, const amrex::MultiFab* z_phys_nd)
+    void start_columns (const std::string& erf_prefix, const amrex::MultiFab* z_phys_nd)
     {
+        const std::string key = (m_in.surge_erf_wind && m_in.surge_erf_pressure)
+                                    ? "flume.surge.erf_wind = 1 (and flume.surge.erf_pressure = 1)"
+                                : m_in.surge_erf_wind ? "flume.surge.erf_wind = 1"
+                                                      : "flume.surge.erf_pressure = 1";
         std::string terrain = "None";
         amrex::ParmParse(erf_prefix).query("terrain_type", terrain);
         std::string t = terrain;
         std::transform(t.begin(), t.end(), t.begin(),
                        [] (unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (t != "none" && t != "staticfittedmesh") {
-            amrex::Abort("[FLOOD] flume: flume.surge.erf_wind = 1 needs " + erf_prefix
+            amrex::Abort("[FLOOD] flume: " + key + " needs " + erf_prefix
                          + ".terrain_type = None or"
                          " StaticFittedMesh (it is " + terrain + "): the wind is taken at the"
-                         " centre of the lowest cell of each column, which must be the first"
-                         " cell above a ground that does not move");
+                         " centre of the lowest cell of each column, and the pressure is"
+                         " brought to the datum from the ground of each column, which must be"
+                         " a ground that does not move");
         }
         if (z_phys_nd == nullptr) {
-            amrex::Abort("[FLOOD] flume: flume.surge.erf_wind = 1, but ERF handed over no"
+            amrex::Abort("[FLOOD] flume: " + key + ", but ERF handed over no"
                          " heights of the mesh nodes");
         }
         // A new list of boxes: BoxArray::set() would write into the boxes
@@ -390,9 +498,52 @@ private:
         const amrex::BoxArray slab(std::move(bl));
         const amrex::DistributionMapping& dm = z_phys_nd->DistributionMap();
         m_ground = std::make_unique<amrex::MultiFab>(slab, dm, 1, 0);
-        m_log_factor = std::make_unique<amrex::MultiFab>(slab, dm, 1, 0);
-        m_wind_atm = std::make_unique<amrex::MultiFab>(slab, dm, 2, 0);
         column_ground(*m_ground, *z_phys_nd);
+    }
+
+    /**
+     * The pressure with flume.surge.erf_pressure = 1, at start-up: the
+     * column values with one ghost column in x and y, how their ghost
+     * columns are filled (across a periodic side where the flood region
+     * spans the domain, otherwise held from the nearest column inside the
+     * region), and a note when a finer level can cover the flood grid's
+     * level.
+     */
+    void start_pressure (const ERF& erf)
+    {
+        const amrex::BoxArray& slab = m_ground->boxArray();
+        m_pressure_atm = std::make_unique<amrex::MultiFab>(slab, m_ground->DistributionMap(), 1,
+                                                           amrex::IntVect(1, 1, 0));
+        m_pressure_atm->setVal(amrex::Real(0.0));
+        m_region = slab.minimalBox();
+        const amrex::Geometry& g = erf.Geom(m_lev);
+        amrex::IntVect period(0);
+        for (int d = 0; d < 2; ++d) {
+            const bool across = g.isPeriodic(d)
+                                && m_region.length(d) == g.Domain().length(d);
+            m_fill_across[d] = across ? 1 : 0;
+            if (across) { period[d] = g.Domain().length(d); }
+        }
+        m_period = amrex::Periodicity(period);
+        // Box b of the flood grid refines box b of the columns in x and y,
+        // on the same rank, as bilinear_to_flood reads them (ERF's own test
+        // of the pairing, as for the precipitation and the wind).
+        const amrex::MultiFab& fp = m_flood->host_pressure()->pressure();
+        if (!flood_pairs_with_atm(fp, *m_pressure_atm, m_grid)) {
+            amrex::Abort("[FLOOD] flume: the flood grid does not pair box for box with the"
+                         " columns of level " + std::to_string(m_lev));
+        }
+        // As ERF's own note on the flood region: a level that exists, not
+        // one amr.max_level allows.
+        if (m_lev < erf.finestLevel()) {
+            amrex::Print() << "FLUME: surge: note: the flood grid is on level " << m_lev
+                           << " and the finest level is " << erf.finestLevel() << ": under a finer"
+                           << " level ERF hands over the surface pressure of level " << m_lev
+                           << " before the finer level averages down onto it, which can differ"
+                           << " from it by a few Pa or more (100 Pa is 1 cm of head); leave "
+                           << erf.pp_prefix << ".flood.anchor_level unset to put the flood"
+                           << " grid on the finest level\n";
+        }
     }
 
     /**
@@ -464,6 +615,29 @@ private:
         fill_flood_from_atm_k0(wind.wind(), *m_wind_atm, m_grid, 0, 0);
         fill_flood_from_atm_k0(wind.wind(), *m_wind_atm, m_grid, 1, 1);
         amrex::Gpu::streamSynchronize();
+    }
+
+    /**
+     * Fill pressure.pressure() with ERF's air pressure at the datum on the
+     * flood grid: in each column the pressure at its ground plus
+     * rho_a g times the height of its ground (the hydrostatic pressure of
+     * air of density flume.surge.air_density between the ground and z = 0),
+     * interpolated bilinearly between the column centres to each flood cell.
+     */
+    void set_pressure (flume::HostPressure& pressure, const FloodForcing& forcing)
+    {
+        if (forcing.surface_pressure_k0 == nullptr) {
+            amrex::Abort("[FLOOD] flume: flume.surge.erf_pressure = 1, but ERF handed over no"
+                         " surface pressure");
+        }
+        check_pairs(*forcing.surface_pressure_k0, "the surface pressures");
+        const auto rho_g = static_cast<amrex::Real>(m_in.surge_air_density
+                                                    * static_cast<double>(m_in.gravity));
+        pressure_at_datum(*m_pressure_atm, *forcing.surface_pressure_k0, *m_ground, rho_g);
+        m_pressure_atm->FillBoundary(m_period);
+        hold_beyond_region(*m_pressure_atm, m_region, m_fill_across);
+        bilinear_to_flood(pressure.pressure(), *m_pressure_atm, m_grid.C, m_grid.atm_lo,
+                          m_region.smallEnd(2));
     }
 
     /**
@@ -588,6 +762,14 @@ private:
     std::unique_ptr<amrex::MultiFab> m_log_factor;
     std::unique_ptr<amrex::MultiFab> m_wind_atm;
     bool m_log_law = false;  //!< whether m_log_factor holds the factor
+    //! With flume.surge.erf_pressure = 1: the pressure of each column at the
+    //! datum, Pa, with one ghost column in x and y; the columns of the flood
+    //! region; whether the ghost columns beyond it in x and in y are filled
+    //! across a periodic side; that periodicity
+    std::unique_ptr<amrex::MultiFab> m_pressure_atm;
+    amrex::Box m_region;
+    amrex::GpuArray<int, 2> m_fill_across{{0, 0}};
+    amrex::Periodicity m_period;
     //! The fields plot_var hands out, one per name, valid until the next advance
     mutable std::map<std::string, std::unique_ptr<amrex::MultiFab>> m_plot;
 };

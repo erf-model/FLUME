@@ -1653,7 +1653,36 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        the byte, and the flood at 30 s of the first run, to the bit; the
        restart without the index, with the index cut short,
        or from a checkpoint without the state of the index, stops.
-   * - ``abort_erf_flume_surge_*``, ``abort_surge_erf_wind_standalone``
+   * - ``erf_flume_surge_pressure``
+     - ``flume.surge.erf_pressure`` and ``.pressure_replay_file``: the flood
+       of ``erf_flume_surge_wind_replay`` under ERF's air pressure instead
+       of its wind, with a radial hill 40 m high under ERF
+       (``StaticFittedMesh``): the ground of the columns varies by 33 m and
+       the pressure at the datum by 47 to 133 Pa over the cells. Line
+       :math:`n` of the index is ERF's ``surf_pres`` of the 2D plotfile of
+       step :math:`n` plus 1.225 :math:`\times` 9.81 times ``z_surf``,
+       interpolated bilinearly (ratio 2, wrapped across the periodic
+       sides), to 10\ :sup:`-12` of itself, at steps 20 to 120; the lines
+       before and after differ by up to 21 to 101 Pa. The replay with
+       ``flume.surge.pressure_grids`` gives the coupled flood at 15 s and
+       30 s to the bit (the pressure drives a discharge in y of up to
+       1.5 :math:`\times` 10\ :sup:`-4` m\ :sup:`2`/s, 0 without it);
+       ``erf.restart`` from step 60 writes the same index and grids, to the
+       byte, and the restart without the index, with the index cut short, or
+       from a checkpoint without its state, stops.
+   * - ``erf_flume_surge_pressure_patch``
+     - The same atmosphere with a refined patch on level 1 (x 400 to 1200 m,
+       y 500 to 1300 m), the flood grid on it, not periodic, and air of
+       1.1 kg/m\ :sup:`3` (``flume.surge.air_density``): line
+       :math:`2n` is level 1 of the 2D plotfile of step :math:`n`, with the
+       columns at the patch's edges held beyond them, to 10\ :sup:`-12` of
+       itself (wrapped instead, 2 :math:`\times` 10\ :sup:`-4`).
+   * - ``erf_flume_surge_pressure_note``
+     - The flood grid on level 0 under that patch
+       (``erf.flood.anchor_level = 0``): FLUME's note that ERF hands over
+       the pressure of level 0 before level 1 averages down onto it.
+   * - ``abort_erf_flume_surge_*``, ``abort_surge_erf_wind_standalone``,
+       ``abort_surge_erf_pressure_standalone``
      - ``flume.surge.erf_wind`` other than 0 or 1, or with
        ``flume.surge.wind``, ``.file``, ``.wind_grids`` or
        ``.interpolation``; ``flume.surge.drag_coefficient`` missing;
@@ -1662,8 +1691,16 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        ``flume.surge.wind_replay_file`` without ``erf_wind``, empty, not
        ending in a file name, with a ``#``, or the same as
        ``flume.rain.replay_file``; a wind above 200 m/s at 10 m; terrain that
-       moves; and ``erf_wind`` in a stand-alone run: each stops with the
-       message that names the key.
+       moves; and ``erf_wind`` in a stand-alone run. ``flume.surge.erf_pressure``
+       other than 0 or 1, or with ``.pressure_gradient``, ``.file`` or
+       ``.pressure_grids``; ``flume.surge.pressure_replay_file`` without
+       ``erf_pressure``, empty, the same as ``flume.rain.replay_file`` or
+       ``flume.surge.wind_replay_file``, or with the directory and stem of
+       either; a pressure at the datum of
+       70055.36 Pa (ERF's equation of state for 0.9 kg/m\ :sup:`3` at 300
+       K, brought 5 m down to the ground and 3 m to the datum), below 80000 Pa; with a weir or a bridge;
+       terrain that moves; and ``erf_pressure`` in a stand-alone run: each
+       stops with the message that names the key.
    * - ``erf_flume_storm_catchment``, ``erf_flume_storm``
      - The coupled example (``Tests/ERFStorm``, :ref:`sec:CoupledExample`):
        a convective cell from ERF's Kessler microphysics over a catchment
