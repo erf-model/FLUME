@@ -1,8 +1,13 @@
 # Publish the Sphinx documentation to GitHub Pages.
 #
-# Pages serves what this job uploads, so the job builds the docs first (the
-# same strict build as docs.yml) and uploads only the built HTML, not the
-# repository.
+# Pages serves what the build job uploads: the docs are built with the same
+# strict settings as docs.yml, and only the built HTML is uploaded, not the
+# repository. Building and deploying are separate jobs, as in GitHub's Pages
+# starter workflow. With both in one job, deploy-pages sometimes listed the
+# run's artifacts before the upload was visible and found none; a re-run then
+# found the old and new artifacts and stopped on the duplicate. In a separate
+# job, deploy starts after the upload is complete, and re-running only the
+# failed deploy job reuses the one artifact.
 name: Deploy documentation to Pages
 
 on:
@@ -26,10 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,6 +53,15 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: Docs/sphinx_doc/_build/html
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
