@@ -685,6 +685,71 @@ share a cell.
 The keys of an inflow are required, or allowed, for each name in
 ``flume.inflows.names``; a key for a name not listed is unknown.
 
+Pumps
+-----
+
+The model is in :ref:`sec:Pumps`. Each pump takes water from the cell of
+its intake and returns it to the cell of its outlet, or removes it from the
+domain without an outlet. Neither cell may be a building cell
+(``flume.buildings.file``), and the two may not be one cell: the run stops.
+Two pumps may share a cell.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.pumps.names``
+     - strings
+     - none
+     - Names of the pumps, each of letters, digits and ``_``, none twice
+       and none that ends in ``_return``. The pumps act in this order.
+       The water-balance columns of each are ``pumped_<name>`` and, with
+       an outlet, ``returned_<name>``.
+   * - ``flume.pumps.<name>.intake``
+     - 2 reals
+     - required
+     - x and y of the point the pump takes water from, m, finite, inside
+       the domain or on its edge. The cell is chosen as for a gauge
+       (:ref:`sec:Gauges`).
+   * - ``flume.pumps.<name>.outlet``
+     - 2 reals
+     - none
+     - x and y of the point the water returns to, m, finite, inside the
+       domain or on its edge, in another cell than the intake. Without it
+       the water leaves the domain.
+   * - ``flume.pumps.<name>.rate``
+     - real
+     - one of ``rate`` and ``file``
+     - Fixed discharge, m\ :sup:`3`/s, finite, at least 0. Not with
+       ``file``.
+   * - ``flume.pumps.<name>.file``
+     - string
+     - one of ``rate`` and ``file``
+     - Pump curve file: lines of a level difference in m (outlet minus
+       intake, strictly increasing, of either sign) and a discharge in
+       m\ :sup:`3`/s (finite, at least 0, never above that of the line
+       before); ``#`` starts a comment (:ref:`sec:PumpCurveFiles`). Needs
+       ``outlet``. Not with ``rate``.
+   * - ``flume.pumps.<name>.on_level``
+     - real
+     - none
+     - Surface elevation of the intake cell, m, finite, at or above which
+       the pump starts. Given with ``off_level``, and above it. Without the
+       two the pump always runs.
+   * - ``flume.pumps.<name>.off_level``
+     - real
+     - none
+     - Surface elevation of the intake cell, m, finite, at or below which
+       the pump stops. Given with ``on_level``, and below it. At or above
+       the bed of the intake cell (checked in the first step).
+
+The keys of a pump are required, or allowed, for each name in
+``flume.pumps.names``; a key for a name not listed is unknown.
+
 Initial state
 -------------
 

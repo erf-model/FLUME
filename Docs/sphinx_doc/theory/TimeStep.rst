@@ -76,6 +76,15 @@ The rates are added even for inflows in cells apart, so the step is smaller
 than it needs to be there: with :math:`N` equal inflows on a dry domain,
 by about :math:`N^{1/3}`.
 
+A pump with an outlet (:ref:`sec:Pumps`) raises the depth of its outlet
+cell by at most :math:`\hat Q / (\Delta x\, \Delta y)` per second, with
+:math:`\hat Q` its fixed rate or the first discharge of its curve. This
+rate is added to :math:`\hat r` as well, whether the pump is on or off, so
+the step does not depend on the state of the pump. A pump without an outlet
+only removes water and adds nothing to the bound. A pump moves water that
+is there and brings none: while no cell is wet its rate is left out, so a
+dry domain behaves as it does without the pump (:ref:`sec:DryDomain`).
+
 With rain from ERF's microphysics (``flume.rain.type = microphysics``,
 :ref:`sec:InsideERF`), the precipitation :math:`D` of an ERF step from
 :math:`T_0` to :math:`T_1` is a depth on each cell, held at the constant

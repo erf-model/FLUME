@@ -138,6 +138,28 @@ struct InflowSpec
 };
 
 /**
+ * A pump (flume.pumps.<name>.*, FLUME_Pumps.H): water taken from the cell
+ * that holds `intake` and returned to the cell that holds `outlet`, or
+ * removed from the domain without one, at a fixed rate or at the rate of a
+ * curve against the level difference, all the time or switched by the level
+ * at the intake.
+ */
+struct PumpSpec
+{
+    std::string name;
+    amrex::Array<amrex::Real, 2> intake{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    bool has_outlet = false;  //!< flume.pumps.<name>.outlet is given
+    amrex::Array<amrex::Real, 2> outlet{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    amrex::Real rate = amrex::Real(0.0);  //!< m3/s, >= 0 (flume.pumps.<name>.rate); with `file` empty
+    //! Lines of a level difference in m and a discharge in m3/s
+    //! (flume.pumps.<name>.file); empty: the fixed `rate`
+    std::string file;
+    bool switched = false;  //!< on_level and off_level are given
+    amrex::Real on_level = amrex::Real(0.0);   //!< surface elevation at the intake, m
+    amrex::Real off_level = amrex::Real(0.0);  //!< surface elevation at the intake, m; below on_level
+};
+
+/**
  * The run's inputs, all in the "flume" namespace of the inputs file.
  *
  * Every key has a range check that aborts with a message naming the key. A key
@@ -238,6 +260,19 @@ struct Inputs
     //! No cell of an inflow is a building cell (checked when the inflows
     //! are placed, FLUME_InflowSource.H).
     std::vector<InflowSpec> inflows;
+
+    //! Pumps (flume.pumps.names and flume.pumps.<name>.*; default none), in
+    //! the order listed: each has an intake (.intake = x y, m, inside the
+    //! domain or on its edge), optionally an outlet (.outlet = x y; without
+    //! it the water leaves the domain), and a fixed rate (.rate, m3/s, >= 0)
+    //! or a curve file (.file: a level difference in m, strictly increasing,
+    //! and a discharge in m3/s, >= 0 and not increasing, per line; needs an
+    //! outlet). With .on_level and .off_level (m, both or neither, off below
+    //! on) the pump starts when the surface elevation at the intake reaches
+    //! on_level and stops when it falls to off_level. The intake and the
+    //! outlet are different cells, and neither is a building cell (checked
+    //! when the pumps are placed, FLUME_Pumps.H).
+    std::vector<PumpSpec> pumps;
 
     //! Time at which the run stops, s (flume.stop_time; no default; finite, >= 0).
     //! In double precision in every build, as the time is.

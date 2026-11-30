@@ -3,7 +3,7 @@ Water balance
 
 The water on the surface changes only through the sources (rain and
 inflows inside the domain in, interception, infiltration, drain inlets and
-evaporation out) and through the faces of the outflow,
+evaporation out, and the pumps, which take water out and return it) and through the faces of the outflow,
 zero-gradient, stage, normal-depth, rating-curve and discharge segments. The
 balance log (:ref:`sec:WaterBalanceLog`) counts each of these where it
 happens and checks that they add up.
@@ -38,7 +38,11 @@ which is zero in exact arithmetic.
   with the part its compensated sum carries (:ref:`sec:Interception`), the
   rain being counted before the canopy takes its part; each inflow inside the domain, column
   ``inflow_<name>``, as the rain, from the depth it gives its cells less the
-  part its compensated sum holds back (:ref:`sec:InflowSource`).
+  part its compensated sum holds back (:ref:`sec:InflowSource`); each pump,
+  column ``pumped_<name>``, from the depth its intake cell has lost, and
+  with an outlet column ``returned_<name>``, from the depth its outlet
+  cell has gained (:ref:`sec:Pumps`). The two are equal to round-off, so a
+  pump with an outlet leaves the stored water as it is.
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

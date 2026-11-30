@@ -45,12 +45,12 @@ endfunction()
 # erf_exec on the coupled deck, one rank, with the keys given: the run must
 # stop and print the expression.
 function(erf_flume_add_abort_test name)
-    cmake_parse_arguments(T "" "EXPECT" "ARGS" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 T "" "EXPECT" "ARGS")
     flume_launcher(launcher 1)
     add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${FLUME_RUN_CASE}
                 --dir ${FLUME_TEST_RUN_DIR}/${name}
-                --expect-abort ${T_EXPECT}
+                --expect-abort "${T_EXPECT}"
                 --run ${launcher} $<TARGET_FILE:erf_exec> ${erf_case_dir}/inputs_erf
                       ${erf_flume_plane} max_step=1 ${T_ARGS} ${FLUME_TEST_ARGS}
                       amrex.call_addr2line=0)
