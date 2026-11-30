@@ -85,8 +85,15 @@ only removes water and adds nothing to the bound. A pump moves water that
 is there and brings none: while no cell is wet its rate is left out, so a
 dry domain behaves as it does without the pump (:ref:`sec:DryDomain`).
 
+A culvert (:ref:`sec:Culverts`) adds nothing to the bound: in one step it
+moves at most half the level difference of its two cells, so it cannot
+raise the lower cell above the higher one, whatever the step. It acts after
+the stages of the step, and the next step is computed from the state it
+leaves.
+
 A weir (:ref:`sec:Weirs`) adds nothing to the bound: its discharge in a
-stage is limited to half the level difference of its two cells, and the
+stage is limited to a quarter of the level difference of its two cells,
+over the number of weir faces of the cell, and the
 outflow limit of the scheme acts on it as on every flux.
 
 With rain from ERF's microphysics (``flume.rain.type = microphysics``,

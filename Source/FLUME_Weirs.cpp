@@ -7,12 +7,14 @@
 #include <AMReX.H>
 #include <AMReX_GpuDevice.H>
 #include <AMReX_IntVect.H>
+#include <AMReX_iMultiFab.H>
 #include <AMReX_MFIter.H>
 #include <AMReX_ParallelDescriptor.H>
 #include <AMReX_Print.H>
 #include <AMReX_Reduce.H>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iomanip>
 #include <limits>
@@ -62,6 +64,143 @@ local_max (const amrex::MultiFab& mf, const amrex::Box& cells)
     return amrex::get<0>(data.value(op));
 }
 
+//! Add 1 to `count` in the cells of `cells`, also in the ghost cells.
+void
+add_one (amrex::iMultiFab& count, const amrex::Box& cells)
+{
+    for (amrex::MFIter mfi(count); mfi.isValid(); ++mfi) {
+        const amrex::Box b = mfi.fabbox() & cells;
+        if (!b.ok()) { continue; }
+        const auto& c = count.array(mfi);
+        amrex::ParallelFor(b,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+            {
+                c(i, j, k) += 1;
+            });
+    }
+}
+
+//! The fluxes of the faces `faces` (across direction `d`) of one weir.
+//! `count` holds the number of weir faces of each cell and `cap` the cell
+//! size across the weir over the step of the stage.
+void
+set_weir_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
+                 const amrex::MultiFab& bed, const amrex::iMultiFab& count,
+                 const amrex::Box& faces, int d, amrex::Real crest, amrex::Real coefficient,
+                 amrex::Real cap, amrex::Real gravity, amrex::Real dry_depth, int order)
+{
+    const int i_norm = State::hu + d;
+    const int i_tang = State::hu + 1 - d;
+    const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
+    // A face on the edge of a box is in the two boxes: both are set.
+    for (amrex::MFIter mfi(flux_d); mfi.isValid(); ++mfi) {
+        const amrex::Box b = mfi.validbox() & faces;
+        if (!b.ok()) { continue; }
+        const auto& f = flux_d.array(mfi);
+        const auto& a = state.const_array(mfi);
+        const auto& z = bed.const_array(mfi);
+        const auto& cnt = count.const_array(mfi);
+        amrex::ParallelFor(b,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+            {
+                const amrex::Real zero = amrex::Real(0.0);
+                const amrex::Real half = amrex::Real(0.5);
+                const amrex::Real quarter = amrex::Real(0.25);
+                const amrex::IntVect R(i, j, k);
+                const amrex::IntVect L = R - e;
+                const amrex::Real hL = a(L, State::h);
+                const amrex::Real hR = a(R, State::h);
+                // The surface of each side over the crest, from the
+                // height of the crest over the bed of the cell.
+                const amrex::Real headL = hL - (crest - z(L));
+                const amrex::Real headR = hR - (crest - z(R));
+                const bool from_low = headL > headR;
+                const amrex::Real head = from_low ? headL : headR;
+                const amrex::Real tail = from_low ? headR : headL;
+                const amrex::IntVect U = from_low ? L : R;
+                const amrex::Real h_up = a(U, State::h);
+                amrex::Real q = zero;
+                amrex::Real un = zero;
+                amrex::Real ut = zero;
+                if (h_up > dry_depth) {
+                    q = weir_discharge(head, tail, coefficient, gravity);
+                    // No more than a quarter of the level difference,
+                    // shared with the other weir faces of the two cells:
+                    // what the faces of the scheme move at the largest
+                    // step, so a weir face asks no shorter step.
+                    const int n = amrex::max(cnt(L), cnt(R));
+                    q = amrex::min(q, quarter * (head - tail) * cap / amrex::Real(n));
+                    un = a(U, i_norm) / h_up;
+                    ut = a(U, i_tang) / h_up;
+                }
+                const amrex::Real mass = from_low ? q : -q;
+                // The pressure of the high side; the low side takes its
+                // own in fix_weir_bed_source.
+                const FaceDepths hs =
+                    scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order);
+                f(i, j, k, State::h) = mass;
+                f(i, j, k, i_norm) = mass * un + half * gravity * hs.hi * hs.hi;
+                f(i, j, k, i_tang) = mass * ut;
+            });
+    }
+}
+
+//! The bed-slope term of the cells `low`, on the low side of the faces of
+//! one weir across direction `d`.
+void
+fix_weir_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
+                     const amrex::MultiFab& bed, const amrex::Box& low, int d,
+                     amrex::Real gravity, amrex::Real dry_depth, int order)
+{
+    const amrex::Real half_g = amrex::Real(0.5) * gravity;
+    const int i_norm = State::hu + d;
+    const int i_tang = State::hu + 1 - d;
+    const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
+    for (amrex::MFIter mfi(source); mfi.isValid(); ++mfi) {
+        const amrex::Box b = mfi.validbox() & low;
+        if (!b.ok()) { continue; }
+        const auto& src = source.array(mfi);
+        const auto& a = state.const_array(mfi);
+        const auto& z = bed.const_array(mfi);
+        amrex::ParallelFor(b,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+            {
+                const amrex::IntVect L(i, j, k);
+                const FaceDepths hs =
+                    scheme_face_depths(a, z, L, L + e, e, i_norm, i_tang, dry_depth, order);
+                // The flux of the face holds the pressure of hs.hi; the
+                // bed-slope term of this cell counts on that of hs.lo.
+                src(i, j, k, d) += half_g * ((hs.hi - hs.lo) * (hs.hi + hs.lo));
+            });
+    }
+}
+
+//! The sum of the mass flux of the faces on the low side of the cells
+//! `high`, on this rank. A face belongs to the box of the cell on its high
+//! side, so a face on the edge of two boxes counts once.
+double
+weir_flux_sum (const amrex::MultiFab& flux_d, const amrex::Box& high)
+{
+    amrex::ReduceOps<amrex::ReduceOpSum> op;
+    amrex::ReduceData<double> data(op);
+    for (amrex::MFIter mfi(flux_d); mfi.isValid(); ++mfi) {
+        const amrex::Box b = amrex::enclosedCells(mfi.validbox()) & high;
+        if (!b.ok()) { continue; }
+        const auto& f = flux_d.const_array(mfi);
+        op.eval(b, data,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept -> amrex::GpuTuple<double>
+            {
+                return {static_cast<double>(f(i, j, k, State::h))};
+            });
+    }
+    return amrex::get<0>(data.value(op));
+}
+
+//! A cell centre within this part of a cell of a point is at the point: far
+//! above the round-off of a coordinate in single precision, far below what
+//! an input means.
+constexpr double place_tolerance = 1.0e-6;
+
 std::string
 digits (double v)
 {
@@ -95,7 +234,17 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         const double lo_t = static_cast<double>(geom.ProbLo(t));
         const double dx_t = static_cast<double>(geom.CellSize(t));
         // The grid line nearest to the two points.
-        const long line = std::lround((static_cast<double>(spec.start[d]) - lo_d) / dx_d);
+        const double at_line = (static_cast<double>(spec.start[d]) - lo_d) / dx_d;
+        const long line = std::lround(at_line);
+        // A point midway between two lines would take one or the other by
+        // round-off, and not the same one in single and in double precision.
+        if (std::abs(std::abs(at_line - static_cast<double>(line)) - 0.5) < place_tolerance) {
+            amrex::Abort(key + "start and " + key + "end put weir " + spec.name
+                         + " midway between two grid lines in " + dir_name[d] + " ("
+                         + dir_name[d] + " = " + digits(static_cast<double>(spec.start[d]))
+                         + " m is a cell centre; the cells are " + digits(dx_d)
+                         + " m): give the " + dir_name[d] + " of a cell edge");
+        }
         const int n_d = domain.length(d);
         if (line < 1 || line > n_d - 1) {
             amrex::Abort(key + "start and " + key + "end put weir " + spec.name
@@ -109,8 +258,9 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         // The cells whose centre lies between the two points.
         const double a = static_cast<double>(std::min(spec.start[t], spec.end[t]));
         const double b = static_cast<double>(std::max(spec.start[t], spec.end[t]));
-        const long first = static_cast<long>(std::ceil((a - lo_t) / dx_t - 0.5));
-        const long last = static_cast<long>(std::floor((b - lo_t) / dx_t - 0.5));
+        // A centre at one of the two points is between them.
+        const long first = static_cast<long>(std::ceil((a - lo_t) / dx_t - 0.5 - place_tolerance));
+        const long last = static_cast<long>(std::floor((b - lo_t) / dx_t - 0.5 + place_tolerance));
         if (last < first) {
             amrex::Abort(key + "start and " + key + "end hold no cell face: no cell centre lies"
                          " between " + dir_name[t] + " = " + digits(a) + " m and " + digits(b)
@@ -132,6 +282,15 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
                 amrex::Abort(key + "start and " + key + "end: weir " + spec.name
                              + " shares a cell face with weir " + other.name
                              + " (flume.weirs." + other.name + ".start and .end)");
+            }
+            // A cell between two weirs across the same direction has no
+            // face that takes its discharge in that direction.
+            if (other.d == d && (other.low.intersects(w.high) || other.high.intersects(w.low))) {
+                amrex::Abort(key + "start and " + key + "end: weir " + spec.name + " and weir "
+                             + other.name + " (flume.weirs." + other.name + ".start and .end)"
+                             " lie on neighbouring grid lines in " + dir_name[d]
+                             + ", with one cell between them: a cell may have a weir on one"
+                             " of its two sides in " + dir_name[d] + " only");
             }
         }
         // The bed (with the buildings) and the building height beside the weir.
@@ -161,6 +320,14 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
                        << digits(static_cast<double>(w.coefficient)) << "\n";
         m_weirs.push_back(w);
     }
+    // The number of weir faces of each cell, for the limit of a stage.
+    m_count.define(bed.boxArray(), bed.DistributionMap(), 1, 1);
+    m_count.setVal(0);
+    for (const auto& w : m_weirs) {
+        add_one(m_count, w.low);
+        add_one(m_count, w.high);
+    }
+    amrex::Gpu::streamSynchronize();
 }
 
 void
@@ -169,60 +336,11 @@ Weirs::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab
                    amrex::Real dt, int order) const
 {
     for (const auto& w : m_weirs) {
-        const int d = w.d;
-        const int i_norm = State::hu + d;
-        const int i_tang = State::hu + 1 - d;
-        const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
-        const amrex::Real crest = w.crest;
-        const amrex::Real coefficient = w.coefficient;
         // The depth a flux of 1 m2/s takes from a cell in the stage, inverted.
-        const amrex::Real cap = (dt > amrex::Real(0.0)) ? m_geom.CellSize(d) / dt
+        const amrex::Real cap = (dt > amrex::Real(0.0)) ? m_geom.CellSize(w.d) / dt
                                                         : std::numeric_limits<amrex::Real>::max();
-        // A face on the edge of a box is in the two boxes: both are set.
-        for (amrex::MFIter mfi(flux[d]); mfi.isValid(); ++mfi) {
-            const amrex::Box b = mfi.validbox() & w.faces;
-            if (!b.ok()) { continue; }
-            const auto& f = flux[d].array(mfi);
-            const auto& a = state.const_array(mfi);
-            const auto& z = bed.const_array(mfi);
-            amrex::ParallelFor(b,
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-                {
-                    const amrex::Real zero = amrex::Real(0.0);
-                    const amrex::Real half = amrex::Real(0.5);
-                    const amrex::IntVect R(i, j, k);
-                    const amrex::IntVect L = R - e;
-                    const amrex::Real hL = a(L, State::h);
-                    const amrex::Real hR = a(R, State::h);
-                    // The surface of each side over the crest, from the
-                    // height of the crest over the bed of the cell.
-                    const amrex::Real headL = hL - (crest - z(L));
-                    const amrex::Real headR = hR - (crest - z(R));
-                    const bool from_low = headL > headR;
-                    const amrex::Real head = from_low ? headL : headR;
-                    const amrex::Real tail = from_low ? headR : headL;
-                    const amrex::IntVect U = from_low ? L : R;
-                    const amrex::Real h_up = a(U, State::h);
-                    amrex::Real q = zero;
-                    amrex::Real un = zero;
-                    amrex::Real ut = zero;
-                    if (h_up > dry_depth) {
-                        q = weir_discharge(head, tail, coefficient, gravity);
-                        // No more than half the level difference.
-                        q = amrex::min(q, half * (head - tail) * cap);
-                        un = a(U, i_norm) / h_up;
-                        ut = a(U, i_tang) / h_up;
-                    }
-                    const amrex::Real mass = from_low ? q : -q;
-                    // The pressure of the high side; the low side takes its
-                    // own in fix_bed_source.
-                    const FaceDepths hs =
-                        scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order);
-                    f(i, j, k, State::h) = mass;
-                    f(i, j, k, i_norm) = mass * un + half * gravity * hs.hi * hs.hi;
-                    f(i, j, k, i_tang) = mass * ut;
-                });
-        }
+        set_weir_fluxes(flux[w.d], state, bed, m_count, w.faces, w.d, w.crest, w.coefficient,
+                        cap, gravity, dry_depth, order);
     }
     amrex::Gpu::streamSynchronize();
 }
@@ -232,29 +350,8 @@ Weirs::fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                        const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
                        int order) const
 {
-    const amrex::Real half_g = amrex::Real(0.5) * gravity;
     for (const auto& w : m_weirs) {
-        const int d = w.d;
-        const int i_norm = State::hu + d;
-        const int i_tang = State::hu + 1 - d;
-        const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
-        for (amrex::MFIter mfi(source); mfi.isValid(); ++mfi) {
-            const amrex::Box b = mfi.validbox() & w.low;
-            if (!b.ok()) { continue; }
-            const auto& src = source.array(mfi);
-            const auto& a = state.const_array(mfi);
-            const auto& z = bed.const_array(mfi);
-            amrex::ParallelFor(b,
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-                {
-                    const amrex::IntVect L(i, j, k);
-                    const FaceDepths hs =
-                        scheme_face_depths(a, z, L, L + e, e, i_norm, i_tang, dry_depth, order);
-                    // The flux of the face holds the pressure of hs.hi; the
-                    // bed-slope term of this cell counts on that of hs.lo.
-                    src(i, j, k, d) += half_g * ((hs.hi - hs.lo) * (hs.hi + hs.lo));
-                });
-        }
+        fix_weir_bed_source(source, state, bed, w.low, w.d, gravity, dry_depth, order);
     }
     amrex::Gpu::streamSynchronize();
 }
@@ -263,23 +360,9 @@ void
 Weirs::add_volume (const amrex::Array<amrex::MultiFab, 2>& flux, double dt_weight)
 {
     for (auto& w : m_weirs) {
-        const int d = w.d;
-        // A face belongs to the box of the cell on its high side.
-        amrex::ReduceOps<amrex::ReduceOpSum> op;
-        amrex::ReduceData<double> data(op);
-        for (amrex::MFIter mfi(flux[d]); mfi.isValid(); ++mfi) {
-            const amrex::Box b = amrex::enclosedCells(mfi.validbox()) & w.high;
-            if (!b.ok()) { continue; }
-            const auto& f = flux[d].const_array(mfi);
-            op.eval(b, data,
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept -> amrex::GpuTuple<double>
-                {
-                    return {static_cast<double>(f(i, j, k, State::h))};
-                });
-        }
-        const double sum = amrex::get<0>(data.value(op));
+        const double sum = weir_flux_sum(flux[w.d], w.high);
         compensated_add(w.volume, w.carry,
-                        sum * static_cast<double>(m_geom.CellSize(1 - d)) * dt_weight);
+                        sum * static_cast<double>(m_geom.CellSize(1 - w.d)) * dt_weight);
     }
 }
 

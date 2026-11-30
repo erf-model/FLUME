@@ -912,6 +912,69 @@ columns of the balance and the cells of the stream against closed forms.
        and the step is the root of the cubic of the rain-limited step. A
        cell emptied in one step holds no water and no discharge.
 
+Culverts
+--------
+
+Decks in ``Tests/Culverts``. ``inputs_basins`` is two basins of 72 and
+40 m\ :sup:`2` with beds at 0 and 1 m on the two sides of a dry
+embankment, each with still water at its own level; ``inputs_stream`` is
+one step of water 2 m deep beside water 1 m deep, all of it moving.
+``check_culverts.py`` checks the cells of the culvert after one step
+against the discharge law, and the levels of the basins against closed
+forms.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``culverts_step_free_np1``, ``_np2``, ``_drowned_``, ``_full_free_``,
+       ``_full_under_``, ``_up_``
+     - One step in each case of the discharge law, and from the low basin
+       to the high one: the higher cell has lost :math:`Q \Delta t / A`,
+       the lower one has gained it, the other cells are unchanged, to
+       1e-12, with :math:`Q` also pinned to a number worked out by hand.
+   * - ``culverts_step_half_np1``, ``_np2``, ``_floor_``,
+       ``culverts_step_empty_np1``,
+       ``culverts_step_under_floor_np1``, ``culverts_step_level_np1``
+     - The limits of a step: a barrel that asks for more than half the
+       level difference leaves the two cells level; one that asks for more
+       than the head leaves the higher cell at the floor of the barrel,
+       and dry when the floor is on its bed.
+       Levels under the floor, and equal levels, move nothing.
+   * - ``culverts_stream_np1``, ``_np3``, ``culverts_stream_up_np2``
+     - One step in moving water: the higher cell keeps its velocity, the
+       lower cell keeps its discharges, with either end given first.
+   * - ``culverts_orifice_np1``, ``_np2``, ``_np3``,
+       ``culverts_orifice_up_np2``, ``culverts_orifice_end_np2``
+     - Both ends under water: the level difference of the basins against
+       the closed form of the orifice at every plotfile, in either
+       direction; at the end the basins are level and the columns hold the
+       volume moved.
+   * - ``culverts_pair_np1``, ``_np2``
+     - Two equal culverts between other cells of the basins: twice the
+       discharge.
+   * - ``culverts_shared_np3``
+     - Two culverts that share a cell, after a pump of rate 0: twice the
+       discharge, the columns of each culvert sum to 0, the columns in the
+       order the sources act.
+   * - ``culverts_weir_np1``, ``_np2``, ``culverts_weir_dry_np1``, ``_np3``
+     - A floor above the tail water: the head of the high basin against
+       the closed form of the weir, onto water and onto a dry bed.
+   * - ``culverts_small_np2``
+     - A discharge below the last digit of the depth of its cell per step:
+       the column grows at that discharge (double precision only).
+   * - ``culverts_large_np2``
+     - A barrel far larger than its cells can feed: no depth below 0, the
+       water kept, the basins level at the end.
+   * - ``culverts_restart_np1``, ``_np2``, ``_np2_np3``
+     - A restart while the culvert flows: every plotfile to the last bit;
+       the log byte for byte on the same ranks, to 1e-14 on others.
+   * - ``abort_culverts_restart_moved``, ``_end2_moved``, ``_none``
+     - A restart with an end in another cell, or without the culvert,
+       stops.
+
 Weirs
 -----
 
@@ -935,15 +998,17 @@ closed forms.
        discharge pinned to a number worked out by hand: free and drowned,
        in both directions, onto a dry bed, on a bed that steps at the
        weir.
-   * - ``weirs_step_half_np1``, ``_np2``
-     - A drowned weir where the law asks for more than half the level
-       difference: the two cells come level.
+   * - ``weirs_step_quarter_np1``, ``_np2``, ``weirs_step_quarter_corner_np1``, ``_np2``
+     - A drowned weir where the law asks for more than the limit of a
+       stage: a quarter of the level difference moves, and an eighth in
+       the two cells that meet a second weir at a corner.
    * - ``weirs_step_under_np1``, ``weirs_step_level_np1``,
        ``weirs_step_film_np1``
-     - Both levels under the crest, equal levels, water under the dry
-       depth on a crest at the bed (double precision): nothing moves.
+     - Both levels under the crest, equal levels over the bed step, water
+       under the dry depth on a crest at the bed (double precision): nothing moves.
    * - ``weirs_step_y_np1``, ``_np3``, ``weirs_step_inside_np1``, ``_np2``,
-       ``weirs_step_near_np1``
+       ``weirs_step_near_9_7_np1``, ``weirs_step_near_10_3_np1``,
+       ``weirs_step_centre_np1``
      - A weir across y on part of a grid line, between two weirs with a
        high crest; a weir on a grid line inside the boxes; two points off
        the grid lines, which give the nearest line.
@@ -955,6 +1020,13 @@ closed forms.
      - Still water on a rough bed with two weirs that cross, with a crest
        under water and with two levels a crest keeps apart: at rest to
        round-off at both orders.
+   * - ``weirs_rest_cross_order1_np1`` ... ``_order2_np3``,
+       ``weirs_rest_stair_order1_np1`` ... ``_order2_np3``,
+       ``weirs_rest_cross_cfl1_np2``, ``weirs_rest_stair_cfl1_np2``
+     - Cells with two weir faces, all under water, for 120 s: two weirs
+       that cross, and nine weirs in a staircase oblique to the grid, at
+       both orders and at first order with ``flume.cfl = 1``. At rest
+       within 1e-12.
    * - ``weirs_drain_np1``, ``_np2``, ``_np3``, ``weirs_drain_order1_np2``
      - A basin that drains over a weir against the closed form, within
        0.002 of the first head at second order and 0.005 at first order.
@@ -964,6 +1036,10 @@ closed forms.
    * - ``weirs_level_np2``
      - Two basins come level: the volumes of the basins and the column of
        the weir.
+   * - ``weirs_culvert_level_np2``
+     - The same with a culvert between the cells on the two sides of the
+       weir: the volumes of the basins, and the columns of the weir and of
+       the culvert, each and together.
    * - ``weirs_restart_np1``, ``_np2``, ``_np2_np3``
      - A restart while the weir flows gives the plotfiles to the last bit.
    * - ``abort_weirs_restart_moved``, ``_none``
@@ -1125,13 +1201,22 @@ Input checks
        twice, or is empty, an unknown key, a key of a name not listed and
        a pump key without ``flume.pumps.names``; a dry domain with a pump
        and ``flume.max_step`` alone.
+   * - ``abort_culverts_*``
+     - Each culvert key: names (also one given twice and one that ends in
+       ``_end1`` or ``_end2``), each of the six keys missing, the count of values,
+       values not finite or outside the domain, a width or a height at or
+       below 0, a coefficient of 0, below 0 or above 1, the two ends in one cell,
+       an end in a building cell, an invert below the bed of either end
+       cell, an unknown key, a key of a name not listed and a culvert key
+       without ``flume.culverts.names``.
    * - ``abort_weirs_*``
      - Each weir key: names (also one that ends in ``_lo`` or ``_hi``), a
        missing start, end, crest or coefficient, the count of values,
        values not finite or outside the domain, the two ends at one point
        or sharing neither x nor y, a coefficient of 0, below 0 or above
-       1.5; a weir on the edge of the domain, one that holds no cell
-       face, two weirs on one face, a building cell on either side, a
+       1.5; a weir on the edge of the domain, one midway between two
+       grid lines, one that holds no cell face, two weirs on one face, two
+       weirs with one cell between them, a building cell on either side, a
        crest below the bed, weirs with a gradient of the air pressure; an
        unknown key, a key of a name not listed and a weir key without
        ``flume.weirs.names``.

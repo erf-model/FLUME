@@ -1,0 +1,25 @@
+# Two basins joined by a culvert (Tests/Culverts/README.md): 16 x 8 cells of
+# 1 m in 8 boxes, walls on every side. The bed (bed_basins.asc, given on the
+# command line by Tests/Culverts/CulvertsTests.cmake) is a low basin of 72 m2
+# at 0 m (x < 9 m), an embankment at 8 m and a high basin of 40 m2 at 1 m
+# (x > 11 m). Still water at the start, at the level 2 m in the low basin
+# and at flume.init.dam_surface_elevation in the high one (given on the
+# command line). The culverts are given on the command line: in most tests
+# culvert "c" joins cell (2, 3) of the low basin and cell (13, 5) of the
+# high one, on another box. Gauges "low" and "high" log the two levels.
+flume.n_cell        = 16 8
+flume.prob_hi       = 16.0 8.0
+flume.max_grid_size = 4
+flume.plot_file     = basins
+flume.plot_int      = 100000
+flume.stop_time     = 200.0
+flume.cfl           = 0.5
+flume.order         = 2
+flume.log_int       = 50
+
+flume.init.surface_elevation = 2.0
+flume.init.dam_position      = 10.0
+
+flume.gauges.names         = low high
+flume.gauges.low.location  = 6.5 6.5
+flume.gauges.high.location = 14.5 1.5

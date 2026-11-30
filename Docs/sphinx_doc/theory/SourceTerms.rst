@@ -6,10 +6,10 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-storm-drain inlets, pumps, evaporation, the wind stress (:ref:`sec:Surge`), then
+storm-drain inlets, pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
 Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
 is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
-the pumps; they only hold its two columns of the water balance, and the
+the culverts; they only hold its two columns of the water balance, and the
 weir itself acts on the fluxes of each stage.
 
 The bed-slope term is not one of these sources: it is part of each explicit
@@ -667,7 +667,174 @@ as that of an inflow inside the domain (:ref:`sec:InflowSource`).
 * A pump has no pipe: the water arrives in the step in which it is taken.
   There is no start-up or run-down time, no minimum run time, and no limit
   on the number of starts.
-* Gates, weirs and breaches are not pumps and are not available.
+* Gates and breaches are not pumps and are not available; a culvert
+  (:ref:`sec:Culverts`) and a weir (:ref:`sec:Weirs`) are.
+* The source is first order in time at both orders of the scheme, like the
+  other sources.
+
+.. _sec:Culverts:
+
+Culverts
+--------
+
+A culvert (``flume.culverts.*``) joins two cells that need not be
+neighbours: the cells at the two ends of a pipe or box under a road or rail
+embankment. On a bare-earth terrain such an embankment is a dam, and the
+culvert is the way through it. The water goes from the cell with the higher
+surface to the cell with the lower one, in either direction.
+
+**Barrel.** The barrel is a rectangle of width :math:`B` and height
+:math:`D` with a level floor at the elevation :math:`z_c` (the invert).
+With :math:`\eta = z + h` the surface elevation of a cell, the head and
+the tail water over the floor are
+
+.. math::
+
+   H = \eta_{\mathrm{up}} - z_c , \qquad T = \eta_{\mathrm{down}} - z_c ,
+
+where up is the end with the higher surface, at the start of the culvert's
+step. :math:`T` is below 0 when the lower surface is under the floor.
+
+**Discharge.** The energy equation between the upstream cell, taken as
+still water, and the control section of the barrel, where the depth is
+:math:`y` and the piezometric level over the floor is :math:`\max(T, y)`,
+gives the speed :math:`\sqrt{2 g\, (H - \max(T, y))}`. With one discharge
+coefficient :math:`C` for all the losses,
+
+.. math::
+   :label: eq:culvert
+
+   Q = C\, B\, y\, \sqrt{2 g \left( H - \max(T, y) \right)} ,
+   \qquad
+   y = \min\!\left( \max\!\left( T,\; \tfrac{2}{3} H \right),\; D \right) ,
+
+and :math:`Q = 0` when :math:`H \le 0`. The depth :math:`y` is the critical
+depth :math:`\tfrac{2}{3} H`, the depth at which the discharge of a free
+surface flow of head :math:`H` is largest, unless the tail water stands
+above it, and no more than the barrel is high. This gives four cases:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Case
+     - :math:`y`
+     - :math:`Q`
+   * - Free surface, tail water below the critical depth
+       (:math:`T \le \tfrac{2}{3} H \le D`)
+     - :math:`\tfrac{2}{3} H`
+     - :math:`C B \left(\tfrac{2}{3}\right)^{3/2} \sqrt{g}\, H^{3/2}`, the
+       broad-crested weir
+   * - Free surface, tail water above the critical depth
+       (:math:`\tfrac{2}{3} H < T \le D`)
+     - :math:`T`
+     - :math:`C B\, T \sqrt{2 g\, (H - T)}`, the drowned weir
+   * - Full barrel, outlet above the tail water
+       (:math:`T \le D < \tfrac{2}{3} H`)
+     - :math:`D`
+     - :math:`C B D \sqrt{2 g\, (H - D)}`
+   * - Full barrel, both ends under water (:math:`T > D`)
+     - :math:`D`
+     - :math:`C B D \sqrt{2 g\, (\eta_{\mathrm{up}} - \eta_{\mathrm{down}})}`,
+       the orifice
+
+:math:`Q` is continuous from one case to the next, it does not fall when
+the head rises or the tail water falls, and it is 0 at equal levels. No
+reference is used for :eq:`eq:culvert`: it is the energy equation with
+one coefficient, and the coefficient has no default
+(``flume.culverts.<name>.discharge_coefficient``, above 0 and at most 1).
+It stands for the entrance, barrel and exit losses of the culvert at hand:
+for a barrel of length :math:`L`, hydraulic radius :math:`R` and Manning
+coefficient :math:`n` that runs full, with entrance and exit loss
+coefficients :math:`k_e` and :math:`k_o`, the same energy equation gives
+:math:`C = (k_e + k_o + 2 g n^2 L / R^{4/3})^{-1/2}`. Here :math:`k_o`
+counts the velocity head of the water that leaves the barrel, so
+:math:`k_o = 1` at an outlet into still water and at a free outlet. In the
+third case the piezometric level at the outlet is taken at the crown of
+the barrel, :math:`D` over the floor, which keeps :math:`Q` continuous
+with the cases on both sides.
+
+**Step.** Over the step :math:`\Delta t` the upstream cell loses the depth
+
+.. math::
+
+   \Delta h = \min\!\left( \frac{Q\, \Delta t}{\Delta x\, \Delta y},\;
+   H,\; \tfrac{1}{2} \left( \eta_{\mathrm{up}} - \eta_{\mathrm{down}}
+   \right),\; h_{\mathrm{up}} \right) ,
+
+and the downstream cell gains it. The limits are those of the water
+that is there: the upstream surface does not fall below the floor of the
+barrel, and the two surfaces do not pass each other. The last one, that the
+cell gives no more than it holds, follows from the first, since the floor
+is at or above the bed; it is kept as a guard against round-off. The
+upstream cell keeps its velocity and the downstream
+cell gets no momentum, as the two cells of a pump (:ref:`sec:Pumps`).
+
+**Properties.**
+
+* The volume the downstream cell gains is the volume the upstream cell
+  loses, to round-off. The balance columns ``culvert_<name>_end1`` and
+  ``culvert_<name>_end2`` hold the volume each end cell has gained, below
+  0 for a loss; their sum is 0 (:doc:`WaterBalance`).
+* No depth falls below 0, and the flow does not reverse the order of the
+  two levels within a step, to round-off, whatever the size of the barrel
+  and the step.
+* Both depths are changed with a compensated sum, so a small discharge
+  into deep water is not lost.
+* The culverts act after the pumps and before the evaporation, in the
+  order of ``flume.culverts.names``. A culvert sees the water the culverts
+  before it have moved in the same step.
+* The numbers of a culvert are the same on every rank count and box
+  layout.
+* The culvert adds nothing to the bound of the time step
+  (:ref:`sec:RainStep`): the limit of half the level difference bounds
+  what a step moves for any step, and the next step is computed from the
+  state the culvert leaves.
+
+**Limitations.**
+
+* One coefficient for every case. The entrance loss of a real culvert
+  differs between a free surface entrance and a submerged one, and a long
+  or steep barrel can be controlled at its outlet or run supercritical;
+  none of that is modelled. The floor is level: the two ends have one
+  invert.
+* A rectangular barrel. A circular pipe has to be given as a rectangle,
+  for example of the same area and height.
+* The ends are one cell each, and the levels are those of the two cells,
+  not of the water bodies around them. A flowing culvert holds a drawdown
+  in its upstream cell and a mound in its downstream cell, as a pump does
+  (:ref:`sec:Pumps`), so the level difference it reads is not that of the
+  two water bodies. The departure grows with the discharge over the cell
+  and depends on the step and the order of the scheme. Between two basins
+  1 m apart in level, in cells of 1 m at second order with
+  ``flume.cfl = 0.5``, a barrel 0.2 m wide and 0.1 m high leaves the level
+  difference within 1e-3 m of the closed form, and barrels 1 m high and
+  0.2, 0.5 and 1 m wide within 4.4e-3, 2.3e-2 and 5.6e-2 m, with less
+  water moved than :eq:`eq:culvert` gives for the basins
+  (:doc:`../Verification`). A barrel whose area is not small beside the
+  depth times the width of its end cell is better spread over several
+  culverts in neighbouring cells, or the cell made as wide as the water
+  that feeds the barrel.
+* The approach velocity is left out of the head: the upstream cell is
+  taken as still water.
+* A barrel wider than its cells can feed is limited by the cells: each
+  step then leaves the two cells level, and the discharge is that of the
+  flow towards the upstream cell, not :eq:`eq:culvert`.
+* Near equal levels the last digits of the two depths can pass back and
+  forth from step to step. The volume moved is of the size of round-off.
+  In single precision the water bodies can come to rest a few last digits
+  apart (1.4e-6 m in the two-basin test). The culvert then keeps levelling
+  its two cells by a few last digits per step, and its columns grow by
+  that volume, 4.8e-7 m\ :sup:`3` per step in that test, while the levels
+  no longer change. The two columns still sum to 0. Double precision does
+  not show this.
+* No momentum at the outlet, no travel time in the barrel, and no flap
+  gate: the water arrives in the step in which it is taken, and goes
+  either way.
+* Each culvert costs one reduction over the ranks and two passes over the
+  boxes per step, and two columns of the water-balance log.
+* Bridge openings are not available. A weir on cell faces is in
+  :ref:`sec:Weirs`.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 

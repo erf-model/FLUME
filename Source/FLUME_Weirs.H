@@ -12,6 +12,7 @@
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_Math.H>
 #include <AMReX_MultiFab.H>
+#include <AMReX_iMultiFab.H>
 #include <AMReX_REAL.H>
 
 #include <cmath>
@@ -57,9 +58,11 @@ weir_discharge (amrex::Real head, amrex::Real tail, amrex::Real coefficient,
  *
  *  - the mass flux is the discharge of the law per metre, from the cell with
  *    the higher surface to the other, read from the two cells themselves (at
- *    both orders of the scheme). It is no more than half the level
- *    difference of the two cells in the stage, so the two surfaces do not
- *    pass each other through this face. (The law alone takes less than the
+ *    both orders of the scheme). It is no more than a quarter of the
+ *    level difference of the two cells in the stage, over the largest
+ *    number of weir faces either cell has (1, or 2 where weirs cross or
+ *    turn a corner): about what a face of the scheme moves at the largest
+ *    step, so the weirs ask no shorter step. (The law alone takes less than the
  *    water over the crest in a stage: at most 0.55 C cfl of it, with the
  *    coefficient C <= 1.5 and flume.cfl <= 1.) A cell at or below the dry
  *    depth gives nothing;
@@ -80,6 +83,8 @@ weir_discharge (amrex::Real head, amrex::Real tail, amrex::Real coefficient,
  * in the water-balance log and in the checkpoint.
  *
  * The kernels are in free functions of FLUME_Weirs.cpp and capture no member.
+ * The placement in the constructor is done in double precision with a
+ * tolerance, so single and double precision give the same faces.
  */
 class Weirs
 {
@@ -87,8 +92,9 @@ public:
     //! Places the weirs of `in` on the faces of `geom`. `bed` is the bed with
     //! the buildings added and `buildings` (may be null) the building height.
     //! Aborts, naming the key, when a weir is not along x or y, lies on the
-    //! edge of the domain or outside it, holds no face, shares a face with
-    //! another weir, has a building cell beside it or has its crest below
+    //! edge of the domain or outside it, or midway between two grid lines,
+    //! holds no face, shares a face with another weir or lies one cell from
+    //! one across the same direction, has a building cell beside it or has its crest below
     //! the bed of a cell beside it. Collective. Prints one line per weir.
     Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiFab& bed,
            const amrex::MultiFab* buildings);
@@ -138,6 +144,7 @@ private:
 
     amrex::Geometry m_geom;
     std::vector<Weir> m_weirs;
+    amrex::iMultiFab m_count;  //!< the number of weir faces of each cell, 1 ghost cell
 };
 
 /**

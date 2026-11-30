@@ -44,8 +44,8 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Wind stress and a gradient of the air pressure, the same in every
        cell, constant or from a table in time
    * - Structures
-     - Weirs along cell faces: a crest elevation and a discharge
-       coefficient, free and drowned flow
+     - Culverts between two cells; weirs along cell faces, with a crest
+       elevation and a discharge coefficient, free and drowned flow
    * - Grid
      - One uniform grid; the full shallow-water equations on every cell
    * - Output

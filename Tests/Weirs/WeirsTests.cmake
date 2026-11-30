@@ -41,9 +41,9 @@ set(check_we_plt ${Python3_EXECUTABLE} ${we_dir}/check_weirs.py plt)
 #   up            flat  1.5  0.8  2          1     towards higher x
 #   drowned_up    flat  1.9  0.8  2          1.98
 #   dry           flat  1.5  0.8  0          2     onto a dry bed
-#   half          flat  1    0.8  1.9        2     more than half the level difference: the two cells level
+#   quarter       flat  1    0.8  1.9        2     more than a quarter of the level difference: the limit of a stage
 #   under         flat  2.5  0.8  1          2     both levels under the crest: nothing moves
-#   level         flat  1.5  0.8  2          2     equal levels: nothing moves
+#   level         step  1.5  0.8  2          2     equal levels over the bed step: nothing moves
 #   step          step  1    0.8  1.2        1.4   bed at 0 m for x < 8 m and 0.5 m beyond
 #   step_drowned  step  1.3  0.8  1.38       1.4
 #   film          step  0.5  1.5  0.2        0.5000005  crest on the bed, water under the dry depth: nothing moves
@@ -68,11 +68,28 @@ we_step(drowned      we_flat     1.9 0.8 1.98 2   0.040090777 none 1 2)
 we_step(up           we_flat     1.5 0.8 2    1   0.482217102 none 1 2)
 we_step(drowned_up   we_flat     1.9 0.8 2    1.98 0.040090777 none 1 2)
 we_step(dry          we_flat     1.5 0.8 0    2   0.482217102 none 1 2)
-we_step(half         we_flat     1   0.8 1.9  2   -           half 1 2)
+we_step(quarter      we_flat     1   0.8 1.9  2   -           quarter 1 2)
 we_step(under        we_flat     2.5 0.8 1    2   0           none 1)
-we_step(level        we_flat     1.5 0.8 2    2   0           none 1)
+we_step(level        we_step_bed 1.5 0.8 2    2   0           none 1)
 we_step(step         we_step_bed 1   0.8 1.2  1.4 0.345046470 none 1 2)
 we_step(step_drowned we_step_bed 1.3 0.8 1.38 1.4 0.040090777 none 1 2)
+# The quarter case with a second weir v along y = 4 m from x = 8 m, its
+# crest at 10 m, above both levels: v moves nothing, but the cells (8, 3)
+# and (8, 4), on the high side of w, then have two weir faces, so the limit
+# of a stage on their faces of w is half that of the other rows (an eighth
+# of the level difference).
+foreach(np 1 2)
+    flume_add_regtest(weirs_step_quarter_corner_np${np} NPROCS ${np}
+        INPUTS ${we_deck}
+        ARGS ${we_flat} "flume.weirs.names=w v" "flume.weirs.w.start=8 0" "flume.weirs.w.end=8 8"
+             flume.weirs.w.crest=1 flume.weirs.w.discharge_coefficient=0.8
+             "flume.weirs.v.start=8 4" "flume.weirs.v.end=16 4" flume.weirs.v.crest=10
+             flume.weirs.v.discharge_coefficient=0.8
+             flume.init.surface_elevation=1.9 flume.init.dam_surface_elevation=2
+             flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+        CHECK ${check_we} step --name w --crest 1 --coefficient 0.8 --expect-limit quarter
+              --two-faces 3 4)
+endforeach()
 if(NOT FLUME_PRECISION STREQUAL "SINGLE")
     # 0.5000005 m is 5e-7 m of water in double precision only.
     we_step(film     we_step_bed 0.5 1.5 0.2  0.5000005 0     none 1)
@@ -98,6 +115,24 @@ foreach(np 1 3)
         CHECK ${check_we} step --name w --crest 1.5 --coefficient 0.8 --direction y --line 4
               --rows 4 11 --expect-q 0.482217102 --expect-limit none)
 endforeach()
+# The same with the two points of w at the centres of its end cells (x = 4.5
+# and 11.5 m): a centre at a point is between the points, in single and in
+# double precision, so the faces and the result are the same.
+flume_add_regtest(weirs_step_centre_np1 NPROCS 1
+    INPUTS ${we_deck}
+    ARGS ${we_flat} "flume.weirs.names=a w b"
+         "flume.weirs.a.start=0 4" "flume.weirs.a.end=4 4" flume.weirs.a.crest=10
+         flume.weirs.a.discharge_coefficient=1
+         "flume.weirs.w.start=11.5 4" "flume.weirs.w.end=4.5 4" flume.weirs.w.crest=1.5
+         flume.weirs.w.discharge_coefficient=0.8
+         "flume.weirs.b.start=12 4" "flume.weirs.b.end=16 4" flume.weirs.b.crest=10
+         flume.weirs.b.discharge_coefficient=1
+         flume.init.dam_direction=y flume.init.dam_position=4
+         flume.init.surface_elevation=1 flume.init.dam_surface_elevation=2
+         flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+    OUTPUT "FLUME: weir w: 8 face\\(s\\) at y = 4 m, x from 4 to 12 m, crest 1\\.5 m, discharge coefficient 0\\.8\n"
+    CHECK ${check_we} step --name w --crest 1.5 --coefficient 0.8 --direction y --line 4
+          --rows 4 11 --expect-q 0.482217102 --expect-limit none)
 # A weir on a grid line inside the boxes (x = 10 m; the boxes are 4 cells).
 foreach(np 1 2)
     flume_add_regtest(weirs_step_inside_np${np} NPROCS ${np}
@@ -110,18 +145,21 @@ foreach(np 1 2)
         CHECK ${check_we} step --name w --crest 1.5 --coefficient 0.8 --line 10
               --expect-q 0.482217102 --expect-limit none)
 endforeach()
-# Two points off the grid lines, at x = 9.7 m: the weir lies on the nearest
-# line, x = 10 m, not on the line below them.
-flume_add_regtest(weirs_step_near_np1 NPROCS 1
-    INPUTS ${we_deck}
-    ARGS ${we_flat} flume.weirs.names=w "flume.weirs.w.start=9.7 0" "flume.weirs.w.end=9.7 8"
-         flume.weirs.w.crest=1.5 flume.weirs.w.discharge_coefficient=0.8
-         flume.init.dam_position=10
-         flume.init.surface_elevation=1 flume.init.dam_surface_elevation=2
-         flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
-    OUTPUT "FLUME: weir w: 8 face\\(s\\) at x = 10 m, y from 0 to 8 m, crest 1\\.5 m, discharge coefficient 0\\.8\n"
-    CHECK ${check_we} step --name w --crest 1.5 --coefficient 0.8 --line 10
-          --expect-q 0.482217102 --expect-limit none)
+# Two points off the grid lines, at x = 9.7 m and at x = 10.3 m: the weir
+# lies on the nearest line, x = 10 m, not on the line below or above them.
+foreach(at 9.7 10.3)
+    string(REPLACE "." "_" at_name ${at})
+    flume_add_regtest(weirs_step_near_${at_name}_np1 NPROCS 1
+        INPUTS ${we_deck}
+        ARGS ${we_flat} flume.weirs.names=w "flume.weirs.w.start=${at} 0" "flume.weirs.w.end=${at} 8"
+             flume.weirs.w.crest=1.5 flume.weirs.w.discharge_coefficient=0.8
+             flume.init.dam_position=10
+             flume.init.surface_elevation=1 flume.init.dam_surface_elevation=2
+             flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+        OUTPUT "FLUME: weir w: 8 face\\(s\\) at x = 10 m, y from 0 to 8 m, crest 1\\.5 m, discharge coefficient 0\\.8\n"
+        CHECK ${check_we} step --name w --crest 1.5 --coefficient 0.8 --line 10
+              --expect-q 0.482217102 --expect-limit none)
+endforeach()
 
 # --- One step in moving water: the momentum of the two sides -----------------
 # inputs_stream: water 1 m deep moving at (1, 0.5) m/s beside water 2 m deep
@@ -166,6 +204,50 @@ foreach(order 1 2)
                  flume.order=${order}
             CHECK ${check_we} rest)
     endforeach()
+endforeach()
+
+# Cells with two weir faces, all crests under water, for 120 s:
+#   cross   w on x = 8 m (crest 0.7 m) and v on y = 4 m (crest 0.5 m): the four
+#           cells at the crossing have two weir faces each
+#   stair   nine weirs a to i, crest 0.7 m, from (6, 0) to (10, 8) m in steps
+#           of one cell: a line oblique to the grid, with two weir faces in
+#           the cells at its corners
+# at both orders, and at first order with flume.cfl = 1. The limit of a
+# stage is a quarter of the level difference over the number of weir faces
+# of the cell. With half the difference on every face the round-off of these
+# decks grows and the water moves (cross: 4e-3 m2/s within 80 s at
+# flume.cfl = 0.5; a single line: 1e-2 m2/s at flume.cfl = 1).
+set(we_many ${we_rough_bed} flume.init.surface_elevation=1 flume.init.dam_surface_elevation=1
+            flume.stop_time=120 flume.plot_int=5000)
+set(we_many_cross "flume.weirs.names=w v"
+    "flume.weirs.w.start=8 0" "flume.weirs.w.end=8 8" flume.weirs.w.crest=0.7
+    flume.weirs.w.discharge_coefficient=0.8
+    "flume.weirs.v.start=0 4" "flume.weirs.v.end=16 4" flume.weirs.v.crest=0.5
+    flume.weirs.v.discharge_coefficient=1.5)
+set(we_many_stair "flume.weirs.names=a b c d e f g h i")
+set(we_stair_points "6 0" "6 2" "7 2" "7 3" "8 3" "8 4" "9 4" "9 5" "10 5" "10 8")
+set(we_k 0)
+foreach(we_name a b c d e f g h i)
+    list(GET we_stair_points ${we_k} we_from)
+    math(EXPR we_k "${we_k} + 1")
+    list(GET we_stair_points ${we_k} we_to)
+    list(APPEND we_many_stair "flume.weirs.${we_name}.start=${we_from}"
+         "flume.weirs.${we_name}.end=${we_to}" flume.weirs.${we_name}.crest=0.7
+         flume.weirs.${we_name}.discharge_coefficient=0.8)
+endforeach()
+foreach(shape cross stair)
+    foreach(order 1 2)
+        foreach(np 1 3)
+            flume_add_regtest(weirs_rest_${shape}_order${order}_np${np} NPROCS ${np}
+                INPUTS ${we_deck}
+                ARGS ${we_many} ${we_many_${shape}} flume.order=${order}
+                CHECK ${check_we} rest)
+        endforeach()
+    endforeach()
+    flume_add_regtest(weirs_rest_${shape}_cfl1_np2 NPROCS 2
+        INPUTS ${we_deck}
+        ARGS ${we_many} ${we_many_${shape}} flume.order=1 flume.cfl=1
+        CHECK ${check_we} rest)
 endforeach()
 
 # --- A basin that drains over the weir: the closed form ----------------------
@@ -218,13 +300,30 @@ dc_pair(weirs_drain_dry_np3 NPROCS 3 INPUTS ${we_deck} PREFIX plt
 # 2 m and at 1 m, with a Manning coefficient of 0.03 s/m^(1/3) so the water
 # comes to rest: at 2000 s each basin holds 96 m3, and 32 m3 have crossed
 # the weir towards higher x. The mean levels do not pass each other by more
-# than 1e-3 of their first difference (the run: 1.2e-4).
+# than 1e-3 of their first difference (the run: 3.4e-6 at the plotfiles).
 flume_add_regtest(weirs_level_np2 NPROCS 2
     INPUTS ${we_deck}
     ARGS ${we_flat} ${we_line} flume.weirs.w.crest=1.2 flume.weirs.w.discharge_coefficient=0.8
          flume.init.surface_elevation=2 flume.init.dam_surface_elevation=1
          flume.friction.manning=0.03 flume.stop_time=2000 flume.plot_int=500
     CHECK ${check_we} volumes --lo 96 --hi 96 --column w=32)
+# The same with a culvert (flume.culverts.*, #44) through the weir, between
+# the cells on its two sides in the row y = 3.5 m: the water crosses over
+# the crest and through the barrel, each basin ends with 96 m3, and the
+# column of the weir and that of the second end of the culvert add up to
+# the 32 m3 that crossed. The two parts are what this deck gives (30.309 m3
+# over the crest and 1.691 m3 through the barrel), held to 1e-3 of each, so
+# that neither of the two can stand still.
+flume_add_regtest(weirs_culvert_level_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_flat} ${we_line} flume.weirs.w.crest=1.2 flume.weirs.w.discharge_coefficient=0.8
+         flume.culverts.names=c "flume.culverts.c.end1=7.5 3.5" "flume.culverts.c.end2=8.5 3.5"
+         flume.culverts.c.width=0.5 flume.culverts.c.height=0.2 flume.culverts.c.invert=0.3
+         flume.culverts.c.discharge_coefficient=0.8
+         flume.init.surface_elevation=2 flume.init.dam_surface_elevation=1
+         flume.friction.manning=0.03 flume.stop_time=2000 flume.plot_int=500
+    CHECK ${check_we} volumes --lo 96 --hi 96 --sum weir_w_hi culvert_c_end2 32
+          --share weir_w_hi 30.309 1e-3 --share culvert_c_end2 1.691 1e-3)
 
 # --- Restart -----------------------------------------------------------------
 # A restart from the checkpoint at step 500, while the weir flows, gives
@@ -271,7 +370,7 @@ flume_add_abort_test(abort_weirs_name
     ARGS ${we_none} flume.weirs.names=w-1)
 flume_add_abort_test(abort_weirs_name_twice
     EXPECT "flume\\.weirs\\.names lists w twice"
-    ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} "flume.weirs.names=w w")
+    ARGS ${we_none} "flume.weirs.names=w w" "flume.weirs.w.start=8 0" ${we_e} ${we_z} ${we_c})
 flume_add_abort_test(abort_weirs_name_lo
     EXPECT "flume\\.weirs\\.names: a name must not end in _lo or _hi [^\n]*; it is \"w_lo\""
     ARGS ${we_none} flume.weirs.names=w_lo)
@@ -341,6 +440,10 @@ flume_add_abort_test(abort_weirs_edge_high
     EXPECT "flume\\.weirs\\.w\\.start and flume\\.weirs\\.w\\.end put weir w on the edge of the domain in y \\(the grid line nearest to y = 8 m is line 8 of 0 to 8\\)"
     ARGS ${we_none} flume.weirs.names=w "flume.weirs.w.start=0 8" "flume.weirs.w.end=16 8"
          ${we_z} ${we_c})
+flume_add_abort_test(abort_weirs_midway
+    EXPECT "flume\\.weirs\\.w\\.start and flume\\.weirs\\.w\\.end put weir w midway between two grid lines in x \\(x = 7\\.5 m is a cell centre; the cells are 1 m\\): give the x of a cell edge"
+    ARGS ${we_none} flume.weirs.names=w "flume.weirs.w.start=7.5 0" "flume.weirs.w.end=7.5 8"
+         ${we_z} ${we_c})
 flume_add_abort_test(abort_weirs_no_face
     EXPECT "flume\\.weirs\\.w\\.start and flume\\.weirs\\.w\\.end hold no cell face: no cell centre lies between y = 2\\.6 m and 3\\.4 m \\(the cells are 1 m in y\\)"
     ARGS ${we_none} flume.weirs.names=w "flume.weirs.w.start=8 3.4" "flume.weirs.w.end=8 2.6"
@@ -350,13 +453,18 @@ flume_add_abort_test(abort_weirs_shared_face
     ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} "flume.weirs.names=w v"
          "flume.weirs.v.start=8.2 7" "flume.weirs.v.end=8.2 8" flume.weirs.v.crest=2
          flume.weirs.v.discharge_coefficient=1)
+flume_add_abort_test(abort_weirs_beside
+    EXPECT "flume\\.weirs\\.v\\.start and flume\\.weirs\\.v\\.end: weir v and weir w \\(flume\\.weirs\\.w\\.start and \\.end\\) lie on neighbouring grid lines in x, with one cell between them: a cell may have a weir on one of its two sides in x only"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} "flume.weirs.names=w v"
+         "flume.weirs.v.start=9 2" "flume.weirs.v.end=9 6" flume.weirs.v.crest=1.5
+         flume.weirs.v.discharge_coefficient=0.8)
 flume_add_abort_test(abort_weirs_building_high
     EXPECT "flume\\.weirs\\.w\\.start and flume\\.weirs\\.w\\.end put weir w beside a building cell \\(flume\\.buildings\\.file\\)"
     ARGS ${we_none} ${we_s} ${we_e} flume.weirs.w.crest=5 ${we_c}
          flume.buildings.file=${we_dir}/buildings_block.asc)
 flume_add_abort_test(abort_weirs_building_low
     EXPECT "flume\\.weirs\\.w\\.start and flume\\.weirs\\.w\\.end put weir w beside a building cell"
-    ARGS ${we_none} flume.weirs.names=w "flume.weirs.w.start=9 0" ${we_e} "flume.weirs.w.end=9 8"
+    ARGS ${we_none} flume.weirs.names=w "flume.weirs.w.start=9 0" "flume.weirs.w.end=9 8"
          flume.weirs.w.crest=5 ${we_c} flume.buildings.file=${we_dir}/buildings_block.asc)
 flume_add_abort_test(abort_weirs_crest_below_bed
     EXPECT "flume\\.weirs\\.w\\.crest must be at or above the bed of the cells on the two sides of the weir, which is up to 0\\.5 m; it is 0\\.4"

@@ -1059,6 +1059,64 @@ Pumps (:ref:`sec:Pumps`, ``Tests/Pumps``) between two basins of 72 and
   is the root of the cubic of :ref:`sec:RainStep` with the rate of the
   outlet, to 13 digits.
 
+Culverts
+--------
+
+Culverts (:ref:`sec:Culverts`, ``Tests/Culverts``) between two basins of
+72 and 40 m\ :sup:`2` in cells of 1 m, with beds at 0 and 1 m on the two
+sides of a dry embankment, in double precision. The closed forms follow
+from :eq:`eq:culvert` and the areas of the basins.
+
+* **One step, case by case.** From still water at two levels, one step in
+  each of the four cases of :eq:`eq:culvert`, and from the low basin to
+  the high one: the higher cell has lost :math:`Q \Delta t / (\Delta x\,
+  \Delta y)` and the lower one has gained it, to 1e-12, with :math:`Q`
+  evaluated in the checking script. For a floor at 2.5 m between levels of
+  2 and 3.1 m, :math:`Q` = 0.126778 m\ :sup:`3`/s.
+* **The limits of a step.** A barrel 500 m wide between levels of 2 and
+  3 m leaves both cells at 2.5 m; with its floor at 2.9 m it leaves the
+  higher cell at 2.9 m. Levels under the floor, and equal levels, move
+  nothing. With its floor on the bed of the higher cell, 5 cm deep, onto
+  a dry bed, it leaves the higher cell dry and the lower one 5 cm deep.
+* **Both ends under water.** A barrel 0.2 m wide and 0.1 m high,
+  :math:`C` = 0.8, between levels of 2 and 3 m. With
+  :math:`K = C B D \sqrt{2 g}\, (1/72 + 1/40)`, the level difference
+  follows :math:`\sqrt{\Delta\eta(t)} = \sqrt{\Delta\eta(0)} - K t / 2`
+  and is 0 from 725.66 s. At eight times to 800 s the run is within
+  9.6e-4 m of that; from the low basin to the high one, from 0.5 m,
+  within 6.7e-4 m. Two such culverts halve the time, within 9.6e-4 m. At
+  the end the basins are level and the column of end 1 reads 25.714286
+  m\ :sup:`3`, which is :math:`1 / (1/72 + 1/40)`.
+* **A free outlet.** The floor at 2 m, the high basin at 2.2 m, a barrel
+  0.1 m wide. With :math:`k = C B (2/3)^{3/2} \sqrt{g} / 40`, the head
+  follows :math:`H(t) = (H(0)^{-1/2} + k t / 2)^{-2}`: 0.09415 m at
+  600 s. The run has 0.09427 m onto water and 0.09426 m onto a dry bed,
+  and is within 1.2e-4 m at every plotfile.
+* **The culvert's own cells.** The departures of the last two items have
+  one cause: the culvert reads the levels of its two cells, where its own
+  water holds a drawdown and a mound (:ref:`sec:Culverts`). The departure
+  grows with the discharge: with a height of 1 m and widths of 0.2, 0.5
+  and 1 m between the same levels it is 4.4e-3, 2.3e-2 and 5.6e-2 m. It
+  also depends on the step and the scheme: for the barrel 0.2 by 0.1 m it
+  is 9.6e-4 m at ``flume.cfl = 0.5`` and 1.7e-3 m at 0.1, and at first
+  order with ``flume.cfl = 1`` it is 1.9e-3 m of the other sign, with more
+  water moved. The bounds of the tests hold for the step and the barrels
+  of the tests.
+* **Two culverts on one cell.** Two equal culverts that share their cell
+  in the low basin, after a pump of rate 0: the level difference is within
+  2.0e-3 m of the closed form for twice the barrel, the columns of each
+  culvert sum to 0, and the columns follow the order of the names.
+* **A small discharge.** A barrel 1e-14 m wide moves 1.8e-16 m of depth
+  per step, less than half the last digit of the depth of its cell. After
+  200 s the column reads 7.0877e-13 m\ :sup:`3`; :math:`Q t` is 7.0872e-13.
+* **A barrel larger than its cells can feed.** 5 m wide and 2 m high
+  between basins 1 m apart: no depth is below 0, the balance closes to
+  round-off, and the basins end level.
+* **Moving water.** Between water 2 m deep and water 1 m deep that both
+  move at 1 m/s in x and 0.5 m/s in y, one step leaves the higher cell
+  with that velocity and the lower cell with its discharges of 1 and
+  0.5 m\ :sup:`2`/s, each to 1e-12.
+
 .. _sec:VerifyWeirs:
 
 Weirs
@@ -1078,8 +1136,9 @@ runs are compared with follow from the law and the areas of the basins.
   m\ :sup:`2`/s. The same holds in both directions, onto a dry bed, for a
   weir across y on part of a grid line, and for a weir inside a box.
   :math:`H` = 1 m and :math:`T` = 0.9 m, where the law gives 1.0085
-  m\ :sup:`2`/s, move the 0.886 m\ :sup:`2`/s of the limit: the two cells
-  come level. Levels under the crest, equal levels and water under the dry
+  m\ :sup:`2`/s, move the 0.443 m\ :sup:`2`/s of the limit: a quarter
+  of the level difference. Where a second weir meets the cell at a corner
+  the faces of that cell move half of it, 0.221 m\ :sup:`2`/s. Levels under the crest, equal levels and water under the dry
   depth move nothing.
 * **One step in moving water.** Water 2 m deep moving at (-0.5, 0.25) m/s
   beside water 1 m deep moving at (1, 0.5) m/s, crest at 0.5 m: 2.505673562
@@ -1091,8 +1150,16 @@ runs are compared with follow from the law and the areas of the basins.
 * **Water at rest.** On a rough bed with two weirs that cross, with one
   level over a crest under water and with two levels on the two sides of
   a crest above both, the depths change by at most 4e-16 m in 20 s and
-  the discharges stay below 3e-15 m\ :sup:`2`/s, at both orders, on 1 and
-  3 ranks.
+  the discharges stay below 4e-15 m\ :sup:`2`/s, at both orders, on 1 and
+  3 ranks. With both crossing weirs under water, where the four cells at
+  the crossing have two weir faces each, and with nine weirs in a
+  staircase from (6, 0) to (10, 8) m, the depths change by at most 3e-16 m
+  and the discharges stay below 3e-15 m\ :sup:`2`/s over 120 s, at both
+  orders and at first order with ``flume.cfl = 1``
+  (``weirs_rest_cross_*``, ``weirs_rest_stair_*``): the limit of a stage is
+  a quarter of the level difference over the number of weir faces of the
+  cell (:ref:`sec:Weirs`). These runs show that round-off does not grow;
+  they do not test a level difference.
 * **A basin that drains.** Over a weir 2 m long with :math:`C` = 0.5, the
   head :math:`H_0` = 0.2 m falls as
   :math:`H(t) = (H_0^{-1/2} + k t / 2)^{-2}`, with
@@ -1107,7 +1174,12 @@ runs are compared with follow from the law and the areas of the basins.
 * **Two basins that come level.** From 2 m and 1 m over a crest at 1.2 m,
   with Manning friction: at 2000 s each basin holds 96 m\ :sup:`3` within
   3e-13, and the column reads 32 m\ :sup:`3`. On the way the mean levels
-  pass each other by 1.2e-4 m, from the water in motion.
+  pass each other by 3.4e-6 m at the plotfiles, from the water in motion.
+* **A weir with a culvert through it.** The same run with a culvert
+  (:ref:`sec:Culverts`) 0.5 m wide and 0.2 m high between two cells on the
+  two sides of the weir: each basin ends with 96 m\ :sup:`3` within 2e-14,
+  30.309 m\ :sup:`3` have crossed the crest and 1.691 m\ :sup:`3` have
+  passed through the barrel, 32 m\ :sup:`3` together within 2e-14.
 
 Rasters
 -------

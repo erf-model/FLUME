@@ -566,7 +566,8 @@ change at a restart and are not checked.
      - none
      - Gradient of the air pressure at the surface in x and in y, Pa/m (1
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
-       to 100. Not with ``flume.surge.file``. The head
+       to 100. Not with ``flume.surge.file`` and not with weirs
+       (``flume.weirs.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.file``
@@ -577,7 +578,8 @@ change at a restart and are not checked.
        (:ref:`sec:SurgeFiles`). The first line acts before the first time
        and the last line after the last. Not with ``flume.surge.wind`` or
        ``flume.surge.pressure_gradient``; needs
-       ``flume.surge.drag_coefficient``.
+       ``flume.surge.drag_coefficient``. A table that holds a pressure
+       gradient cannot be used with weirs (``flume.weirs.names``).
    * - ``flume.surge.interpolation``
      - string
      - ``linear``
@@ -817,16 +819,83 @@ Two pumps may share a cell.
 The keys of a pump are required, or allowed, for each name in
 ``flume.pumps.names``; a key for a name not listed is unknown.
 
+Culverts
+--------
+
+The model is in :ref:`sec:Culverts`. Each culvert joins the cells of its two
+ends, and the water goes from the higher surface to the lower at the
+discharge of a rectangular barrel. Neither cell may be a building cell
+(``flume.buildings.file``), and the two may not be one cell: the run stops.
+Two culverts may share a cell. Every key of a culvert is required: none has
+a default.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.culverts.names``
+     - words
+     - none
+     - Names of the culverts, each of letters, digits and ``_``, none twice
+       and none that ends in ``_end1`` or ``_end2``. The culverts act in this order.
+       The water-balance columns of each are ``culvert_<name>_end1`` and
+       ``culvert_<name>_end2``.
+   * - ``flume.culverts.<name>.end1``
+     - 2 reals
+     - required
+     - x and y of one end of the culvert, m, finite, inside the domain or
+       on its edge. The cell that holds the point is the end.
+   * - ``flume.culverts.<name>.end2``
+     - 2 reals
+     - required
+     - x and y of the other end, m, finite, inside the domain or on its
+       edge, in another cell.
+   * - ``flume.culverts.<name>.width``
+     - real
+     - required
+     - Width of the barrel, m, finite, above 0. For several equal barrels
+       side by side, the sum of their widths.
+   * - ``flume.culverts.<name>.height``
+     - real
+     - required
+     - Height of the barrel, m, finite, above 0.
+   * - ``flume.culverts.<name>.invert``
+     - real
+     - required
+     - Elevation of the floor of the barrel, m, in the datum of the bed,
+       finite, the same at both ends. At or above the bed of both end
+       cells: it is an elevation, not a depth. This is checked in the first
+       step, so a run with ``flume.max_step = 0`` does not reach the check.
+       For a barrel that slopes, give the floor at its highest point; where
+       the bed of an end cell is above the surveyed floor, lower that cell
+       of the bed or give the bed elevation.
+   * - ``flume.culverts.<name>.discharge_coefficient``
+     - real
+     - required
+     - Discharge coefficient :math:`C` of :ref:`sec:Culverts`, finite,
+       above 0 and at most 1. It holds the entrance, barrel and exit
+       losses, and is set from the culvert at hand.
+
+The keys of a culvert are required for each name in
+``flume.culverts.names``; a key for a name not listed is unknown.
+
 Weirs
 -----
 
 The model is in :ref:`sec:Weirs`. Each weir is a line of cell faces along
-x or along y, between two cells of the domain. Water crosses it only over
+x or along y, between two cells of the domain (not on a side, also a
+periodic one). Water crosses it only over
 its crest, at the discharge of the weir law. The run stops when a weir lies
 on the edge of the domain, holds no cell face, shares a face with another
-weir, has a building cell (``flume.buildings.file``) beside it or has its
+weir, lies on the grid line next to that of another weir across the same
+direction with a cell between the two, has a building cell (``flume.buildings.file``) beside it or has its
 crest below the bed of a cell beside it, and when weirs are given with a
-gradient of the air pressure (``flume.surge.*``). Two weirs may cross.
+gradient of the air pressure (``flume.surge.*``). Two weirs may cross or
+meet at a corner.
 
 .. list-table::
    :header-rows: 1
@@ -848,7 +917,12 @@ gradient of the air pressure (``flume.surge.*``). Two weirs may cross.
      - x and y of one end of the weir, m, finite, inside the domain or on
        its edge. It shares x or y with ``end``, and is not the same point.
        The weir lies on the grid line nearest to the shared coordinate, on
-       the faces of the cells whose centre is between the two ends.
+       the faces of the cells whose centre is between the two ends or at
+       one of them. The shared coordinate must not be midway between two
+       grid lines (within 1e-6 of a cell): the run stops. Two weirs across
+       the same direction are not on neighbouring grid lines with a cell
+       between them: the run stops. The run prints the faces of each weir
+       at the start.
    * - ``flume.weirs.<name>.end``
      - 2 reals
      - required

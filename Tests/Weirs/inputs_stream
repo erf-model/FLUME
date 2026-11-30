@@ -1,5 +1,5 @@
 # A weir between two streams (Tests/Weirs/README.md): 32 x 8 cells of 1 m in
-# 8 boxes, periodic in x and y, flat bed at 0 m. Water 1 m deep moving at
+# 4 boxes, periodic in x and y, flat bed at 0 m. Water 1 m deep moving at
 # 1 m/s in x and 0.5 m/s in y for x < 16 m, and water 2 m deep moving at
 # -0.5 m/s in x and 0.25 m/s in y beyond; one step of it at first order.
 # The weir, given on the command line by Tests/Weirs/WeirsTests.cmake, is on

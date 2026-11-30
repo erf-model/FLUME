@@ -3,7 +3,7 @@ Water balance
 
 The water on the surface changes only through the sources (rain and
 inflows inside the domain in, interception, infiltration, drain inlets and
-evaporation out, and the pumps, which take water out and return it) and through the faces of the outflow,
+evaporation out, and the pumps and culverts, which take water out and return it) and through the faces of the outflow,
 zero-gradient, stage, normal-depth, rating-curve and discharge segments. The
 balance log (:ref:`sec:WaterBalanceLog`) counts each of these where it
 happens and checks that they add up.
@@ -42,7 +42,11 @@ which is zero in exact arithmetic.
   column ``pumped_<name>``, from the depth its intake cell has lost, and
   with an outlet column ``returned_<name>``, from the depth its outlet
   cell has gained (:ref:`sec:Pumps`). The two are equal to round-off, so a
-  pump with an outlet leaves the stored water as it is. Each weir, columns
+  pump with an outlet leaves the stored water as it is. Each culvert has
+  the columns ``culvert_<name>_end1`` and ``culvert_<name>_end2``, the
+  volume each of its end cells has gained from the culvert, below 0 for a
+  loss (:ref:`sec:Culverts`); both count as water added, and their sum is 0
+  to round-off. Each weir, columns
   ``weir_<name>_lo`` and ``weir_<name>_hi``, counts the volume that crosses
   its faces from the mass flux the update uses, after the outflow limit,
   as :math:`Q_m` below; the two columns are that volume with the two

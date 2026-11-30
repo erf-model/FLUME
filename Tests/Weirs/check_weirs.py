@@ -3,7 +3,7 @@
 
     check_weirs.py <prefix> step --name NAME --crest Z --coefficient C
                    [--direction x|y] [--line L] [--rows T0 T1] [--expect-q Q]
-                   [--expect-limit none|half] [--dry-depth D]
+                   [--expect-limit none|quarter] [--dry-depth D]
     check_weirs.py <prefix> stream --crest Z --coefficient C [--expect-q Q]
     check_weirs.py <prefix> rest [--moved NAME...]
     check_weirs.py <prefix> drain --name NAME --crest Z --coefficient C --rows T0 T1
@@ -172,12 +172,14 @@ def law(head, tail, coefficient):
     return coefficient * y * math.sqrt(2.0 * G * (head - y))
 
 
-def limited(q, head, tail, dt):
-    """The discharge after the limits of a step, and the name of the one that acts."""
+def limited(q, head, tail, dt, faces=1):
+    """The discharge after the limits of a step, and the name of the one that acts.
+
+    Cells of 1 m; `faces` is the larger number of weir faces of the two cells."""
     if not q > 0.0:
         return 0.0, "none"
-    half = 0.5 * (head - tail) / dt
-    return (q, "none") if q <= half else (half, "half")
+    quarter = 0.25 * (head - tail) / dt / faces
+    return (q, "none") if q <= quarter else (quarter, "quarter")
 
 
 def check_step(a):
@@ -206,7 +208,9 @@ def check_step(a):
         head, tail = max(head_lo, head_hi), min(head_lo, head_hi)
         up = vl if head_lo > head_hi else vh
         q_law = law(head, tail, a.coefficient) if up[p0.h] > a.dry_depth else 0.0
-        q, limit = limited(q_law, head, tail, dt)
+        q, limit = limited(q_law, head, tail, dt, 2 if t in a.two_faces else 1)
+        if t in a.two_faces:
+            print(f"row {t}: two weir faces, {q!r} m2/s")
         if t == t0:
             print(f"step {dt!r} s, head {head!r} m, tail water {tail!r} m, law {q_law!r} m2/s,"
                   f" after the limits {q!r} m2/s (limit: {limit})")
@@ -364,6 +368,19 @@ def check_volumes(a):
             print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
             return False
         ok &= close(col + ", m3", log[col][-1], float(value), tol)
+    for name, value, share_rtol in a.share:
+        if name not in log:
+            print(f"FAIL water_balance.txt has no column {name}: {sorted(log)}")
+            return False
+        ok &= close(name + ", m3", log[name][-1], float(value), float(share_rtol) * abs(float(value)))
+    if a.sum:
+        *names, value = a.sum
+        missing = [c for c in names if c not in log]
+        if missing:
+            print(f"FAIL water_balance.txt has no column {missing}: {sorted(log)}")
+            return False
+        ok &= close(" + ".join(names) + ", m3", sum(log[c][-1] for c in names), float(value),
+                    tol)
     return ok
 
 
@@ -383,7 +400,9 @@ def main():
     s.add_argument("--coefficient", type=float, required=True)
     s.add_argument("--rows", type=int, nargs=2)
     s.add_argument("--expect-q", type=float)
-    s.add_argument("--expect-limit", choices=("none", "half"))
+    s.add_argument("--expect-limit", choices=("none", "quarter"))
+    s.add_argument("--two-faces", type=int, nargs="*", default=[],
+                   help="rows where a cell of the face has a second weir face")
     s.add_argument("--dry-depth", type=float, default=1e-6)
     s = sub.add_parser("stream")
     s.add_argument("--crest", type=float, required=True)
@@ -403,6 +422,11 @@ def main():
     s.add_argument("--lo", type=float, required=True)
     s.add_argument("--hi", type=float, required=True)
     s.add_argument("--column", nargs="*", default=[])
+    s.add_argument("--share", nargs=3, action="append", default=[],
+                   metavar=("COLUMN", "VALUE", "RTOL"),
+                   help="a column of the water balance, its last value and the relative tolerance")
+    s.add_argument("--sum", nargs="+", metavar="COLUMN ... VALUE",
+                   help="columns of the water balance and the volume their last values add up to")
     s.add_argument("--rtol", type=float)
     s.add_argument("--overshoot", type=float, default=1e-3)
     a = p.parse_args()
