@@ -825,7 +825,8 @@ full node cannot hold returns to the node's cell.
      - none (no network)
      - The SWMM input file of the network. In a build without SWMM the run
        stops. The file must open, give ``FLOW_UNITS CMS`` and
-       ``ALLOW_PONDING NO``, hold no data in ``[INLET_USAGE]``, and give a
+       ``ALLOW_PONDING NO``, hold no data in ``[INLET_USAGE]`` and no
+       ``[EVENTS]``, and give a
        routing step and a duration above 0; its run must last at least to
        ``flume.stop_time``, and the run stops if it goes past the end of
        the SWMM run. At least one inlet must name a node; with
@@ -842,6 +843,8 @@ full node cannot hold returns to the node's cell.
        ``exchange = head``, any number) and none in a building cell
        (``flume.buildings.file``). The cell is chosen as for a gauge. Nodes
        not listed stay in the network, and their overflow leaves the model.
+       With ``exchange = overflow`` an outfall listed that no inlet names
+       is not coupled, and the run names it at start-up.
    * - ``flume.sewer.exchange``
      - string
      - ``overflow``

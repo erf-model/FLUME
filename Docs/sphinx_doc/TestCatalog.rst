@@ -1881,6 +1881,37 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
        digits printed. They fail when the checkpoint leaves out the outfall
        flows, the inlet limits or the net outfall volume, or the restart
        does not drop the log lines after the checkpoint.
+   * - ``sewer_head_no_inlet``
+     - The junction of ``sewer_head_geyser`` with no inlet
+       (``inputs_head_no_inlet``): the outfall J1T alone couples the
+       network, and the run lists it. The orifice law of
+       ``sewer_head_geyser`` (the run: 0.60 % over 296 steps), nothing taken
+       into the network and nothing drained, the volumes against the water
+       balance and the log. No unused key with
+       ``amrex.parmparse.verbose = 1``. Fails when the outfall flows are
+       dropped for a network with no coupled inlet.
+   * - ``sewer_head_no_inlet_restart_np1_np3``,
+       ``sewer_head_no_inlet_restart_summary_np2``
+     - Continued from the checkpoint of step 2000 of
+       ``sewer_head_no_inlet``: on 3 ranks the plotfiles are those of the
+       1-rank run to the last bit; on 2 ranks to the end the volumes the run
+       prints are the same to the digits printed. They fail when the replay
+       sets the outfall stages only for a network with coupled inlets, which
+       the restart tests of ``sewer_head_geyser`` do not see.
+   * - ``sewer_head_inlet_no_node``
+     - That deck with an inlet that names no node: it drains its cell
+       (69.58 m\ :sup:`3`), and the water leaves the model; no inlet cell is
+       coupled, and the checks of ``sewer_head_no_inlet`` hold, the unused
+       keys included. Fails as ``sewer_head_no_inlet``.
+   * - ``sewer_surcharge_outfall_listed``
+     - ``sewer_surcharge`` with the outfall O1 in the nodes file
+       (``nodes_pipe_outfall.txt``): with ``overflow`` the run names O1 as
+       not coupled, and every plotfile is that of ``sewer_surcharge`` to the
+       last bit (SWMM gives an outfall no overflow, so the plotfiles hold by
+       SWMM's design; the line printed is what the test adds).
+   * - ``sewer_surcharge_inlet_into_outfall``
+     - The same with the inlet into O1, 2000 steps: the run does not name
+       O1 as not coupled, and the water balance closes.
    * - ``sewer_head_drain``
      - A lake 0.05 m deep over an empty network (``head_drain.inp``:
        ``Qcoeff`` 0.6, opening 1 m, SWMM step 5 s) drains through M1:
@@ -1913,7 +1944,11 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
    * - ``sewer_manhole_inputs_current``
      - The networks of ``Tests/Manhole/ctest`` are those
        ``prepare_manhole.py`` writes from ``manhole_ng.csv`` with the
-       fitted coefficients, byte for byte. Fails when either changes.
+       fitted coefficients, byte for byte, and the keys the tests give
+       (``mh_keys`` and ``mh_bc_keys`` of ``ManholeTests.cmake``) are those
+       of the ``case.inputs`` it writes, with ``flume.stop_time`` of
+       ``inputs_manhole``. Fails when either changes, or when a boundary
+       key, its value or the stop time differs between the two.
    * - ``sewer_prep``, ``sewer_prep_overflow``, ``sewer_prep_head``
      - ``tools/prepare_sewer.py`` lays a network under two synthetic streets
        on a sloped bed with a building cell (``Tests/SewerPrep``): every
@@ -1936,8 +1971,8 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
        key: the nodes file (missing, empty, a line of 2 items, a node twice,
        not finite, outside the domain, two nodes in a cell, a node not in
        the network or in a building cell, an inlet's node not listed); the
-       ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``, a SWMM
-       error, a run shorter than ``flume.stop_time``, a run that goes past
+       ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``,
+       ``[EVENTS]``, a SWMM error, a run shorter than ``flume.stop_time``, a run that goes past
        the end of SWMM's); two keys naming one file, also through ``.`` or
        ``..`` (on copies in the build tree), the nodes file among them;
        ``inp_file`` with no

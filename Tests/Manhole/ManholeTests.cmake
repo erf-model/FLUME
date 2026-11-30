@@ -14,14 +14,22 @@ set(mh_dir ${CMAKE_CURRENT_SOURCE_DIR}/Manhole)
 set(mh_csv ${mh_dir}/manhole_ng.csv)
 set(mh_band 0.35)
 
+# The keys of the case.inputs that prepare_manhole.py writes, as the tests
+# give them (@DIR@ is the test's directory); the boundary keys only when the
+# test has surface inflow (q1.txt). sewer_manhole_inputs_current checks that
+# they are those of case.inputs, with flume.stop_time of inputs_manhole.
+set(mh_keys flume.sewer.inp_file=@DIR@/rig.inp)
+set(mh_bc_keys flume.bc.segments=in\ out flume.bc.in.side=xlo
+               flume.bc.in.type=discharge flume.bc.in.file=@DIR@/q1.txt)
+
 # mh_test(<name> <test> <expected Qe, l/s> <ranks> [key=value...])
 function(mh_test name test expected nprocs)
-    set(args ${ARGN} flume.sewer.inp_file=${mh_dir}/ctest/${test}/rig.inp
-             flume.sewer.nodes_file=${mh_dir}/nodes_manhole.txt)
+    set(keys ${mh_keys})
     if(EXISTS ${mh_dir}/ctest/${test}/q1.txt)
-        list(APPEND args flume.bc.segments=in\ out flume.bc.in.side=xlo
-             flume.bc.in.type=discharge flume.bc.in.file=${mh_dir}/ctest/${test}/q1.txt)
+        list(APPEND keys ${mh_bc_keys})
     endif()
+    string(REPLACE "@DIR@" "${mh_dir}/ctest/${test}" keys "${keys}")
+    set(args ${ARGN} ${keys} flume.sewer.nodes_file=${mh_dir}/nodes_manhole.txt)
     flume_add_regtest(${name} NPROCS ${nprocs}
         INPUTS ${mh_dir}/inputs_manhole
         ARGS ${args}
@@ -36,10 +44,12 @@ mh_test(sewer_manhole_NG_42_NSF NG_42_NSF 5.331 1)
 # inflow, the manhole cell and the open side are on different boxes.
 mh_test(sewer_manhole_NG_3_SF_boxes_8_np3 NG_3_SF 2.659 3 flume.max_grid_size=8)
 
-# The networks of ctest/ are those prepare_manhole.py writes from the CSV.
+# The networks of ctest/ are those prepare_manhole.py writes from the CSV,
+# and the keys the tests give are those of the case.inputs it writes.
 add_test(NAME sewer_manhole_inputs_current
     COMMAND ${Python3_EXECUTABLE} ${mh_dir}/check_manhole_inputs.py ${mh_dir}
-            ${FLUME_TEST_RUN_DIR}/sewer_manhole_inputs_current)
+            ${FLUME_TEST_RUN_DIR}/sewer_manhole_inputs_current
+            --keys ${mh_keys} --bc-keys ${mh_bc_keys})
 set_tests_properties(sewer_manhole_inputs_current PROPERTIES LABELS "swmm;regression")
 
 get_directory_property(mh_all TESTS)

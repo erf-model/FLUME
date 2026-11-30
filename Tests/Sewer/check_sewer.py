@@ -76,6 +76,10 @@ float epsilons in single precision).
     head of J1 stays 0.01 m above the inlet cell, after one SWMM step more.
 
   * --drain: more than 1 m3 into the network through the outfalls.
+  * --inlet none | no-node (Tests/Sewer/inputs_head_no_inlet): no inlet
+    couples the network, so nothing is taken into it and the inlet check
+    of --orifice is left out; with none nothing drains (`drained` 0), with
+    no-node an inlet with no node drains more than 1 m3 of its cell.
 
 head-restart REFERENCE: a run restarted from a checkpoint of the run in
 REFERENCE prints the same taken, given, returned and net outfall volumes to
@@ -291,7 +295,12 @@ def head(args):
     taken, given, held, ahead, returned, owed, lost, last_dt, _, last_over = map(float, found[0])
     net, waiting = map(float, by_head[0])
     b = read_balance()
-    drained, ret = b["drained"], b["sewer_return"]
+    # A run with no inlet has no column `drained`: it drains nothing.
+    if args.inlet == "none" and "drained" not in b:
+        drained = [0.0] * len(b["time"])
+    else:
+        drained = b["drained"]
+    ret = b["sewer_return"]
     scale = max(abs(taken), abs(returned), 1.0)
     # In single precision a node cell gains its depth in float: what one write
     # cannot add (under one ulp of the depth) waits in the cell's carry, so the
@@ -303,7 +312,17 @@ def head(args):
             fail(f"{what}: {x} and {y} differ")
 
     close(ret[-1], returned, "sewer_return of water_balance.txt and the volume returned")
-    close(drained[-1], taken, "drained of water_balance.txt and the volume taken")
+    if args.inlet == "node":
+        close(drained[-1], taken, "drained of water_balance.txt and the volume taken")
+    else:
+        # No inlet couples the network: nothing is taken into it. With
+        # no-node the inlet still drains its cell, and the water leaves.
+        if taken != 0.0:
+            fail(f"{taken} m3 taken by the coupled inlets; no inlet names a node")
+        if args.inlet == "none" and drained[-1] != 0.0:
+            fail(f"drained is {drained[-1]} m3 with no inlet")
+        if args.inlet == "no-node" and not (drained[-1] > 1.0):
+            fail(f"drained is {drained[-1]} m3: the inlet that names no node must drain its cell")
     if not (held >= -1e-9 * scale and ahead <= 1e-9 * scale and owed == 0.0):
         fail(f"given ahead {ahead}, not yet given {held}, not yet returned {owed} m3")
     if lost != 0.0:
@@ -368,11 +387,17 @@ def head(args):
         fail(f"the flow of J1T departs {worst} from C A sqrt(2 g dH) ({n} steps)")
     if not (net > 10.0):
         fail(f"only {net} m3 left the network onto the surface")
+    if args.inlet != "node":
+        print(f"PASS: exchange by head through the manhole orifice and the outfall stage, "
+              f"no inlet into the network (drained {drained[-1]} m3)")
+        return
     # The inlet drains into J1 while J1 is below the level of its cell, and
     # takes nothing once the head of J1 stays above it. The limit is the
     # head at the start of a step, so the margin keeps a cell that rises
     # within a step below it.
-    inlet = next(k for k in x if k.startswith("inlet"))
+    inlet = next((k for k in x if k.startswith("inlet")), None)
+    if inlet is None:
+        fail("sewer_exchange.txt has no inlet column: give --inlet none or no-node")
     above = [x["head_J1"][k] > x[inlet][k] + 0.01 for k in range(len(t))]
     if all(above) or not above[-1]:
         fail("the head of J1 never stays above the level of the inlet cell")
@@ -476,6 +501,7 @@ def main():
     g.add_argument("--orifice", type=float, nargs=2, metavar=("C", "D"))
     g.add_argument("--drain", action="store_true")
     s.add_argument("--flood", action="store_true")
+    s.add_argument("--inlet", choices=["node", "none", "no-node"], default="node")
     s = sub.add_parser("head-restart")
     s.add_argument("reference")
     s = sub.add_parser("first-step")

@@ -1,0 +1,20 @@
+# The junction of inputs_head_geyser with no inlet, coupled by head
+# (Tests/Sewer/README.md): 32 x 32 cells of 1 m in boxes of 16, walls on all
+# four sides, flat bed at 0, still water 0.2 m deep, no rain, 600 s. SWMM's
+# own inflow into J1 of head_geyser.inp (cell (24, 24)) rises to 0.3 m3/s;
+# its pipe is too small, and water leaves J1 by head onto its cell through
+# the outfall J1T, which alone couples the network. The tests give
+# flume.sewer.inp_file and flume.sewer.nodes_file with their paths, and
+# sewer_head_inlet_no_node adds an inlet that names no node.
+flume.n_cell        = 32 32
+flume.prob_hi       = 32.0 32.0
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000
+flume.log_int       = 10
+flume.stop_time     = 600.0
+
+flume.init.surface_elevation = 0.2
+
+
+flume.sewer.exchange = head

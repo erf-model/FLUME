@@ -40,6 +40,10 @@ extern int AllowPonding;
 // The flow routing of the .inp (FLOW_ROUTING): DW, 4, is dynamic wave
 // (enums.h: NO_ROUTING, SF, KW, EKW, DW).
 extern int RouteModel;
+// The number of routing events of the .inp ([EVENTS]): between events SWMM
+// skips routing (routing.c, routing_execute) and keeps the node states of
+// its last routed step, so the overflow FLUME returns would repeat.
+extern int NumEvents;
 }
 
 namespace flume {
@@ -52,6 +56,20 @@ constexpr double swmm_cms_per_cfs = 0.02832;
 constexpr double swmm_flow_tol = 0.00001;
 //! SWMM's code of dynamic-wave routing (RouteModel).
 constexpr int swmm_dynwave = 4;
+
+//! The release of the SWMM engine linked in, x.y.z, from swmm_getVersion
+//! (xyzzz: x major, y minor, zzz build).
+std::string
+swmm_release ()
+{
+    const int v = swmm_getVersion();
+    return std::to_string(v / 10000) + "." + std::to_string((v / 1000) % 10) + "."
+           + std::to_string(v % 1000);
+}
+
+//! FLUME is written for EPA SWMM 5.2.x: the engine's globals (AllowPonding,
+//! RouteModel) and the swmm_getValue codes it reads are those of 5.2.
+constexpr int swmm_major_minor = 52;
 
 void
 bcast_string (std::string& s, int io)
@@ -510,11 +528,17 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     // Open SWMM on the I/O rank and check the network.
     std::uint64_t hash = 0;
     long long subcatchments = 0;
+    // With overflow: the outfalls of the nodes file (filled on the I/O rank,
+    // which alone prints those that no inlet names).
+    std::vector<std::size_t> listed_outfalls;
     std::string error;
     if (io) {
         const std::string key = "flume.sewer.inp_file (" + m_inp + ")";
         std::error_code ec;
-        if (!std::filesystem::is_regular_file(m_inp, ec) || !file_hash(m_inp, hash)) {
+        if (swmm_getVersion() / 1000 != swmm_major_minor) {
+            error = "FLUME needs EPA SWMM 5.2.x (Submodules/SWMM, release v5.2.4); it is built"
+                    " with SWMM " + swmm_release();
+        } else if (!std::filesystem::is_regular_file(m_inp, ec) || !file_hash(m_inp, hash)) {
             error = key + ": the file cannot be opened";
         } else if (const int line = inlet_usage_line(m_inp); line > 0) {
             error = key + ", line " + std::to_string(line) + ": the section [INLET_USAGE] uses"
@@ -533,6 +557,11 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                 } else if (AllowPonding != 0) {
                     error = key + ": ALLOW_PONDING must be NO: the water a full node cannot hold"
                             " returns to the surface cell of the node";
+                } else if (NumEvents > 0) {
+                    error = key + ": the section [EVENTS] limits routing to " + std::to_string(NumEvents)
+                            + " event(s); between events SWMM does not route and keeps the"
+                              " overflow of its last step, which FLUME would keep returning to"
+                              " the surface: remove the section";
                 }
                 for (std::size_t j = 0; j < nn && error.empty(); ++j) {
                     const int k = swmm_getIndex(swmm_NODE, m_names[j].c_str());
@@ -551,10 +580,15 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                               " back into the network";
                 }
                 if (m_head) { m_outfall.assign(nn, 0); }
-                for (std::size_t j = 0; j < nn && m_head && error.empty(); ++j) {
-                    m_outfall[j] = static_cast<int>(swmm_getValue(swmm_NODE_TYPE, m_index[j]))
-                                           == swmm_OUTFALL
-                                       ? 1 : 0;
+                for (std::size_t j = 0; j < nn && error.empty(); ++j) {
+                    const bool outfall
+                        = static_cast<int>(swmm_getValue(swmm_NODE_TYPE, m_index[j]))
+                          == swmm_OUTFALL;
+                    if (m_head) {
+                        m_outfall[j] = outfall ? 1 : 0;
+                    } else if (outfall) {
+                        listed_outfalls.push_back(j);
+                    }
                 }
                 for (std::size_t g = 0; g < in.drains.size() && m_head && error.empty(); ++g) {
                     const int node = node_of_group[g];
@@ -652,7 +686,8 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         m_words.insert(m_words.begin() + 1, "exchange:head");
     }
 
-    amrex::Print() << "FLUME: drainage network " << m_inp << " (EPA SWMM 5.2): " << nn
+    amrex::Print() << "FLUME: drainage network " << m_inp << " (EPA SWMM " << swmm_release()
+                   << "): " << nn
                    << " node(s) on the surface, " << m_slot_node.size()
                    << " coupled inlet cell(s), routing step " << m_route_step
                    << " s, run of " << m_duration << " s\n";
@@ -668,6 +703,28 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     if (m_head) {
         amrex::Print() << "FLUME: drainage network: exchange by head (outfall stages, inlets"
                           " limited by the node head); per SWMM step to sewer_exchange.txt\n";
+        std::ostringstream msg;
+        msg << "FLUME: drainage network: " << m_outfalls.size()
+            << " outfall(s) coupled by head:";
+        for (const int j : m_outfalls) { msg << " " << m_names[static_cast<std::size_t>(j)]; }
+        amrex::Print() << msg.str() << "\n";
+    } else {
+        // Only the I/O rank fills the list, and only it prints. An outfall
+        // that an inlet names takes that inlet's water, and is left out.
+        std::vector<std::string> uncoupled;
+        for (const std::size_t j : listed_outfalls) {
+            if (inlets_of[j] == 0) { uncoupled.push_back(m_names[j]); }
+        }
+        if (!uncoupled.empty()) {
+            std::ostringstream msg;
+            msg << "FLUME: drainage network: " << uncoupled.size()
+                << " outfall(s) of flume.sewer.nodes_file not coupled (with"
+                   " flume.sewer.exchange = overflow no inlet names it, and the water out of"
+                   " an outfall leaves the run, or goes to the subcatchment its Route-To"
+                   " names; SWMM books it as outfall outflow):";
+            for (const std::string& name : uncoupled) { msg << " " << name; }
+            amrex::Print() << msg.str() << "\n";
+        }
     }
     if (subcatchments > 0) {
         amrex::Print() << "FLUME: the network has " << subcatchments

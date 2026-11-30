@@ -45,6 +45,7 @@ and the log `sewer_exchange.txt`. The model is in
 | `check_sewer.py` | `first-step H NODES_FILE`: a one-step run from still water H deep; the step against the closed-form root of the rate-limited cubic, with the largest net outfall flow of a cell (from the first line of `sewer_exchange.txt`) over the cell area, to 1e-12 (1e-5 in single precision). `head`: with `flume.sewer.exchange = head`, the volumes the run prints against the water balance, the volume returned against the net volume out of the outfalls (`--flood`: above it by over 1 m3), and the log `sewer_exchange.txt` against that volume; `--rest ETA` holds every level and head within 5e-4 m of ETA and the volumes moved under 0.05 m3; `--drain` holds more than 1 m3 into the network through the outfalls; the volume not added to the node cells by the end counts in the balance. `--orifice C D` holds the flow of J1T to the orifice law within 1 % where dH > 0.6 D, more than 10 m3 out, and no water taken by the inlet once J1's head stays 0.01 m above its cell. `head-restart REFERENCE`: a restarted run prints the volumes of the run in REFERENCE. `surcharge`: the loss of the basin over four windows from 600 s against Q_full + dT dc/dt (`--rtol`, default 1e-5), dc/dt from the column `drained`, then `balance`. `balance`: the volumes of the network summary the run prints (`run.out`, kept by `Tests/run_case.py`) against `drained` and `sewer_return` of `water_balance.txt`, and against External Inflow and Flooding Loss of `sewer.rpt`, less half of the last SWMM step, which SWMM's report counts by half. It also requires that SWMM was never given more water than the inlets of a node took (the largest volume given ahead, which the run prints) and that the water waiting is about the inflow over a routing step. `--expect-lost` or `--no-lost` for the overflow of nodes not on the surface; `--all-coupled` when every inlet has a node; `--variable-step` leaves out the report checks (with a variable step the report's totals are not the run's volumes); `--restarted` keeps the log of a run restarted in a directory of its own as `water_balance_restarted.txt`, since it starts at the checkpoint. |
 | `pipe.inp` | One circular pipe C1 (D = 0.3 m, L = 100 m, n = 0.013, drop 1 m) from junction J1 to a free outfall O1, kinematic wave, 5 s steps, 30 min; CMS units, no ponding. |
 | `nodes_pipe.txt` | J1 in cell (24, 24). |
+| `nodes_pipe_outfall.txt` | J1 in cell (24, 24) and the outfall O1 in cell (8, 24). |
 | `inputs_surcharge` | 32 x 32 cells of 1 m in boxes of 16, closed and flat, still water 1 m deep, one inlet (P = 2 m, A = 0.1 m2) in cell (8, 8) into J1, to 1800 s. The tests give the network and nodes files. |
 | `tree.inp` | J1 through a wide pipe C1 (D = 0.6 m) to J2, which drains through a narrow pipe C2 (D = 0.15 m) to O1; J3 through C3 (D = 0.3 m, L = 150 m) to O1. 10 min. |
 | `tree_dynwave.inp` | The network of `tree.inp` routed by dynamic wave with a variable step (VARIABLE_STEP 0.75, steps of 0.5 to 5 s under a routing step of 5 s), C2 and C3 shortened to 12 m and 20 m to make the steps vary, and an outfall O2 for C3. |
@@ -60,7 +61,8 @@ and the log `sewer_exchange.txt`. The model is in
 | `bad/head_outfall_below_bed.inp` | `head_geyser.inp` with J1T 0.5 m below the bed: the run stops. |
 | `nodes_head_geyser.txt` | J1 and J1T in cell (24, 24). |
 | `inputs_head_geyser` | The basin with still water 0.2 m deep, one inlet in cell (8, 8) into J1, `flume.sewer.exchange = head`, to 600 s. |
-| `bad/` | Nodes files and network files that must stop the run: a line of two items, a node twice, a node at NaN, outside the domain, two nodes in a cell, a node not in the network, a node that no inlet's node matches, no node, a node in a building cell; CFS units, ponding, `[INLET_USAGE]`, an unknown node in a conduit, a 10 min run. `pipe_retitled.inp` and `nodes_moved.txt` are a changed network and a moved node for the restart aborts. |
+| `inputs_head_no_inlet` | `inputs_head_geyser` with no inlet: the outfall J1T alone couples the network. |
+| `bad/` | Nodes files and network files that must stop the run: a line of two items, a node twice, a node at NaN, outside the domain, two nodes in a cell, a node not in the network, a node that no inlet's node matches, no node, a node in a building cell; CFS units, ponding, `[INLET_USAGE]`, `[EVENTS]`, an unknown node in a conduit, a 10 min run. `pipe_retitled.inp` and `nodes_moved.txt` are a changed network and a moved node for the restart aborts. |
 | `SewerTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` when `FLUME_WITH_SWMM` is on. |
 
 ## Data and acknowledgements
@@ -141,6 +143,17 @@ python3 <repo>/Tests/Sewer/check_sewer.py head --orifice 0.167 0.5
   the same `.inp`): SWMM uses the storage of a surcharged junction in its
   dynamics but does not book it as volume. `SURCHARGE_METHOD SLOT` brings
   it to 2.9 %.
+- `sewer_head_no_inlet`: the flow of J1T follows the orifice law within
+  0.60 % over 296 steps; 43.52 m3 net out of J1T onto its cell (about
+  9.8 m3 first flows from the cell into the network), nothing taken by
+  inlets.
+  Its restart on 3 ranks gives the plotfiles of the 1-rank run to the last
+  bit, and on 2 ranks prints its volumes.
+- `sewer_head_inlet_no_node`: the inlet drains 69.58 m3 of its cell out of
+  the model; 43.70 m3 net out of J1T, nothing taken by inlets; the orifice law within
+  0.55 % over 294 steps.
+- `sewer_surcharge_outfall_listed`: the run names O1 as not coupled, and
+  the plotfiles are those of `sewer_surcharge` to the last bit.
 - `sewer_head_geyser_flood_np2`: 51.30 m3 returned, of which 39.20 m3 out
   of J1T and 12.10 m3 overflow of J1.
 - `sewer_head_drain`: 12.65 m3 drains from the lake into the network
@@ -191,6 +204,10 @@ For `flume.sewer.exchange = head`:
 | The outfall flows are left out of the time-step limit, or counted only when above 0 | `sewer_head_first_step` |
 | An outfall below the bed of its cell is not refused | `abort_sewer_exchange_head_outfall_below_bed` |
 | A restart with another exchange is not refused by its own check | `abort_restart_sewer_exchange_head`, `abort_restart_sewer_exchange_overflow` |
+| The replay sets the outfall stages only when an inlet is coupled | `sewer_head_no_inlet_restart_np1_np3`, `sewer_head_no_inlet_restart_summary_np2` (the restarts of `sewer_head_geyser` pass) |
+| The outfall flows are dropped when no inlet is coupled | `sewer_head_no_inlet`, `sewer_head_inlet_no_node` (`sewer_head_geyser` passes) |
+| SWMM 5.3 asked for in place of 5.2 | no CTest (the SWMM built in is 5.2.4); checked by hand: every run with a network stops with "FLUME needs EPA SWMM 5.2.x ..." |
+| Every listed outfall named as not coupled, also one an inlet names | `sewer_surcharge_inlet_into_outfall` |
 
 The sum to the I/O rank does not change `sewer_surcharge_boxes_8_np4`: its
 inlet cell is on the I/O rank. With the check of the outfall flows after the
@@ -208,6 +225,9 @@ test does not tell the sum of the nodes of a cell from the largest node.
 `sewer_head_lake`, `sewer_head_geyser`, `sewer_head_geyser_boxes_8_np4`,
 `sewer_head_geyser_flood_np2`, `sewer_head_restart_np1_np3`,
 `sewer_head_restart_log`, `sewer_head_restart_summary_np2`,
+`sewer_head_no_inlet`, `sewer_head_no_inlet_restart_np1_np3`,
+`sewer_head_no_inlet_restart_summary_np2`, `sewer_head_inlet_no_node`,
+`sewer_surcharge_outfall_listed`, `sewer_surcharge_inlet_into_outfall`,
 `sewer_head_drain`, `sewer_head_first_step`, the abort tests
 `abort_sewer_*` and the restart aborts `abort_restart_sewer_inp`,
 `abort_restart_sewer_node_moved`, `abort_restart_sewer_inlet_node_changed`

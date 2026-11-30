@@ -589,7 +589,10 @@ Each node that takes part has a surface cell, given by a nodes file. The
 inlets of a name with ``flume.drains.<name>.node`` (:ref:`sec:Drains`)
 send the water they take to that node; the inlets of the other names still
 take it out of the model. Water that a full node cannot hold returns to the
-node's cell.
+node's cell. With ``overflow`` an outfall in the nodes file that no inlet
+names is not coupled: the water out of it leaves the model (or goes to the
+subcatchment its Route-To names), as SWMM books it, and the run names such
+outfalls at start-up.
 
 **Time.** SWMM steps first and the surface follows. At the time
 :math:`T` where the last SWMM step ended (or the start of the run), SWMM
@@ -695,7 +698,8 @@ network and the surface:
   invert of such an outfall must not lie below the bed of its cell (within
   10\ :sup:`-6` m, as SWMM keeps elevations in feet); the run stops if it
   does, since a dry cell would then give the outfall a stage above its
-  water. Such an outfall couples the network to the surface by itself:
+  water. The run lists the coupled outfalls at start-up. Such an outfall
+  couples the network to the surface by itself:
   with ``head`` the network may have no inlets, as long as the nodes file
   lists an outfall (:doc:`../ManholeExample`).
 * After the step, the cell gains the net flow of the outfall's links,
@@ -818,7 +822,9 @@ volumes it gives to SWMM and takes back are the ones it books.
 * The network needs CMS flow units and ``ALLOW_PONDING NO``: a node that
   ponds would hold the water FLUME returns. SWMM's own street inlets
   (``[INLET_USAGE]``) are not allowed, since FLUME's inlets already take
-  the water.
+  the water. Routing events (``[EVENTS]``) are not allowed either: between
+  events SWMM does not route and keeps the node overflow of its last step,
+  which FLUME would keep returning to the surface.
 * SWMM's kinematic wave books a continuity error when a node overflows, and
   between :math:`Q_\mathrm{full}` and about 1.134 :math:`Q_\mathrm{full}`
   a pipe carries more than its full flow (``Tests/SWMM/README.md``). Dynamic

@@ -42,7 +42,7 @@ the measurements.
 | `nodes_manhole.txt` | The nodes on the surface: the junction P1 at the upstream transducer (for its head only), the manhole junction M and its rim outfall MT. |
 | `run_manhole.py` | Runs the tests in FLUME and writes `results.csv` and a table. With `--fit`, fits `C` and `K` on NG_NSF first. |
 | `check_manhole.py` | The check of the CTest runs. |
-| `check_manhole_inputs.py` | Checks that the networks of `ctest/` are those `prepare_manhole.py` writes. |
+| `check_manhole_inputs.py` | Checks that the networks of `ctest/` are those `prepare_manhole.py` writes, and that the keys `ManholeTests.cmake` gives each test (`mh_keys`, and `mh_bc_keys` with surface inflow) are those of the `case.inputs` it writes, with `flume.stop_time` of `inputs_manhole`. |
 | `ctest/` | The networks of the four CTest runs, written by `prepare_manhole.py`. |
 | `ManholeTests.cmake` | The CTest entries. |
 
@@ -249,7 +249,7 @@ What the runs show:
 | `sewer_manhole_NG_6_SF` | prediction | 2.704 | 2.921 |
 | `sewer_manhole_NG_42_NSF` | fit | 5.257 | 5.331 |
 | `sewer_manhole_NG_3_SF_boxes_8_np3` | as `NG_3_SF`, 3 ranks, boxes of 8 cells | 2.434 | 2.659 |
-| `sewer_manhole_inputs_current` | the networks of `ctest/` | | |
+| `sewer_manhole_inputs_current` | the networks of `ctest/`, and the keys of `case.inputs` against those the tests give | | |
 
 Each run takes about 1.3 s. `check_manhole.py` asks for Qe within 0.35 l/s
 of the measured value and within 1 % of the expected value. The run must
@@ -263,6 +263,9 @@ Each check was shown to fail with a one-line change:
 | `Qcoeff` 0.0725 to 0.055 | `sewer_manhole_NG_3_SF` (Qe 2.261: within the band of the measurement, off the expected value), `sewer_manhole_inputs_current` |
 | The network created only with inlets (`Source/FLUME_Source.cpp`) | the five runs, `abort_sewer_exchange_head_nothing_coupled` |
 | The inlet check not relaxed for `head` (`Source/FLUME_Inputs.cpp`) | the five runs, `abort_sewer_exchange_head_nothing_coupled` |
+| `flume.bc.in.side = xhi` in `prepare_manhole.py` | `sewer_manhole_inputs_current` |
+| A boundary key in `case.inputs` that the tests do not give | `sewer_manhole_inputs_current` |
+| `STOP` 120 to 150 s in `prepare_manhole.py` | `sewer_manhole_inputs_current` |
 
 The second row shows the limit of the band: a coefficient 25 % lower stays
 within the flow meters' uncertainty on that test. The expected value

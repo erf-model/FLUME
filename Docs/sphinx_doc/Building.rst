@@ -103,7 +103,9 @@ library and links it into ``flume``; without it a run that gives
    cmake --build build-swmm -j 8
    ctest --test-dir build-swmm -L swmm --output-on-failure
 
-The submodule ``Submodules/SWMM`` is pinned to the release v5.2.4. FLUME
+The submodule ``Submodules/SWMM`` is pinned to the release v5.2.4. A run
+with a network stops when the SWMM it is built with is not a 5.2 release
+(``swmm_getVersion``), and its start-up line names the release. FLUME
 compiles SWMM's ``src/solver/*.c``, unchanged, into its own static library
 ``flume_swmm``. SWMM's own CMake is not used: it builds a shared library and
 links OpenMP when it finds it. Without the OpenMP flag, SWMM's OpenMP
