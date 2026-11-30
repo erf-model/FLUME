@@ -1,7 +1,7 @@
 .. _sec:Preprocessing:
 
-Preprocessing: rasters, rain and gauges from public US data
-===========================================================
+Preprocessing: rasters, rain, gauges and a sewer network from public data
+=========================================================================
 
 ``tools/prepare_rasters.py`` writes the ESRI ASCII grids of a run
 (:ref:`sec:RasterFiles`) for a place in the United States. Every grid is on
@@ -196,3 +196,49 @@ forms.
 run for the Bronx River during the remnants of Hurricane Ida (2021) and the
 tests. The gauge data are from the U.S. Geological Survey and are in the
 U.S. public domain. Nothing is redistributed in the repository.
+
+A synthetic sewer network
+-------------------------
+
+``tools/prepare_sewer.py`` writes a storm-sewer network for FLUME's
+drainage coupling (:ref:`sec:Sewer`, :ref:`sec:SewerFiles`) where the real
+network is not at hand. The streets come from a vector file of lines or,
+with ``--download``, from OpenStreetMap through the Overpass API. Bridges
+and tunnels are left out. A manhole goes at each crossing and street end,
+and along each street at most ``--max-pipe-length`` apart, at the centre of
+its cell. In each connected street network the outfall is the lowest
+manhole on the domain edge (or the lowest of all when none is on the
+edge), and every other manhole drains along the shortest street path to
+it. An outfall that two or more manholes drain into becomes a junction
+with one pipe to a new outfall in its cell, since SWMM's dynamic wave
+allows one link at an outfall. Each cell drains to the nearest manhole that
+takes water (not an outfall, not in a building cell). Each pipe is sized
+for the rational flow of the area upstream,
+
+.. math::
+
+   Q = \frac{C\, i\, A}{3.6\times10^{6}}, \qquad
+   Q_f = \frac{1}{n}\,\frac{\pi d^2}{4}\left(\frac{d}{4}\right)^{2/3} S^{1/2} \ge Q,
+
+where :math:`Q` is the design flow (m\ :sup:`3`/s), :math:`C` the runoff
+coefficient, :math:`i` the design intensity (mm/h), :math:`A` the area
+upstream (m\ :sup:`2`), :math:`Q_f` Manning's capacity of a round pipe
+flowing full, :math:`n` Manning's coefficient, :math:`d` the diameter (m)
+and :math:`S` the pipe slope. **What:** each pipe takes the smallest
+diameter of a list that carries :math:`Q`, and not smaller than the pipes
+into it. Its crown is at least ``--cover`` below the bed at both ends and
+matched to the lowest crown into it, and its slope is at least
+``--min-slope``. The script writes ``network.inp`` (EPA SWMM 5), the nodes
+file, ``sewer.inputs`` with one inlet a manhole, and, with
+``--exchange head``, a manhole orifice for each junction (which needs a
+``--surcharge-depth`` above 0, so that the head can rise above the crest).
+
+**Why:** the network is a design for one rain, not a survey; its
+catchments are the cells nearest each manhole, not the paths water takes
+over the surface. The CTest ``sewer_prep`` (``Tests/SewerPrep``) checks
+each pipe against values worked out by hand, and ``sewer_prep_overflow``
+and ``sewer_prep_head`` run FLUME on the files it writes. ``tools/README.md``
+lists the options and their checks, the limits and the tests. The streets
+are © OpenStreetMap contributors, under the Open Database License
+(https://www.openstreetmap.org/copyright); nothing is redistributed in the
+repository.

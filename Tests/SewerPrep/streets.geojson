@@ -1,0 +1,51 @@
+{
+ "type": "FeatureCollection",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:EPSG::26918"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "main",
+    "highway": "residential"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      499990.0,
+      4500022.5
+     ],
+     [
+      500210.0,
+      4500022.5
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "cross",
+    "highway": "residential"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      500102.5,
+      4499995.0
+     ],
+     [
+      500102.5,
+      4500050.0
+     ]
+    ]
+   }
+  }
+ ]
+}

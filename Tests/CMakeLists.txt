@@ -1914,8 +1914,8 @@ if(FLUME_WITH_SWMM)
 endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------
-# The tests of tools/prepare_rasters.py, tools/prepare_rain.py and
-# tools/prepare_gauges.py on synthetic data (tools/README.md).
+# The tests of tools/prepare_rasters.py, tools/prepare_rain.py,
+# tools/prepare_gauges.py and tools/prepare_sewer.py on synthetic data (tools/README.md).
 # Registered only when pytest and the packages the tools need import.
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"
@@ -1929,7 +1929,12 @@ if(flume_prep_import EQUAL 0)
                          ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # A FLUME run scored by tools/compare_gauges.py (Tests/GaugeScores/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/GaugeScores/GaugeScoresTests.cmake)
+    # A network of tools/prepare_sewer.py coupled to the surface
+    # (Tests/SewerPrep/README.md).
+    if(FLUME_WITH_SWMM)
+        include(${CMAKE_CURRENT_SOURCE_DIR}/SewerPrep/SewerPrepTests.cmake)
+    endif()
 else()
-    message(STATUS "FLUME: tools_prepare_rasters not registered (pytest, rasterio or "
-                   "geopandas missing)")
+    message(STATUS "FLUME: tools_prepare_rasters, gauge_scores and sewer_prep not "
+                   "registered (pytest, rasterio or geopandas missing)")
 endif()

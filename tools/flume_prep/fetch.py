@@ -34,12 +34,12 @@ SDA_CHUNK = 400            # map units per texture query
 AGENT = "flume-prep/1"
 
 
-def _open(url, data=None, timeout=300, headers=None):
+def _open(url, data=None, timeout=300, headers=None, content_type="application/json"):
     try:
         req = urllib.request.Request(url, data=data,
                                      headers={"User-Agent": AGENT, **(headers or {})})
         if data is not None:
-            req.add_header("Content-Type", "application/json")
+            req.add_header("Content-Type", content_type)
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
