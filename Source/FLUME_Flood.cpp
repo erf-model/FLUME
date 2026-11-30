@@ -198,8 +198,19 @@ Flood::build ()
             }
         }
     }
+    if (!in.weirs.empty()) {
+        // A weir reads the bed itself, not the bed with the pressure head.
+        if (m_surge && m_surge->has_pressure()) {
+            amrex::Abort("flume.weirs.names cannot be used with an air-pressure gradient"
+                         " (flume.surge.pressure_gradient or the table of flume.surge.file):"
+                         " the weirs do not take the pressure head");
+        }
+        m_weirs = std::make_unique<Weirs>(in, m_geom, m_bed,
+                                          m_buildings.ok() ? &m_buildings : nullptr);
+    }
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
-                             m_buildings.ok() ? &m_buildings : nullptr, m_surge.get());
+                             m_buildings.ok() ? &m_buildings : nullptr, m_surge.get(),
+                             m_weirs.get());
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
@@ -274,13 +285,23 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     if (!m_inflow->empty()) {
         m_inflow->set_fluxes(m_flux, m_state, m_time, time_end, static_cast<double>(dt));
     }
+    // The law of a weir takes the place of the flux of its faces, before the
+    // outflow limit, which acts on it as on the others.
+    if (m_weirs) {
+        m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
+    }
     limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip);
     m_balance->add_outflow(m_flux, dt_weight);
+    if (m_weirs) { m_weirs->add_volume(m_flux, dt_weight); }
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
                                         m_in.dry_depth, skip);
     } else {
         compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
+    }
+    if (m_weirs) {
+        m_weirs->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
+                                m_in.order);
     }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip);
 }

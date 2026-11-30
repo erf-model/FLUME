@@ -13,6 +13,7 @@
 #include "FLUME_Stage.H"
 #include "FLUME_Surge.H"
 #include "FLUME_WaterBalance.H"
+#include "FLUME_Weirs.H"
 
 #include <AMReX_Array.H>
 #include <AMReX_BoxArray.H>
@@ -217,6 +218,9 @@ private:
     //! The wind and the air pressure of a surge (flume.surge.*), or null;
     //! declared before m_sources, which may hold a reference to it
     std::unique_ptr<Surge> m_surge;
+    //! The weirs (flume.weirs.*), or null; declared before m_sources, which
+    //! hold references to it
+    std::unique_ptr<Weirs> m_weirs;
     //! The bed plus the height of water the air pressure equals
     //! (add_pressure_head), with the ghost layers of the bed: what the
     //! explicit stage takes as the bed under a pressure gradient. Not

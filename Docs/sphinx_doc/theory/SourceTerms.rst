@@ -7,7 +7,10 @@ source is a class with a name and one step of :math:`\Delta t`
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
 storm-drain inlets, pumps, evaporation, the wind stress (:ref:`sec:Surge`), then
-Manning friction. They act on a dry domain too.
+Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
+is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
+the pumps; they only hold its two columns of the water balance, and the
+weir itself acts on the fluxes of each stage.
 
 The bed-slope term is not one of these sources: it is part of each explicit
 stage (:ref:`sec:HydrostaticReconstruction`).

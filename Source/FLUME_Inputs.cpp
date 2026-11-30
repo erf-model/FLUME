@@ -1066,6 +1066,110 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // weirs.names and weirs.<name>.*: two points inside the domain (on its
+    // edge too) that share x or y, a crest elevation and a discharge
+    // coefficient. Nothing has a default.
+    if (pp.contains("weirs.names")) {
+        std::vector<std::string> names;
+        pp.getarr("weirs.names", names);
+        for (const auto& name : names) {
+            const bool ok_name = !name.empty()
+                && std::all_of(name.begin(), name.end(), [] (char c) {
+                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+                   });
+            if (!ok_name) {
+                amrex::Abort("flume.weirs.names: a name may hold only letters, digits and _; "
+                             "it is \"" + name + "\"");
+            }
+            // Names that differ only in case are two weirs: a weir writes no
+            // file of its own.
+            for (const auto& f : in.weirs) {
+                if (f.name == name) { amrex::Abort("flume.weirs.names lists " + name + " twice"); }
+            }
+            // weir_<name>_lo and weir_<name>_hi are the two sources of weir
+            // <name>.
+            for (const std::string tail : {"_lo", "_hi"}) {
+                if (name.size() >= tail.size()
+                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                    amrex::Abort("flume.weirs.names: a name must not end in _lo or _hi (the"
+                                 " sources weir_<name>_lo and weir_<name>_hi hold the two sides"
+                                 " of weir <name>); it is \"" + name + "\"");
+                }
+            }
+            WeirSpec w;
+            w.name = name;
+            const std::string key = "weirs." + name + ".";
+            bool complete = true;
+            // A point inside the domain, in x and y.
+            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
+                for (int dd = 0; dd < 2; ++dd) {
+                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
+                        std::string msg = "flume." + k + " must be inside the domain: from ";
+                        msg += all_digits(in.prob_lo[dd]);
+                        msg += " to ";
+                        msg += all_digits(in.prob_hi[dd]);
+                        msg += " in ";
+                        msg += dir_name[dd];
+                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
+                        msg += all_digits(xy[dd]);
+                        amrex::Abort(msg);
+                    }
+                }
+            };
+            const bool has_start = query_finite_pair(pp, key + "start", w.start);
+            if (has_start) {
+                inside(key + "start", w.start);
+            } else {
+                defer("flume.weirs.names lists " + name + ", which needs flume." + key
+                      + "start (x y of one end of the weir, m)");
+                complete = false;
+            }
+            const bool has_end = query_finite_pair(pp, key + "end", w.end);
+            if (has_end) {
+                inside(key + "end", w.end);
+            } else {
+                defer("flume.weirs.names lists " + name + ", which needs flume." + key
+                      + "end (x y of the other end of the weir, m)");
+                complete = false;
+            }
+            if (has_start && has_end) {
+                const bool same_x = w.start[0] == w.end[0];
+                const bool same_y = w.start[1] == w.end[1];
+                if (same_x && same_y) {
+                    amrex::Abort("flume." + key + "start and flume." + key + "end are the same"
+                                 " point, (" + all_digits(w.start[0]) + ", "
+                                 + all_digits(w.start[1]) + "): a weir has a length");
+                }
+                if (!same_x && !same_y) {
+                    amrex::Abort("flume." + key + "start and flume." + key + "end must share x"
+                                 " or y: a weir runs along the cell faces, along x or along y;"
+                                 " they are (" + all_digits(w.start[0]) + ", "
+                                 + all_digits(w.start[1]) + ") and (" + all_digits(w.end[0])
+                                 + ", " + all_digits(w.end[1]) + ")");
+                }
+            }
+            if (!query_finite(pp, key + "crest", w.crest)) {
+                defer("flume.weirs.names lists " + name + ", which needs flume." + key
+                      + "crest (the elevation of the crest, m)");
+                complete = false;
+            }
+            if (query_finite(pp, key + "discharge_coefficient", w.coefficient)) {
+                if (!(w.coefficient > amrex::Real(0.0))
+                    || static_cast<double>(w.coefficient) > weir_coefficient_max) {
+                    amrex::Abort("flume." + key + "discharge_coefficient must be above 0 and at"
+                                 " most " + all_digits(weir_coefficient_max) + "; it is "
+                                 + all_digits(w.coefficient));
+                }
+            } else {
+                defer("flume.weirs.names lists " + name + ", which needs flume." + key
+                      + "discharge_coefficient (above 0, at most "
+                      + all_digits(weir_coefficient_max) + ")");
+                complete = false;
+            }
+            if (complete) { in.weirs.push_back(w); }
+        }
+    }
+
     // friction.manning: optional, one finite real >= 0
     query_finite(pp, "friction.manning", in.friction_manning);
     if (!(in.friction_manning >= amrex::Real(0.0))) {

@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Check a run of the weir tests (Tests/Weirs/README.md).
+
+    check_weirs.py <prefix> step --name NAME --crest Z --coefficient C
+                   [--direction x|y] [--line L] [--rows T0 T1] [--expect-q Q]
+                   [--expect-limit none|half] [--dry-depth D]
+    check_weirs.py <prefix> stream --crest Z --coefficient C [--expect-q Q]
+    check_weirs.py <prefix> rest [--moved NAME...]
+    check_weirs.py <prefix> drain --name NAME --crest Z --coefficient C --rows T0 T1
+                   [--rtol R]
+    check_weirs.py <prefix> volumes --lo V1 --hi V2 [--column NAME=V...] [--rtol R]
+                   [--overshoot F]
+
+A weir lies on the grid line L (default 8) across the direction given
+(default x): between the cells L - 1 (the low side) and L. T0 to T1 are the
+cells along the line that hold a face of the weir (default all). The cells of
+one side of the line are one basin. In every mode the columns weir_NAME_lo
+and weir_NAME_hi of water_balance.txt must sum to 0 on every line, to
+round-off, and no depth is below 0.
+
+The law, per metre of crest, with H the higher and T the lower of the two
+surfaces over the crest (g = 9.81 m/s2):
+
+    y = max(T, 2 H / 3),   q = C y sqrt(2 g (H - y))   (0 when H <= 0 and
+    when the cell of the higher surface is no deeper than --dry-depth,
+    default 1e-6 m),
+    q <= (H - T) dx / (2 dt).
+
+step: the plotfile at step 1 of a run at first order that starts with still
+water, against the law evaluated here from the plotfile at step 0, within
+1e-12 (1e-5 in single precision). The cell on the higher side of each face
+has lost q dt / dx, the other has gained it, every other cell is as it was,
+no cell holds a discharge, and the columns of the weir hold -+ the volume.
+dt is the time of the plotfile. With --expect-q the discharge of the law at
+the first face, before the limits, must be the value given within 1e-6 of
+it: a number worked out by hand from the formula of the one case. With
+--expect-limit the limit that acts at the first face must be the one given.
+
+stream: the plotfile at step 1 of inputs_stream with a weir on the line
+x = 16 m: water 1 m deep with the velocity (1, 0.5) m/s on the low side and
+2 m deep with (-0.5, 0.25) m/s on the high side. The weir passes q from the
+high side to the low side. With u2, v2 the velocity of the high side:
+
+    column 16:  h = 2 - dt (2 u2 + q),   velocity (u2, v2) as before,
+    column 15:  h = 1 + dt (u1 + q),     discharges u1 + dt (u1 u1 + q u2)
+                                         and v1 + dt (u1 v1 + q v2):
+
+the water over the weir carries the velocity of the side it leaves, and the
+pressure of one side does not act on the other.
+
+rest: every plotfile holds the depths of the first one and no discharge,
+within 1e-12 of the largest depth (1e-5 in single precision), and the weir
+columns stay within that of 0 times the area, except those of --moved, which
+only have to cancel.
+
+drain: the basin on the low side drains over the weir NAME into the basin on
+the high side, whose level stays under the crest plus 2/3 of the head:
+q = C (2/3)^(3/2) sqrt(g) H^(3/2), so with b the length of the weir and A
+the area of the low-side basin
+
+    dH/dt = -k H^(3/2),   k = C b (2/3)^(3/2) sqrt(g) / A,
+    H(t) = (H(0)^(-1/2) + k t / 2)^(-2).
+
+Every plotfile after the first is checked, with H from the mean level of
+the basin, within R (default 0.01) of H(0). The weir reads the level of the
+cells beside it, which is under the mean level by the drawdown of its own
+water (README.md), so the agreement is not to round-off.
+
+volumes: the water of the two basins in the last plotfile and the last
+value of the columns weir_NAME_hi against the values given, within R (1e-12
+in double precision, 1e-5 in single) of the water of the run; and the
+surface of the basin that starts higher is not under the other in any
+plotfile by more than --overshoot of the first level difference (default
+1e-3; mean levels: the water that arrives keeps moving, so the mean levels
+pass each other a little before they settle).
+
+Exit status 0 when every check holds.
+"""
+
+import argparse
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import check_plotfile as cp  # noqa: E402
+
+G = 9.81
+
+
+def plotfiles(prefix):
+    runs = sorted(p for p in Path(".").glob(prefix + "[0-9]*") if p.is_dir())
+    if not runs:
+        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path('.').resolve()}")
+    return runs
+
+
+class Plot:
+    """One plotfile: time, cells {(i, j): values}, field indices."""
+
+    def __init__(self, plotfile):
+        head = cp.read_header(plotfile / "Header")
+        _, fabs = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
+        self.cells, self.real_size = cp.read_cell_data(plotfile / "Level_0", fabs)
+        if head["dx"][:2] != [1.0, 1.0]:
+            sys.exit(f"FAIL: {plotfile}: the checks want cells of 1 m")
+        self.name = plotfile
+        self.time = head["time"]
+        names = head["vars"]
+        self.h, self.qx, self.qy, self.z = (names.index(n) for n in (
+            "depth", "discharge_x", "discharge_y", "bed_elevation"))
+        for (i, j), v in sorted(self.cells.items()):
+            if not v[self.h] >= 0.0:
+                sys.exit(f"FAIL: {plotfile}: depth {v[self.h]!r} in cell ({i}, {j})")
+
+    def sides(self, direction, line):
+        """Water (m3), area (m2) and mean bed (m) of the low and the high side."""
+        out = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        for (i, j), v in sorted(self.cells.items()):
+            n = i if direction == "x" else j
+            s = out[0 if n < line else 1]
+            s[0] += v[self.h]
+            s[1] += 1.0
+            s[2] += v[self.z]
+        for s in out:
+            s[2] /= s[1]
+        return out
+
+
+def balance():
+    """The columns of water_balance.txt: {name: [values]}."""
+    names = None
+    rows = []
+    for line in Path("water_balance.txt").read_text().splitlines():
+        if line.startswith("# step"):
+            names = line[2:].split()
+        elif line and not line.startswith("#"):
+            rows.append([float(x) for x in line.split()])
+    if names is None or not rows:
+        sys.exit("FAIL: water_balance.txt has no column line or no values")
+    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
+
+
+def close(what, got, want, tol):
+    ok = abs(got - want) <= tol
+    print(f"{'ok  ' if ok else 'FAIL'} {what}: {got!r}, expected {want!r} within {tol:.3g}")
+    return ok
+
+
+def columns_cancel(log, real_size, scale):
+    """The two columns of every weir sum to 0 on every line."""
+    los = sorted(c for c in log if c.startswith("weir_") and c.endswith("_lo"))
+    if not los:
+        print("FAIL water_balance.txt has no column weir_NAME_lo")
+        return False
+    ok = True
+    for c in los:
+        other = c[:-2] + "hi"
+        if other not in log:
+            print(f"FAIL water_balance.txt has no column {other}")
+            return False
+        tol = (1e-13 if real_size == 8 else 1e-4) * scale
+        worst = max(abs(a + b) for a, b in zip(log[c], log[other]))
+        ok &= close(f"largest |{c} + {other}|, m3", worst, 0.0, tol)
+    return ok
+
+
+def law(head, tail, coefficient):
+    if not head > 0.0 or not tail < head:
+        return 0.0
+    y = max(tail, 2.0 * head / 3.0)
+    return coefficient * y * math.sqrt(2.0 * G * (head - y))
+
+
+def limited(q, head, tail, dt):
+    """The discharge after the limits of a step, and the name of the one that acts."""
+    if not q > 0.0:
+        return 0.0, "none"
+    half = 0.5 * (head - tail) / dt
+    return (q, "none") if q <= half else (half, "half")
+
+
+def check_step(a):
+    runs = plotfiles(a.prefix)
+    if len(runs) != 2:
+        sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
+    p0, p1 = Plot(runs[0]), Plot(runs[1])
+    dt = p1.time
+    if not dt > 0.0:
+        sys.exit(f"FAIL: {runs[1]}: time {dt!r}")
+    rtol = 1e-12 if p1.real_size == 8 else 1e-5
+    nt = max(c[1 if a.direction == "x" else 0] for c in p0.cells) + 1
+    t0, t1 = a.rows if a.rows else (0, nt - 1)
+
+    def cell(n, t):
+        return (n, t) if a.direction == "x" else (t, n)
+
+    change = {}
+    volume = 0.0
+    ok = True
+    for t in range(t0, t1 + 1):
+        lo, hi = cell(a.line - 1, t), cell(a.line, t)
+        vl, vh = p0.cells[lo], p0.cells[hi]
+        head_lo = vl[p0.h] - (a.crest - vl[p0.z])
+        head_hi = vh[p0.h] - (a.crest - vh[p0.z])
+        head, tail = max(head_lo, head_hi), min(head_lo, head_hi)
+        up = vl if head_lo > head_hi else vh
+        q_law = law(head, tail, a.coefficient) if up[p0.h] > a.dry_depth else 0.0
+        q, limit = limited(q_law, head, tail, dt)
+        if t == t0:
+            print(f"step {dt!r} s, head {head!r} m, tail water {tail!r} m, law {q_law!r} m2/s,"
+                  f" after the limits {q!r} m2/s (limit: {limit})")
+            if a.expect_q is not None:
+                ok &= close("discharge of the law, m2/s", q_law, a.expect_q,
+                            1e-6 * abs(a.expect_q))
+            if a.expect_limit is not None and limit != a.expect_limit:
+                print(f"FAIL the limit that acts is {limit}; the test is for {a.expect_limit}")
+                ok = False
+        sign = 1.0 if head_lo > head_hi else -1.0  # towards higher coordinates
+        change[lo] = -sign * q * dt
+        change[hi] = sign * q * dt
+        volume += sign * q * dt
+    worst = [0.0, 0.0]
+    for c, v in sorted(p1.cells.items()):
+        h0 = p0.cells[c][p0.h]
+        if c in change:
+            ok &= close(f"depth of cell {c}, m", v[p1.h], h0 + change[c], rtol * 3.0)
+        else:
+            worst[0] = max(worst[0], abs(v[p1.h] - h0))
+        worst[1] = max(worst[1], abs(v[p1.qx]), abs(v[p1.qy]))
+    ok &= close("largest change of depth in the other cells, m", worst[0], 0.0, rtol * 3.0)
+    ok &= close("largest discharge, m2/s", worst[1], 0.0, rtol * 30.0)
+    log = balance()
+    ok &= columns_cancel(log, p1.real_size, len(p1.cells))
+    col = f"weir_{a.name}_hi"
+    if col not in log:
+        print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
+        return False
+    ok &= close(col + ", m3", log[col][-1], volume, rtol * 3.0 * max(1.0, abs(volume)))
+    return ok
+
+
+def check_stream(a):
+    runs = plotfiles(a.prefix)
+    if len(runs) != 2:
+        sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
+    p = Plot(runs[1])
+    dt = p.time
+    rtol = 1e-12 if p.real_size == 8 else 1e-5
+    u1, v1, u2, v2 = 1.0, 0.5, -0.5, 0.25
+    q = law(2.0 - a.crest, 1.0 - a.crest, a.coefficient)
+    ok = True
+    if a.expect_q is not None:
+        ok &= close("discharge of the law, m2/s", q, a.expect_q, 1e-6 * abs(a.expect_q))
+    if limited(q, 2.0 - a.crest, 1.0 - a.crest, dt)[1] != "none" or not q > 0.0:
+        sys.exit(f"FAIL: the check wants a discharge the limits leave alone; q is {q!r}")
+    print(f"step {dt!r} s, discharge {q!r} m2/s")
+    h_hi = 2.0 - dt * (2.0 * u2 + q)
+    h_lo = 1.0 + dt * (u1 + q)
+    tol = rtol * 6.0
+    for j in range(8):
+        w = p.cells[(16, j)]
+        ok &= close(f"depth of cell (16, {j}), m", w[p.h], h_hi, tol)
+        ok &= close("its discharge in x, m2/s", w[p.qx], u2 * h_hi, tol)
+        ok &= close("its discharge in y, m2/s", w[p.qy], v2 * h_hi, tol)
+        w = p.cells[(15, j)]
+        ok &= close(f"depth of cell (15, {j}), m", w[p.h], h_lo, tol)
+        ok &= close("its discharge in x, m2/s", w[p.qx], u1 + dt * (u1 * u1 + q * u2), tol)
+        ok &= close("its discharge in y, m2/s", w[p.qy], v1 + dt * (u1 * v1 + q * v2), tol)
+    log = balance()
+    ok &= columns_cancel(log, p.real_size, len(p.cells))
+    ok &= close("weir_w_hi, m3", log["weir_w_hi"][-1], -q * 8.0 * dt, tol)
+    return ok
+
+
+def check_rest(a):
+    runs = plotfiles(a.prefix)
+    if len(runs) < 2:
+        sys.exit(f"FAIL: {len(runs)} plotfile(s); the check wants at least 2")
+    p0 = Plot(runs[0])
+    scale = max(v[p0.h] for v in p0.cells.values())
+    tol = (1e-12 if p0.real_size == 8 else 1e-5) * scale
+    ok = True
+    for run in runs[1:]:
+        p = Plot(run)
+        dh = max(abs(v[p.h] - p0.cells[c][p0.h]) for c, v in p.cells.items())
+        dq = max(max(abs(v[p.qx]), abs(v[p.qy])) for v in p.cells.values())
+        ok &= close(f"largest change of depth at {p.time:.6g} s, m", dh, 0.0, tol)
+        ok &= close(f"largest discharge at {p.time:.6g} s, m2/s", dq, 0.0, tol)
+    log = balance()
+    ok &= columns_cancel(log, p0.real_size, len(p0.cells))
+    for c in sorted(log):
+        if c.startswith("weir_") and c.endswith("_hi") and c[5:-3] not in a.moved:
+            worst = max(abs(x) for x in log[c])
+            ok &= close(f"largest |{c}|, m3", worst, 0.0, tol * len(p0.cells))
+    return ok
+
+
+def check_drain(a):
+    rtol = a.rtol if a.rtol is not None else 0.01
+    runs = plotfiles(a.prefix)
+    if len(runs) < 4:
+        sys.exit(f"FAIL: {len(runs)} plotfiles; the check wants at least 4")
+    width = a.rows[1] - a.rows[0] + 1
+    ok = True
+    worst = 0.0
+    h0 = k = v0 = None
+    real_size = 8
+    for run in runs:
+        p = Plot(run)
+        real_size = p.real_size
+        (w_lo, a_lo, z_lo), (w_hi, a_hi, z_hi) = p.sides(a.direction, a.line)
+        head = z_lo + w_lo / a_lo - a.crest
+        tail = z_hi + w_hi / a_hi - a.crest
+        if h0 is None:
+            h0, v0 = head, w_lo + w_hi
+            k = a.coefficient * width * (2.0 / 3.0) ** 1.5 * math.sqrt(G) / a_lo
+            continue
+        want = (h0 ** -0.5 + 0.5 * k * p.time) ** -2
+        worst = max(worst, abs(head - want) / h0)
+        ok &= close(f"head over the crest at {p.time:.6g} s, m", head, want, rtol * h0)
+        if not tail < 2.0 * head / 3.0:
+            print(f"FAIL at {p.time:.6g} s the tail water drowns the weir: not the case"
+                  " of the check")
+            ok = False
+        ok &= close(f"water of the two basins at {p.time:.6g} s, m3", w_lo + w_hi, v0,
+                    (1e-12 if real_size == 8 else 1e-4) * v0)
+    print(f"largest error of the head: {worst:.3e} of its first value")
+    log = balance()
+    ok &= columns_cancel(log, real_size, v0)
+    # What the weir counts is what the low-side basin has lost.
+    col = f"weir_{a.name}_hi"
+    lost = Plot(runs[0]).sides(a.direction, a.line)[0][0] \
+        - Plot(runs[-1]).sides(a.direction, a.line)[0][0]
+    ok &= close(col + ", m3", log[col][-1], lost, (1e-12 if real_size == 8 else 1e-4) * v0)
+    return ok
+
+
+def check_volumes(a):
+    runs = plotfiles(a.prefix)
+    first = None
+    ok = True
+    for run in runs:
+        p = Plot(run)
+        (w_lo, a_lo, z_lo), (w_hi, a_hi, z_hi) = p.sides(a.direction, a.line)
+        diff = (z_lo + w_lo / a_lo) - (z_hi + w_hi / a_hi)
+        if first is None:
+            first = diff
+        elif diff * first < -a.overshoot * first * first:
+            print(f"FAIL at {p.time:.6g} s the level difference is {diff!r} m; it started"
+                  f" at {first!r} m: the surfaces have passed each other by more than"
+                  f" {a.overshoot} of it")
+            ok = False
+    rtol = a.rtol if a.rtol is not None else (1e-12 if p.real_size == 8 else 1e-5)
+    tol = rtol * (w_lo + w_hi)
+    ok &= close("water of the low side, m3", w_lo, a.lo, tol)
+    ok &= close("water of the high side, m3", w_hi, a.hi, tol)
+    log = balance()
+    ok &= columns_cancel(log, p.real_size, w_lo + w_hi)
+    for item in a.column:
+        name, value = item.split("=")
+        col = f"weir_{name}_hi"
+        if col not in log:
+            print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
+            return False
+        ok &= close(col + ", m3", log[col][-1], float(value), tol)
+    return ok
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("prefix")
+    sub = p.add_subparsers(dest="mode", required=True)
+
+    def line(s):
+        s.add_argument("--direction", choices=("x", "y"), default="x")
+        s.add_argument("--line", type=int, default=8)
+
+    s = sub.add_parser("step")
+    line(s)
+    s.add_argument("--name", required=True)
+    s.add_argument("--crest", type=float, required=True)
+    s.add_argument("--coefficient", type=float, required=True)
+    s.add_argument("--rows", type=int, nargs=2)
+    s.add_argument("--expect-q", type=float)
+    s.add_argument("--expect-limit", choices=("none", "half"))
+    s.add_argument("--dry-depth", type=float, default=1e-6)
+    s = sub.add_parser("stream")
+    s.add_argument("--crest", type=float, required=True)
+    s.add_argument("--coefficient", type=float, required=True)
+    s.add_argument("--expect-q", type=float)
+    s = sub.add_parser("rest")
+    s.add_argument("--moved", nargs="*", default=[])
+    s = sub.add_parser("drain")
+    line(s)
+    s.add_argument("--name", required=True)
+    s.add_argument("--crest", type=float, required=True)
+    s.add_argument("--coefficient", type=float, required=True)
+    s.add_argument("--rows", type=int, nargs=2, required=True)
+    s.add_argument("--rtol", type=float)
+    s = sub.add_parser("volumes")
+    line(s)
+    s.add_argument("--lo", type=float, required=True)
+    s.add_argument("--hi", type=float, required=True)
+    s.add_argument("--column", nargs="*", default=[])
+    s.add_argument("--rtol", type=float)
+    s.add_argument("--overshoot", type=float, default=1e-3)
+    a = p.parse_args()
+    ok = {"step": check_step, "stream": check_stream, "rest": check_rest,
+          "drain": check_drain, "volumes": check_volumes}[a.mode](a)
+    if not ok:
+        sys.exit("FAIL")
+    print("PASS")
+
+
+if __name__ == "__main__":
+    main()

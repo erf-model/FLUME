@@ -817,6 +817,57 @@ Two pumps may share a cell.
 The keys of a pump are required, or allowed, for each name in
 ``flume.pumps.names``; a key for a name not listed is unknown.
 
+Weirs
+-----
+
+The model is in :ref:`sec:Weirs`. Each weir is a line of cell faces along
+x or along y, between two cells of the domain. Water crosses it only over
+its crest, at the discharge of the weir law. The run stops when a weir lies
+on the edge of the domain, holds no cell face, shares a face with another
+weir, has a building cell (``flume.buildings.file``) beside it or has its
+crest below the bed of a cell beside it, and when weirs are given with a
+gradient of the air pressure (``flume.surge.*``). Two weirs may cross.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.weirs.names``
+     - strings
+     - none
+     - Names of the weirs, each of letters, digits and ``_``, none twice
+       and none that ends in ``_lo`` or ``_hi``. The water-balance columns
+       of each are ``weir_<name>_lo`` and ``weir_<name>_hi``.
+   * - ``flume.weirs.<name>.start``
+     - 2 reals
+     - required
+     - x and y of one end of the weir, m, finite, inside the domain or on
+       its edge. It shares x or y with ``end``, and is not the same point.
+       The weir lies on the grid line nearest to the shared coordinate, on
+       the faces of the cells whose centre is between the two ends.
+   * - ``flume.weirs.<name>.end``
+     - 2 reals
+     - required
+     - x and y of the other end, m, finite, inside the domain or on its
+       edge.
+   * - ``flume.weirs.<name>.crest``
+     - real
+     - required
+     - Elevation of the crest, m, finite, at or above the bed of every
+       cell beside the weir.
+   * - ``flume.weirs.<name>.discharge_coefficient``
+     - real
+     - required
+     - Discharge coefficient :math:`C` of the weir law, above 0 and at
+       most 1.5. 1 is the broad crest without losses.
+
+The keys of a weir are required for each name in ``flume.weirs.names``; a
+key for a name not listed is unknown.
+
 Initial state
 -------------
 

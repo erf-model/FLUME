@@ -42,7 +42,11 @@ which is zero in exact arithmetic.
   column ``pumped_<name>``, from the depth its intake cell has lost, and
   with an outlet column ``returned_<name>``, from the depth its outlet
   cell has gained (:ref:`sec:Pumps`). The two are equal to round-off, so a
-  pump with an outlet leaves the stored water as it is.
+  pump with an outlet leaves the stored water as it is. Each weir, columns
+  ``weir_<name>_lo`` and ``weir_<name>_hi``, counts the volume that crosses
+  its faces from the mass flux the update uses, after the outflow limit,
+  as :math:`Q_m` below; the two columns are that volume with the two
+  signs, so they add nothing to the stored water (:ref:`sec:Weirs`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

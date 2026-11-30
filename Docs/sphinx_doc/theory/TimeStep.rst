@@ -85,6 +85,10 @@ only removes water and adds nothing to the bound. A pump moves water that
 is there and brings none: while no cell is wet its rate is left out, so a
 dry domain behaves as it does without the pump (:ref:`sec:DryDomain`).
 
+A weir (:ref:`sec:Weirs`) adds nothing to the bound: its discharge in a
+stage is limited to half the level difference of its two cells, and the
+outflow limit of the scheme acts on it as on every flux.
+
 With rain from ERF's microphysics (``flume.rain.type = microphysics``,
 :ref:`sec:InsideERF`), the precipitation :math:`D` of an ERF step from
 :math:`T_0` to :math:`T_1` is a depth on each cell, held at the constant
