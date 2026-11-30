@@ -36,11 +36,13 @@ jobs:
   # The two gcc rows also build EPA SWMM (FLUME_WITH_SWMM=ON,
   # Submodules/SWMM) and run its toolkit test (label swmm); flume does not
   # link it. The clang row keeps the default configuration (SWMM off).
+  # Time limits per row: the Release rows take about 15 min. The Debug row
+  # ran 1308 of 1394 tests in 44 min on Nov 30 and needs more than 45.
   # ---------------------------------------------------------------------
   cpu:
     name: CPU ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,14 +51,17 @@ jobs:
             compiler: gcc
             build_type: Release
             flags: "-DFLUME_WITH_SWMM=ON"
+            timeout: 45
           - name: clang Release
             compiler: clang
             build_type: Release
             flags: ""
+            timeout: 45
           - name: gcc Debug with AMReX testing
             compiler: gcc
             build_type: Debug
             flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
+            timeout: 90
 
     steps:
       - name: Checkout
