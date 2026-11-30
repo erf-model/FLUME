@@ -42,6 +42,83 @@ raster_cell (const Raster& r, std::size_t m)
            + " and south edge at y = " + all_digits(r.y0 + j * r.dy);
 }
 
+// The kernels of SurgeField are free functions: nvcc does not accept a
+// device lambda in a constructor or in a private member function.
+
+//! The largest size of the stress (x, y) of any valid cell of `mf`, on this
+//! rank.
+double
+max_stress (const amrex::MultiFab& mf)
+{
+    const auto& a = mf.const_arrays();
+    const auto r = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpMax>{},
+                                    amrex::TypeList<amrex::Real>{}, mf, amrex::IntVect(0),
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
+            -> amrex::GpuTuple<amrex::Real>
+        {
+            return {std::hypot(a[b](i, j, kk, 0), a[b](i, j, kk, 1))};
+        });
+    return static_cast<double>(r);
+}
+
+//! The lowest and highest head of the valid cells of `mf`, and the largest
+//! rise from a cell to the next in x and in y, on this rank. `mf` needs one
+//! filled ghost layer; ihi and jhi are the high cells of the domain.
+amrex::Array<double, 4>
+head_range_and_rise (const amrex::MultiFab& mf, int ihi, int jhi)
+{
+    const auto& a = mf.const_arrays();
+    const auto r = amrex::ParReduce(
+        amrex::TypeList<amrex::ReduceOpMin, amrex::ReduceOpMax, amrex::ReduceOpMax,
+                        amrex::ReduceOpMax>{},
+        amrex::TypeList<amrex::Real, amrex::Real, amrex::Real, amrex::Real>{}, mf,
+        amrex::IntVect(0),
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
+            -> amrex::GpuTuple<amrex::Real, amrex::Real, amrex::Real, amrex::Real>
+        {
+            const auto& h = a[b];
+            // Not across the high side: that neighbour is a ghost
+            // cell, across a periodic seam or outside the domain.
+            const amrex::Real rx = (i < ihi) ? std::abs(h(i + 1, j, kk) - h(i, j, kk))
+                                             : amrex::Real(0.0);
+            const amrex::Real ry = (j < jhi) ? std::abs(h(i, j + 1, kk) - h(i, j, kk))
+                                             : amrex::Real(0.0);
+            return {h(i, j, kk), h(i, j, kk), rx, ry};
+        });
+    return {{static_cast<double>(amrex::get<0>(r)), static_cast<double>(amrex::get<1>(r)),
+             static_cast<double>(amrex::get<2>(r)), static_cast<double>(amrex::get<3>(r))}};
+}
+
+//! dst = c |W| W of the wind W (x, y) of `uv`, in every valid cell.
+void
+stress_of_wind (amrex::MultiFab& dst, const amrex::MultiFab& uv, amrex::Real c)
+{
+    const auto& w = uv.const_arrays();
+    const auto& d = dst.arrays();
+    amrex::ParallelFor(dst,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
+        {
+            const amrex::Real wx = w[b](i, j, kk, 0);
+            const amrex::Real wy = w[b](i, j, kk, 1);
+            const amrex::Real speed = std::hypot(wx, wy);
+            d[b](i, j, kk, 0) = c * speed * wx;
+            d[b](i, j, kk, 1) = c * speed * wy;
+        });
+}
+
+//! dst += a src, components 0 to nc - 1, in every valid cell.
+void
+add_scaled (amrex::MultiFab& dst, const amrex::MultiFab& src, amrex::Real a, int nc)
+{
+    const auto& s = src.const_arrays();
+    const auto& d = dst.arrays();
+    amrex::ParallelFor(dst, amrex::IntVect(0), nc,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk, int n) noexcept
+        {
+            d[b](i, j, kk, n) += a * s[b](i, j, kk, n);
+        });
+}
+
 } // namespace
 
 std::vector<std::pair<int, double>>
@@ -94,41 +171,15 @@ SurgeField::SurgeField (Kind kind, const Inputs& in, const amrex::Geometry& geom
     const int jhi = domain.bigEnd(1);
     for (int k = 0; k < size(); ++k) {
         load(k, tmp);
-        const auto& a = tmp.const_arrays();
         if (m_kind == Kind::wind) {
             // The stress is c |W| W, so |W| = sqrt(|stress| / c).
-            const auto r = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpMax>{},
-                                            amrex::TypeList<amrex::Real>{}, tmp, amrex::IntVect(0),
-                [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
-                    -> amrex::GpuTuple<amrex::Real>
-                {
-                    return {std::hypot(a[b](i, j, kk, 0), a[b](i, j, kk, 1))};
-                });
-            double s = static_cast<double>(r);
+            double s = max_stress(tmp);
             amrex::ParallelDescriptor::ReduceRealMax(s);
             m_max[static_cast<std::size_t>(k)] = s;
             m_speed_max = std::max(m_speed_max, std::sqrt(s / m_stress_factor));
         } else {
             tmp.FillBoundary(m_geom.periodicity());
-            const auto r = amrex::ParReduce(
-                amrex::TypeList<amrex::ReduceOpMin, amrex::ReduceOpMax, amrex::ReduceOpMax,
-                                amrex::ReduceOpMax>{},
-                amrex::TypeList<amrex::Real, amrex::Real, amrex::Real, amrex::Real>{}, tmp,
-                amrex::IntVect(0),
-                [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
-                    -> amrex::GpuTuple<amrex::Real, amrex::Real, amrex::Real, amrex::Real>
-                {
-                    const auto& h = a[b];
-                    // Not across the high side: that neighbour is a ghost
-                    // cell, across a periodic seam or outside the domain.
-                    const amrex::Real rx = (i < ihi) ? std::abs(h(i + 1, j, kk) - h(i, j, kk))
-                                                     : amrex::Real(0.0);
-                    const amrex::Real ry = (j < jhi) ? std::abs(h(i, j + 1, kk) - h(i, j, kk))
-                                                     : amrex::Real(0.0);
-                    return {h(i, j, kk), h(i, j, kk), rx, ry};
-                });
-            double v[4] = {static_cast<double>(amrex::get<0>(r)), static_cast<double>(amrex::get<1>(r)),
-                           static_cast<double>(amrex::get<2>(r)), static_cast<double>(amrex::get<3>(r))};
+            amrex::Array<double, 4> v = head_range_and_rise(tmp, ihi, jhi);
             amrex::ParallelDescriptor::ReduceRealMin(v[0]);
             amrex::ParallelDescriptor::ReduceRealMax(&v[1], 3);
             m_p_range[0] = std::min(m_p_range[0], surge_reference_pressure + v[0] / m_head_factor);
@@ -194,18 +245,7 @@ SurgeField::load (int k, amrex::MultiFab& dst) const
     }
     if (m_kind == Kind::wind) {
         // The stress of each cell, as Surge computes that of a table.
-        const auto c = static_cast<amrex::Real>(m_stress_factor);
-        const auto& w = uv.const_arrays();
-        const auto& d = dst.arrays();
-        amrex::ParallelFor(dst,
-            [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk) noexcept
-            {
-                const amrex::Real wx = w[b](i, j, kk, 0);
-                const amrex::Real wy = w[b](i, j, kk, 1);
-                const amrex::Real speed = std::hypot(wx, wy);
-                d[b](i, j, kk, 0) = c * speed * wx;
-                d[b](i, j, kk, 1) = c * speed * wy;
-            });
+        stress_of_wind(dst, uv, static_cast<amrex::Real>(m_stress_factor));
         // `uv` goes out of scope.
         amrex::Gpu::streamSynchronize();
     }
@@ -249,14 +289,7 @@ SurgeField::accumulate (amrex::MultiFab& dst, const std::vector<std::pair<int, d
             load(k, *once);
             mf = once.get();
         }
-        const auto& src = mf->const_arrays();
-        const auto& d = dst.arrays();
-        const auto a = static_cast<amrex::Real>(wk);
-        amrex::ParallelFor(dst, amrex::IntVect(0), nc,
-            [=] AMREX_GPU_DEVICE (int b, int i, int j, int kk, int n) noexcept
-            {
-                d[b](i, j, kk, n) += a * src[b](i, j, kk, n);
-            });
+        add_scaled(dst, *mf, static_cast<amrex::Real>(wk), nc);
         // `once` is overwritten by the next frame: finish with it first.
         amrex::Gpu::streamSynchronize();
     }
