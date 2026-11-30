@@ -535,7 +535,7 @@ Flood::step_to (const std::optional<double>& target)
     // drainage network): the earlier of it and the target.
     std::optional<double> land = target;
     for (auto& s : m_sources) {
-        const std::optional<double> t = s->start_step(m_time);
+        const std::optional<double> t = s->start_step(m_time, m_state, m_bed);
         if (t.has_value() && (!land.has_value() || *t < *land)) { land = t; }
     }
     bool lands = false;

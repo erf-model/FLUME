@@ -678,12 +678,137 @@ change in those shows only where it changes SWMM's times or overflows in
 the replay. A restart with a ``flume.stop_time`` after the end of the SWMM
 run stops at once.
 
+**Exchange by head.** With ``flume.sewer.exchange = head`` (dynamic wave
+routing only), water also moves by the difference of levels between the
+network and the surface:
+
+* Each outfall in the nodes file takes the level of its cell as its stage.
+  At the start of each SWMM step, FLUME sets it as a fixed stage
+  (``swmm_setValue(swmm_NODE_HEAD)``) to
+
+  .. math::
+
+     \eta_o = z_o + h_o ,
+
+  with :math:`z_o` the bed and :math:`h_o` the depth of the outfall's cell
+  at time :math:`T`. SWMM then treats it as any fixed-stage outfall. The
+  invert of such an outfall must not lie below the bed of its cell (within
+  10\ :sup:`-6` m, as SWMM keeps elevations in feet); the run stops if it
+  does, since a dry cell would then give the outfall a stage above its
+  water.
+* After the step, the cell gains the net flow of the outfall's links,
+
+  .. math::
+
+     Q_x = \sum_{l} s_l \, Q_l ,
+
+  where :math:`Q_l` is the flow of link :math:`l` at the end of the step
+  (m\ :sup:`3`/s), :math:`s_l = +1` for a link whose ``To`` node in the
+  ``.inp`` is the outfall and :math:`-1` for one whose ``From`` node is.
+  :math:`Q_x < 0` takes water from the cell into the network. It is
+  returned over the surface steps as the overflow is, and the cell gains
+  :math:`(Q_\mathrm{ov} + Q_x) \Delta T`. The :math:`Q_x` of a SWMM step is
+  applied over the surface steps of that same interval. A cell that holds
+  less than it must give gives what it holds, and the rest waits for the
+  next steps.
+* An inlet drains its cell no lower than the head :math:`H` of its node at
+  :math:`T`: the depth it leaves is at least :math:`H - z_s`, with
+  :math:`z_s` the bed of the inlet cell, when :math:`H > z_s`. An inlet under
+  a full node takes nothing, and the water stays on the street. No inlet
+  may drain into an outfall.
+
+**Manholes.** A manhole that can lose its lid, or an inlet whose grate can
+pass water back to the street, is a link of the ``.inp`` from its junction
+to an outfall at the rim, listed in the cell of the junction
+(:ref:`sec:SewerFiles`). An ``ORIFICE`` of type ``BOTTOM`` gives
+
+* ``Offset``: the rim less the junction invert (m);
+* ``Qcoeff``: the discharge coefficient :math:`C_i`;
+* ``XSECTIONS``: ``CIRCULAR`` with the diameter :math:`D_M` of the opening
+  (m), so :math:`A_M = \pi D_M^2/4`.
+
+SWMM's orifice (``link.c``) then passes
+
+.. math::
+
+   Q = C_i A_M \sqrt{2 g \, \Delta H} , \qquad
+   \Delta H = H_\mathrm{up} - \max(H_\mathrm{down}, z_\mathrm{rim}) ,
+
+from the higher head to the lower, when
+:math:`\Delta H \ge (C_i/0.414)(D_M/4)`, and a weir law below it, with
+SWMM's Villemonte correction when the lower side is above the crest, where
+
+* :math:`H_\mathrm{up}` and :math:`H_\mathrm{down}` are the higher and the
+  lower of the junction head :math:`H` and the outfall stage
+  :math:`\eta_o` (m);
+* :math:`z_\mathrm{rim}` is the crest of the orifice, the junction invert
+  plus ``Offset`` (m);
+* :math:`g` is gravity (m/s\ :sup:`2`).
+
+**Why an orifice.** This is the orifice law of Chen et al. (2007), Eq. 5,
+and of Rubinato et al. (2017), Eqs. 3 and 4, for flow out of a surcharged
+manhole and back. Chen et al. give no values of the coefficient. For a
+circular manhole of 0.240 m at 1:6 scale, Rubinato et al. (2017) give
+:math:`C_i` = 0.167 (0.160 to 0.174) for flow out of the manhole; these are
+slopes of lines fitted with an intercept, and the ratio of flow to
+:math:`A_M \sqrt{2g\Delta H}` in their data is 0.05 to 0.10. Rubinato et al.
+(2022) give 0.062 to 0.074 point by point for the same manhole under five
+street layouts. The coefficient belongs to the ``.inp``, and FLUME has no
+coefficient of its own. The test case uses 0.167.
+
+**Step size.** The exchange is explicit over a SWMM step :math:`\Delta T`.
+With :math:`k = dQ/d\Delta H` the slope of the orifice law and
+:math:`A_c` the area of the cell, a step with :math:`k \Delta T / A_c > 1`
+moves more than the difference of levels and overshoots. A cell can also
+be asked for more than it holds when
+:math:`C_i A_M \sqrt{2 g h} \, \Delta T > A_c h`; FLUME then gives what it
+holds and the rest waits, as above. Both are avoided with a shorter
+``ROUTING_STEP``. For a cell of 1 m\ :sup:`2`, :math:`k \Delta T / A_c`
+reaches 1 at about 0.8 s for :math:`C_i` = 0.167 and :math:`D_M` = 0.6 m,
+and at about 0.2 s for :math:`C_i` = 0.6 and :math:`D_M` = 1.0 m.
+
+**Cells.** With head, nodes may share a cell: a junction and the outfall of
+its manhole sit in one cell. Their water is added to the cell once per
+surface step.
+
+**Log.** Per SWMM step, ``sewer_exchange.txt`` in the run directory lists,
+for each node of the nodes file, its head, the level and bed of its cell and
+:math:`Q_x` (0 for a junction), then the level of each coupled inlet cell.
+The run prints the net volume out of the outfalls onto their cells; it is
+part of ``sewer_return``, and SWMM books it as outfall outflow (below 0:
+inflow). It also prints the volume not yet added to the node cells at the
+end of the run (below 0: taken by an outfall from a cell that did not hold
+it, and waiting for the next steps).
+
+**Restart.** The checkpoint keeps :math:`Q_x`, the inlet limits, the
+volume waiting and the net volume. A restart keeps the exchange of its run:
+it stops if ``flume.sewer.exchange`` differs from the run that wrote the
+checkpoint. After SWMM is replayed, each outfall's :math:`Q_x` is compared
+with the stored one, and the run stops if they differ. A restart in the
+same directory keeps the lines of the log before its time; one in a new
+directory starts a new log.
+
+**SWMM's continuity error.** SWMM's continuity error with head can be large
+in two cases, as in SWMM run alone on the same ``.inp``:
+
+* A surcharged junction's storage (``MIN_SURFAREA`` times its depth) is used
+  in its dynamics but not booked as volume. The error grows with
+  ``MIN_SURFAREA``.
+* An empty pipe that fills from both ends.
+
+``SURCHARGE_METHOD SLOT`` in ``[OPTIONS]`` reduced the error of the test
+case from 9.3 to 2.9 %. FLUME's own water balance is not affected: the
+volumes it gives to SWMM and takes back are the ones it books.
+
 **Limits.**
 
-* Water flows only from the surface into the network at the inlets, and
-  back at the node cells when a node overflows. A node under pressure does
-  not push water out of an inlet, and an outfall does not see the water
-  over it (an exchange that depends on the head is planned).
+* With ``exchange = overflow`` (the default), water flows only from the
+  surface into the network at the inlets, and back at the node cells when a
+  node overflows. A node under pressure does not push water out of an
+  inlet, and an outfall does not see the water over it. With
+  ``exchange = head``, the exchange uses the levels at the start of each
+  SWMM step: a cell that rises within the step is drained by its inlets to
+  the head of that start.
 * The network needs CMS flow units and ``ALLOW_PONDING NO``: a node that
   ponds would hold the water FLUME returns. SWMM's own street inlets
   (``[INLET_USAGE]``) are not allowed, since FLUME's inlets already take

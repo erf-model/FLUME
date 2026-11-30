@@ -113,6 +113,13 @@ public:
     //! rank).
     [[nodiscard]] const std::vector<Cell>& cells () const { return m_cells; }
 
+    //! The depth, m, below which the drainage network lets no inlet cell of
+    //! a node drain (flume.sewer.exchange = head, FLUME_Sewer.H): the head
+    //! of its node less the bed of the cell. head_limit() makes the field on
+    //! its first call, with no limit in any cell (the lowest amrex::Real);
+    //! without that call the inlets drain as they would with no network.
+    amrex::MultiFab& head_limit ();
+
 private:
     amrex::MultiFab m_weir;     //!< a = C_w P / (dx dy), 1/(m^(1/2) s); 0 without an inlet
     amrex::MultiFab m_orifice;  //!< b = C_o A sqrt(2 g) / (dx dy), m^(1/2)/s
@@ -134,6 +141,8 @@ private:
     //! then P:A:C_w:C_o or approach_flow:A:k:alpha.
     std::vector<std::string> m_words;
     std::vector<Cell> m_cells;  //!< the inlet cells and their entries of in.drains
+    //! head_limit(); not defined until then
+    amrex::MultiFab m_limit;
 };
 
 /**
@@ -196,19 +205,32 @@ approach_depth_after (double h0, double c, double p, double tau) noexcept
 //! `weir` is above 0 drains for `dt` (drain_depth_after), and the depth
 //! removed is added to `drained` (rounding carried in `drained_carry`). The
 //! ghost cells of `state` are not read.
+//! With `limit` not null (Drains::head_limit), a cell drains to no less
+//! than its value, and never gains water.
 void apply_drains (amrex::MultiFab& state, const amrex::MultiFab& weir,
                    const amrex::MultiFab& orifice, amrex::MultiFab& drained,
-                   amrex::MultiFab& drained_carry, amrex::Real dry_depth, amrex::Real dt);
+                   amrex::MultiFab& drained_carry, amrex::Real dry_depth, amrex::Real dt,
+                   const amrex::MultiFab* limit = nullptr);
 
 //! The same for the approach_flow inlets: each cell where `rate` is above 0
 //! and the depth above `dry_depth` drains for `dt` at the speed it has
 //! (approach_depth_after, with c = rate u^(1 + exponent) and
 //! p = -exponent / 2). A cell at or below `dry_depth` holds no discharge
-//! and is left.
+//! and is left. `limit` as for apply_drains.
 void apply_approach_drains (amrex::MultiFab& state, const amrex::MultiFab& rate,
                             const amrex::MultiFab& exponent, amrex::MultiFab& drained,
                             amrex::MultiFab& drained_carry, amrex::Real dry_depth,
-                            amrex::Real dt);
+                            amrex::Real dt, const amrex::MultiFab* limit = nullptr);
+
+//! The depth after a step of an inlet that would leave `h1` of the depth
+//! `w`, when the cell must not drain below `floor`: in [h1, w]. In double
+//! precision.
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
+limited_depth (double w, double h1, double floor) noexcept
+{
+    const double r = (floor > h1) ? floor : h1;
+    return (r < w) ? r : w;
+}
 
 /**
  * Read a list of inlet locations (flume.drains.<name>.file, `key` in the

@@ -110,11 +110,17 @@ public:
     virtual void read_checkpoint (const CheckpointReader& /*chk*/) {}
 
     //! Called by Flood::step_to at the start of every step, at `time`,
-    //! before the time step is chosen. A source may return a time the step
-    //! must not pass and lands on when it reaches it (the end of the step of
-    //! the drainage network, FLUME_Sewer.H); none by default, so a run
-    //! without such a source takes the same steps. Collective.
-    virtual std::optional<double> start_step (double /*time*/) { return std::nullopt; }
+    //! before the time step is chosen, with the state and the bed elevation
+    //! at that time (read only). A source may return a time the step must
+    //! not pass and lands on when it reaches it (the end of the step of the
+    //! drainage network, FLUME_Sewer.H); none by default, so a run without
+    //! such a source takes the same steps. Collective.
+    virtual std::optional<double> start_step (double /*time*/,
+                                              const amrex::MultiFab& /*state*/,
+                                              const amrex::MultiFab& /*bed*/)
+    {
+        return std::nullopt;
+    }
 
     //! Called once by Flood::finish, at the end of the run. Collective.
     virtual void finish_run () {}

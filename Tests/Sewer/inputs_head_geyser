@@ -1,0 +1,25 @@
+# A junction that surcharges onto its cell, coupled by head
+# (Tests/Sewer/README.md): 32 x 32 cells of 1 m in boxes of 16, walls on all
+# four sides, flat bed at 0, still water 0.2 m deep, no rain, 600 s. SWMM's
+# own inflow into J1 of head_geyser.inp (cell (24, 24)) rises to 0.3 m3/s;
+# its pipe is too small, and water leaves J1 by head onto its cell. The inlet
+# in cell (8, 8) drains into J1 while J1 stands below its rim, and not while
+# J1 stands above the level of the inlet cell. The tests give
+# flume.sewer.inp_file and flume.sewer.nodes_file with their paths.
+flume.n_cell        = 32 32
+flume.prob_hi       = 32.0 32.0
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000
+flume.log_int       = 10
+flume.stop_time     = 600.0
+
+flume.init.surface_elevation = 0.2
+
+flume.drains.names           = grate
+flume.drains.grate.location  = 8.5 8.5
+flume.drains.grate.perimeter = 2.0
+flume.drains.grate.area      = 0.1
+flume.drains.grate.node      = J1
+
+flume.sewer.exchange = head

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -36,6 +37,9 @@ extern "C" {
 extern double NewRoutingTime;
 extern double TotalDuration;
 extern int AllowPonding;
+// The flow routing of the .inp (FLOW_ROUTING): DW, 4, is dynamic wave
+// (enums.h: NO_ROUTING, SF, KW, EKW, DW).
+extern int RouteModel;
 }
 
 namespace flume {
@@ -46,6 +50,8 @@ namespace {
 //! FLOW_TOL, cfs: an external inflow below it is zeroed (routing.c).
 constexpr double swmm_cms_per_cfs = 0.02832;
 constexpr double swmm_flow_tol = 0.00001;
+//! SWMM's code of dynamic-wave routing (RouteModel).
+constexpr int swmm_dynwave = 4;
 
 void
 bcast_string (std::string& s, int io)
@@ -128,6 +134,46 @@ inlet_usage_line (const std::string& path)
         if (in_section) { return no; }
     }
     return 0;
+}
+
+//! The links of the .inp with the nodes they run from and to as the file
+//! gives them: SWMM turns a conduit of adverse slope round under dynamic
+//! wave (link.c, conduit_reverse), and the toolkit then gives the flow in
+//! the direction of the file but the nodes the other way round. Sections
+//! [CONDUITS], [PUMPS], [ORIFICES], [WEIRS] and [OUTLETS]: name, from, to.
+struct InpLink
+{
+    std::string name;
+    std::string from;
+    std::string to;
+};
+
+std::vector<InpLink>
+inp_links (const std::string& path)
+{
+    std::vector<InpLink> links;
+    std::ifstream f(path);
+    std::string line;
+    bool in_section = false;
+    while (std::getline(f, line)) {
+        const std::size_t semi = line.find(';');
+        if (semi != std::string::npos) { line.erase(semi); }
+        std::istringstream in(line);
+        std::vector<std::string> tok;
+        std::string t;
+        while (in >> t) { tok.push_back(t); }
+        if (tok.empty()) { continue; }
+        if (tok[0][0] == '[') {
+            std::string head = tok[0];
+            std::transform(head.begin(), head.end(), head.begin(),
+                           [] (unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+            in_section = head == "[CONDUITS]" || head == "[PUMPS]" || head == "[ORIFICES]"
+                         || head == "[WEIRS]" || head == "[OUTLETS]";
+            continue;
+        }
+        if (in_section && tok.size() >= 3) { links.push_back({tok[0], tok[1], tok[2]}); }
+    }
+    return links;
 }
 
 //! Parse the nodes file on the I/O rank: names, x and y. Returns the message
@@ -249,10 +295,13 @@ gather (const amrex::MultiFab& a, int comp, const std::map<int, std::vector<Sewe
 
 //! Set the depth of the cell of each pick of this rank's boxes to
 //! h[slot]; the discharge is not changed (the water enters with no
-//! momentum). Picks with set[slot] == 0 are left as they are.
+//! momentum). Picks with set[slot] == 0 are left as they are. A cell that
+//! loses water to at or below `dry` (when it is not below 0) holds no
+//! discharge, as at a pump intake.
 void
 scatter_depth (amrex::MultiFab& state, const std::map<int, std::vector<Sewer::Pick>>& bins,
-               const std::vector<amrex::Real>& h, const std::vector<char>& set)
+               const std::vector<amrex::Real>& h, const std::vector<char>& set,
+               amrex::Real dry)
 {
     for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
         const auto bin = bins.find(mfi.index());
@@ -274,10 +323,74 @@ scatter_depth (amrex::MultiFab& state, const std::map<int, std::vector<Sewer::Pi
         const auto& s = state.array(mfi);
         amrex::ParallelFor(static_cast<long>(host.size()), [=] AMREX_GPU_DEVICE (long m) noexcept
         {
+            const amrex::Real h_old = s(p[m].i, p[m].j, 0, State::h);
             s(p[m].i, p[m].j, 0, State::h) = v[m];
+            if (!(dry < amrex::Real(0.0)) && v[m] < h_old && v[m] <= dry) {
+                s(p[m].i, p[m].j, 0, State::hu) = amrex::Real(0.0);
+                s(p[m].i, p[m].j, 0, State::hv) = amrex::Real(0.0);
+            }
         });
         // Before `picks` and `vals` go out of scope.
         amrex::Gpu::streamSynchronize();
+    }
+}
+
+//! Set component `comp` of `a` in the cell of each pick of this rank's boxes
+//! to v[slot].
+void
+scatter_values (amrex::MultiFab& a, int comp, const std::map<int, std::vector<Sewer::Pick>>& bins,
+                const std::vector<double>& v)
+{
+    for (amrex::MFIter mfi(a); mfi.isValid(); ++mfi) {
+        const auto bin = bins.find(mfi.index());
+        if (bin == bins.end()) { continue; }
+        const std::vector<Sewer::Pick>& host = bin->second;
+        std::vector<amrex::Real> val(host.size());
+        for (std::size_t m = 0; m < host.size(); ++m) {
+            val[m] = static_cast<amrex::Real>(v[static_cast<std::size_t>(host[m].slot)]);
+        }
+        amrex::Gpu::DeviceVector<Sewer::Pick> picks(host.size());
+        amrex::Gpu::copy(amrex::Gpu::hostToDevice, host.begin(), host.end(), picks.begin());
+        amrex::Gpu::DeviceVector<amrex::Real> vals(val.size());
+        amrex::Gpu::copy(amrex::Gpu::hostToDevice, val.begin(), val.end(), vals.begin());
+        const Sewer::Pick* const p = picks.data();
+        const amrex::Real* const w = vals.data();
+        const auto& arr = a.array(mfi);
+        amrex::ParallelFor(static_cast<long>(host.size()), [=] AMREX_GPU_DEVICE (long m) noexcept
+        {
+            arr(p[m].i, p[m].j, 0, comp) = w[m];
+        });
+        // Before `picks` and `vals` go out of scope.
+        amrex::Gpu::streamSynchronize();
+    }
+}
+
+//! h + z and z of the cell of each pick, summed to the I/O rank (one value
+//! per cell, from the rank that holds it: exact). Collective.
+void
+levels (const amrex::MultiFab& state, const amrex::MultiFab& bed,
+        const std::map<int, std::vector<Sewer::Pick>>& bins, std::size_t n,
+        std::vector<double>& eta, std::vector<double>& z)
+{
+    std::vector<double> hz(2 * n, 0.0);
+    std::vector<double> h(n, 0.0);
+    std::vector<double> b(n, 0.0);
+    gather(state, State::h, bins, h);
+    gather(bed, 0, bins, b);
+    for (std::size_t s = 0; s < n; ++s) {
+        hz[s] = h[s];
+        hz[n + s] = b[s];
+    }
+    if (!hz.empty()) {
+        amrex::ParallelReduce::Sum(hz.data(), static_cast<int>(hz.size()),
+                                   amrex::ParallelDescriptor::IOProcessorNumber(),
+                                   amrex::ParallelContext::CommunicatorSub());
+    }
+    eta.assign(n, 0.0);
+    z.assign(n, 0.0);
+    for (std::size_t s = 0; s < n; ++s) {
+        eta[s] = hz[s] + hz[n + s];
+        z[s] = hz[n + s];
     }
 }
 
@@ -293,11 +406,14 @@ sum_all (std::vector<double>& v)
 } // namespace
 
 Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-              const amrex::DistributionMapping& dm, const Drains& drains,
+              const amrex::DistributionMapping& dm, Drains& drains,
               const amrex::MultiFab* buildings)
     : m_drained(&drains.drained()), m_drained_carry(&drains.drained_carry()),
-      m_inp(in.sewer_inp_file), m_stop_time(in.stop_time), m_area(cell_area(geom))
+      m_inp(in.sewer_inp_file), m_stop_time(in.stop_time), m_area(cell_area(geom)),
+      m_head(in.sewer_exchange == SewerExchange::head), m_dry_depth(in.dry_depth),
+      m_nodes_path(in.sewer_nodes_file)
 {
+    if (m_head) { m_drains = &drains; }
     const bool io = amrex::ParallelDescriptor::IOProcessor();
     const int io_rank = amrex::ParallelDescriptor::IOProcessorNumber();
 
@@ -306,7 +422,9 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     std::vector<double> y;
     {
         std::string error;
-        if (io) { error = parse_nodes(in.sewer_nodes_file, geom, m_names, x, y); }
+        if (io) {
+            error = parse_nodes(in.sewer_nodes_file, geom, m_names, x, y);
+        }
         abort_if(error);
         long long n = static_cast<long long>(m_names.size());
         amrex::ParallelDescriptor::Bcast(&n, 1, io_rank);
@@ -320,20 +438,25 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     const std::size_t nn = m_names.size();
 
-    // The node cells: one node per cell, none in a building cell.
+    // The node cells: one node per cell (with head, several nodes may share
+    // a cell, and the first of them returns the water of all), none in a
+    // building cell.
     std::map<std::pair<int, int>, std::size_t> at;
     m_owned.assign(nn, 0);
+    m_cell_first.assign(nn, -1);
     for (std::size_t j = 0; j < nn; ++j) {
         const amrex::IntVect iv = gauge_cell({static_cast<amrex::Real>(x[j]),
                                               static_cast<amrex::Real>(y[j])}, geom);
         const auto it = at.find({iv[0], iv[1]});
-        if (it != at.end()) {
+        if (it != at.end() && m_head) {
+            m_cell_first[j] = static_cast<int>(it->second);
+        } else if (it != at.end()) {
             amrex::Abort("flume.sewer.nodes_file (" + in.sewer_nodes_file + "): nodes "
                          + m_names[it->second] + " and " + m_names[j] + " are both in cell ("
                          + std::to_string(iv[0]) + ", " + std::to_string(iv[1])
                          + "): a cell holds one node");
         }
-        at[{iv[0], iv[1]}] = j;
+        at.emplace(std::make_pair(iv[0], iv[1]), j);
         m_cell.push_back(iv);
         bool here = false;
         bin_cell(ba, dm, iv, static_cast<int>(j), m_node_bins, here);
@@ -415,6 +538,45 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                     }
                     m_index.push_back(k);
                 }
+                // With head: dynamic wave (the only routing that takes an
+                // outfall stage into the network), no inlet into an outfall;
+                // then the links of each outfall.
+                if (m_head && error.empty() && RouteModel != swmm_dynwave) {
+                    error = "flume.sewer.exchange = head needs FLOW_ROUTING DYNWAVE in " + key
+                            + ": under another routing the stage of an outfall does not reach"
+                              " back into the network";
+                }
+                if (m_head) { m_outfall.assign(nn, 0); }
+                for (std::size_t j = 0; j < nn && m_head && error.empty(); ++j) {
+                    m_outfall[j] = static_cast<int>(swmm_getValue(swmm_NODE_TYPE, m_index[j]))
+                                           == swmm_OUTFALL
+                                       ? 1 : 0;
+                }
+                for (std::size_t g = 0; g < in.drains.size() && m_head && error.empty(); ++g) {
+                    const int node = node_of_group[g];
+                    if (node >= 0 && m_outfall[static_cast<std::size_t>(node)] != 0) {
+                        error = "flume.drains." + in.drains[g].name + ".node is "
+                                + in.drains[g].node + ", an outfall: with flume.sewer.exchange"
+                                  " = head an outfall takes the level of its cell, and an inlet"
+                                  " drains into a junction";
+                    }
+                }
+                if (m_head && error.empty()) {
+                    const std::vector<InpLink> links = inp_links(m_inp);
+                    for (std::size_t j = 0; j < nn; ++j) {
+                        if (m_outfall[j] == 0) { continue; }
+                        std::vector<std::pair<int, int>> mine;
+                        for (const InpLink& l : links) {
+                            const int to = swmm_getIndex(swmm_NODE, l.to.c_str());
+                            const int from = swmm_getIndex(swmm_NODE, l.from.c_str());
+                            const int link = swmm_getIndex(swmm_LINK, l.name.c_str());
+                            if (link < 0) { continue; }
+                            if (to == m_index[j]) { mine.emplace_back(link, 1); }
+                            if (from == m_index[j]) { mine.emplace_back(link, -1); }
+                        }
+                        m_outfall_links.push_back(std::move(mine));
+                    }
+                }
                 bool started = false;
                 if (error.empty()) {
                     code = swmm_start(1);
@@ -457,14 +619,41 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     m_returned.assign(nn, 0.0);
     m_returned_carry.assign(nn, 0.0);
     m_given.assign(nn, 0.0);
+    m_q_x.assign(nn, 0.0);
+    if (m_head) {
+        std::vector<double> buf(nn, 0.0);
+        if (io) {
+            for (std::size_t j = 0; j < nn; ++j) { buf[j] = static_cast<double>(m_outfall[j]); }
+        }
+        amrex::ParallelDescriptor::Bcast(buf.data(), buf.size(), io_rank);
+        m_outfall.assign(nn, 0);
+        for (std::size_t j = 0; j < nn; ++j) {
+            m_outfall[j] = buf[j] != 0.0 ? 1 : 0;
+            if (m_outfall[j] != 0) { m_outfalls.push_back(static_cast<int>(j)); }
+        }
+        // No limit until the first SWMM step sets one.
+        m_limit.assign(m_slot_node.size(),
+                       static_cast<double>(std::numeric_limits<amrex::Real>::lowest()));
+        m_drains->head_limit();
+        m_words.insert(m_words.begin() + 1, "exchange:head");
+    }
 
     amrex::Print() << "FLUME: drainage network " << m_inp << " (EPA SWMM 5.2): " << nn
                    << " node(s) on the surface, " << m_slot_node.size()
                    << " coupled inlet cell(s), routing step " << m_route_step
                    << " s, run of " << m_duration << " s\n";
     for (std::size_t j = 0; j < nn; ++j) {
-        amrex::Print() << "FLUME: sewer node " << m_names[j] << " in cell (" << m_cell[j][0]
-                       << ", " << m_cell[j][1] << "), " << inlets_of[j] << " inlet cell(s)\n";
+        std::ostringstream msg;
+        msg << "FLUME: sewer node " << m_names[j] << " in cell (" << m_cell[j][0] << ", "
+            << m_cell[j][1] << "), " << inlets_of[j] << " inlet cell(s)";
+        if (m_head && m_outfall[j] != 0) {
+            msg << ", an outfall: its stage is the level of its cell";
+        }
+        amrex::Print() << msg.str() << "\n";
+    }
+    if (m_head) {
+        amrex::Print() << "FLUME: drainage network: exchange by head (outfall stages, inlets"
+                          " limited by the node head); per SWMM step to sewer_exchange.txt\n";
     }
     if (subcatchments > 0) {
         amrex::Print() << "FLUME: the network has " << subcatchments
@@ -509,15 +698,32 @@ Sewer::captured () const
 }
 
 void
-Sewer::take_step (double time)
+Sewer::take_step (double time, const amrex::MultiFab& state, const amrex::MultiFab& bed)
 {
     const std::vector<double> c = captured();
     const std::size_t nn = m_names.size();
-    // The end of the step, whether it ends the run, then the overflow rates.
-    std::vector<double> buf(nn + 2, 0.0);
+    const std::size_t ns = m_slot_node.size();
+    const std::size_t no = m_outfalls.size();
+    // With head, the levels of the node cells and the beds of the coupled
+    // inlet cells on the I/O rank.
+    std::vector<double> eta_n;
+    std::vector<double> z_n;
+    std::vector<double> eta_s;
+    std::vector<double> z_s;
+    if (m_head) {
+        levels(state, bed, m_node_bins, nn, eta_n, z_n);
+        levels(state, bed, m_inlet_bins, ns, eta_s, z_s);
+    }
+    // The end of the step, whether it ends the run, the overflow rates, then
+    // with head the outfall flows and the limit of each inlet cell.
+    const std::size_t len = m_head ? 2 + 2 * nn + ns : 2 + nn;
+    std::vector<double> buf(len, 0.0);
     std::string error;
     if (amrex::ParallelDescriptor::IOProcessor()) {
         std::vector<double> q(nn, 0.0);
+        std::vector<double> q_x(nn, 0.0);  // with head: out of each outfall onto its cell
+        std::vector<double> head(nn, 0.0);
+        std::vector<double> stage(no, 0.0);
         for (std::size_t j = 0; j < nn; ++j) {
             // The water taken and not yet given, over the routing step of the
             // .inp: no SWMM step is longer (a variable step is at most it, the
@@ -531,11 +737,47 @@ Sewer::take_step (double time)
             q[j] = qj;
             swmm_setValue(swmm_NODE_LATFLOW, m_index[j], qj);
         }
+        if (m_head) {
+            for (std::size_t j = 0; j < nn; ++j) {
+                head[j] = swmm_getValue(swmm_NODE_HEAD, m_index[j]);
+            }
+            // Each outfall takes the level of its cell as its stage. Its
+            // invert must not lie below the bed of its cell: over a dry cell
+            // SWMM would see water above the invert and draw it from a cell
+            // that holds none.
+            for (std::size_t o = 0; o < no && error.empty(); ++o) {
+                const auto j = static_cast<std::size_t>(m_outfalls[o]);
+                const double invert = swmm_getValue(swmm_NODE_ELEV, m_index[j]);
+                // (1e-6 m: SWMM keeps elevations in feet, so an invert given at
+                // the bed may come back a rounding below it.)
+                if (invert < z_n[j] - 1e-6) {
+                    error = "flume.sewer.nodes_file (" + m_nodes_path + "): outfall " + m_names[j]
+                            + " has its invert at " + all_digits(invert)
+                            + " m, below the bed of its cell, " + all_digits(z_n[j])
+                            + " m; with flume.sewer.exchange = head an outfall on the surface"
+                              " must not lie below the bed of its cell";
+                }
+            }
+            for (std::size_t o = 0; o < no && error.empty(); ++o) {
+                const auto j = static_cast<std::size_t>(m_outfalls[o]);
+                stage[o] = eta_n[j];
+                swmm_setValue(swmm_NODE_HEAD, m_index[j], stage[o]);
+            }
+            // An inlet cell drains no lower than the head of its node.
+            for (std::size_t s = 0; s < ns; ++s) {
+                const auto j = static_cast<std::size_t>(m_slot_node[s]);
+                double floor = static_cast<double>(std::numeric_limits<amrex::Real>::lowest());
+                if (head[j] > z_s[s]) { floor = head[j] - z_s[s]; }
+                buf[2 + 2 * nn + s] = floor;
+            }
+        }
         const double before = NewRoutingTime;
         double elapsed = 0.0;
-        const int code = swmm_step(&elapsed);
+        const int code = error.empty() ? swmm_step(&elapsed) : 0;
         const double after = NewRoutingTime;
-        if (code != 0) {
+        if (!error.empty()) {
+            // An outfall below the bed of its cell: SWMM does not step.
+        } else if (code != 0) {
             error = "flume.sewer.inp_file (" + m_inp + "): " + swmm_message(code)
                     + " at time " + all_digits(time) + " s";
         } else if (!(after > before)) {
@@ -549,6 +791,21 @@ Sewer::take_step (double time)
                 // Never above 0 but by rounding: SWMM's step is at most dT_route.
                 m_ahead = std::max(m_ahead, m_given[j] - c[j]);
                 buf[j + 2] = swmm_getValue(swmm_NODE_OVERFLOW, m_index[j]);
+            }
+            // The net flow of each outfall's links into it, at the end of
+            // the step (as the overflow): its cell gains it. A manhole
+            // ORIFICE from a junction to an outfall at its rim carries the
+            // flow between the network and the surface by head.
+            for (std::size_t o = 0; o < no; ++o) {
+                double in_flow = 0.0;
+                for (const auto& [link, sign] : m_outfall_links[o]) {
+                    in_flow += static_cast<double>(sign) * swmm_getValue(swmm_LINK_FLOW, link);
+                }
+                q_x[static_cast<std::size_t>(m_outfalls[o])] = in_flow;
+                m_outfall_net += in_flow * dt;
+            }
+            if (m_head) {
+                for (std::size_t j = 0; j < nn; ++j) { buf[2 + nn + j] = q_x[j]; }
             }
             // The overflow of the nodes that are not on the surface: SWMM books
             // it as flooding, and it leaves the model.
@@ -564,6 +821,41 @@ Sewer::take_step (double time)
             buf[1] = (after >= TotalDuration) ? 1.0 : 0.0;
             m_history.push_back(after);
             m_history.insert(m_history.end(), q.begin(), q.end());
+            m_history.insert(m_history.end(), stage.begin(), stage.end());
+            if (m_head) {
+                // One line per SWMM step: its start, then per node the head
+                // at the start, the level and bed of its cell, and the rate
+                // its cell gains (below 0: loses) over the step; then the
+                // level of each coupled inlet cell at the start.
+                std::ofstream log("sewer_exchange.txt",
+                                  m_log_started ? std::ios::app : std::ios::trunc);
+                log << std::setprecision(std::numeric_limits<double>::max_digits10);
+                if (!m_log_started) {
+                    log << "# FLUME drainage network, flume.sewer.exchange = head: per SWMM"
+                           " step its start time, s, then per node the head at the start, m,"
+                           " the level and the bed of its cell, m, and the net flow out of its"
+                           " links onto the cell over the step (outfalls only, 0 otherwise),"
+                           " m3/s, then per coupled inlet cell its level at the start, m\n# time";
+                    for (const auto& n : m_names) {
+                        log << " head_" << n << " level_" << n << " bed_" << n << " q_" << n;
+                    }
+                    for (std::size_t s = 0; s < ns; ++s) {
+                        log << " inlet" << s << "_" << m_names[static_cast<std::size_t>(m_slot_node[s])];
+                    }
+                    log << "\n";
+                    m_log_started = true;
+                }
+                log << time;
+                for (std::size_t j = 0; j < nn; ++j) {
+                    log << " " << head[j] << " " << eta_n[j] << " " << z_n[j] << " " << q_x[j];
+                }
+                for (std::size_t s = 0; s < ns; ++s) { log << " " << eta_s[s]; }
+                log << "\n";
+                if (!log.good()) {
+                    error = "FLUME: sewer_exchange.txt cannot be written at time "
+                            + all_digits(time) + " s";
+                }
+            }
         }
     }
     abort_if(error);
@@ -576,9 +868,21 @@ Sewer::take_step (double time)
     ++m_steps;
     for (std::size_t j = 0; j < nn; ++j) {
         m_q_out[j] = buf[j + 2];
+        if (m_head) { m_q_x[j] = buf[2 + nn + j]; }
         // The rest of the last step is returned by its last surface step.
-        m_owed[j] = (m_owned[j] != 0) ? m_q_out[j] * m_dt_prev : 0.0;
+        const double r = m_head ? m_q_out[j] + m_q_x[j] : m_q_out[j];
+        m_owed[j] = (m_owned[j] != 0) ? r * m_dt_prev : 0.0;
     }
+    if (m_head) {
+        for (std::size_t s = 0; s < ns; ++s) { m_limit[s] = buf[2 + 2 * nn + s]; }
+        set_head_limit();
+    }
+}
+
+void
+Sewer::set_head_limit ()
+{
+    scatter_values(m_drains->head_limit(), 0, m_inlet_bins, m_limit);
 }
 
 void
@@ -594,7 +898,7 @@ Sewer::check_stop_time () const
 }
 
 std::optional<double>
-Sewer::start_step (double time)
+Sewer::start_step (double time, const amrex::MultiFab& state, const amrex::MultiFab& bed)
 {
     if (!m_started) {
         m_started = true;
@@ -619,7 +923,7 @@ Sewer::start_step (double time)
                      + all_digits(m_next) + " s, and the run goes on: set a later END_DATE and"
                        " END_TIME in the .inp, or an earlier flume.stop_time");
     }
-    take_step(time);
+    take_step(time, state, bed);
     return m_next;
 }
 
@@ -629,7 +933,7 @@ Sewer::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt
     const std::size_t nn = m_names.size();
     bool any = false;
     for (std::size_t j = 0; j < nn; ++j) {
-        any = any || (m_owned[j] != 0 && (m_owed[j] > 0.0 || m_carry[j] != 0.0));
+        any = any || (m_owned[j] != 0 && (m_owed[j] != 0.0 || m_carry[j] != 0.0));
     }
     if (!any) { return; }
     std::vector<double> h(nn, 0.0);
@@ -638,21 +942,54 @@ Sewer::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt
     const bool last = !(ctx.time_end < m_next);
     std::vector<amrex::Real> h_new(nn, amrex::Real(0.0));
     std::vector<char> set(nn, 0);
+    // The depth each node adds to its cell; with head, two nodes in one cell
+    // add theirs through the first (one write per cell).
+    std::vector<double> add(nn, 0.0);
     for (std::size_t j = 0; j < nn; ++j) {
         if (m_owned[j] == 0) { continue; }
-        double v = last ? m_owed[j]
-                        : std::min(m_owed[j], m_q_out[j] * (ctx.time_end - ctx.time));
-        if (!(v > 0.0)) { v = 0.0; }
-        m_owed[j] = last ? 0.0 : m_owed[j] - v;
-        // The depth to add, with what the last steps rounded away; a negative
-        // rest waits while the cell holds less (as at a pump outlet).
-        const double y = ((v > 0.0) ? v / m_area : 0.0) + m_carry[j];
+        double y = 0.0;
+        if (!m_head) {
+            double v = last ? m_owed[j]
+                            : std::min(m_owed[j], m_q_out[j] * (ctx.time_end - ctx.time));
+            if (!(v > 0.0)) { v = 0.0; }
+            m_owed[j] = last ? 0.0 : m_owed[j] - v;
+            // The depth to add, with what the last steps rounded away; a
+            // negative rest waits while the cell holds less (as at a pump
+            // outlet).
+            y = ((v > 0.0) ? v / m_area : 0.0) + m_carry[j];
+        } else {
+            // With head the volume of a step may be below 0 (an outfall that
+            // takes water back into the network): its share of this step,
+            // of the sign of what is left.
+            const double part = (m_q_out[j] + m_q_x[j]) * (ctx.time_end - ctx.time);
+            double v = m_owed[j];
+            if (!last) {
+                v = (m_owed[j] >= 0.0) ? std::min(m_owed[j], std::max(part, 0.0))
+                                       : std::max(m_owed[j], std::min(part, 0.0));
+            }
+            m_owed[j] = last ? 0.0 : m_owed[j] - v;
+            y = v / m_area + m_carry[j];
+        }
+        if (m_head && m_cell_first[j] >= 0) {
+            add[static_cast<std::size_t>(m_cell_first[j])] += y;
+            m_carry[j] = 0.0;
+        } else {
+            add[j] += y;
+        }
+    }
+    for (std::size_t j = 0; j < nn; ++j) {
+        if (m_owned[j] == 0 || (m_head && m_cell_first[j] >= 0)) { continue; }
+        const double y = add[j];
         if (y == 0.0) { continue; }
         const auto h_old = static_cast<amrex::Real>(h[j]);
-        const amrex::Real h_up = h_old + static_cast<amrex::Real>(y);
+        amrex::Real h_up = h_old + static_cast<amrex::Real>(y);
         if (!(h_up >= amrex::Real(0.0))) {
-            m_carry[j] = y;
-            continue;
+            if (!m_head) {
+                m_carry[j] = y;
+                continue;
+            }
+            // With head the cell gives what it holds, and the rest waits.
+            h_up = amrex::Real(0.0);
         }
         const double added = static_cast<double>(h_up) - static_cast<double>(h_old);
         m_carry[j] = y - added;
@@ -662,7 +999,7 @@ Sewer::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt
             compensated_add(m_returned[j], m_returned_carry[j], volume(m_area, added));
         }
     }
-    scatter_depth(state, m_node_bins, h_new, set);
+    scatter_depth(state, m_node_bins, h_new, set, m_head ? m_dry_depth : amrex::Real(-1.0));
 }
 
 double
@@ -679,7 +1016,17 @@ double
 Sewer::max_depth_rate (double /*t0*/, double /*t1*/) const
 {
     double q = 0.0;
-    for (const double v : m_q_out) { q = std::max(q, v); }
+    if (!m_head) {
+        for (const double r : m_q_out) { q = std::max(q, r); }
+        return q / m_area;
+    }
+    // With head, the nodes of one cell add their rates through the first.
+    std::vector<double> cell(m_q_out.size(), 0.0);
+    for (std::size_t j = 0; j < m_q_out.size(); ++j) {
+        const std::size_t k = (m_cell_first[j] >= 0) ? static_cast<std::size_t>(m_cell_first[j]) : j;
+        cell[k] += m_q_out[j] + m_q_x[j];
+    }
+    for (const double r : cell) { q = std::max(q, std::abs(r)); }
     return q / m_area;
 }
 
@@ -688,11 +1035,12 @@ Sewer::finish_run ()
 {
     const std::vector<double> c = captured();
     const std::size_t nn = m_names.size();
-    std::vector<double> owner(2 * nn, 0.0);
+    std::vector<double> owner(3 * nn, 0.0);
     for (std::size_t j = 0; j < nn; ++j) {
         if (m_owned[j] != 0) {
             owner[j] = m_returned[j];
             owner[nn + j] = m_owed[j];
+            owner[2 * nn + j] = m_carry[j] * m_area;
         }
     }
     sum_all(owner);
@@ -701,11 +1049,13 @@ Sewer::finish_run ()
     double given = 0.0;
     double returned = 0.0;
     double owed = 0.0;
+    double waiting = 0.0;
     for (std::size_t j = 0; j < nn; ++j) {
         taken += c[j];
         given += m_given[j];
         returned += owner[j];
         owed += owner[nn + j];
+        waiting += owner[2 * nn + j];
     }
     // The rates of the last SWMM step: its report books half of that step
     // (it adds each step's flows over half a step at its end and half at the
@@ -713,7 +1063,8 @@ Sewer::finish_run ()
     double last_in = 0.0;
     double last_over = 0.0;
     if (m_steps > 0) {
-        for (std::size_t j = 0; j < nn; ++j) { last_in += m_history[m_history.size() - nn + j]; }
+        const std::size_t at = m_history.size() - m_outfalls.size() - nn;
+        for (std::size_t j = 0; j < nn; ++j) { last_in += m_history[at + j]; }
     }
     float err[3] = {0.0F, 0.0F, 0.0F};
     if (m_open) {
@@ -751,6 +1102,14 @@ Sewer::finish_run ()
             << " s: its report and continuity error cover that part only)";
     }
     msg << "\n";
+    if (m_head) {
+        msg << "FLUME: drainage network by head: " << m_outfall_net
+            << " m3 net out of the outfalls onto their cells (below 0: into the network);"
+               " SWMM books it as outfall outflow (below 0: inflow); it is the volume returned"
+               " to the surface, less the overflow, plus " << waiting
+            << " m3 not added to the node cells by the end of the run (below 0: taken by an"
+               " outfall from a cell that did not hold it)\n";
+    }
     amrex::Print() << msg.str();
 }
 
@@ -781,12 +1140,25 @@ Sewer::write_checkpoint (CheckpointWriter& chk) const
     chk.put("sewer/given", m_given);
     chk.put("sewer/lost", {m_lost, m_ahead});
     if (m_steps > 0) { chk.put("sewer/history", m_history); }
+    if (m_head) {
+        chk.put("sewer/exchange", m_q_x);
+        chk.put("sewer/limit", m_limit);
+        chk.put("sewer/head", {m_outfall_net});
+    }
 }
 
 void
 Sewer::read_checkpoint (const CheckpointReader& chk)
 {
     const std::vector<std::string> was = chk.get_words("sewer_cells");
+    const auto has_head = [] (const std::vector<std::string>& w) {
+        return std::find(w.begin(), w.end(), "exchange:head") != w.end();
+    };
+    if (has_head(was) != m_head) {
+        chk.fail(std::string("it was written with flume.sewer.exchange = ")
+                 + (has_head(was) ? "head" : "overflow") + ", and the inputs give "
+                 + (m_head ? "head" : "overflow") + "; a restart keeps the exchange of its run");
+    }
     if (was != m_words) {
         chk.fail("its drainage network differs from that of the inputs: the hash of"
                  " flume.sewer.inp_file, the node cells of flume.sewer.nodes_file and the node"
@@ -822,14 +1194,48 @@ Sewer::read_checkpoint (const CheckpointReader& chk)
     m_ahead = lost[1];
     m_history.clear();
     if (m_steps > 0) {
-        const auto len = static_cast<std::size_t>(m_steps) * (nn + 1);
+        const auto len = static_cast<std::size_t>(m_steps) * (nn + 1 + m_outfalls.size());
         std::vector<double> h = chk.get("sewer/history", len);
         if (io) { m_history = std::move(h); }
+    }
+    if (m_head) {
+        m_q_x = chk.get("sewer/exchange", nn);
+        m_limit = chk.get("sewer/limit", m_slot_node.size());
+        m_outfall_net = chk.get("sewer/head", 1)[0];
+        set_head_limit();
+        // The log of a run restarted where it ran: its lines of the SWMM
+        // steps before the restart are kept, and the run appends to them
+        // (as water_balance.txt). Elsewhere it starts again.
+        if (io) {
+            std::ifstream old("sewer_exchange.txt");
+            std::string line;
+            std::vector<std::string> kept;
+            bool ours = false;
+            while (std::getline(old, line)) {
+                if (kept.empty()) {
+                    ours = line.rfind("# FLUME drainage network", 0) == 0;
+                    if (!ours) { break; }
+                }
+                if (line.empty()) { continue; }
+                if (line[0] != '#' && !(std::strtod(line.c_str(), nullptr) < m_next)) { break; }
+                kept.push_back(line);
+            }
+            old.close();
+            if (ours) {
+                std::ofstream log("sewer_exchange.txt", std::ios::trunc);
+                for (const auto& k : kept) { log << k << "\n"; }
+                if (!log.good()) {
+                    amrex::Abort("FLUME: sewer_exchange.txt cannot be written at the restart");
+                }
+                m_log_started = true;
+            }
+        }
     }
     if (!io) {
         std::fill(m_given.begin(), m_given.end(), 0.0);
         m_lost = 0.0;
         m_ahead = 0.0;
+        m_outfall_net = 0.0;
     }
 
     // SWMM from its start again, with the inflows of every step it took: it
@@ -839,9 +1245,13 @@ Sewer::read_checkpoint (const CheckpointReader& chk)
         const std::string key = "flume.restart: " + chk.dir() + ": the drainage network ("
                                 + m_inp + ")";
         for (long long k = 0; k < m_steps && error.empty(); ++k) {
-            const std::size_t at = static_cast<std::size_t>(k) * (nn + 1);
+            const std::size_t at = static_cast<std::size_t>(k) * (nn + 1 + m_outfalls.size());
             for (std::size_t j = 0; j < nn; ++j) {
                 swmm_setValue(swmm_NODE_LATFLOW, m_index[j], m_history[at + 1 + j]);
+            }
+            for (std::size_t o = 0; o < m_outfalls.size(); ++o) {
+                swmm_setValue(swmm_NODE_HEAD, m_index[static_cast<std::size_t>(m_outfalls[o])],
+                              m_history[at + 1 + nn + o]);
             }
             double elapsed = 0.0;
             const int code = swmm_step(&elapsed);
@@ -860,6 +1270,19 @@ Sewer::read_checkpoint (const CheckpointReader& chk)
                 error = key + ": after the replay node " + m_names[j] + " overflows at "
                         + all_digits(q) + " m3/s, and in the run that wrote the checkpoint at "
                         + all_digits(m_q_out[j]) + " m3/s";
+            }
+        }
+        // With head, the flow of each outfall's links too (summed as in the run).
+        for (std::size_t o = 0; o < m_outfalls.size() && error.empty() && m_steps > 0; ++o) {
+            double in_flow = 0.0;
+            for (const auto& [link, sign] : m_outfall_links[o]) {
+                in_flow += static_cast<double>(sign) * swmm_getValue(swmm_LINK_FLOW, link);
+            }
+            const auto j = static_cast<std::size_t>(m_outfalls[o]);
+            if (in_flow != m_q_x[j]) {
+                error = key + ": after the replay outfall " + m_names[j] + " gives its cell "
+                        + all_digits(in_flow) + " m3/s, and in the run that wrote the checkpoint "
+                        + all_digits(m_q_x[j]) + " m3/s";
             }
         }
         if (error.empty() && m_ended != (m_steps > 0 && NewRoutingTime >= TotalDuration)) {

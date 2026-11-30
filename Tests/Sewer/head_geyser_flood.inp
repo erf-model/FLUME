@@ -1,0 +1,66 @@
+[TITLE]
+;;FLUME test (Tests/Sewer/inputs_head_geyser with this file): head_geyser.inp
+;;with a SurDepth of 1 m. SWMM's own inflow into J1 rises from 0 to 0.3 m3/s
+;;over 600 s; its pipe C1 is too small, so J1 surcharges above its rim (the
+;;bed, 0 m), empties onto its cell through the manhole orifice M1, and also
+;;overflows once its head is 1 m above its rim. The overflow of J1 and the
+;;flow of M1 into the outfall J1T reach the one cell of J1 and J1T
+;;(flume.sewer.exchange = head). O1 is not on the FLUME surface. Dynamic
+;;wave, fixed step of 1 s.
+
+[OPTIONS]
+FLOW_UNITS           CMS
+INFILTRATION         HORTON
+FLOW_ROUTING         DYNWAVE
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        NO
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             00:10:00
+DRY_STEP             00:05:00
+WET_STEP             00:05:00
+ROUTING_STEP         0:00:01
+VARIABLE_STEP        0
+LENGTHENING_STEP     0
+REPORT_STEP          00:05:00
+
+[JUNCTIONS]
+;;Name  Elevation  MaxDepth  InitDepth  SurDepth  Aponded
+J1      -2.0       2.0       0          1.0       0
+
+[OUTFALLS]
+;;Name  Elevation  Type  Gated
+O1      -3.0       FREE  NO
+J1T     0.0        FREE  NO
+
+[CONDUITS]
+;;Name  From  To  Length  Roughness  InOffset  OutOffset  InitFlow  MaxFlow
+C1      J1    O1  100.0   0.013      0         0          0         0
+
+[ORIFICES]
+;;The manhole opening of J1: a bottom orifice from J1 to the outfall J1T at
+;;its rim (offset 2 m above the invert of J1, the bed), CIRCULAR of 0.5 m,
+;;discharge coefficient 0.167 (Rubinato et al. 2017, setting S3).
+;;Name  From  To   Type    Offset  Qcoeff  Gated
+M1      J1    J1T  BOTTOM  2.0     0.167   NO
+
+[XSECTIONS]
+;;Link  Shape     Geom1  Geom2  Geom3  Geom4  Barrels
+C1      CIRCULAR  0.2    0      0      0      1
+M1      CIRCULAR  0.5    0      0      0
+
+[TIMESERIES]
+;;Name  Time   Value
+RAMP    0:00   0.0
+RAMP    0:10   0.3
+
+[INFLOWS]
+;;Node  Constituent  TimeSeries  Type  Mfactor  Sfactor  Baseline  Pattern
+J1      FLOW         RAMP        FLOW  1.0      1.0
+
+[REPORT]
+NODES ALL
+LINKS ALL
