@@ -1205,6 +1205,53 @@ runs are compared with follow from the law and the areas of the basins.
   30.309 m\ :sup:`3` have crossed the crest and 1.691 m\ :sup:`3` have
   passed through the barrel, 32 m\ :sup:`3` together within 2e-14.
 
+.. _sec:VerifyBridges:
+
+Bridges
+-------
+
+Bridges (:ref:`sec:Bridges`, ``Tests/Bridges``) between the same two basins
+of 64 m\ :sup:`2` each in cells of 1 m, in double precision. The numbers
+the runs are compared with follow from the laws, the weight and the areas
+of the basins.
+
+* **One step of the blend.** Still water at two levels, first order, run
+  with the bridge and without it. On each face the cells on the two sides
+  change by :math:`1 - w` times their change without the bridge, plus or
+  minus :math:`w\, q\, \Delta t / \Delta x`, and hold :math:`1 - w` times
+  their discharges without the bridge, to 1e-12; every other cell is as
+  without the bridge. On a flat bed with levels of 1 m and 2 m and a low
+  chord at 1.6 m, :math:`w` = 0.5 and the law, critical flow under the
+  deck with :math:`C_O` = 0.4, gives 1.928868407 m\ :sup:`2`/s. With the
+  low chord at 1 m, :math:`w` = 1: a full opening with a free outlet gives
+  1.771778767 m\ :sup:`2`/s in both directions; with a tail water of 1.6
+  m and :math:`C_O` = 0.2, drowned, 0.560285641 m\ :sup:`2`/s; with the
+  high chord at 1.5 m, :math:`C_O` = 0.3 and :math:`C_W` = 0.8, the
+  opening and the deck give 1.328834 and 0.482217, together 1.811051177
+  m\ :sup:`2`/s. A bed that steps by 0.5 m at the bridge, low chord at 1.5
+  m, gives 1.252836781 m\ :sup:`2`/s. :math:`H` = 2 m and :math:`T` = 1.9 m
+  under a low chord at 1 m with :math:`C_O` = 1, where the law gives
+  1.4007 m\ :sup:`2`/s, move the 0.4429 m\ :sup:`2`/s of the limit: a
+  quarter of the level difference, and half of it in the two cells that
+  meet a second bridge at a corner.
+* **A deck the water does not reach.** With the low chord at the higher
+  level, one step, and with the low chord at 10 m, a dam break of 20 s at
+  second order on 3 ranks: every plotfile is that of the run without the
+  bridge, byte for byte.
+* **Water at rest.** Water at 3 m over a bed that steps by 0.5 m at the
+  bridge, above the deck from 1.5 m to 2.5 m: in 200 steps the depths
+  change by at most 9e-16 m and the discharges stay below 5.4e-15
+  m\ :sup:`2`/s, at both orders, on 1 and 3 ranks; the bridge columns stay
+  below 2.3e-13 m\ :sup:`3`.
+* **Two basins that come level.** From 2 m and 1 m under a deck from 1.2 m
+  to 1.8 m, with Manning friction: at 2000 s each basin holds 96
+  m\ :sup:`3` within 3e-13, and the column reads 32 m\ :sup:`3` within
+  9e-12, on 2 and on 3 ranks.
+* **A bridge in a weir.** The same run with a weir (:ref:`sec:Weirs`) from
+  y = 0 to 4 m, crest at 1.2 m, and the bridge from 4 to 8 m on the same
+  grid line: 2.063 m\ :sup:`3` cross the weir and 29.937 m\ :sup:`3` the
+  bridge, 32 m\ :sup:`3` together within 3e-13.
+
 Rasters
 -------
 

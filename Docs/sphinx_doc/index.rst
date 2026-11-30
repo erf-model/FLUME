@@ -46,7 +46,9 @@ where its rain can be the surface precipitation of ERF's microphysics
        pressure that vary in space, from a series of ESRI ASCII grids
    * - Structures
      - Culverts between two cells; weirs along cell faces, with a crest
-       elevation and a discharge coefficient, free and drowned flow
+       elevation and a discharge coefficient, free and drowned flow;
+       bridges along cell faces, with an opening under a deck and flow over
+       the deck
    * - Grid
      - One uniform grid; the full shallow-water equations on every cell
    * - Output
@@ -82,6 +84,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/Boundaries
    theory/Surge
    theory/Weirs
+   theory/Bridges
    theory/WaterBalance
    theory/TimeStep
 

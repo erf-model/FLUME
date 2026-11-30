@@ -50,7 +50,9 @@ which is zero in exact arithmetic.
   ``weir_<name>_lo`` and ``weir_<name>_hi``, counts the volume that crosses
   its faces from the mass flux the update uses, after the outflow limit,
   as :math:`Q_m` below; the two columns are that volume with the two
-  signs, so they add nothing to the stored water (:ref:`sec:Weirs`).
+  signs, so they add nothing to the stored water (:ref:`sec:Weirs`). Each
+  bridge, columns ``bridge_<name>_lo`` and ``bridge_<name>_hi``, counts the
+  same way, from the blended flux (:ref:`sec:Bridges`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

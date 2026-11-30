@@ -243,7 +243,8 @@ Limitations
   different levels at rest the limiter gives a slope of 0 there.
 * A weir is closed under its crest: there is no gate. A culvert
   (:ref:`sec:Culverts`) between the cells of its two sides gives an opening
-  of a fixed size.
+  of a fixed size, and a bridge (:ref:`sec:Bridges`) end to end with the
+  weir on its grid line gives an opening under a deck.
 * A weir cannot be used with an air pressure that varies
   (``flume.surge.pressure_gradient``, a surge file with a gradient, or
   ``flume.surge.pressure_grids``, #45): the run stops. The wind stress can
