@@ -8,6 +8,7 @@
 #include "FLUME_Inflow.H"
 #include "FLUME_Inputs.H"
 #include "FLUME_RainReplay.H"
+#include "FLUME_WindReplay.H"
 #include "FLUME_Source.H"
 #include "FLUME_RatingCurve.H"
 #include "FLUME_Stage.H"
@@ -178,6 +179,15 @@ public:
     //! written for a replay (RainReplay::record). Collective.
     void set_host_rain_step (double t0, double t1, const std::string& host);
 
+    //! The wind a host model hands over (flume.surge.erf_wind = 1), or
+    //! nullptr without it.
+    [[nodiscard]] HostWind* host_wind () { return m_surge ? m_surge->host_wind() : nullptr; }
+
+    //! The host step from `t0` to `t1` (s) that host_wind()->wind() holds:
+    //! HostWind::set_step(), then, with flume.surge.wind_replay_file, the
+    //! wind is written for a replay (WindReplay::record). Collective.
+    void set_host_wind_step (double t0, double t1, const std::string& host);
+
 private:
     //! One forward-Euler stage of `dt` on m_state, at the order of the run,
     //! in the step that ends at `time_end`, s (the inflow hydrographs give the
@@ -254,6 +264,9 @@ private:
     //! The writer of the host's rain for a replay (flume.rain.replay_file),
     //! or null
     std::unique_ptr<RainReplay> m_replay;
+    //! The writer of the host's wind for a replay
+    //! (flume.surge.wind_replay_file), or null
+    std::unique_ptr<WindReplay> m_wind_replay;
     //! Time, s. In double precision in every build: a single-precision sum of
     //! steps stops growing after about 2^24 steps.
     double m_time = 0.0;

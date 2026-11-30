@@ -602,6 +602,29 @@ without advancing ERF.
   to write it, and the stand-alone run reads every grid at its start; the
   grid numbers have six digits, so names sort in order up to 999999 grids.
 
+.. _sec:WindReplay:
+
+Replay of ERF's wind
+~~~~~~~~~~~~~~~~~~~~
+
+With ``flume.surge.erf_wind = 1`` (:ref:`sec:SurgeERF`) and
+``flume.surge.wind_replay_file = <dir>/<stem>.txt``, FLUME writes the wind at
+10 m it takes from ERF as wind grids (:ref:`sec:SurgeGrids`): for ERF step
+:math:`n` the grids ``<stem>_<n>_x.asc`` and ``<stem>_<n>_y.asc``, and a
+line of the index at the step's start. The index ends with a line of the
+grid of zero, ``<stem>_zero.asc``, at the end of the last step. A
+stand-alone run of the same flood with ``flume.surge.wind_grids`` set to
+that index, ``flume.surge.interpolation = step``, the same
+``flume.surge.drag_coefficient``, ``.air_density`` and ``.water_density``,
+and ``flume.max_dt`` equal to ERF's step gives the coupled flood to the bit
+(``erf_flume_surge_wind_replay``, ``Tests/ERFSurge``; in single precision
+only with a step exact in binary, such as 0.25 s),
+as long as FLUME's own step is not shorter than ERF's (:ref:`sec:SurgeERF`).
+It writes one pair of grids per ERF step, about 40 bytes per flood cell, as
+every step has a wind: a run of :math:`N` ERF steps writes :math:`2N + 1`
+files, each gathered on one rank. A restart from ERF's checkpoint cuts the index back to what the run
+had written then and goes on, as for the rain.
+
 .. _sec:CouplingLimits:
 
 Limits of the coupling
@@ -619,7 +642,8 @@ The coupling as it stands, with the example of
   refined by ``erf.flood.grid_ratio``. ERF builds it once, at the start. An
   anchor level above 0 must keep its boxes (static refinement,
   ``erf.regrid_int`` not above 0); ERF stops at the start otherwise.
-- **One way.** ERF gives FLUME its precipitation. The flood does not change
+- **One way.** ERF gives FLUME its precipitation and, with
+  ``flume.surge.erf_wind = 1``, its wind. The flood does not change
   ERF's surface (moisture, roughness, fluxes); ERF's plotfile carries the
   flood fields, averaged over each column, for output only.
 - **No snowpack.** Frozen precipitation becomes water on the flood grid in

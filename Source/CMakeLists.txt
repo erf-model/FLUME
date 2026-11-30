@@ -22,6 +22,7 @@ add_library(flume_lib STATIC
     FLUME_Forcing.cpp
     FLUME_Friction.cpp
     FLUME_Gauges.cpp
+    FLUME_HostWind.cpp
     FLUME_Inflow.cpp
     FLUME_InflowSource.cpp
     FLUME_Infiltration.cpp
@@ -33,6 +34,7 @@ add_library(flume_lib STATIC
     FLUME_Rain.cpp
     FLUME_RainField.cpp
     FLUME_RainReplay.cpp
+    FLUME_ReplayIndex.cpp
     FLUME_RatingCurve.cpp
     FLUME_Raster.cpp
     FLUME_Source.cpp
@@ -42,7 +44,8 @@ add_library(flume_lib STATIC
     FLUME_TimeStep.cpp
     FLUME_TimeTable.cpp
     FLUME_WaterBalance.cpp
-    FLUME_Weirs.cpp)
+    FLUME_Weirs.cpp
+    FLUME_WindReplay.cpp)
 
 target_include_directories(flume_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(flume_lib PUBLIC AMReX::amrex)

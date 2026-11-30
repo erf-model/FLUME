@@ -185,6 +185,69 @@ those of the bed: the mirror cell beside a wall and the boundary cell
 beside any other segment. Across a periodic side the head of the other
 side is copied: there is no plane to go on with.
 
+.. _sec:SurgeERF:
+
+Wind from ERF
+-------------
+
+**What.** Inside ERF, ``flume.surge.erf_wind = 1`` takes
+:math:`\mathbf{W}` from ERF. After each ERF step the velocity at the
+centre of the lowest cell of each column, :math:`\mathbf{u}_1` (the mean
+of its two faces in x and of its two faces in y), is brought to 10 m by the
+neutral log law,
+
+.. math::
+
+   \mathbf{W} = \frac{\ln (10 / z_0)}{\ln (z_1 / z_0)} \, \mathbf{u}_1 ,
+
+with :math:`z_0` the roughness length (``flume.surge.roughness_length``,
+m) and :math:`z_1` the height of the centre of the lowest cell above the
+ground of its column, m: the centre's height less the mean height of the
+four nodes at the bottom of the cell. The factor is computed once per
+column, at the first ERF step, as the terrain does not move. Every flood
+cell under the column takes the column's :math:`\mathbf{W}`, and the
+stress of each cell is that of the grids,
+:math:`\boldsymbol{\tau} = (\rho_a / \rho_w) C_d |\mathbf{W}| \mathbf{W}`,
+held over the ERF step.
+
+**Why the lowest cell.** It is the level of the atmosphere next to the
+water, and it is the one the flood grid is mapped to for the rain. ERF's
+cells are often thicker than 20 m near the ground; the log law brings the
+wind to the 10 m height for which :math:`C_d` is given. With :math:`z_1`
+above 10 m the factor is below 1.
+
+**Why a tenth.** The factor grows without bound as :math:`z_1` comes down
+to :math:`z_0` (it is 113 at :math:`z_1 = 1.1 z_0`), and the log law holds
+only well above the roughness length. The run stops, naming
+``flume.surge.roughness_length``, unless :math:`z_1 \ge 10 z_0` in every
+column; the factor is then at most :math:`\ln (10 / z_0) / \ln 10`.
+
+**Why neutral.** The log law without a stability correction needs no
+surface fluxes. Over a sea that is warmer or colder than the air the wind
+at 10 m differs from it (see the limits below).
+
+**Step.** A flood step from :math:`t_0` to :math:`t_1` in the ERF step
+from :math:`T_0` to :math:`T_1` gains :math:`\boldsymbol{\tau}` times the
+length of their overlap. This is the weight a grid entry held from
+:math:`T_0` to :math:`T_1` gets with ``flume.surge.interpolation = step``.
+
+**Replay.** With ``flume.surge.wind_replay_file`` the run writes the wind
+at 10 m of each ERF step, in x and in y, as ESRI ASCII grids on the flood
+cells, with 17 significant digits, and an index of them for
+``flume.surge.wind_grids`` (:ref:`sec:SurgeGrids`). Line :math:`n` holds
+:math:`T_0` of step :math:`n` and its two grids; the index ends with a line
+of two grids of zero at the end of the last step. A stand-alone run with
+the same grid, ``flume.surge.interpolation = step`` and the same
+``flume.surge.drag_coefficient``, ``.air_density`` and ``.water_density``
+reads them back to the same values in every cell. It gives the coupled flood
+to the bit when its flood steps end where the coupled ones do:
+``flume.max_dt`` equal to ERF's step to the bit, and FLUME's own step not
+shorter than that. In single precision ERF hands over its step as a float,
+so the step must be exact in binary (such as 0.25 s). The checkpoint holds the state of the index,
+so a restart cuts it back to what the run had written then and goes on; a
+restart stops when the index does not hold that, and when the checkpoint
+was written without ``flume.surge.wind_replay_file``.
+
 Properties
 ----------
 
@@ -202,11 +265,16 @@ Properties
 * The tables depend on the time only, so a checkpoint holds nothing of
   them. A restart compares the list of sources: a checkpoint of a run with
   a wind restarts only with a wind (``flume.surge.wind``,
-  ``flume.surge.file`` or ``flume.surge.wind_grids``), and one without only
-  without. The values of the wind and the pressure, and the grids, are not
+  ``flume.surge.file``, ``flume.surge.wind_grids`` or
+  ``flume.surge.erf_wind``), and one without only without. The values of the wind and the pressure, and the grids, are not
   compared: a restart with others runs on with them.
-* Inside ERF the keys act as in a stand-alone run. The wind and the surface
-  pressure of ERF are not used.
+* Inside ERF the keys act as in a stand-alone run. With
+  ``flume.surge.erf_wind = 1`` the wind is ERF's; the surface pressure of
+  ERF is not used.
+* With ``flume.surge.erf_wind = 1`` over a uniform wind the factor of the
+  log law and the steady discharge are those of the closed form
+  (``erf_flume_surge_wind``), and its replay gives the coupled flood to the
+  bit (``erf_flume_surge_wind_replay``).
 * With a wind and no Manning friction the run prints a note (see the
   limits below).
 * Wind and pressure add no water: the water balance has no column for them.
@@ -214,7 +282,25 @@ Properties
 Limitations
 -----------
 
-* The wind and surface pressure of ERF are not used; give them as grids.
+* The surface pressure of ERF is not used; give it as grids.
+* The wind from ERF is that of the lowest cell, brought to 10 m by the
+  neutral log law with one roughness length. Stability, a roughness that
+  grows with the waves (Charnock) and the drag of land are not built in.
+  The wind of a column is the same in all the flood cells under it, so it
+  changes in steps at the edges of ERF's columns.
+* ``flume.surge.erf_wind`` needs terrain that does not move
+  (``erf.terrain_type = None`` or ``StaticFittedMesh``).
+* The log law holds in the surface layer, about the lowest tenth of the
+  boundary layer. Over ERF cells much thicker near the ground (:math:`z_1`
+  of 50 m or more) the wind at 10 m is a coarse estimate.
+* When ERF runs its own surface layer (``erf.most.z0``),
+  ``flume.surge.roughness_length`` should be the same, so that the wind at
+  10 m follows ERF's own profile. FLUME does not read ``erf.most.z0``.
+* The 10 m are above ERF's ground, not above FLUME's water surface; the two
+  differ by the depth of the flood.
+* With buildings in ERF (``erf.buildings_type = ImmersedForcing``) the lowest
+  cell of a column can lie in a building, where the wind is near zero. FLUME
+  does not check this.
 * The grids are mapped to the cells by bilinear interpolation at the cell
   centres. Detail finer than a few cells of a grid is smoothed, and a
   grid's value is not conserved over a cell.

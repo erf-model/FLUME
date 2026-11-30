@@ -441,10 +441,10 @@ flume_add_abort_test(abort_surge_interpolation_unknown
     ARGS ${ok} flume.surge.file=${sg_dir}/storm.txt flume.surge.drag_coefficient=0.002
          flume.surge.interpolation=cubic)
 flume_add_abort_test(abort_surge_drag_coefficient_missing_wind
-    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.wind=10\ 0)
 flume_add_abort_test(abort_surge_drag_coefficient_missing_file
-    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.file=${sg_dir}/storm.txt)
 flume_add_abort_test(abort_surge_drag_coefficient_zero
     EXPECT "flume\\.surge\\.drag_coefficient must be > 0 and <= 0\\.1; it is 0"
@@ -456,10 +456,10 @@ flume_add_abort_test(abort_surge_drag_coefficient_nan
     EXPECT "flume\\.surge\\.drag_coefficient must be finite"
     ARGS ${ok} flume.surge.wind=10\ 0 flume.surge.drag_coefficient=nan)
 flume_add_abort_test(abort_surge_drag_coefficient_without_wind
-    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.pressure_gradient=1\ 0 flume.surge.drag_coefficient=0.002)
 flume_add_abort_test(abort_surge_drag_coefficient_alone
-    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.drag_coefficient=0.002)
 flume_add_abort_test(abort_surge_air_density_zero
     EXPECT "flume\\.surge\\.air_density must be > 0 and <= 10 \\(kg/m3\\); it is 0"
@@ -468,7 +468,7 @@ flume_add_abort_test(abort_surge_air_density_large
     EXPECT "flume\\.surge\\.air_density must be > 0 and <= 10 \\(kg/m3\\); it is 10\\.5"
     ARGS ${ok} ${sg_wind} flume.surge.air_density=10.5)
 flume_add_abort_test(abort_surge_air_density_without_wind
-    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.pressure_gradient=1\ 0 flume.surge.air_density=1.2)
 flume_add_abort_test(abort_surge_water_density_small
     EXPECT "flume\\.surge\\.water_density must be >= 500 and <= 2000 \\(kg/m3\\); it is 499\\.5"
@@ -480,7 +480,7 @@ flume_add_abort_test(abort_surge_water_density_inf
     EXPECT "flume\\.surge\\.water_density must be finite"
     ARGS ${ok} ${sg_wind} flume.surge.water_density=inf)
 flume_add_abort_test(abort_surge_water_density_alone
-    EXPECT "flume\\.surge\\.water_density is read only with flume\\.surge\\.wind, flume\\.surge\\.pressure_gradient, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.pressure_grids"
+    EXPECT "flume\\.surge\\.water_density is read only with flume\\.surge\\.wind, flume\\.surge\\.pressure_gradient, flume\\.surge\\.file, flume\\.surge\\.wind_grids, flume\\.surge\\.pressure_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.water_density=1025)
 flume_add_abort_test(abort_surge_file_empty_name
     EXPECT "flume\\.surge\\.file must not be empty: the name of a table"
@@ -522,7 +522,7 @@ flume_add_abort_test(abort_surge_air_density_nan
     EXPECT "flume\\.surge\\.air_density must be finite"
     ARGS ${ok} ${sg_wind} flume.surge.air_density=nan)
 flume_add_abort_test(abort_surge_air_density_alone
-    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.air_density=1.2)
 flume_add_abort_test(abort_surge_air_density_two_values
     EXPECT "flume\\.surge\\.air_density needs exactly 1 value; it has 2"
@@ -557,10 +557,10 @@ flume_add_abort_test(abort_surge_pressure_grids_with_file
     EXPECT "flume\\.surge\\.pressure_grids cannot be used with flume\\.surge\\.file: the file gives the pressure gradient at every time"
     ARGS ${ok} ${sgp} flume.surge.file=${sg_dir}/storm.txt flume.surge.drag_coefficient=0.002)
 flume_add_abort_test(abort_surge_drag_coefficient_missing_wind_grids
-    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is required with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} flume.surge.wind_grids=${sgg}/ok_wind.txt)
 flume_add_abort_test(abort_surge_drag_coefficient_with_pressure_grids
-    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file or flume\\.surge\\.wind_grids"
+    EXPECT "flume\\.surge\\.drag_coefficient is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
     ARGS ${ok} ${sgp} flume.surge.drag_coefficient=0.002)
 flume_add_abort_test(abort_surge_wind_grids_empty_name
     EXPECT "flume\\.surge\\.wind_grids must not be empty: the name of an index of grids"
