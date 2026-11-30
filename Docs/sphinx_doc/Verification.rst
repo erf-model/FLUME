@@ -1059,6 +1059,64 @@ Pumps (:ref:`sec:Pumps`, ``Tests/Pumps``) between two basins of 72 and
   is the root of the cubic of :ref:`sec:RainStep` with the rate of the
   outlet, to 13 digits.
 
+Culverts
+--------
+
+Culverts (:ref:`sec:Culverts`, ``Tests/Culverts``) between two basins of
+72 and 40 m\ :sup:`2` in cells of 1 m, with beds at 0 and 1 m on the two
+sides of a dry embankment, in double precision. The closed forms follow
+from :eq:`eq:culvert` and the areas of the basins.
+
+* **One step, case by case.** From still water at two levels, one step in
+  each of the four cases of :eq:`eq:culvert`, and from the low basin to
+  the high one: the higher cell has lost :math:`Q \Delta t / (\Delta x\,
+  \Delta y)` and the lower one has gained it, to 1e-12, with :math:`Q`
+  evaluated in the checking script. For a floor at 2.5 m between levels of
+  2 and 3.1 m, :math:`Q` = 0.126778 m\ :sup:`3`/s.
+* **The limits of a step.** A barrel 500 m wide between levels of 2 and
+  3 m leaves both cells at 2.5 m; with its floor at 2.9 m it leaves the
+  higher cell at 2.9 m. Levels under the floor, and equal levels, move
+  nothing. With its floor on the bed of the higher cell, 5 cm deep, onto
+  a dry bed, it leaves the higher cell dry and the lower one 5 cm deep.
+* **Both ends under water.** A barrel 0.2 m wide and 0.1 m high,
+  :math:`C` = 0.8, between levels of 2 and 3 m. With
+  :math:`K = C B D \sqrt{2 g}\, (1/72 + 1/40)`, the level difference
+  follows :math:`\sqrt{\Delta\eta(t)} = \sqrt{\Delta\eta(0)} - K t / 2`
+  and is 0 from 725.66 s. At eight times to 800 s the run is within
+  9.6e-4 m of that; from the low basin to the high one, from 0.5 m,
+  within 6.7e-4 m. Two such culverts halve the time, within 9.6e-4 m. At
+  the end the basins are level and the column of end 1 reads 25.714286
+  m\ :sup:`3`, which is :math:`1 / (1/72 + 1/40)`.
+* **A free outlet.** The floor at 2 m, the high basin at 2.2 m, a barrel
+  0.1 m wide. With :math:`k = C B (2/3)^{3/2} \sqrt{g} / 40`, the head
+  follows :math:`H(t) = (H(0)^{-1/2} + k t / 2)^{-2}`: 0.09415 m at
+  600 s. The run has 0.09427 m onto water and 0.09426 m onto a dry bed,
+  and is within 1.2e-4 m at every plotfile.
+* **The culvert's own cells.** The departures of the last two items have
+  one cause: the culvert reads the levels of its two cells, where its own
+  water holds a drawdown and a mound (:ref:`sec:Culverts`). The departure
+  grows with the discharge: with a height of 1 m and widths of 0.2, 0.5
+  and 1 m between the same levels it is 4.4e-3, 2.3e-2 and 5.6e-2 m. It
+  also depends on the step and the scheme: for the barrel 0.2 by 0.1 m it
+  is 9.6e-4 m at ``flume.cfl = 0.5`` and 1.7e-3 m at 0.1, and at first
+  order with ``flume.cfl = 1`` it is 1.9e-3 m of the other sign, with more
+  water moved. The bounds of the tests hold for the step and the barrels
+  of the tests.
+* **Two culverts on one cell.** Two equal culverts that share their cell
+  in the low basin, after a pump of rate 0: the level difference is within
+  2.0e-3 m of the closed form for twice the barrel, the columns of each
+  culvert sum to 0, and the columns follow the order of the names.
+* **A small discharge.** A barrel 1e-14 m wide moves 1.8e-16 m of depth
+  per step, less than half the last digit of the depth of its cell. After
+  200 s the column reads 7.0877e-13 m\ :sup:`3`; :math:`Q t` is 7.0872e-13.
+* **A barrel larger than its cells can feed.** 5 m wide and 2 m high
+  between basins 1 m apart: no depth is below 0, the balance closes to
+  round-off, and the basins end level.
+* **Moving water.** Between water 2 m deep and water 1 m deep that both
+  move at 1 m/s in x and 0.5 m/s in y, one step leaves the higher cell
+  with that velocity and the lower cell with its discharges of 1 and
+  0.5 m\ :sup:`2`/s, each to 1e-12.
+
 Rasters
 -------
 

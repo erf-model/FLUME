@@ -85,6 +85,12 @@ only removes water and adds nothing to the bound. A pump moves water that
 is there and brings none: while no cell is wet its rate is left out, so a
 dry domain behaves as it does without the pump (:ref:`sec:DryDomain`).
 
+A culvert (:ref:`sec:Culverts`) adds nothing to the bound: in one step it
+moves at most half the level difference of its two cells, so it cannot
+raise the lower cell above the higher one, whatever the step. It acts after
+the stages of the step, and the next step is computed from the state it
+leaves.
+
 With rain from ERF's microphysics (``flume.rain.type = microphysics``,
 :ref:`sec:InsideERF`), the precipitation :math:`D` of an ERF step from
 :math:`T_0` to :math:`T_1` is a depth on each cell, held at the constant

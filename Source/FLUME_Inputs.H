@@ -160,6 +160,26 @@ struct PumpSpec
 };
 
 /**
+ * A culvert (flume.culverts.<name>.*, FLUME_Culverts.H): a rectangular
+ * barrel between the cell that holds `end1` and the cell that holds `end2`.
+ * Water passes from the end with the higher surface to the other, at the
+ * discharge the two levels give.
+ */
+struct CulvertSpec
+{
+    std::string name;
+    amrex::Array<amrex::Real, 2> end1{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    amrex::Array<amrex::Real, 2> end2{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    amrex::Real width = amrex::Real(0.0);   //!< m, > 0 (flume.culverts.<name>.width)
+    amrex::Real height = amrex::Real(0.0);  //!< m, > 0 (flume.culverts.<name>.height)
+    //! Elevation of the floor of the barrel at its highest point, m, on the
+    //! datum of the bed (flume.culverts.<name>.invert)
+    amrex::Real invert = amrex::Real(0.0);
+    //! > 0 and <= 1 (flume.culverts.<name>.discharge_coefficient; no default)
+    amrex::Real coefficient = amrex::Real(0.0);
+};
+
+/**
  * The run's inputs, all in the "flume" namespace of the inputs file.
  *
  * Every key has a range check that aborts with a message naming the key. A key
@@ -273,6 +293,16 @@ struct Inputs
     //! outlet are different cells, and neither is a building cell (checked
     //! when the pumps are placed, FLUME_Pumps.H).
     std::vector<PumpSpec> pumps;
+
+    //! Culverts (flume.culverts.names and flume.culverts.<name>.*; default
+    //! none), in the order listed: each has two ends (.end1 and .end2 = x y,
+    //! m, inside the domain or on its edge), a rectangular barrel (.width
+    //! and .height, m, > 0), the elevation of its floor (.invert, m, at or
+    //! above the bed of the two cells) and a discharge coefficient
+    //! (.discharge_coefficient, > 0 and <= 1); all are required. The two
+    //! ends are different cells, and neither is a building cell (checked
+    //! when the culverts are placed, FLUME_Culverts.H).
+    std::vector<CulvertSpec> culverts;
 
     //! Time at which the run stops, s (flume.stop_time; no default; finite, >= 0).
     //! In double precision in every build, as the time is.

@@ -27,7 +27,8 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Walls, periodic sides, outflow and zero-gradient segments, discharge
        segments with a hydrograph, stage segments with a prescribed water
        level, outflow at normal depth or by a rating curve; inflows at a point or along a line inside
-       the domain; pumps from one point to another or out of the domain
+       the domain; pumps from one point to another or out of the domain;
+       culverts between two cells
    * - Friction
      - Manning, one coefficient or a map
    * - Rain
