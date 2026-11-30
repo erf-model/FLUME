@@ -1,0 +1,76 @@
+"""A FLUME plotfile (AMReX format, one level) read into numpy arrays.
+
+The text Header gives the variables, the time and the domain; Level_0/Cell_H
+gives each box's data file and offset; each box is a FAB of 4- or 8-byte
+reals, x fastest, one cell in z.
+"""
+import re
+
+import numpy as np
+
+from .grid import PrepError
+
+BOX = re.compile(r"\(\((-?\d+),(-?\d+),(-?\d+)\) \((-?\d+),(-?\d+),(-?\d+)\) \(0,0,0\)\)")
+FAB = re.compile(rb"FAB \(\((\d+), \(([\d ]+)\)\),\((\d+), \(([\d ]+)\)\)\)"
+                 rb"\(\((-?\d+),(-?\d+),(-?\d+)\) \((-?\d+),(-?\d+),(-?\d+)\) "
+                 rb"\((-?\d+),(-?\d+),(-?\d+)\)\) (\d+)\n")
+
+
+def read(path):
+    """Header fields and {variable: array [j, i] from the south-west}."""
+    try:
+        lines = (path / "Header").read_text().splitlines()
+        nv = int(lines[1])
+        names = [s.strip() for s in lines[2:2 + nv]]
+        k = 2 + nv
+        head = {"time": float(lines[k + 1]), "finest_level": int(lines[k + 2]),
+                "prob_lo": [float(v) for v in lines[k + 3].split()],
+                "prob_hi": [float(v) for v in lines[k + 4].split()]}
+        m = BOX.search(lines[k + 6])
+        cell_h = (path / "Level_0" / "Cell_H").read_text().splitlines()
+    except (OSError, ValueError, IndexError) as e:
+        raise PrepError(f"{path}: not a FLUME plotfile ({e})")
+    if not m or head["finest_level"] != 0:
+        raise PrepError(f"{path}: not a one-level FLUME plotfile")
+    lo = [int(v) for v in m.groups()[:3]]
+    hi = [int(v) for v in m.groups()[3:]]
+    if lo[2] != 0 or hi[2] != 0 or hi[0] < lo[0] or hi[1] < lo[1]:
+        raise PrepError(f"{path}: the domain {lo} {hi} is not one cell in z")
+    ni, nj = hi[0] - lo[0] + 1, hi[1] - lo[1] + 1
+    fabs = [(s.split()[1], int(s.split()[2])) for s in cell_h if s.startswith("FabOnDisk: ")]
+    a = np.zeros((nv, nj, ni))
+    seen = np.zeros((nj, ni), dtype=int)
+    for name, offset in fabs:
+        with open(path / "Level_0" / name, "rb") as f:
+            f.seek(offset)
+            h = FAB.fullmatch(f.readline())
+            if not h:
+                raise PrepError(f"{path / 'Level_0' / name}: cannot read a FAB header")
+            size = int(h.group(3))
+            order = [int(v) for v in h.group(4).split()]
+            if size not in (4, 8) or order not in (list(range(size, 0, -1)),
+                                                   list(range(1, size + 1))):
+                raise PrepError(f"{path / 'Level_0' / name}: unknown real format")
+            blo = [int(h.group(c)) for c in (5, 6, 7)]
+            bhi = [int(h.group(c)) for c in (8, 9, 10)]
+            if (blo[2] != 0 or bhi[2] != 0 or any(h.group(c) != b"0" for c in (11, 12, 13))
+                    or not all(lo[d] <= blo[d] <= bhi[d] <= hi[d] for d in (0, 1))):
+                raise PrepError(f"{path / 'Level_0' / name}: box {blo} {bhi} is not a box "
+                                f"of cells inside the domain")
+            nc = int(h.group(14))
+            bi, bj = bhi[0] - blo[0] + 1, bhi[1] - blo[1] + 1
+            raw = f.read(bi * bj * nc * size)
+            if len(raw) != bi * bj * nc * size or nc != nv:
+                raise PrepError(f"{path / 'Level_0' / name}: box {blo} {bhi} cut short")
+            kind = ("<" if order[0] == size else ">") + ("f8" if size == 8 else "f4")
+            v = np.frombuffer(raw, dtype=kind).reshape(nc, bj, bi)
+            sj = slice(blo[1] - lo[1], bhi[1] - lo[1] + 1)
+            si = slice(blo[0] - lo[0], bhi[0] - lo[0] + 1)
+            a[:, sj, si] = v
+            seen[sj, si] += 1
+    if (seen != 1).any():
+        raise PrepError(f"{path}: the boxes do not cover the domain once "
+                        f"({int((seen == 0).sum())} cells missed, {int((seen > 1).sum())} "
+                        f"read twice)")
+    head["shape"] = (nj, ni)
+    return head, dict(zip(names, a))

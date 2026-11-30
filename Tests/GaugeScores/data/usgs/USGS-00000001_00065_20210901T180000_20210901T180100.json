@@ -1,0 +1,63 @@
+{
+ "request": {
+  "site": "USGS-00000001",
+  "parameter": "00065",
+  "statistic": "00011",
+  "start": "2021-09-01T18:00:00Z",
+  "end": "2021-09-01T18:01:00Z"
+ },
+ "api": "https://api.waterdata.usgs.gov/ogcapi/v1",
+ "downloaded": "synthetic, written for Tests/GaugeScores",
+ "location": {
+  "id": "USGS-00000001",
+  "name": "SYNTHETIC GAUGE FOR TESTS",
+  "lon": -73.8780821,
+  "lat": 40.8587785,
+  "altitude_ft": 30.0,
+  "vertical_datum": "NAVD88"
+ },
+ "values": [
+  [
+   "2021-09-01T18:00:00+00:00",
+   "2.5",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2021-09-01T18:00:10+00:00",
+   "2.8",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2021-09-01T18:00:20+00:00",
+   "3.1",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2021-09-01T18:00:30+00:00",
+   "3.4",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2021-09-01T18:00:40+00:00",
+   "3.0",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2021-09-01T18:00:50+00:00",
+   "0.5",
+   "ft",
+   "Approved",
+   null
+  ]
+ ]
+}

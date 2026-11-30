@@ -1269,6 +1269,14 @@ Water balance, flood maps and gauges
    * - ``flood_maps_dam_break``, ``_second_order``
      - The flood maps and a gauge of the wet-bed dam break against the exact
        Riemann solution.
+   * - ``gauge_scores_prep``, ``gauge_scores``
+     - ``tools/prepare_gauges.py`` on a synthetic USGS stage record and
+       high-water marks, then a lake at rest on a sloped bed on 3 ranks
+       with its gauge keys: the NSE, RMSE, bias, peaks and cell bed of the
+       gauge, and the errors, dry marks and cell beds of the marks that
+       ``tools/compare_gauges.py`` reads from the gauge file and the flood
+       maps, against their closed forms (``Tests/GaugeScores``). Registered
+       when the packages of ``tools/`` import.
 
 Checkpoint and restart
 ----------------------

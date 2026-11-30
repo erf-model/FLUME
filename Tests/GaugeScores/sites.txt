@@ -1,0 +1,4 @@
+# A synthetic stage record (data/usgs/), placed at (594557, 4523686), in
+# cell (6, 3) of the grid of the test; the gauge datum comes from the
+# altitude of the record, 30 ft NAVD88 = 9.144 m.
+g  USGS-00000001  stage  at 594557 4523686
