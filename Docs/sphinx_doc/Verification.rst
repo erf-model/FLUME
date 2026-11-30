@@ -1312,7 +1312,8 @@ checked the same way: in boxes of 4 x 4 cells, a film below the dry depth
 that starts moving, a dry bed whose initial discharges are -0, a sheet that
 drains and dries between two open sides (with and without a pool at one
 end, and a restart), and the dry town at both orders; in boxes of 16 x 2,
-the dry channel fed through a discharge segment on its low side. Every
-plotfile and the water-balance log are the same byte for byte, and the
-number of boxes left out, from 13 to 57 % of the box-stages, is pinned. The
+the dry channel fed through a discharge segment on its low side; in boxes
+of 4 x 4, a bridge between a pool and a dry basin. Every plotfile and the
+water-balance log are the same byte for byte, and the number of boxes left
+out, from 2 to 57 % of the box-stages, is pinned. The
 sheet with the pool pins the same number on 1 and 3 ranks.
