@@ -134,6 +134,34 @@ on AWS (https://registry.opendata.aws/noaa-mrms-pds); it is open to the
 public, and NOAA asks for attribution. Nothing is redistributed in the
 repository.
 
+Gridded rain from a NetCDF file
+-------------------------------
+
+``tools/prepare_rain.py --netcdf FILE`` takes the rain from a CF NetCDF
+file instead of MRMS, read with netCDF4 (not GDAL). The rain variable
+(``--rain-var``) has a CF time dimension and two dimensions in x and y; its
+grid, coordinate system, packing and fill values are read as for a NetCDF
+bed. Its ``units`` say whether it is a rate (such as ``mm/h``, ``mm/s`` or
+``kg m-2 s-1``) or a depth over an interval (such as ``mm`` or ``kg m-2``).
+
+Each value holds over an interval :math:`[t_0, t_1]`, from the CF time
+bounds of the file or, without them, from ``--time-label end`` (the step
+that ends at the value's time) or ``start`` (the step that begins there). A
+depth :math:`d` (mm) becomes the rate
+
+.. math::
+
+   r = \frac{3600\, d}{t_1 - t_0} \quad (\mathrm{mm/h}),
+
+with :math:`t_0` and :math:`t_1` in seconds. **Why:** the depth of each
+interval is then kept whatever its length. The intervals must follow one
+another with no gap and no overlap and cover ``--start`` to ``--end``. The
+area weights are those of MRMS above, with the NetCDF cells drawn in the
+run's coordinate system, so the rain volume is that of the file over the
+same area. A fill value or a value below 0 under the rain grid stops the
+script. ``tools/README.md`` lists the units, the time rules, the options
+and the tests.
+
 Gauges and high-water marks
 ---------------------------
 
