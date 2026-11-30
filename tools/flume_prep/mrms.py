@@ -174,6 +174,10 @@ def read(path, product, t, weights=None):
 class Weights:
     """Exact area weights from the MRMS cells to the cells of a rain grid.
 
+    The source cells may also be those of any regular grid in another
+    system (`src_crs`, `transform` north up), as for a NetCDF file; `label`
+    names them in messages and `missing` says which values stop.
+
     The rain grid has cells of `rain.cell` m in the run's system. Each MRMS
     cell (a longitude-latitude rectangle) is drawn in that system as a
     polygon with EDGE_POINTS points on each edge, adjacent cells sharing
@@ -188,10 +192,12 @@ class Weights:
 
     CHUNK = 200000   # rain cells and MRMS cells intersected at a time
 
-    def __init__(self, rain, transform, shape):
+    def __init__(self, rain, transform, shape, src_crs="EPSG:4326", label="MRMS",
+                 missing="missing (below 0: -1 missing, -3 no coverage) or not finite"):
         from pyproj import Transformer
         self.rain, self.transform, self.shape = rain, transform, shape
-        to_ll = Transformer.from_crs(rain.crs, "EPSG:4326", always_xy=True)
+        self.src_crs, self.label, self.missing = src_crs, label, missing
+        to_ll = Transformer.from_crs(rain.crs, src_crs, always_xy=True)
         tr = transform
         # rain-cell corners as fractional MRMS columns and rows
         xc = rain.x0 + np.arange(rain.nx + 1) * rain.cell
@@ -201,7 +207,7 @@ class Weights:
         u = (lon - tr.c) / tr.a
         v = (lat - tr.f) / tr.e
         if not (np.isfinite(u).all() and np.isfinite(v).all()):
-            raise PrepError("--crs: the rain grid does not map to longitude and latitude")
+            raise PrepError(f"--crs: the rain grid does not map to the {label} grid's system")
         m = MARGIN_DEG / CELL_DEG
         ulo, uhi = np.floor(u - m).astype(np.int64), np.floor(u + m).astype(np.int64)
         vlo, vhi = np.floor(v - m).astype(np.int64), np.floor(v + m).astype(np.int64)
@@ -212,6 +218,12 @@ class Weights:
         r0, r1 = corners(vlo, np.minimum), corners(vhi, np.maximum)
         del X, Y, lon, lat, u, v, ulo, uhi, vlo, vhi
         if c0.min() < 0 or r0.min() < 0 or c1.max() >= shape[1] or r1.max() >= shape[0]:
+            if label != "MRMS":
+                raise PrepError(f"the rain grid, with one {label} cell around it, is not "
+                                f"inside the {label} cells read (x {tr.c:.10g} to "
+                                f"{tr.c + shape[1] * tr.a:.10g}, y "
+                                f"{tr.f + shape[0] * tr.e:.10g} to {tr.f:.10g}); the file "
+                                f"stops within one cell of the grid")
             raise PrepError("the rain grid is not inside the MRMS grid (CONUS, longitudes "
                             f"{tr.c:.2f} to {tr.c + shape[1] * tr.a:.2f}, latitudes "
                             f"{tr.f + shape[0] * tr.e:.2f} to {tr.f:.2f})")
@@ -243,8 +255,8 @@ class Weights:
             total = np.bincount(pc, weights=pw, minlength=rain.nx * rain.ny)[ei]
             err = np.abs(total - 1.0)
             if err.max() > 1e-6:
-                raise PrepError(f"rain grid: the MRMS cells cover {total[err.argmax()]:.9f} of "
-                                f"a rain cell, not 1 (a cell outside the MRMS grid?)")
+                raise PrepError(f"rain grid: the {label} cells cover {total[err.argmax()]:.9f} "
+                                f"of a rain cell, not 1 (a cell outside the {label} grid?)")
         self.edge_cell = np.asarray(pc, dtype=np.int64)
         self.edge_src = np.asarray(ps, dtype=np.int64)
         self.edge_w = np.asarray(pw, dtype=np.float64)
@@ -279,7 +291,7 @@ class Weights:
         """Polygons, in the run's system, of the window cells numbered `src`."""
         import shapely
         from pyproj import Transformer
-        to_run = Transformer.from_crs("EPSG:4326", self.rain.crs, always_xy=True)
+        to_run = Transformer.from_crs(self.src_crs, self.rain.crs, always_xy=True)
         tr, k = self.transform, EDGE_POINTS
         r, c = np.divmod(src, self.ncol)
         s = np.arange(k) / k
@@ -294,7 +306,7 @@ class Weights:
     def window(self, a):
         """The window of a full MRMS array that the weights read, flattened."""
         if a.shape != self.shape:
-            raise PrepError(f"MRMS grid of {a.shape} cells, not {self.shape}")
+            raise PrepError(f"{self.label} grid of {a.shape} cells, not {self.shape}")
         return a[self.row0:self.row0 + self.nrow, self.col0:self.col0 + self.ncol].ravel()
 
     def apply(self, w, what):
@@ -302,7 +314,7 @@ class Weights:
 
         A value below 0 is missing in MRMS (-1 missing, -3 no coverage), so
         a rain cell that shares area with one stops, as do values that are
-        not finite.
+        not finite (in a NetCDF file, the fill values).
         """
         if w.shape != (self.nrow * self.ncol,):
             raise PrepError(f"{what}: {w.shape} window values, not {self.nrow * self.ncol}")
@@ -310,9 +322,8 @@ class Weights:
         bad = ~np.isfinite(w[src]) | (w[src] < 0.0)
         if bad.any():
             cells = np.concatenate([self.in_cell, self.edge_cell])[bad]
-            raise PrepError(f"{what}: {np.unique(src[bad]).size} MRMS cells under "
-                            f"{np.unique(cells).size} rain cells are missing (below 0: -1 "
-                            f"missing, -3 no coverage) or not finite")
+            raise PrepError(f"{what}: {np.unique(src[bad]).size} {self.label} cells under "
+                            f"{np.unique(cells).size} rain cells are {self.missing}")
         out = np.zeros(self.rain.nx * self.rain.ny)
         out[self.in_cell] = w[self.in_src]
         out += np.bincount(self.edge_cell, weights=self.edge_w * w[self.edge_src],

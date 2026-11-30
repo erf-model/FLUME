@@ -20,10 +20,11 @@ that every number in a run comes from a source you chose. Tables taken from
 published papers are planned for a later PR.
 
 `prepare_rain.py` writes the gridded rain of a run from NOAA MRMS radar
-rain: an index file for `flume.rain.type = gridded` and one grid of the
-rate (mm/h) per MRMS file, on cells of the run's coordinate system. Each
-rain cell is the mean of the MRMS cells over it, weighted by the exact area
-each shares with it, so the rain volume is that of MRMS over the same area.
+rain or from a CF NetCDF file: an index file for `flume.rain.type = gridded`
+and one grid of the rate (mm/h) per interval, on cells of the run's
+coordinate system. Each rain cell is the mean of the source cells over it,
+weighted by the exact area each shares with it, so the rain volume is that
+of the source over the same area.
 
 `prepare_gauges.py` writes the river inflows and the stage gauges of a run
 from USGS stream gauges, and the high-water marks of an event from a file
@@ -54,10 +55,12 @@ GEOGLOWS comes in a PR of its own.
 | `flume_prep/landcover.py` | Land-cover classes on the grid, and Manning's n from a table. |
 | `flume_prep/soil.py` | Soil keys from SSURGO map units, and conductivity from a table. |
 | `prepare_rain.py` | The rain command. Its options are in the table below. |
-| `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights. |
+| `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights (also used for NetCDF rain). |
+| `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
 | `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
@@ -210,6 +213,84 @@ Every check that fails stops the script with a message that names the
 option or the file. An option given without the one it belongs to stops it
 too.
 
+### Rain from a NetCDF file
+
+`--netcdf FILE` takes the rain from a CF NetCDF file instead of MRMS, read
+with netCDF4 as a NetCDF bed is. The rain variable (`--rain-var`, or the
+only variable with a time and two other axes) has one time dimension, whose
+coordinate has units `<unit> since <date>`, and two dimensions in x and y;
+any other dimension must have one value. Its grid, coordinate system,
+packing (`scale_factor`, `add_offset`) and fill values are read as for a
+NetCDF bed.
+
+**Units.** The `units` of the variable say whether it holds a rate or a
+depth. Spelling is free of case, `**` and `^`, and the UDUNITS dot between
+units (`kg.m-2.s-1`) reads as a space.
+
+| Kind | `units` | mm/h or mm in one unit |
+| --- | --- | --- |
+| rate | `mm/h`, `mm/hr`, `mm/hour`, `mm h-1`, `mm hr-1`, `mm hour-1` | 1 |
+| rate | `mm/s`, `mm s-1`, `kg m-2 s-1`, `kg/m2/s`, `kg m-2/s`, `kg/(m2 s)`, `kg/m2 s` | 3600 |
+| rate | `mm/day`, `mm/d`, `mm day-1`, `mm d-1` | 1/24 |
+| rate | `m/s`, `m s-1` | 3.6e6 |
+| rate | `m/h`, `m/hr`, `m h-1`, `m hr-1` | 1000 |
+| rate | `in/h`, `in/hr`, `in h-1`, `in hr-1` | 25.4 |
+| depth | `mm`, `kg m-2`, `kg/m2` | 1 |
+| depth | `cm` | 10 |
+| depth | `m` | 1000 |
+| depth | `in`, `inch`, `inches` | 25.4 |
+
+A kilogram of water over a square metre is 1 mm. Other units, or none, stop
+the script. A depth with `cell_methods` `time: point` stops it too: a depth
+needs an interval. A depth must be that of its own interval: a running total
+from a fixed start (as WRF's `RAINNC`) with `--time-label` would count the
+rain many times over; take its differences first. With CF bounds that all
+start at one time the overlap check stops it.
+
+**Intervals.** Each value holds over an interval of time. With CF time
+bounds (the `bounds` attribute of the time coordinate), each interval is
+that of its bounds; each time must lie in its bounds, and the intervals
+must follow one another with no gap and no overlap (within 1e-6 s).
+Without bounds, `--time-label` is required: `end` holds each value over the
+step that ends at its time (as MRMS files are labelled), `start` over the
+step that begins there. The step is the spacing of the times, which must be
+even and needs at least two times. With bounds, `--time-label` stops the
+script. A depth `d` (mm) over an interval of length `L` (s) becomes the rate
+`3600 d / L` (mm/h); a rate is held as it is. A rate at an instant
+(`cell_methods` `time: point`) is held over the step before or after its
+time, not centred on it.
+
+**Times.** The calendar must be `standard`, `gregorian` or
+`proleptic_gregorian` (the default is `standard`); the unit of the time
+coordinate seconds, minutes, hours or days. In the `standard` calendar a
+reference date before 15 October 1582 (such as `hours since 1-1-1`) cannot
+be read and stops the script; `proleptic_gregorian` takes it. A time stored
+as a large number (such as `days since 1800-01-01`) carries float rounding:
+the tolerance of the checks is 1e-6 s or 8 units in the last place of the
+largest stored time, whichever is larger, and a time within it of a whole
+second is set to that second, any other to the microsecond. A reference date with a time
+zone, such as `hours since 2023-07-01 05:00 +05:00`, is turned into UTC.
+The intervals must cover `--start` to `--end`; otherwise the script stops
+and says what they cover. Those that meet the run become index entries: an
+interval that begins before `--start` starts at 0, one that ends after
+`--end` is closed by the grid of 0 at `--end`. An entry is a whole number
+of seconds when it is one, otherwise written in full; the grid's name then
+carries the microseconds. `--start` and `--end` need not be multiples of
+the step.
+
+**Grids and checks.** The area weights are those of MRMS, with the cells of
+the NetCDF grid drawn in the run's system from the file's coordinate system
+(8 points on each edge). The file must cover the rain grid with one cell to
+spare on each side. A value that is a fill value, not finite or below 0
+under the rain grid stops the script, with the time index and the number of
+cells. A packed variable (`scale_factor`) can unpack a stored 0 a hair below
+0 (as ERA5 files packed in 16 bits do); a value below 0 by less than one
+`scale_factor` is set to 0, and `rain.txt` counts them
+(`packed_below_0_set_to_0`). A missing `--netcdf` file stops the script. A
+run that stops while writing leaves `rain.part`, which the next run
+removes. `rain.txt` records the file, the variable, its kind and units, where
+the intervals came from, their number and the same depths as for MRMS.
+
 ### Options of prepare_rain.py
 
 `--crs`, `--lower`, `--cells` and `--cell` are those of
@@ -217,13 +298,16 @@ too.
 
 | Option | Default | Allowed values and effect |
 | --- | --- | --- |
-| `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. Another offset stops. A whole multiple of the product's step past midnight. |
-| `--end` | required | The end of the rain, as `--start`. After `--start`, a whole multiple of the step past midnight; at most 50000 files from `--start`. |
-| `--product` | `MultiSensor_QPE_01H_Pass2` | `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. |
+| `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. Another offset stops. For MRMS, a whole multiple of the product's step past midnight. |
+| `--end` | required | The end of the rain, as `--start`. After `--start`. For MRMS, a whole multiple of the step past midnight, and at most 50000 files from `--start`. |
 | `--rain-cell` | the run cell | The rain grid's cell (m). A whole multiple of `--cell`. |
-| `--data DIR` | required | The files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). |
-| `--download` | off | Fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. |
-| `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the product, the source and its date, the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
+| `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). Exactly one of `--data` and `--netcdf` is required. |
+| `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf`. |
+| `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. Not allowed with `--netcdf`. |
+| `--netcdf FILE` | none | NetCDF rain: a CF NetCDF file (NetCDF-3, or NetCDF-4 named `.nc`, `.nc4`, `.cdf` or `.netcdf`). |
+| `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data`. |
+| `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds or with `--data`. |
+| `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
 
 ### Gauges and high-water marks
 
@@ -722,6 +806,38 @@ factor, the inside test, the edge points, the widened candidates, the row
 and column order, the window offset, the corner of the MRMS grid, the
 missing-value rule and the closing grid) were each caught by at least one
 test.
+
+The NetCDF rain tests write CF NetCDF files with netCDF4. A file on the
+run's own cells must give each interval to the 6 digits written. On
+150 m cells in UTM, and on 0.01 degree cells under plate carree, each rain
+cell is checked against the product of the overlaps in x and in y. A file
+in longitudes from 0 to 360 over a UTM run must give a uniform rate back.
+The tests also cover each unit of the table, depths over uneven bounds,
+`--time-label end` and `start`, intervals cut at `--start` and `--end`,
+times that are not whole seconds and a reference with a fraction of a
+second, a reference with a time zone, packed values with a fill value
+outside the grid, a dimension of one value, the choice of the variable, and
+every check that must stop (gaps, overlaps, bounds out of order or in other
+units, a time outside its bounds, times that do not increase, too little
+coverage, another calendar, an unknown time unit or date, unknown or no
+units, a depth at a point in time, a value below 0 or a fill value under the
+grid, a file that does not cover the grid or has no cell to spare, a
+missing file, and the options of each source). Further tests cover packed
+zeros that unpack a hair below 0, times stored as large numbers (days since
+1800, hours since 1900 and hours since year 1), `--time-label start` with a
+run cut inside intervals, a coarser rain cell at the domain edge, longitudes
+from 0 to 360 against the closed form, UDUNITS dots and a time coordinate
+without `since`. 32 one-line changes to the code (among them the
+depth-to-rate factor, the `end` label, the cut at `--start` and at `--end`,
+the gap check, the file's coordinate system for the weights, the time zone,
+two unit factors, the microseconds in names, the fractional entries, the
+bounds units, the coverage, the even spacing, the calendar, the choice of
+the variable, the bounds that must meet exactly, the copy of inside cells
+(by 1e-4; 1e-6 is below the 6 digits written), the packed zeros and their
+bound, the snapping of times and its tolerance, the UDUNITS dots, the
+missing file, an empty `--product` and the undoing of the longitude shift)
+were each caught by at least one test. The MRMS outputs are the same, to
+the byte, as before this change.
 
 The gauge tests write USGS records in the layout of a download and serve
 pages of the API's JSON to the download code, so no test needs the

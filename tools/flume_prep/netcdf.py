@@ -232,21 +232,103 @@ def _span(c, d, lo, hi):
     return slice(i0, i1) if i1 > i0 else None
 
 
-def _read(path, var, grid, what, opt, classes):
-    """The values over the grid (north first), the rasterio CRS, transform, units, note."""
+class Layout:
+    """Where the grid lies in a variable: its x and y dimensions, the coordinate
+    system, the slices that cover the grid and the transform of what they read."""
+
+
+def _dataset(path, what):
+    """The netCDF4 Dataset of `path`, with a message for each way it can fail."""
     try:
         import netCDF4
     except ImportError:
         raise PrepError(f"{what} {path}: a NetCDF file needs the Python package netCDF4")
+    try:
+        return netCDF4.Dataset(path)
+    except OSError as e:
+        raise PrepError(f"{what} {path}: not a NetCDF file netCDF4 can read ({e})")
+
+
+def _layout(ds, v, keep, grid, what, path):
+    """The Layout of variable `v` over `grid`; `keep` names its two x and y dimensions."""
     from rasterio.crs import CRS as RioCRS
     from rasterio.transform import from_origin
     from rasterio.warp import transform_bounds
+    axes = {}
+    for d in keep:
+        if d not in ds.variables or ds.variables[d].ndim != 1:
+            raise PrepError(f"{what} {path}: dimension '{d}' has no coordinate variable; "
+                            f"only a grid with 1-D x and y coordinates is taken")
+        ax = _axis(d, ds.variables[d])
+        if ax is None or ax in axes:
+            raise PrepError(f"{what} {path}: cannot tell x from y in "
+                            f"({', '.join(keep)}); give their coordinates axis, "
+                            f"standard_name or units attributes")
+        axes[ax] = d
+    cvx, cvy = ds.variables[axes["X"]], ds.variables[axes["Y"]]
+    lonlat = _is_lonlat(cvx) and _is_lonlat(cvy)
+    degrees = _in_degrees(cvx) and _in_degrees(cvy)
+    length = _length(cvx, cvy, degrees, what, path)
+    crs, how = _crs(ds, v, lonlat, degrees, length, what, path)
+    cx, dx = _spacing(cvx[:], _factor(cvx, crs, length, what, path), cvx.name, what, path)
+    cy, dy = _spacing(cvy[:], _factor(cvy, crs, length, what, path), cvy.name, what, path)
+    rcrs = RioCRS.from_wkt(crs.to_wkt())
+    b = transform_bounds(grid.crs, rcrs, grid.x0, grid.y0, grid.x1, grid.y1,
+                         densify_pts=41)
+    shift = 0.0
+    if crs.is_geographic:
+        if b[0] > b[2]:
+            raise PrepError(f"{what} {path}: the grid crosses the 180 degree meridian; "
+                            f"such a grid is not taken")
+        lo, hi = min(cx[0], cx[-1]), max(cx[0], cx[-1])
+        for s in (0.0, 360.0, -360.0, None):   # longitudes 0 to 360 or -180 to 180
+            if s is None:
+                raise PrepError(f"{what} {path}: the raster does not cover the grid (its "
+                                f"longitudes run from {lo:g} to {hi:g}; a grid across "
+                                f"the file's own seam is not taken)")
+            if b[0] + s >= lo - abs(dx) / 2 and b[2] + s <= hi + abs(dx) / 2:
+                shift = s
+                break
+    sx = _span(cx, dx, b[0] + shift, b[2] + shift)
+    sy = _span(cy, dy, b[1], b[3])
+    if sx is None or sy is None:
+        raise PrepError(f"{what} {path}: the raster does not cover the grid")
+    x = cx[sx] - shift
+    y = cy[sy]
+    L = Layout()
+    L.dims, L.x, L.y, L.sx, L.sy = list(v.dimensions), axes["X"], axes["Y"], sx, sy
+    L.flip_x, L.flip_y = dx < 0, dy > 0
+    x0 = x[-1] if L.flip_x else x[0]
+    y0 = y[-1] if L.flip_y else y[0]
+    L.crs, L.how = rcrs, how
+    L.transform = from_origin(x0 - abs(dx) / 2.0, y0 + abs(dy) / 2.0, abs(dx), abs(dy))
+    return L
+
+
+def _slab(v, L, fixed=None):
+    """The values of `v` under the Layout L, masked, rows north first.
+
+    `fixed` gives the index of each other dimension; one not given is 0.
+    """
+    fixed = fixed or {}
+    index = tuple(L.sx if d == L.x else L.sy if d == L.y else fixed.get(d, 0)
+                  for d in L.dims)
+    v.set_auto_maskandscale(True)
+    z = np.ma.masked_invalid(np.ma.asarray(v[index]))   # the integer index drops dims
+    if L.dims.index(L.y) > L.dims.index(L.x):
+        z = z.T
+    if L.flip_x:
+        z = z[:, ::-1]
+    if L.flip_y:
+        z = z[::-1, :]
+    return z
+
+
+def _read(path, var, grid, what, opt, classes):
+    """The values over the grid (north first), the rasterio CRS, transform, units, note."""
     if var is not None and not var.strip():
         raise PrepError(f"{opt} must not be empty")
-    try:
-        ds = netCDF4.Dataset(path)
-    except OSError as e:
-        raise PrepError(f"{what} {path}: not a NetCDF file netCDF4 can read ({e})")
+    ds = _dataset(path, what)
     with ds:
         v = _choose(ds, var, what, path, opt)
         dims = list(v.dimensions)
@@ -259,46 +341,7 @@ def _read(path, var, grid, what, opt, classes):
             raise PrepError(f"{what} {path}: variable '{v.name}' has {len(keep)} dimensions "
                             f"of more than one value ({', '.join(keep) or 'none'}); "
                             f"a raster needs 2")
-        axes = {}
-        for d in keep:
-            if d not in ds.variables or ds.variables[d].ndim != 1:
-                raise PrepError(f"{what} {path}: dimension '{d}' has no coordinate variable; "
-                                f"only a grid with 1-D x and y coordinates is taken")
-            ax = _axis(d, ds.variables[d])
-            if ax is None or ax in axes:
-                raise PrepError(f"{what} {path}: cannot tell x from y in "
-                                f"({', '.join(keep)}); give their coordinates axis, "
-                                f"standard_name or units attributes")
-            axes[ax] = d
-        cvx, cvy = ds.variables[axes["X"]], ds.variables[axes["Y"]]
-        lonlat = _is_lonlat(cvx) and _is_lonlat(cvy)
-        degrees = _in_degrees(cvx) and _in_degrees(cvy)
-        length = _length(cvx, cvy, degrees, what, path)
-        crs, how = _crs(ds, v, lonlat, degrees, length, what, path)
-        cx, dx = _spacing(cvx[:], _factor(cvx, crs, length, what, path), cvx.name, what, path)
-        cy, dy = _spacing(cvy[:], _factor(cvy, crs, length, what, path), cvy.name, what, path)
-        rcrs = RioCRS.from_wkt(crs.to_wkt())
-        b = transform_bounds(grid.crs, rcrs, grid.x0, grid.y0, grid.x1, grid.y1,
-                             densify_pts=41)
-        shift = 0.0
-        if crs.is_geographic:
-            if b[0] > b[2]:
-                raise PrepError(f"{what} {path}: the grid crosses the 180 degree meridian; "
-                                f"such a grid is not taken")
-            lo, hi = min(cx[0], cx[-1]), max(cx[0], cx[-1])
-            for s in (0.0, 360.0, -360.0, None):   # longitudes 0 to 360 or -180 to 180
-                if s is None:
-                    raise PrepError(f"{what} {path}: the raster does not cover the grid (its "
-                                    f"longitudes run from {lo:g} to {hi:g}; a grid across "
-                                    f"the file's own seam is not taken)")
-                if b[0] + s >= lo - abs(dx) / 2 and b[2] + s <= hi + abs(dx) / 2:
-                    shift = s
-                    break
-        sx = _span(cx, dx, b[0] + shift, b[2] + shift)
-        sy = _span(cy, dy, b[1], b[3])
-        if sx is None or sy is None:
-            raise PrepError(f"{what} {path}: the raster does not cover the grid")
-        index = tuple(sx if d == axes["X"] else sy if d == axes["Y"] else 0 for d in dims)
+        L = _layout(ds, v, keep, grid, what, path)
         a = _attrs(v)
         if classes:
             if not np.issubdtype(v.dtype, np.integer):
@@ -308,16 +351,7 @@ def _read(path, var, grid, what, opt, classes):
             if packed:
                 raise PrepError(f"{what} {path}: variable '{v.name}' has "
                                 f"{' and '.join(packed)}; classes are whole numbers as stored")
-        v.set_auto_maskandscale(True)
-        z = np.ma.masked_invalid(np.ma.asarray(v[index]))   # the integer index drops dims
-        if keep.index(axes["Y"]) == 1:
-            z = z.T
-        x = cx[sx] - shift
-        y = cy[sy]
-        if dx < 0:
-            z, x = z[:, ::-1], x[::-1]
-        if dy > 0:
-            z, y = z[::-1, :], y[::-1]
+        z = _slab(v, L)
         if classes:
             vals = z.compressed()
             if vals.size and (vals.min() <= CLASS_NODATA or vals.max() > np.iinfo(np.int32).max):
@@ -325,13 +359,12 @@ def _read(path, var, grid, what, opt, classes):
             out = z.astype(np.int64).filled(CLASS_NODATA).astype(np.int32)
         else:
             out = z.astype(np.float64).filled(np.nan)
-        t = from_origin(x[0] - abs(dx) / 2.0, y[0] + abs(dy) / 2.0, abs(dx), abs(dy))
         units = _text(a, "units") or None
         name = v.name
     squeezed = [d for d in dims if d not in keep]
-    note = f"NetCDF variable '{name}', {how}" + (
+    note = f"NetCDF variable '{name}', {L.how}" + (
         f", dimensions of one value dropped: {', '.join(squeezed)}" if squeezed else "")
-    return out, rcrs, t, units, note
+    return out, L.crs, L.transform, units, note
 
 
 @contextlib.contextmanager
