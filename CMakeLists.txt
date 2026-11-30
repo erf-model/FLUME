@@ -3,6 +3,7 @@
 #
 #   git submodule update --init Submodules/ERF
 #   git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
+#   git submodule update --init Submodules/SWMM      (only for -DFLUME_WITH_SWMM=ON)
 #   cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build-rel -j 8
 #   ctest --test-dir build-rel --output-on-failure
@@ -11,6 +12,8 @@
 # AMReX pin of its own. The stand-alone build (the default) compiles no ERF
 # code. With -DFLUME_WITH_ERF=ON, ERF is added as a subproject: it builds
 # erf_exec and the one AMReX that FLUME and ERF both link.
+# With -DFLUME_WITH_SWMM=ON, EPA SWMM 5.2 is compiled from FLUME_SWMM_DIR
+# into the static library flume_swmm (Source/SWMM), for the drainage network.
 # ---------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.25)   # required by the pinned AMReX
 
@@ -35,6 +38,9 @@ option(FLUME_WERROR       "Warnings in FLUME's own sources are errors"          
 option(FLUME_WITH_ERF     "Also build ERF (erf_exec) from FLUME_ERF_DIR, on one AMReX" OFF)
 set(FLUME_ERF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Submodules/ERF CACHE PATH
     "ERF source tree: AMReX is taken from its Submodules/AMReX; with FLUME_WITH_ERF it is also built")
+option(FLUME_WITH_SWMM    "Also build EPA SWMM 5.2 from FLUME_SWMM_DIR, for the planned drainage network (flume does not link it yet)" OFF)
+set(FLUME_SWMM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Submodules/SWMM CACHE PATH
+    "EPA SWMM source tree (USEPA/Stormwater-Management-Model); used with FLUME_WITH_SWMM")
 
 set(FLUME_PRECISION DOUBLE CACHE STRING "Floating-point precision: DOUBLE or SINGLE")
 set_property(CACHE FLUME_PRECISION PROPERTY STRINGS DOUBLE SINGLE)

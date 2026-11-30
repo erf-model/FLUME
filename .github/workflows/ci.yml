@@ -4,8 +4,9 @@ name: CI
 # up on the PR and not after it merges. FLUME's own sources are compiled with
 # warnings as errors (FLUME_WERROR=ON) in every CPU job.
 #
-# Only two submodules are needed: ERF, and the AMReX that ERF pins. ERF's other
-# submodules are not fetched.
+# Two submodules are needed: ERF, and the AMReX that ERF pins. ERF's other
+# submodules are not fetched. Submodules/SWMM (EPA SWMM) is fetched with them
+# and used by the rows with FLUME_WITH_SWMM=ON.
 on:
   push:
     branches: [development]
@@ -32,6 +33,9 @@ jobs:
   # traps invalid floating-point operations (amrex.fpe_trap_invalid=1 in
   # every test). The Debug row also turns on AMReX's assertions and
   # signalling-NaN fills (FLUME_TESTING=ON).
+  # The two gcc rows also build EPA SWMM (FLUME_WITH_SWMM=ON,
+  # Submodules/SWMM) and run its toolkit test (label swmm); flume does not
+  # link it. The clang row keeps the default configuration (SWMM off).
   # ---------------------------------------------------------------------
   cpu:
     name: CPU ${{ matrix.name }}
@@ -44,7 +48,7 @@ jobs:
           - name: gcc Release
             compiler: gcc
             build_type: Release
-            flags: ""
+            flags: "-DFLUME_WITH_SWMM=ON"
           - name: clang Release
             compiler: clang
             build_type: Release
@@ -52,7 +56,7 @@ jobs:
           - name: gcc Debug with AMReX testing
             compiler: gcc
             build_type: Debug
-            flags: "-DFLUME_TESTING=ON"
+            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
 
     steps:
       - name: Checkout
