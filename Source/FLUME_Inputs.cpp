@@ -929,9 +929,12 @@ read_inputs (const amrex::Geometry* host_grid)
                     }
                 }
             }
+            // With head an outfall of the nodes file also couples the
+            // network (FLUME_Sewer.cpp checks that one does when no inlet
+            // names a node).
             bool any_node = false;
             for (const auto& d : in.drains) { any_node = any_node || !d.node.empty(); }
-            if (!any_node) {
+            if (!any_node && in.sewer_exchange != SewerExchange::head) {
                 defer("flume.sewer.inp_file is given, but no inlet names a node: set"
                       " flume.drains.<name>.node for the inlets that drain into the network");
             }

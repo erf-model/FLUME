@@ -406,14 +406,17 @@ sum_all (std::vector<double>& v)
 } // namespace
 
 Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-              const amrex::DistributionMapping& dm, Drains& drains,
+              const amrex::DistributionMapping& dm, Drains* drains,
               const amrex::MultiFab* buildings)
-    : m_drained(&drains.drained()), m_drained_carry(&drains.drained_carry()),
+    : m_drained(drains != nullptr ? &drains->drained() : nullptr),
+      m_drained_carry(drains != nullptr ? &drains->drained_carry() : nullptr),
       m_inp(in.sewer_inp_file), m_stop_time(in.stop_time), m_area(cell_area(geom)),
       m_head(in.sewer_exchange == SewerExchange::head), m_dry_depth(in.dry_depth),
       m_nodes_path(in.sewer_nodes_file)
 {
-    if (m_head) { m_drains = &drains; }
+    // Without inlets only head may couple (FLUME_Inputs.cpp).
+    AMREX_ALWAYS_ASSERT(drains != nullptr || m_head);
+    if (m_head) { m_drains = drains; }
     const bool io = amrex::ParallelDescriptor::IOProcessor();
     const int io_rank = amrex::ParallelDescriptor::IOProcessorNumber();
 
@@ -493,7 +496,8 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         m_words.push_back("inlet:" + d.name + ":" + d.node);
     }
     std::vector<long long> inlets_of(nn, 0);
-    for (const Drains::Cell& c : drains.cells()) {
+    const std::vector<Drains::Cell> no_cells;
+    for (const Drains::Cell& c : drains != nullptr ? drains->cells() : no_cells) {
         const int node = node_of_group[c.group];
         if (node < 0) { continue; }
         const int slot = static_cast<int>(m_slot_node.size());
@@ -560,6 +564,16 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                                   " = head an outfall takes the level of its cell, and an inlet"
                                   " drains into a junction";
                     }
+                }
+                // With head and no inlet into the network, an outfall of the
+                // nodes file must couple it (FLUME_Inputs.cpp lets this pass).
+                if (m_head && error.empty() && m_slot_node.empty()
+                    && std::find(m_outfall.begin(), m_outfall.end(), 1) == m_outfall.end()) {
+                    error = "flume.sewer.exchange = head, but no inlet names a node and no node"
+                            " of flume.sewer.nodes_file (" + in.sewer_nodes_file + ") is an"
+                            " outfall of " + m_inp + ": nothing couples the network to the"
+                            " surface; list an outfall in the nodes file or set"
+                            " flume.drains.<name>.node";
                 }
                 if (m_head && error.empty()) {
                     const std::vector<InpLink> links = inp_links(m_inp);
@@ -634,7 +648,7 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         // No limit until the first SWMM step sets one.
         m_limit.assign(m_slot_node.size(),
                        static_cast<double>(std::numeric_limits<amrex::Real>::lowest()));
-        m_drains->head_limit();
+        if (m_drains != nullptr) { m_drains->head_limit(); }
         m_words.insert(m_words.begin() + 1, "exchange:head");
     }
 
@@ -678,8 +692,10 @@ Sewer::captured () const
     std::vector<double> depth(m_slot_node.size(), 0.0);
     std::vector<double> carry(m_slot_node.size(), 0.0);
     // The drained depth and its rounding, from the inlets (FLUME_Drains.H).
-    gather(*m_drained, 0, m_inlet_bins, depth);
-    gather(*m_drained_carry, 0, m_inlet_bins, carry);
+    if (m_drained != nullptr) {
+        gather(*m_drained, 0, m_inlet_bins, depth);
+        gather(*m_drained_carry, 0, m_inlet_bins, carry);
+    }
     for (std::size_t s = 0; s < depth.size(); ++s) { depth[s] += carry[s]; }
     if (!depth.empty()) {
         amrex::ParallelReduce::Sum(depth.data(), static_cast<int>(depth.size()),
@@ -882,7 +898,7 @@ Sewer::take_step (double time, const amrex::MultiFab& state, const amrex::MultiF
 void
 Sewer::set_head_limit ()
 {
-    scatter_values(m_drains->head_limit(), 0, m_inlet_bins, m_limit);
+    if (m_drains != nullptr) { scatter_values(m_drains->head_limit(), 0, m_inlet_bins, m_limit); }
 }
 
 void

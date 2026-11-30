@@ -9,6 +9,15 @@ References
   fast and stable well-balanced scheme with hydrostatic reconstruction for
   shallow water flows. *SIAM Journal on Scientific Computing* 25(6),
   2050-2065. https://doi.org/10.1137/S1064827503431090
+* K. Brazier, J. Shucksmith and A. Nichols. Investigating geometrical
+  effects on hydraulic energy losses during sewer to surface flow
+  interactions during urban floods. Data set CoUDlabs_WP8_T811_UOS_001,
+  Co-UDlabs project, University of Sheffield. Zenodo, CC BY 4.0.
+  https://doi.org/10.5281/zenodo.10683906
+* A. S. Chen, S. Djordjević, J. Leandro and D. Savić (2007). The urban
+  inundation model with bidirectional flow interaction between 2D overland
+  surface and 1D sewer networks. *NOVATECH 2007*, Lyon, 465-472.
+  https://hal.science/hal-03238883
 * O. Delestre, S. Cordier, F. Darboux and F. James (2012). A limitation of
   the hydrostatic reconstruction technique for Shallow Water equations.
   *Comptes Rendus Mathematique* 350(13-14), 677-681.
@@ -38,6 +47,18 @@ References
   soil parameters of W. J. Rawls, D. L. Brakensiek and N. Miller (1983),
   Green-Ampt infiltration parameters from soils data, *Journal of Hydraulic
   Engineering* 109(1), 62-70.
+* M. Rubinato, R. Martins, G. Kesserwani, J. Leandro, S. Djordjević and
+  J. Shucksmith (2017). Experimental calibration and validation of
+  sewer/surface flow exchange equations in steady and unsteady flow
+  conditions. *Journal of Hydrology* 552, 421-432.
+  https://doi.org/10.1016/j.jhydrol.2017.06.024
+* M. Rubinato, R. Martins and J. Shucksmith (2018). Quantification of energy
+  losses at a surcharging manhole. *Urban Water Journal* 15(3), 234-241.
+  https://doi.org/10.1080/1573062X.2018.1424217
+* M. Rubinato, L. Helms, M. Vanderlinden, J. Hart and R. Martins (2022).
+  Flow exchange, energy losses and pollutant transport in a surcharging
+  manhole linked to street profiles. *Journal of Hydrology* 604, 127201.
+  https://doi.org/10.1016/j.jhydrol.2021.127201
 * D. Satyaprasad, S. N. Kuiry and S. Sundar (2024). A meshless geometric
   conservation weighted least square method for solving the shallow water
   equations. arXiv:2410.05968. https://arxiv.org/abs/2410.05968

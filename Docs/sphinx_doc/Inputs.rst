@@ -798,8 +798,10 @@ full node cannot hold returns to the node's cell.
        ``ALLOW_PONDING NO``, hold no data in ``[INLET_USAGE]``, and give a
        routing step and a duration above 0; its run must last at least to
        ``flume.stop_time``, and the run stops if it goes past the end of
-       the SWMM run. At least one inlet must name a node. A path that is
-       not absolute starts at the directory of the run.
+       the SWMM run. At least one inlet must name a node; with
+       ``exchange = head``, an outfall listed in ``nodes_file`` may take
+       its place. A path that is not absolute starts at the directory of
+       the run.
    * - ``flume.sewer.nodes_file``
      - string
      - required with ``inp_file``
@@ -819,6 +821,8 @@ full node cannot hold returns to the node's cell.
        outfall in ``nodes_file`` takes the level of its cell as its stage
        and gives its cell the net flow of its links (below 0, takes it),
        and an inlet drains its cell no lower than the head of its node.
+       With ``head`` the network needs no inlets when ``nodes_file`` lists
+       an outfall; inlets that name no node then drain out of the model.
        ``overflow`` or ``head``; ``head`` needs ``FLOW_ROUTING DYNWAVE``
        in ``inp_file``; no inlet may name an outfall, and no outfall in
        ``nodes_file`` may have its invert below the bed of its cell. A

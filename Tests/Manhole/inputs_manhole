@@ -1,0 +1,24 @@
+# CO-UDlabs manhole rig (README.md): the floodplain of 8.2 m x 4 m on cells
+# of 0.2 m, the manhole cell centred at (3.9, 1.9) m. The test's keys follow
+# with FILE=case.inputs (prepare_manhole.py).
+flume.n_cell        = 41 20
+flume.prob_hi       = 8.2 4.0
+flume.max_grid_size = 64
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 1000
+flume.stop_time     = 120.0
+# Bed at the crest level 0.478 m over the manhole, falling 1/1000 in x.
+flume.bed.elevation = 0.4818
+flume.bed.slope     = -0.001 0.0
+flume.friction.manning = 0.009
+# The upstream side is a wall without surface inflow; case.inputs adds the
+# discharge segment "in" on xlo when the test has one.
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = outflow
+flume.gauges.names = p07 mh
+flume.gauges.p07.location = 3.44 1.9
+flume.gauges.mh.location  = 3.9 1.9
+flume.sewer.nodes_file = nodes_manhole.txt
+flume.sewer.exchange   = head

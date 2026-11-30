@@ -1909,6 +1909,8 @@ if(FLUME_WITH_SWMM)
     include(${CMAKE_CURRENT_SOURCE_DIR}/SWMM/SWMMTests.cmake)
     # The network coupled to the surface (Tests/Sewer/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/Sewer/SewerTests.cmake)
+    # The CO-UDlabs manhole rig against measurements (Tests/Manhole/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/Manhole/ManholeTests.cmake)
 endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------

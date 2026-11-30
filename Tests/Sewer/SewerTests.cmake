@@ -343,6 +343,13 @@ set(sw_g flume.drains.names=g flume.drains.g.location=12\ 12 flume.drains.g.peri
 flume_add_abort_test(abort_sewer_no_inlet_node
     EXPECT "flume\\.sewer\\.inp_file is given, but no inlet names a node"
     ARGS ${rok} ${sw_pipe} ${sw_g})
+# With exchange by head an outfall of the nodes file couples the network too,
+# so the check above is left for later; with no inlet and no outfall listed
+# (J1 and J3 of tree_dynwave.inp are junctions) nothing couples it.
+flume_add_abort_test(abort_sewer_exchange_head_nothing_coupled
+    EXPECT "flume\\.sewer\\.exchange = head, but no inlet names a node and no node of flume\\.sewer\\.nodes_file \\([^)]*nodes_tree\\.txt\\) is an outfall of [^ ]*tree_dynwave\\.inp: nothing couples the network to the surface; list an outfall in the nodes file or set flume\\.drains\\.<name>\\.node"
+    ARGS ${rok} flume.sewer.inp_file=${sw_dir}/tree_dynwave.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_tree.txt flume.sewer.exchange=head)
 flume_add_abort_test(abort_sewer_node_without_network
     EXPECT "flume\\.drains\\.g\\.node is read only with flume\\.sewer\\.inp_file"
     ARGS ${rok} ${sw_g} flume.drains.g.node=J1)
