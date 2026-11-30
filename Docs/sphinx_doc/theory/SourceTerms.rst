@@ -822,7 +822,9 @@ volumes it gives to SWMM and takes back are the ones it books.
 * The network needs CMS flow units and ``ALLOW_PONDING NO``: a node that
   ponds would hold the water FLUME returns. SWMM's own street inlets
   (``[INLET_USAGE]``) are not allowed, since FLUME's inlets already take
-  the water.
+  the water. Routing events (``[EVENTS]``) are not allowed either: between
+  events SWMM does not route and keeps the node overflow of its last step,
+  which FLUME would keep returning to the surface.
 * SWMM's kinematic wave books a continuity error when a node overflows, and
   between :math:`Q_\mathrm{full}` and about 1.134 :math:`Q_\mathrm{full}`
   a pipe carries more than its full flow (``Tests/SWMM/README.md``). Dynamic

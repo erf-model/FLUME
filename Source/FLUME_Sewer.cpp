@@ -40,6 +40,10 @@ extern int AllowPonding;
 // The flow routing of the .inp (FLOW_ROUTING): DW, 4, is dynamic wave
 // (enums.h: NO_ROUTING, SF, KW, EKW, DW).
 extern int RouteModel;
+// The number of routing events of the .inp ([EVENTS]): between events SWMM
+// skips routing (routing.c, routing_execute) and keeps the node states of
+// its last routed step, so the overflow FLUME returns would repeat.
+extern int NumEvents;
 }
 
 namespace flume {
@@ -553,6 +557,11 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                 } else if (AllowPonding != 0) {
                     error = key + ": ALLOW_PONDING must be NO: the water a full node cannot hold"
                             " returns to the surface cell of the node";
+                } else if (NumEvents > 0) {
+                    error = key + ": the section [EVENTS] limits routing to " + std::to_string(NumEvents)
+                            + " event(s); between events SWMM does not route and keeps the"
+                              " overflow of its last step, which FLUME would keep returning to"
+                              " the surface: remove the section";
                 }
                 for (std::size_t j = 0; j < nn && error.empty(); ++j) {
                     const int k = swmm_getIndex(swmm_NODE, m_names[j].c_str());

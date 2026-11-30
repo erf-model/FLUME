@@ -62,7 +62,7 @@ and the log `sewer_exchange.txt`. The model is in
 | `nodes_head_geyser.txt` | J1 and J1T in cell (24, 24). |
 | `inputs_head_geyser` | The basin with still water 0.2 m deep, one inlet in cell (8, 8) into J1, `flume.sewer.exchange = head`, to 600 s. |
 | `inputs_head_no_inlet` | `inputs_head_geyser` with no inlet: the outfall J1T alone couples the network. |
-| `bad/` | Nodes files and network files that must stop the run: a line of two items, a node twice, a node at NaN, outside the domain, two nodes in a cell, a node not in the network, a node that no inlet's node matches, no node, a node in a building cell; CFS units, ponding, `[INLET_USAGE]`, an unknown node in a conduit, a 10 min run. `pipe_retitled.inp` and `nodes_moved.txt` are a changed network and a moved node for the restart aborts. |
+| `bad/` | Nodes files and network files that must stop the run: a line of two items, a node twice, a node at NaN, outside the domain, two nodes in a cell, a node not in the network, a node that no inlet's node matches, no node, a node in a building cell; CFS units, ponding, `[INLET_USAGE]`, `[EVENTS]`, an unknown node in a conduit, a 10 min run. `pipe_retitled.inp` and `nodes_moved.txt` are a changed network and a moved node for the restart aborts. |
 | `SewerTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` when `FLUME_WITH_SWMM` is on. |
 
 ## Data and acknowledgements

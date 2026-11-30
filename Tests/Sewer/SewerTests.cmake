@@ -367,6 +367,8 @@ sw_inp(abort_sewer_inp_cfs pipe_cfs.inp "${swi}: FLOW_UNITS must be CMS \\(m3/s\
 sw_inp(abort_sewer_inp_ponding pipe_ponding.inp "${swi}: ALLOW_PONDING must be NO")
 sw_inp(abort_sewer_inp_inlet_usage pipe_inlet_usage.inp
     "${swi}, line 4[0-9]: the section \\[INLET_USAGE\\] uses SWMM's own street inlets")
+sw_inp(abort_sewer_inp_events pipe_events.inp
+    "${swi}: the section \\[EVENTS\\] limits routing to 1 event\\(s\\); between events SWMM does not route")
 sw_inp(abort_sewer_inp_error pipe_bad_node.inp "${swi}: .*ERROR.*\\(see sewer\\.rpt\\)")
 sw_inp(abort_sewer_inp_short pipe_short.inp
     "flume\\.stop_time, 1800 s, is after the end of the SWMM run of flume\\.sewer\\.inp_file \\([^)]*\\), 600 s from the start at 0 s")

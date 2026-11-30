@@ -1971,8 +1971,8 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
        key: the nodes file (missing, empty, a line of 2 items, a node twice,
        not finite, outside the domain, two nodes in a cell, a node not in
        the network or in a building cell, an inlet's node not listed); the
-       ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``, a SWMM
-       error, a run shorter than ``flume.stop_time``, a run that goes past
+       ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``,
+       ``[EVENTS]``, a SWMM error, a run shorter than ``flume.stop_time``, a run that goes past
        the end of SWMM's); two keys naming one file, also through ``.`` or
        ``..`` (on copies in the build tree), the nodes file among them;
        ``inp_file`` with no
