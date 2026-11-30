@@ -842,6 +842,8 @@ full node cannot hold returns to the node's cell.
        ``exchange = head``, any number) and none in a building cell
        (``flume.buildings.file``). The cell is chosen as for a gauge. Nodes
        not listed stay in the network, and their overflow leaves the model.
+       With ``exchange = overflow`` an outfall listed that no inlet names
+       is not coupled, and the run names it at start-up.
    * - ``flume.sewer.exchange``
      - string
      - ``overflow``

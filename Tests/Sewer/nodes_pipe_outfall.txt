@@ -1,0 +1,6 @@
+# The surface cell of each node of pipe.inp: name, x, y (m). O1, the
+# outfall, is listed too: with flume.sewer.exchange = overflow and no inlet
+# into it nothing couples it (sewer_surcharge_outfall_listed): SWMM gives an
+# outfall no overflow, so its cell gains nothing.
+J1 24.5 24.5
+O1 8.5 24.5

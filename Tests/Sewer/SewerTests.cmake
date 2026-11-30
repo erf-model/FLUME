@@ -152,7 +152,7 @@ set(sw_lake flume.sewer.inp_file=${sw_dir}/head_lake.inp
 flume_add_regtest(sewer_head_lake NPROCS 1
     INPUTS ${sw_dir}/inputs_head_lake
     ARGS ${sw_lake} amrex.parmparse.verbose=1
-    OUTPUT "FLUME: drainage network: exchange by head"
+    OUTPUT "FLUME: drainage network: 2 outfall\\(s\\) coupled by head: J1T O1"
     NO_OUTPUT "[Uu]nused"
     CHECK ${check_sw} head --rest 0.5)
 # A junction that surcharges onto its cell (Tests/Sewer/inputs_head_geyser,
@@ -253,6 +253,79 @@ flume_add_regtest(sewer_head_restart_summary_np2 NPROCS 2
 if(TEST sewer_head_restart_summary_np2)
     set_tests_properties(sewer_head_restart_summary_np2 PROPERTIES FIXTURES_REQUIRED sewer_head_geyser)
 endif()
+# The same junction with no inlet (Tests/Sewer/inputs_head_no_inlet): the
+# outfall J1T alone couples the network. The flow of J1T must follow the
+# orifice law as in sewer_head_geyser, nothing may be taken into the network
+# and nothing drained, and the volumes must match the water balance and the
+# log. It writes a checkpoint at step 2000 for the restart tests below.
+set(sw_no_inlet ${sw_dir}/inputs_head_no_inlet)
+flume_add_regtest(sewer_head_no_inlet NPROCS 1
+    INPUTS ${sw_no_inlet}
+    ARGS ${sw_geyser} flume.check_int=2000 amrex.parmparse.verbose=1
+    OUTPUT "FLUME: drainage network: 1 outfall\\(s\\) coupled by head: J1T"
+    NO_OUTPUT "[Uu]nused"
+    CHECK ${check_sw} head --orifice 0.167 0.5 --inlet none)
+if(TEST sewer_head_no_inlet)
+    set_tests_properties(sewer_head_no_inlet PROPERTIES FIXTURES_SETUP sewer_head_no_inlet)
+endif()
+# Continued from the checkpoint of step 2000 on 3 ranks, with no inlet: the
+# replay of SWMM and the outfall flows come from the checkpoint alone, and
+# the plotfiles must be those of sewer_head_no_inlet to the last bit.
+flume_add_restart_test(sewer_head_no_inlet_restart_np1_np3 REFERENCE sewer_head_no_inlet
+    INPUTS ${sw_no_inlet}
+    FIRST_NPROCS 1 RESTART_NPROCS 3
+    FIRST_ARGS ${sw_geyser} flume.check_int=2000 flume.max_step=2500
+    RESTART_ARGS ${sw_geyser} flume.restart=chk02000
+    CHECK_ARGS --gauges 0 --rewound --balance-rtol 1e-14)
+# Continued from the checkpoint of step 2000 of sewer_head_no_inlet to the
+# end on 2 ranks: the volumes it prints must be those of sewer_head_no_inlet
+# to the digits printed.
+flume_add_regtest(sewer_head_no_inlet_restart_summary_np2 NPROCS 2
+    INPUTS ${sw_no_inlet}
+    ARGS ${sw_geyser} flume.restart=${FLUME_TEST_RUN_DIR}/sewer_head_no_inlet/chk02000
+    OUTPUT "FLUME: drainage network: replayed [0-9]+ SWMM step\\(s\\)"
+    CHECK ${check_sw} head-restart ${FLUME_TEST_RUN_DIR}/sewer_head_no_inlet)
+if(TEST sewer_head_no_inlet_restart_summary_np2)
+    set_tests_properties(sewer_head_no_inlet_restart_summary_np2 PROPERTIES
+        FIXTURES_REQUIRED sewer_head_no_inlet)
+endif()
+# An inlet that names no node, with exchange by head (the inlet of
+# inputs_head_geyser, given with no flume.drains.g.node): it drains its cell,
+# and its water leaves the run as in overflow; it limits nothing and is not
+# coupled. J1T alone couples the network, and the checks are those above,
+# with more than 1 m3 drained.
+flume_add_regtest(sewer_head_inlet_no_node NPROCS 1
+    INPUTS ${sw_no_inlet}
+    ARGS ${sw_geyser} flume.drains.names=g flume.drains.g.location=8.5\ 8.5
+         flume.drains.g.perimeter=2.0 flume.drains.g.area=0.1 amrex.parmparse.verbose=1
+    OUTPUT "2 node\\(s\\) on the surface, 0 coupled inlet cell\\(s\\)"
+    NO_OUTPUT "[Uu]nused"
+    CHECK ${check_sw} head --orifice 0.167 0.5 --inlet no-node)
+# With flume.sewer.exchange = overflow an outfall of the nodes file that no
+# inlet names is not coupled (Tests/Sewer/nodes_pipe_outfall.txt lists O1 of
+# pipe.inp): the run names it, and every value of every plotfile is that of
+# sewer_surcharge to the last bit (SWMM never gives an outfall an overflow,
+# so this holds by SWMM's design; the new part is the line printed).
+flume_add_regtest(sewer_surcharge_outfall_listed NPROCS 1
+    INPUTS ${sw_dir}/inputs_surcharge
+    ARGS flume.sewer.inp_file=${sw_dir}/pipe.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_pipe_outfall.txt
+    OUTPUT "FLUME: drainage network: 1 outfall\\(s\\) of flume\\.sewer\\.nodes_file not coupled \\([^)]*\\): O1"
+    CHECK ${check_same} --compare ${FLUME_TEST_RUN_DIR}/sewer_surcharge)
+if(TEST sewer_surcharge_outfall_listed)
+    set_tests_properties(sewer_surcharge_outfall_listed PROPERTIES FIXTURES_REQUIRED sewer_surcharge)
+endif()
+# The same with the inlet into O1: O1 takes the inlet's water, and the run
+# does not name it as not coupled; nothing returns, and the water balance
+# closes (Tests/run_case.py).
+flume_add_regtest(sewer_surcharge_inlet_into_outfall NPROCS 1
+    INPUTS ${sw_dir}/inputs_surcharge
+    ARGS flume.sewer.inp_file=${sw_dir}/pipe.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_pipe_outfall.txt
+         flume.drains.grate.node=O1 flume.max_step=2000
+    OUTPUT "FLUME: sewer node O1 in cell \\(8, 24\\), 1 inlet cell\\(s\\)"
+    NO_OUTPUT "not coupled"
+    CHECK ${CMAKE_COMMAND} -E true)
 
 # --- Aborts: each check names its input -------------------------------------
 set(sw_in ${sw_dir}/inputs_surcharge)
