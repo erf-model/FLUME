@@ -1740,7 +1740,10 @@ takes about 2.8 times the full-pipe flow, and J1's overflow returns to its
 cell. ``inputs_tree``: the same basin with water 0.5 m deep over
 ``tree.inp``, two inlets into J1, whose water overflows at J2, a node not
 on the surface; three inlets of a list file into J3, whose overflow
-returns; one inlet with no node; 600 s.
+returns; one inlet with no node; 600 s. ``inputs_head_lake`` and
+``inputs_head_geyser``: the basin with ``flume.sewer.exchange = head``; a
+manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
+``CIRCULAR`` 0.5 m) into an outfall J1T at the rim, in J1's cell.
 
 .. list-table::
    :header-rows: 1
@@ -1791,6 +1794,63 @@ returns; one inlet with no node; 600 s.
        ``sewer_tree`` to the end: the volumes the run prints, with those the
        checkpoint keeps, match the water balance and SWMM's report. Fails
        when the volume lost at J2 is not restored.
+   * - ``sewer_surcharge_exchange_overflow``
+     - ``flume.sewer.exchange = overflow`` given: every plotfile that of
+       ``sewer_surcharge`` (the default) to the last bit.
+   * - ``sewer_head_lake``
+     - A lake 0.5 m deep at rest over a full network (``head_lake.inp``,
+       outfall O1 at the bed with stage 0.5 m, 1200 s): every level and head within
+       5e-4 m of 0.5 m (the run: 7e-5 m), at most 0.05 m\ :sup:`3` taken by
+       the inlet or moved through the outfalls (the run: 0.016), the volumes
+       the run prints against the water balance and the log
+       ``sewer_exchange.txt``. No unused key with
+       ``amrex.parmparse.verbose = 1``. Fails when the inlet is not limited
+       by the head or the limit is lowered by 0.05 m, or when J1 and J1T,
+       in one cell, write their depth one after the other.
+   * - ``sewer_head_geyser``
+     - SWMM's own inflow into J1 rises to 0.3 m\ :sup:`3`/s, its pipe is
+       too small, and J1 empties onto its cell through M1 (600 s). The flow
+       of J1T follows :math:`C_i A_M \sqrt{2 g \Delta H}` with SWMM's
+       :math:`g` to 1 % over the steps where :math:`\Delta H > 0.6 D_M`
+       (the run: 0.59 % over 296 steps); more than 10 m\ :sup:`3` reaches
+       the cell; once J1's head stays 0.01 m above the inlet cell, the inlet
+       takes nothing after one more SWMM step; the volumes against the water
+       balance and the log. Fails when the outfall stage is not set, the sign
+       of the link flow is turned, the inlet is not limited or its limit is
+       lowered by 0.05 m, or J1 and J1T write their depth one after the
+       other.
+   * - ``sewer_head_geyser_boxes_8_np4``
+     - 4 ranks in boxes of 8, with J1 and J1T in one cell: every plotfile
+       that of ``sewer_head_geyser`` to the last bit.
+   * - ``sewer_head_geyser_flood_np2``
+     - ``head_geyser_flood.inp`` (``SurDepth`` 1 m), 2 ranks: J1 also
+       overflows, and its overflow and the flow of J1T reach one cell
+       together. The checks of ``sewer_head_geyser``, with more than
+       1 m\ :sup:`3` returned by overflow.
+   * - ``sewer_head_restart_np1_np3``, ``sewer_head_restart_log``,
+       ``sewer_head_restart_summary_np2``
+     - Continued from the checkpoint of step 2000 of ``sewer_head_geyser``:
+       on 3 ranks, the plotfiles are those of the 1-rank run to the last
+       bit, and the log ``sewer_exchange.txt`` is the same byte for byte; on
+       2 ranks to the end, the volumes the run prints are the same to the
+       digits printed. They fail when the checkpoint leaves out the outfall
+       flows, the inlet limits or the net outfall volume, or the restart
+       does not drop the log lines after the checkpoint.
+   * - ``sewer_head_drain``
+     - A lake 0.05 m deep over an empty network (``head_drain.inp``:
+       ``Qcoeff`` 0.6, opening 1 m, SWMM step 5 s) drains through M1:
+       more than 1 m\ :sup:`3` goes into the network through J1T. The
+       outfall asks its cell for more than it holds, so the rest waits for
+       the next steps; the volume waiting is in the balance. Fails when the
+       volume waiting is dropped.
+   * - ``sewer_head_first_step``
+     - One step of that lake: the step equals the closed-form root of the
+       rate-limited cubic with the outfall flow of the cell of J1 and J1T,
+       0.2332 s (0.3570 s without it), to 1e-12. Fails when the outfall
+       flows are left out of the limit or counted only when above 0.
+   * - ``abort_restart_sewer_exchange_head``, ``_overflow``
+     - A restart with another ``flume.sewer.exchange`` than the run that
+       wrote the checkpoint stops, in both directions.
    * - ``abort_sewer_*``
      - Each check of the inputs stops the run with a message naming the
        key: the nodes file (missing, empty, a line of 2 items, a node twice,
@@ -1802,7 +1862,10 @@ returns; one inlet with no node; 600 s.
        ``..`` (on copies in the build tree), the nodes file among them;
        ``inp_file`` with no
        nodes file or no inlet with a node; ``node`` or a ``sewer`` key with
-       no ``inp_file``; an empty ``node``.
+       no ``inp_file``; an empty ``node``; ``flume.sewer.exchange`` not
+       ``overflow`` or ``head``, ``head`` with kinematic wave, ``head`` with
+       an inlet into an outfall, ``head`` with an outfall on the surface
+       below the bed of its cell, and ``exchange`` with no ``inp_file``.
    * - ``abort_restart_sewer_inp``, ``_node_moved``,
        ``_inlet_node_changed``, ``_stop_time``
      - A restart with another ``.inp``, a node in another cell or inlets

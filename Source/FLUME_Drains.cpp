@@ -413,13 +413,24 @@ void
 Drains::apply (amrex::MultiFab& state, const SourceContext& /*ctx*/, amrex::Real dt)
 {
     // A cell holds inlets of one law, so the two passes touch other cells.
+    const amrex::MultiFab* const limit = m_limit.ok() ? &m_limit : nullptr;
     if (m_any_weir) {
-        apply_drains(state, m_weir, m_orifice, m_drained, m_drained_carry, m_dry_depth, dt);
+        apply_drains(state, m_weir, m_orifice, m_drained, m_drained_carry, m_dry_depth, dt, limit);
     }
     if (m_any_approach) {
         apply_approach_drains(state, m_rate, m_exponent, m_drained, m_drained_carry, m_dry_depth,
-                              dt);
+                              dt, limit);
     }
+}
+
+amrex::MultiFab&
+Drains::head_limit ()
+{
+    if (!m_limit.ok()) {
+        m_limit.define(m_drained.boxArray(), m_drained.DistributionMap(), 1, 0);
+        m_limit.setVal(std::numeric_limits<amrex::Real>::lowest());
+    }
+    return m_limit;
 }
 
 double
@@ -462,10 +473,13 @@ Drains::read_checkpoint (const CheckpointReader& chk)
 void
 apply_drains (amrex::MultiFab& state, const amrex::MultiFab& weir, const amrex::MultiFab& orifice,
               amrex::MultiFab& drained, amrex::MultiFab& drained_carry, amrex::Real dry_depth,
-              amrex::Real dt)
+              amrex::Real dt, const amrex::MultiFab* limit)
 {
     const auto& s = state.arrays();
     const auto& aa = weir.const_arrays();
+    // Without a limit the kernel reads `weir` in its place and never uses it.
+    const bool limited = limit != nullptr;
+    const auto& ll = limited ? limit->const_arrays() : weir.const_arrays();
     const auto& bb = orifice.const_arrays();
     const auto& ff = drained.arrays();
     const auto& fc = drained_carry.arrays();
@@ -482,7 +496,10 @@ apply_drains (amrex::MultiFab& state, const amrex::MultiFab& weir, const amrex::
             if (!(h > amrex::Real(0.0))) { return; }
             const double b = static_cast<double>(bb[box_no](i, j, k));
             const double w = static_cast<double>(h);
-            const double h1 = drain_depth_after(w, a, b, static_cast<double>(dt));
+            double h1 = drain_depth_after(w, a, b, static_cast<double>(dt));
+            if (limited) {
+                h1 = limited_depth(w, h1, static_cast<double>(ll[box_no](i, j, k)));
+            }
             // drain_depth_after returns a depth in [0, w], so w - h1 is in
             // [0, w], and so is its rounding to amrex::Real, since w = h is
             // an amrex::Real: the loss never exceeds the water of the cell.
@@ -496,10 +513,14 @@ apply_drains (amrex::MultiFab& state, const amrex::MultiFab& weir, const amrex::
 void
 apply_approach_drains (amrex::MultiFab& state, const amrex::MultiFab& rate,
                        const amrex::MultiFab& exponent, amrex::MultiFab& drained,
-                       amrex::MultiFab& drained_carry, amrex::Real dry_depth, amrex::Real dt)
+                       amrex::MultiFab& drained_carry, amrex::Real dry_depth, amrex::Real dt,
+                       const amrex::MultiFab* limit)
 {
     const auto& s = state.arrays();
     const auto& rr = rate.const_arrays();
+    // Without a limit the kernel reads `rate` in its place and never uses it.
+    const bool limited = limit != nullptr;
+    const auto& ll = limited ? limit->const_arrays() : rate.const_arrays();
     const auto& ee = exponent.const_arrays();
     const auto& ff = drained.arrays();
     const auto& fc = drained_carry.arrays();
@@ -528,6 +549,9 @@ apply_approach_drains (amrex::MultiFab& state, const amrex::MultiFab& rate,
             // A film at or below the dry depth holds no discharge, so this
             // law could never take it later: the inlet takes it now.
             if (!(h1 > static_cast<double>(dry_depth))) { h1 = 0.0; }
+            if (limited) {
+                h1 = limited_depth(w, h1, static_cast<double>(ll[box_no](i, j, k)));
+            }
             // As in apply_drains: h1 is in [0, w], so the loss never exceeds
             // the water of the cell.
             const amrex::Real loss = static_cast<amrex::Real>(w - h1);

@@ -4,6 +4,9 @@
     check_sewer.py surcharge [--windows T0 T1 ...] [--rtol R]   (then balance)
     check_sewer.py balance [--expect-lost | --no-lost] [--all-coupled] [--restarted]
                            [--variable-step]
+    check_sewer.py head --rest ETA | --orifice C D [--flood] | --drain
+    check_sewer.py head-restart REFERENCE
+    check_sewer.py first-step H NODES_FILE [--cfl C] [--gravity G]
 
 Run in the directory of the run: it reads water_balance.txt, run.out (what
 the run printed, kept by Tests/run_case.py) and the SWMM report sewer.rpt.
@@ -55,6 +58,38 @@ starts at the checkpoint, is kept as water_balance_restarted.txt after the
 checks. The last step's length is printed by the run. The report gives volumes to 1 m3 (0.001 x 10^6 ltr), converted from m3
 with SWMM's constants (0.02832 m3/s per ft3/s, 2.4466 10^6 ltr/day per
 ft3/s), so these two hold to 0.5 m3 plus 1e-9 of the volume.
+
+head (flume.sewer.exchange = head; Tests/Sewer/inputs_head_*): the volumes
+the run prints against the water balance (taken, given, returned; nothing
+given ahead, held below 0 or left owed; no overflow lost), the volume
+returned plus the volume not added to the node cells equal to the net volume
+out of the outfalls (with --flood, more than it by over 1 m3, the overflow
+of J1), and the sum of q dt of the log
+sewer_exchange.txt equal to that net volume (to 1e-9 of the volumes, or 64
+float epsilons in single precision).
+  * --rest ETA: every level and head of the log within 5e-4 m of ETA, and
+    at most 0.05 m3 taken by the inlets or moved through the outfalls.
+  * --orifice C D: the flow of J1T follows C A sqrt(2 g dH), A = pi D^2/4,
+    g of SWMM (32.2 ft/s2), dH the head of J1 less the level of J1T's cell,
+    to 1 % over the steps where dH > 0.6 D (above SWMM's switch to its weir
+    law); more than 10 m3 out of J1T; and the inlet takes nothing once the
+    head of J1 stays 0.01 m above the inlet cell, after one SWMM step more.
+
+  * --drain: more than 1 m3 into the network through the outfalls.
+
+head-restart REFERENCE: a run restarted from a checkpoint of the run in
+REFERENCE prints the same taken, given, returned and net outfall volumes to
+the digits printed; the log is then kept as water_balance_restarted.txt.
+
+first-step H NODES_FILE: a run of one step from still water H deep on a flat
+bed with flume.sewer.exchange = head and no overflow or rain: the length of
+the step, the time of plt00001, against the largest dt with
+dt (R0 + S sqrt(r dt)) <= cfl, R0 = sqrt(g H) (1/dx + 1/dy),
+S = sqrt(g) (1/dx + 1/dy), r the largest |sum of q| over the nodes of a cell
+(NODES_FILE gives their cells; q from the first line of sewer_exchange.txt)
+over the cell area: the outfall flows of a cell bound the step as one rate.
+The root y = sqrt(dt) of the cubic is found by bisection; to 1e-12 (1e-5 in
+single precision).
 """
 
 import argparse
@@ -92,6 +127,14 @@ def read_balance(path="water_balance.txt"):
     if names is None or len(names) != len(rows[0]):
         fail(f"{path} has no line of column names ('# step time ...') that fits its rows")
     return {k: [r[i] for r in rows] for i, k in enumerate(names)}
+
+
+def state_epsilon(path="water_balance.txt"):
+    """The machine epsilon of the state, from the '# epsilon' header line."""
+    for line in Path(path).read_text().splitlines():
+        if line.startswith("# epsilon "):
+            return float(line.split()[2])
+    fail(f"{path} has no '# epsilon' line")
 
 
 def nearest(t, x):
@@ -221,12 +264,197 @@ def balance(args):
     finish(args)
 
 
+G_SWMM = 32.2 * 0.3048  # SWMM's GRAVITY, 32.2 ft/s2 (consts.h), in m/s2
+HEAD_LINE = re.compile(r"FLUME: drainage network by head: " + NUM + r" m3 net out of the outfalls"
+                       r".*? plus " + NUM + r" m3 not added to the node cells")
+
+
+def read_exchange(path="sewer_exchange.txt"):
+    """The columns of sewer_exchange.txt, by name."""
+    names, rows = None, []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("# time"):
+            names = line[2:].split()
+        elif line and not line.startswith("#"):
+            rows.append([float(x) for x in line.split()])
+    if names is None or not rows or any(len(r) != len(names) for r in rows):
+        fail(f"{path} has no header line '# time ...' or a line of another length")
+    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
+
+
+def head(args):
+    out = Path("run.out").read_text(encoding="utf-8", errors="replace")
+    found = SUMMARY.findall(out)
+    by_head = HEAD_LINE.findall(out)
+    if len(found) != 1 or len(by_head) != 1:
+        fail("run.out does not hold one network summary and one line 'by head'")
+    taken, given, held, ahead, returned, owed, lost, last_dt, _, last_over = map(float, found[0])
+    net, waiting = map(float, by_head[0])
+    b = read_balance()
+    drained, ret = b["drained"], b["sewer_return"]
+    scale = max(abs(taken), abs(returned), 1.0)
+    # In single precision a node cell gains its depth in float: what one write
+    # cannot add (under one ulp of the depth) waits in the cell's carry, so the
+    # volumes agree to a few float epsilons, not to 1e-9.
+    rtol = max(1e-9, 64.0 * state_epsilon())
+
+    def close(x, y, what, tol=rtol):
+        if not (abs(x - y) <= tol * scale):
+            fail(f"{what}: {x} and {y} differ")
+
+    close(ret[-1], returned, "sewer_return of water_balance.txt and the volume returned")
+    close(drained[-1], taken, "drained of water_balance.txt and the volume taken")
+    if not (held >= -1e-9 * scale and ahead <= 1e-9 * scale and owed == 0.0):
+        fail(f"given ahead {ahead}, not yet given {held}, not yet returned {owed} m3")
+    if lost != 0.0:
+        fail(f"{lost} m3 overflows at nodes not on the surface")
+    if args.flood:
+        # J1 also overflows onto the cell it shares with J1T.
+        if not (returned + waiting - net > 1.0):
+            fail(f"J1 returns {returned - net} m3 by overflow; it must overflow")
+    else:
+        if last_over != 0.0:
+            fail("a node overflows: the head tests keep every junction below its rim + SurDepth")
+        # No junction overflows: all that returns comes out of the outfalls,
+        # less what waits to be added to (below 0: taken from) the node cells.
+        close(returned + waiting, net,
+              "the volume returned plus the volume waiting and the net volume out of the outfalls")
+    x = read_exchange()
+    t = x["time"]
+    qs = [k for k in x if k.startswith("q_")]
+    total = 0.0
+    for k in range(len(t)):
+        dt = (t[k + 1] - t[k]) if k + 1 < len(t) else last_dt
+        for q in qs:
+            total += x[q][k] * dt
+    close(total, net, "the rates of sewer_exchange.txt over the steps and the net volume")
+    print(f"taken {taken}, returned {returned} m3 ({net} out of the outfalls); log sums to {total!r}")
+    levels = [k for k in x if k.startswith("level_") or k.startswith("inlet")]
+    heads = [k for k in x if k.startswith("head_")]
+    if args.rest is not None:
+        # Lake at rest over a full network: every level and head stays at
+        # the lake, and almost nothing moves through the network.
+        dev = max(abs(v - args.rest) for k in levels + heads for v in x[k])
+        print(f"largest departure of a level or head from {args.rest} m: {dev:.3e} m")
+        if not (dev <= 5e-4):
+            fail(f"a level or head departs {dev} m from the lake at rest (5e-4 m allowed)")
+        if not (abs(taken) <= 0.05 and abs(net) <= 0.05):
+            fail(f"{taken} m3 taken and {net} m3 out of the outfalls: the lake is not at rest")
+        print("PASS: lake at rest over a full network")
+        return
+    if args.drain:
+        # A lake that drains into the network through J1T: the cells give it
+        # what they hold, and the volumes above (returned plus waiting equal
+        # to the net) hold with the draws a cell could not meet.
+        if not (net < -1.0):
+            fail(f"{net} m3 out of the outfalls: the lake must drain into the network")
+        print("PASS: a lake drains into the network through the outfall J1T")
+        return
+    # The manhole ORIFICE (Qcoeff C, CIRCULAR D) from J1 to the rim outfall
+    # J1T: the flow onto the cell over a step is C A sqrt(2 g dH), dH the
+    # head of J1 at the end of the step less the stage of J1T (the level of
+    # its cell at the start), once dH is clear of the orifice's own height.
+    c, d = args.orifice
+    area = math.pi * d * d / 4.0
+    worst, n = 0.0, 0
+    for k in range(len(t) - 1):
+        dh = x["head_J1"][k + 1] - x["level_J1T"][k]
+        if dh > d * 0.6:
+            want = c * area * math.sqrt(2.0 * G_SWMM * dh)
+            worst = max(worst, abs(x["q_J1T"][k] - want) / want)
+            n += 1
+    print(f"{n} steps with dH above {0.6 * d} m: the orifice law holds within {worst:.3e}")
+    if not (n >= 100 and worst <= 0.01):
+        fail(f"the flow of J1T departs {worst} from C A sqrt(2 g dH) ({n} steps)")
+    if not (net > 10.0):
+        fail(f"only {net} m3 left the network onto the surface")
+    # The inlet drains into J1 while J1 is below the level of its cell, and
+    # takes nothing once the head of J1 stays above it. The limit is the
+    # head at the start of a step, so the margin keeps a cell that rises
+    # within a step below it.
+    inlet = next(k for k in x if k.startswith("inlet"))
+    above = [x["head_J1"][k] > x[inlet][k] + 0.01 for k in range(len(t))]
+    if all(above) or not above[-1]:
+        fail("the head of J1 never stays above the level of the inlet cell")
+    k0 = max(k for k in range(len(t)) if not above[k]) + 1
+    t0 = t[k0] + 1.0  # the SWMM step after it, as the limit is set
+    i0 = next(i for i, ti in enumerate(b["time"]) if ti >= t0)
+    after = drained[-1] - drained[i0]
+    print(f"the head of J1 stays above the inlet cell from {t[k0]} s; the inlet takes "
+          f"{drained[i0]} m3 before {b['time'][i0]} s and {after!r} m3 after")
+    if not (drained[i0] > 1.0 and abs(after) <= 1e-12 * scale):
+        fail(f"the inlet takes {after} m3 while the head of J1 is above its cell")
+    print("PASS: exchange by head through the manhole orifice and the outfall stage")
+
+
+def head_restart(args):
+    """A run restarted in a directory of its own against the run it was
+    continued from (directory REFERENCE): the volumes taken, given and
+    returned, and the net volume out of the outfalls, which the checkpoint
+    carries, are those of the run that did not stop, to the digits printed."""
+    def volumes(path):
+        out = Path(path).read_text(encoding="utf-8", errors="replace")
+        found, by_head = SUMMARY.findall(out), HEAD_LINE.findall(out)
+        if len(found) != 1 or len(by_head) != 1:
+            fail(f"{path} does not hold one network summary and one line 'by head'")
+        f = found[0]
+        return {"taken": f[0], "given": f[1], "returned": f[4], "net out of the outfalls": by_head[0][0],
+                "not added to the node cells": by_head[0][1]}
+    mine, ref = volumes("run.out"), volumes(Path(args.reference) / "run.out")
+    for k in mine:
+        print(f"{k}: {mine[k]} m3 (the run that did not stop: {ref[k]} m3)")
+        if mine[k] != ref[k]:
+            fail(f"the restarted run prints {mine[k]} m3 {k}, the run that did not stop {ref[k]}")
+    print("PASS: the restarted run prints the volumes of the run that did not stop")
+    finish(argparse.Namespace(restarted=True))
+
+
 def finish(args):
     if args.restarted:
         # The log of a run restarted in a directory of its own starts at the
         # checkpoint; Tests/run_case.py checks only logs from step 0, and
         # sewer_restart_np1_np3 checks the log across a restart.
         Path("water_balance.txt").rename("water_balance_restarted.txt")
+
+
+def first_step(args):
+    lines = Path("plt00001/Header").read_text(encoding="utf-8").splitlines()
+    nvar = int(lines[1])
+    k = 2 + nvar + 1  # the time, after the version, the count, names, dim
+    t = float(lines[k])
+    hi = [float(x) for x in lines[k + 3].split()]
+    lo = [float(x) for x in lines[k + 2].split()]
+    box = re.findall(r"-?\d+", lines[k + 5])
+    n = [int(box[3]) - int(box[0]) + 1, int(box[4]) - int(box[1]) + 1]
+    dx, dy = (hi[0] - lo[0]) / n[0], (hi[1] - lo[1]) / n[1]
+    x = read_exchange()
+    cells = {}
+    for line in Path(args.nodes_file).read_text(encoding="utf-8").splitlines():
+        w = line.split("#")[0].split()
+        if not w:
+            continue
+        c = (int((float(w[1]) - lo[0]) // dx), int((float(w[2]) - lo[1]) // dy))
+        cells[c] = cells.get(c, 0.0) + x["q_" + w[0]][0]
+    r = max(abs(q) for q in cells.values()) / (dx * dy)
+    if not r > 0.0:
+        fail("no outfall flow at the first step: the check needs one")
+    inv = 1.0 / dx + 1.0 / dy
+    s_ = math.sqrt(args.gravity) * inv
+    r0 = math.sqrt(args.gravity * args.h) * inv
+    f = lambda y: s_ * math.sqrt(r) * y ** 3 + r0 * y ** 2 - args.cfl  # noqa: E731
+    a, b = 0.0, 1.0
+    while f(b) < 0.0:
+        b *= 2.0
+    for _ in range(200):
+        m = 0.5 * (a + b)
+        a, b = (m, b) if f(m) < 0.0 else (a, m)
+    dt = (0.5 * (a + b)) ** 2
+    plain = (args.cfl / r0)
+    rtol = 1e-12 if state_epsilon() < 1e-10 else 1e-5
+    print(f"step {t!r} s; closed form {dt!r} s with r = {r!r} m/s ({plain!r} s without it)")
+    if abs(t - dt) > rtol * dt:
+        fail(f"the first step is {t!r} s, and the closed form with the outfall flows {dt!r} s")
+    print("PASS: the outfall flows of a cell bound the first step")
 
 
 def main():
@@ -242,8 +470,22 @@ def main():
     s.add_argument("--all-coupled", action="store_true")
     s.add_argument("--restarted", action="store_true")
     s.add_argument("--variable-step", action="store_true")
+    s = sub.add_parser("head")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--rest", type=float, metavar="ETA")
+    g.add_argument("--orifice", type=float, nargs=2, metavar=("C", "D"))
+    g.add_argument("--drain", action="store_true")
+    s.add_argument("--flood", action="store_true")
+    s = sub.add_parser("head-restart")
+    s.add_argument("reference")
+    s = sub.add_parser("first-step")
+    s.add_argument("h", type=float)
+    s.add_argument("nodes_file")
+    s.add_argument("--cfl", type=float, default=0.5)
+    s.add_argument("--gravity", type=float, default=9.81)
     args = ap.parse_args()
-    {"surcharge": surcharge, "balance": balance}[args.mode](args)
+    {"surcharge": surcharge, "balance": balance, "head": head,
+     "head-restart": head_restart, "first-step": first_step}[args.mode](args)
 
 
 if __name__ == "__main__":

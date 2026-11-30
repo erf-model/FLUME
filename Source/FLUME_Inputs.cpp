@@ -882,6 +882,19 @@ read_inputs (const amrex::Geometry* host_grid)
                                           " line)");
         query_file(pp, "sewer.report_file", in.sewer_report_file, "the SWMM report file");
         query_file(pp, "sewer.output_file", in.sewer_output_file, "the SWMM output file");
+        // exchange: overflow (the default) or head (FLUME_Sewer.H).
+        if (pp.contains("sewer.exchange")) {
+            require_count(pp, "sewer.exchange", 1);
+            std::string v;
+            pp.get("sewer.exchange", v);
+            if (v == "overflow") {
+                in.sewer_exchange = SewerExchange::overflow;
+            } else if (v == "head") {
+                in.sewer_exchange = SewerExchange::head;
+            } else {
+                amrex::Abort("flume.sewer.exchange must be overflow or head; it is " + v);
+            }
+        }
         if (has_inp) {
 #ifndef FLUME_WITH_SWMM
             amrex::Abort("flume.sewer.inp_file is given, but this build of FLUME has no"
@@ -923,7 +936,7 @@ read_inputs (const amrex::Geometry* host_grid)
                       " flume.drains.<name>.node for the inlets that drain into the network");
             }
         } else {
-            for (const char* k : {"nodes_file", "report_file", "output_file"}) {
+            for (const char* k : {"nodes_file", "report_file", "output_file", "exchange"}) {
                 if (pp.contains(std::string("sewer.") + k)) {
                     defer(std::string("flume.sewer.") + k + " is read only with"
                           " flume.sewer.inp_file");

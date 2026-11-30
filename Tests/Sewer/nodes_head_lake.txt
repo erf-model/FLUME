@@ -1,0 +1,6 @@
+# The surface cell of each node of head_lake.inp: name, x, y (m). J1T,
+# the outfall at the rim of J1, is in the cell of J1; O1 lies under the
+# lake. FLUME sets the stage of both outfalls to the level of their cells.
+J1 8.5 24.5
+J1T 8.5 24.5
+O1 24.5 24.5

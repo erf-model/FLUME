@@ -1,0 +1,65 @@
+[TITLE]
+;;FLUME test (Tests/Sewer/inputs_head_geyser with flume.init.surface_elevation
+;;given): no inflow of SWMM's own; a thin lake drains into the empty
+;;network through the opening M1 of J1 from the outfall J1T at its rim
+;;(the bed, 0 m), and leaves at O1, which is not on the FLUME surface
+;;(flume.sewer.exchange = head). The opening can draw more in one SWMM step
+;;than the cell of J1T holds; the rest waits as a debt of that cell.
+;;The opening is large (Qcoeff 0.6, CIRCULAR 1 m, not a calibrated manhole)
+;;and the step long (5 s), so that it does. Dynamic wave.
+
+[OPTIONS]
+FLOW_UNITS           CMS
+INFILTRATION         HORTON
+FLOW_ROUTING         DYNWAVE
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        NO
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             00:10:00
+DRY_STEP             00:05:00
+WET_STEP             00:05:00
+ROUTING_STEP         0:00:05
+VARIABLE_STEP        0
+LENGTHENING_STEP     0
+REPORT_STEP          00:05:00
+
+[JUNCTIONS]
+;;Name  Elevation  MaxDepth  InitDepth  SurDepth  Aponded
+J1      -2.0       2.0       0          10.0      0
+
+[OUTFALLS]
+;;Name  Elevation  Type  Gated
+O1      -3.0       FREE  NO
+J1T     0.0        FREE  NO
+
+[CONDUITS]
+;;Name  From  To  Length  Roughness  InOffset  OutOffset  InitFlow  MaxFlow
+C1      J1    O1  100.0   0.013      0         0          0         0
+
+[ORIFICES]
+;;The opening of J1: a bottom orifice from J1 to the outfall J1T at its rim
+;;(offset 2 m above the invert of J1, the bed).
+;;Name  From  To   Type    Offset  Qcoeff  Gated
+M1      J1    J1T  BOTTOM  2.0     0.6     NO
+
+[XSECTIONS]
+;;Link  Shape     Geom1  Geom2  Geom3  Geom4  Barrels
+C1      CIRCULAR  0.2    0      0      0      1
+M1      CIRCULAR  1.0    0      0      0
+
+[TIMESERIES]
+;;Name  Time   Value
+RAMP    0:00   0.0
+RAMP    0:10   0.0
+
+[INFLOWS]
+;;Node  Constituent  TimeSeries  Type  Mfactor  Sfactor  Baseline  Pattern
+J1      FLOW         RAMP        FLOW  1.0      1.0
+
+[REPORT]
+NODES ALL
+LINKS ALL

@@ -51,7 +51,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (!in.drains.empty()) {
         auto d = std::make_unique<Drains>(in, geom, ba, dm, buildings);
-        const Drains& drains = *d;
+        Drains& drains = *d;
         sources.push_back(std::move(d));
 #ifdef FLUME_WITH_SWMM
         // The drainage network, after the inlets that feed it.

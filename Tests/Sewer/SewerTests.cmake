@@ -110,8 +110,12 @@ endif()
 flume_add_regtest(sewer_tree_dynwave NPROCS 1
     INPUTS ${sw_dir}/inputs_tree
     ARGS flume.sewer.inp_file=${sw_dir}/tree_dynwave.inp flume.sewer.nodes_file=${sw_dir}/nodes_tree.txt
-         flume.drains.st.file=${sw_dir}/inlets_tree.txt
+         flume.drains.st.file=${sw_dir}/inlets_tree.txt flume.check_int=2000
     CHECK ${check_sw} balance --expect-lost --variable-step)
+# (It writes a checkpoint at step 2000 for abort_restart_sewer_exchange_head.)
+if(TEST sewer_tree_dynwave)
+    set_tests_properties(sewer_tree_dynwave PROPERTIES FIXTURES_SETUP sewer_tree_dynwave)
+endif()
 # Continued from its checkpoint of step 2000 to the end on 2 ranks: the
 # volumes the run prints, with the volume given and the volume lost at J2
 # that the checkpoint keeps, must match the water balance and the report of
@@ -123,6 +127,131 @@ flume_add_regtest(sewer_tree_restart_summary_np2 NPROCS 2
     CHECK ${check_sw} balance --expect-lost --restarted)
 if(TEST sewer_tree_restart_summary_np2)
     set_tests_properties(sewer_tree_restart_summary_np2 PROPERTIES FIXTURES_REQUIRED sewer_tree)
+endif()
+
+# flume.sewer.exchange = overflow, given: every value of every plotfile is
+# that of sewer_surcharge (the default) to the last bit.
+flume_add_regtest(sewer_surcharge_exchange_overflow NPROCS 1
+    INPUTS ${sw_dir}/inputs_surcharge
+    ARGS ${sw_pipe} flume.sewer.exchange=overflow
+    CHECK ${check_same} --compare ${FLUME_TEST_RUN_DIR}/sewer_surcharge)
+if(TEST sewer_surcharge_exchange_overflow)
+    set_tests_properties(sewer_surcharge_exchange_overflow PROPERTIES FIXTURES_REQUIRED sewer_surcharge)
+endif()
+
+# flume.sewer.exchange = head (Tests/Sewer/README.md). A lake 0.5 m deep at
+# rest over a full network (Tests/Sewer/inputs_head_lake, 1200 s): the
+# outfalls O1 and J1T (the rim of J1, through the manhole orifice M1) take
+# the level of their cells as their stage, the inlet into J1 is limited by
+# the head of J1. Every level and head must stay within 5e-4 m of 0.5 m
+# (the run: 7e-5 m), at most 0.05 m3 may move through the network (the
+# run: 0.016 m3), and the volumes must match the water balance and the log
+# sewer_exchange.txt.
+set(sw_lake flume.sewer.inp_file=${sw_dir}/head_lake.inp
+            flume.sewer.nodes_file=${sw_dir}/nodes_head_lake.txt)
+flume_add_regtest(sewer_head_lake NPROCS 1
+    INPUTS ${sw_dir}/inputs_head_lake
+    ARGS ${sw_lake} amrex.parmparse.verbose=1
+    OUTPUT "FLUME: drainage network: exchange by head"
+    NO_OUTPUT "[Uu]nused"
+    CHECK ${check_sw} head --rest 0.5)
+# A junction that surcharges onto its cell (Tests/Sewer/inputs_head_geyser,
+# 600 s): SWMM's own inflow into J1 rises to 0.3 m3/s, its pipe is too
+# small, and J1 empties onto its cell through the manhole orifice M1
+# (Qcoeff 0.167, CIRCULAR 0.5 m) into the rim outfall J1T. The flow of
+# J1T must follow C A sqrt(2 g dH) to 1 % over the steps where dH is above
+# 0.3 m (the run: 0.6 %), the inlet into J1 must take nothing once the head
+# of J1 stays 0.01 m above its cell, and the volumes must match the water
+# balance and the log. It writes a checkpoint at step 2000 for the restart
+# test below.
+set(sw_geyser flume.sewer.inp_file=${sw_dir}/head_geyser.inp
+              flume.sewer.nodes_file=${sw_dir}/nodes_head_geyser.txt)
+flume_add_regtest(sewer_head_geyser NPROCS 1
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS ${sw_geyser} flume.check_int=2000
+    OUTPUT "FLUME: drainage network by head: [1-9][0-9.]* m3 net out of the outfalls"
+    CHECK ${check_sw} head --orifice 0.167 0.5)
+if(TEST sewer_head_geyser)
+    set_tests_properties(sewer_head_geyser PROPERTIES FIXTURES_SETUP sewer_head_geyser)
+endif()
+# The same on 4 ranks in boxes of 8: J1 and J1T share a cell, the inlet cell
+# is on another rank, and every value of every plotfile is that of
+# sewer_head_geyser to the last bit.
+flume_add_regtest(sewer_head_geyser_boxes_8_np4 NPROCS 4
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS ${sw_geyser} flume.max_grid_size=8
+    CHECK ${check_same} --compare ${FLUME_TEST_RUN_DIR}/sewer_head_geyser)
+if(TEST sewer_head_geyser_boxes_8_np4)
+    set_tests_properties(sewer_head_geyser_boxes_8_np4 PROPERTIES FIXTURES_REQUIRED sewer_head_geyser)
+endif()
+# With a SurDepth of 1 m (Tests/Sewer/head_geyser_flood.inp), on 2 ranks:
+# J1 also overflows, and its overflow and the flow of J1T reach their one
+# cell together. The water balance must close to round-off (the check of
+# every run), with the checks above and some water returned by overflow.
+flume_add_regtest(sewer_head_geyser_flood_np2 NPROCS 2
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS flume.sewer.inp_file=${sw_dir}/head_geyser_flood.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_head_geyser.txt
+    CHECK ${check_sw} head --orifice 0.167 0.5 --flood)
+# A lake 0.05 m deep drains into the empty network through a large opening
+# of J1 (Tests/Sewer/head_drain.inp: Qcoeff 0.6, CIRCULAR 1 m, steps of
+# 5 s), which draws more in some SWMM steps than the cell of J1T holds: the
+# cell gives what it holds, and the rest waits as its debt, paid from the
+# water that flows back into it. The volume returned plus the volume not
+# yet added to the cell must equal the net volume out of the outfalls, and
+# the water balance must close.
+flume_add_regtest(sewer_head_drain NPROCS 1
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS flume.sewer.inp_file=${sw_dir}/head_drain.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_head_geyser.txt
+         flume.init.surface_elevation=0.05
+    CHECK ${check_sw} head --drain)
+# One step of that lake: the outfall flow of the cell of J1 and J1T bounds
+# the step, against the closed-form root of the rate-limited cubic.
+flume_add_regtest(sewer_head_first_step NPROCS 1
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS flume.sewer.inp_file=${sw_dir}/head_drain.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_head_geyser.txt
+         flume.init.surface_elevation=0.05 flume.max_step=1 flume.plot_int=1
+    CHECK ${check_sw} first-step 0.05 ${sw_dir}/nodes_head_geyser.txt)
+# An outfall on the surface below the bed of its cell stops the run.
+flume_add_abort_test(abort_sewer_exchange_head_outfall_below_bed
+    EXPECT "outfall J1T has its invert at [^ ]+ m, below the bed of its cell"
+    ARGS ${sw_dir}/inputs_head_geyser flume.sewer.inp_file=${sw_dir}/bad/head_outfall_below_bed.inp
+         flume.sewer.nodes_file=${sw_dir}/nodes_head_geyser.txt)
+# Continued from the checkpoint of step 2000 on 3 ranks: the outfall flows,
+# the inlet limits and the net outfall volume come from the checkpoint, and
+# the plotfiles must be those of sewer_head_geyser to the last bit.
+flume_add_restart_test(sewer_head_restart_np1_np3 REFERENCE sewer_head_geyser
+    INPUTS ${sw_dir}/inputs_head_geyser
+    FIRST_NPROCS 1 RESTART_NPROCS 3
+    FIRST_ARGS ${sw_geyser} flume.check_int=2000 flume.max_step=2500
+    RESTART_ARGS ${sw_geyser} flume.restart=chk02000
+    CHECK_ARGS --gauges 0 --rewound --balance-rtol 1e-14)
+# The log sewer_exchange.txt of that run, restarted where it ran (its lines
+# after the checkpoint dropped, then appended to), is that of
+# sewer_head_geyser byte for byte.
+if(TEST sewer_head_restart_np1_np3)
+    add_test(NAME sewer_head_restart_log
+        COMMAND ${CMAKE_COMMAND} -E compare_files
+                ${FLUME_TEST_RUN_DIR}/sewer_head_restart_np1_np3/sewer_exchange.txt
+                ${FLUME_TEST_RUN_DIR}/sewer_head_geyser/sewer_exchange.txt)
+    set_tests_properties(sewer_head_restart_np1_np3 PROPERTIES
+        FIXTURES_SETUP sewer_head_restart_np1_np3)
+    set_tests_properties(sewer_head_restart_log PROPERTIES LABELS regression
+        FIXTURES_REQUIRED "sewer_head_restart_np1_np3;sewer_head_geyser")
+endif()
+# Continued from the checkpoint of step 2000 of sewer_head_geyser to the
+# end on 2 ranks, in a directory of its own: the volumes it prints, with
+# the net volume out of the outfalls that the checkpoint keeps, must be
+# those of sewer_head_geyser to the digits printed.
+flume_add_regtest(sewer_head_restart_summary_np2 NPROCS 2
+    INPUTS ${sw_dir}/inputs_head_geyser
+    ARGS ${sw_geyser} flume.restart=${FLUME_TEST_RUN_DIR}/sewer_head_geyser/chk02000
+    OUTPUT "FLUME: drainage network: replayed [0-9]+ SWMM step\\(s\\)"
+    CHECK ${check_sw} head-restart ${FLUME_TEST_RUN_DIR}/sewer_head_geyser)
+if(TEST sewer_head_restart_summary_np2)
+    set_tests_properties(sewer_head_restart_summary_np2 PROPERTIES FIXTURES_REQUIRED sewer_head_geyser)
 endif()
 
 # --- Aborts: each check names its input -------------------------------------
@@ -194,6 +323,14 @@ sw_abort(abort_sewer_same_files_output_nodes
 sw_abort(abort_sewer_same_files_inp_nodes
     "flume\\.sewer\\.inp_file and flume\\.sewer\\.nodes_file name one file, [^ ]*pipe\\.inp: they are two files of their own"
     flume.sewer.inp_file=${sw_copy}/pipe.inp flume.sewer.nodes_file=${sw_copy}/pipe.inp)
+sw_abort(abort_sewer_exchange_value "flume\\.sewer\\.exchange must be overflow or head; it is weir"
+    ${sw_pipe} flume.sewer.exchange=weir)
+sw_abort(abort_sewer_exchange_head_kinwave
+    "flume\\.sewer\\.exchange = head needs FLOW_ROUTING DYNWAVE in ${swi}"
+    ${sw_pipe} flume.sewer.exchange=head)
+flume_add_abort_test(abort_sewer_exchange_head_inlet_outfall
+    EXPECT "flume\\.drains\\.grate\\.node is O1, an outfall: with flume\\.sewer\\.exchange = head"
+    ARGS ${sw_dir}/inputs_head_lake ${sw_lake} flume.drains.grate.node=O1)
 sw_abort(abort_sewer_no_nodes_file "flume\\.sewer\\.inp_file needs flume\\.sewer\\.nodes_file"
     flume.sewer.inp_file=${sw_dir}/pipe.inp)
 sw_abort(abort_sewer_drains_node_empty
@@ -214,6 +351,9 @@ foreach(k nodes_file report_file output_file)
         EXPECT "flume\\.sewer\\.${k} is read only with flume\\.sewer\\.inp_file"
         ARGS ${rok} flume.sewer.${k}=f.txt)
 endforeach()
+flume_add_abort_test(abort_sewer_key_without_network_exchange
+    EXPECT "flume\\.sewer\\.exchange is read only with flume\\.sewer\\.inp_file"
+    ARGS ${rok} flume.sewer.exchange=head)
 
 # A restart with another network or other node cells stops.
 set(sw_chk flume.restart=${FLUME_TEST_RUN_DIR}/sewer_surcharge/chk08000)
@@ -225,6 +365,19 @@ rs_abort(abort_restart_sewer_node_moved sewer_surcharge
     EXPECT "its drainage network differs from that of the inputs"
     ARGS ${sw_in} ${sw_chk} flume.sewer.inp_file=${sw_dir}/pipe.inp
          flume.sewer.nodes_file=${sw_dir}/bad/nodes_moved.txt)
+# A restart with another flume.sewer.exchange stops and names the key: an
+# overflow checkpoint continued by head, and a head checkpoint continued by
+# overflow (J1 alone in its cell, as overflow needs).
+rs_abort(abort_restart_sewer_exchange_head sewer_tree_dynwave
+    EXPECT "flume\\.sewer\\.exchange = overflow, and the inputs give head"
+    ARGS ${sw_dir}/inputs_tree flume.restart=${FLUME_TEST_RUN_DIR}/sewer_tree_dynwave/chk02000
+         flume.sewer.inp_file=${sw_dir}/tree_dynwave.inp flume.sewer.nodes_file=${sw_dir}/nodes_tree.txt
+         flume.drains.st.file=${sw_dir}/inlets_tree.txt flume.sewer.exchange=head)
+rs_abort(abort_restart_sewer_exchange_overflow sewer_head_geyser
+    EXPECT "flume\\.sewer\\.exchange = head, and the inputs give overflow"
+    ARGS ${sw_dir}/inputs_head_geyser flume.restart=${FLUME_TEST_RUN_DIR}/sewer_head_geyser/chk02000
+         flume.sewer.inp_file=${sw_dir}/head_geyser.inp flume.sewer.nodes_file=${sw_dir}/nodes_pipe.txt
+         flume.sewer.exchange=overflow)
 # The inlets of name st sent their water to J3, and now to J1: the volumes
 # given to each node would no longer match what its inlets took.
 rs_abort(abort_restart_sewer_inlet_node_changed sewer_tree

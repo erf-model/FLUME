@@ -772,6 +772,8 @@ without it) aborts. An example of a list of street inlets:
    flume.drains.street.area            = 0.4
    flume.drains.street.coefficient     = 0.226
 
+.. _sec:SewerFiles:
+
 Drainage network
 ----------------
 
@@ -804,10 +806,23 @@ full node cannot hold returns to the node's cell.
      - A text file with one node per line: its name in the network, its x
        and its y in m, finite and inside the domain or on its edge. ``#``
        starts a comment; empty lines are skipped. At least one node, none
-       twice, each a node of the network, at most one per cell and none in
-       a building cell (``flume.buildings.file``). The cell is chosen as
-       for a gauge. Nodes not listed stay in the network, and their
-       overflow leaves the model.
+       twice, each a node of the network, at most one per cell (with
+       ``exchange = head``, any number) and none in a building cell
+       (``flume.buildings.file``). The cell is chosen as for a gauge. Nodes
+       not listed stay in the network, and their overflow leaves the model.
+   * - ``flume.sewer.exchange``
+     - string
+     - ``overflow``
+     - How water moves between the network and the surface
+       (:ref:`sec:Sewer`). ``overflow``: inlets drain into their node, and
+       the overflow of a node returns to its cell. ``head``: as well, each
+       outfall in ``nodes_file`` takes the level of its cell as its stage
+       and gives its cell the net flow of its links (below 0, takes it),
+       and an inlet drains its cell no lower than the head of its node.
+       ``overflow`` or ``head``; ``head`` needs ``FLOW_ROUTING DYNWAVE``
+       in ``inp_file``; no inlet may name an outfall, and no outfall in
+       ``nodes_file`` may have its invert below the bed of its cell. A
+       restart keeps the value of its run. Read only with ``inp_file``.
    * - ``flume.sewer.report_file``
      - string
      - ``sewer.rpt``
@@ -834,6 +849,29 @@ and ``nodes.txt``:
 
    # node  x      y
    J1      120.5  48.0
+
+With ``flume.sewer.exchange = head``, a manhole that can empty onto the
+street is an ``ORIFICE`` link of the ``.inp`` from its junction to an
+outfall at the rim, listed in the cell of the junction (:ref:`sec:Sewer`):
+
+.. code-block:: none
+
+   [OUTFALLS]
+   ;;Name  Elevation  Type  Gated
+   J1T     0.0        FREE  NO
+
+   [ORIFICES]
+   ;;Name  From  To   Type    Offset  Qcoeff  Gated
+   M1      J1    J1T  BOTTOM  2.0     0.167   NO
+
+   [XSECTIONS]
+   M1      CIRCULAR  0.5    0      0      0
+
+.. code-block:: none
+
+   # node  x      y
+   J1      120.5  48.0
+   J1T     120.5  48.0
 
 Inflows inside the domain
 -------------------------

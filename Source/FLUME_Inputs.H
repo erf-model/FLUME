@@ -43,6 +43,13 @@ enum class DrainType : int { weir_orifice, approach_flow };
 //! The infiltration loss model (flume.infiltration.type).
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
+//! How the drainage network exchanges water with its surface cells
+//! (flume.sewer.exchange): overflow returns what a full junction cannot
+//! hold; head also sets the stage of each outfall of the nodes file to the
+//! level of its cell and stops the inlets of a node from draining below its
+//! head.
+enum class SewerExchange : int { overflow, head };
+
 /**
  * A per-cell parameter: one value for every cell, or an ESRI ASCII grid of
  * values (flume.<key> or flume.<key>_file; not both). The soil parameters of
@@ -317,11 +324,13 @@ struct Inputs
     //!   - nodes_file: lines of a node name, x and y in m, the surface cell
     //!     of each coupled node (required with inp_file);
     //!   - report_file: the SWMM report (default sewer.rpt);
-    //!   - output_file: the SWMM binary results (default sewer.out).
+    //!   - output_file: the SWMM binary results (default sewer.out);
+    //!   - exchange: overflow (default) or head (needs FLOW_ROUTING DYNWAVE).
     std::string sewer_inp_file;
     std::string sewer_nodes_file;
     std::string sewer_report_file = "sewer.rpt";
     std::string sewer_output_file = "sewer.out";
+    SewerExchange sewer_exchange = SewerExchange::overflow;
 
     //! Inflows inside the domain (flume.inflows.names and
     //! flume.inflows.<name>.*; default none), in the order listed:

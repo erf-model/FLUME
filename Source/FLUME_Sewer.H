@@ -58,8 +58,26 @@ namespace flume {
  * `drained`. The run prints SWMM's continuity errors and the volumes given,
  * returned and held back at the end.
  *
- * A restart replays SWMM from its start with the inflows of every step the
- * checkpoint holds, and stops unless SWMM reaches the same times to the bit.
+ * With flume.sewer.exchange = head (needs FLOW_ROUTING DYNWAVE), at the
+ * start of each SWMM step:
+ *
+ *   - each outfall of the nodes file takes the water level eta = h + z of
+ *     its cell as a fixed stage (swmm_setValue(swmm_NODE_HEAD)); its cell
+ *     gains, over the step, the net flow of the outfall's links into it at
+ *     the end of the step, and loses it when that flow runs back into the
+ *     network. An outfall may share its cell with a junction: a manhole
+ *     opening is an ORIFICE link of the .inp from the junction to an outfall
+ *     at the rim, and SWMM moves the water both ways by its orifice law, in
+ *     the same solve as the pipes (Docs/sphinx_doc/theory/SourceTerms.rst);
+ *   - each coupled inlet cell drains by its own law, but not below the head
+ *     H of its node (SWMM's, at the end of the step before): no lower than
+ *     the depth H - z when H stands above its bed z (Drains::head_limit).
+ * Each SWMM step then adds a line to sewer_exchange.txt: per node the head,
+ * the level and the bed of its cell, and the rate its cell gains.
+ *
+ * A restart replays SWMM from its start with the inflows (and outfall
+ * stages) of every step the checkpoint holds, and stops unless SWMM reaches
+ * the same times to the bit.
  * The checkpoint also keeps a hash of the .inp file, the node cells and the
  * node of each inlet name, and a restart with others stops.
  *
@@ -74,9 +92,12 @@ public:
     //! inlets ([INLET_USAGE]), a node of the nodes file is not in the
     //! network, lies outside the domain or in a building cell (`buildings`
     //! above 0; may be null), two nodes share a cell, or an inlet names a
-    //! node the nodes file does not list.
+    //! node the nodes file does not list. With flume.sewer.exchange = head
+    //! any nodes may share a cell, and it stops when
+    //! the .inp does not route by dynamic wave or an inlet names an outfall;
+    //! the limit of the inlets is set in `drains`.
     Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-           const amrex::DistributionMapping& dm, const Drains& drains,
+           const amrex::DistributionMapping& dm, Drains& drains,
            const amrex::MultiFab* buildings);
     ~Sewer () override;
     Sewer (const Sewer&) = delete;
@@ -86,8 +107,8 @@ public:
 
     [[nodiscard]] std::string name () const override { return "sewer"; }
 
-    //! Return the overflow of the step from ctx.time to ctx.time_end to the
-    //! node cells.
+    //! Return the overflow (and with head the outfall flow) of the step from
+    //! ctx.time to ctx.time_end to the node cells.
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
 
     [[nodiscard]] std::string balance_name () const override { return "sewer_return"; }
@@ -95,13 +116,15 @@ public:
     //! The volume returned to the node cells of this rank since the start, m3.
     [[nodiscard]] double balance_volume () const override;
 
-    //! The largest overflow rate of the current SWMM step over the cell
-    //! area, m/s.
+    //! The largest rate a node cell gains or loses in the current SWMM step
+    //! over the cell area, m/s.
     [[nodiscard]] double max_depth_rate (double t0, double t1) const override;
 
-    //! At the end of a SWMM step, take the next one (collective). Returns
-    //! the time it ends, which the surface steps land on.
-    std::optional<double> start_step (double time) override;
+    //! At the end of a SWMM step, take the next one (collective), with the
+    //! levels of `state` and `bed`. Returns the time it ends, which the
+    //! surface steps land on.
+    std::optional<double> start_step (double time, const amrex::MultiFab& state,
+                                      const amrex::MultiFab& bed) override;
 
     //! Close SWMM, write its report and print the volumes (collective).
     void finish_run () override;
@@ -121,13 +144,17 @@ private:
     //! Abort when flume.stop_time is after the end of the SWMM run.
     void check_stop_time () const;
     //! One SWMM step from `time` (collective).
-    void take_step (double time);
+    void take_step (double time, const amrex::MultiFab& state, const amrex::MultiFab& bed);
+    //! Set the limit of each coupled inlet cell in Drains::head_limit from
+    //! m_limit (collective in nothing; each rank sets its own cells).
+    void set_head_limit ();
     //! The volume each coupled node's inlets have taken since the start, m3,
     //! on the I/O rank (0 elsewhere). Collective.
     [[nodiscard]] std::vector<double> captured () const;
 
     const amrex::MultiFab* m_drained = nullptr;        //!< Drains::drained()
     const amrex::MultiFab* m_drained_carry = nullptr;  //!< Drains::drained_carry()
+    Drains* m_drains = nullptr;  //!< for Drains::head_limit, with head only
     std::string m_inp;
     std::optional<double> m_stop_time;
     double m_area = 0.0;  //!< cell area, m2
@@ -139,6 +166,24 @@ private:
     std::map<int, std::vector<Pick>> m_inlet_bins;  //!< by box: coupled inlet cells
     std::vector<int> m_slot_node;  //!< node of each coupled inlet cell
     std::vector<std::string> m_words;  //!< inp:<hash>, then name:i:j per node
+
+    // flume.sewer.exchange = head
+    bool m_head = false;
+    std::vector<char> m_outfall;  //!< the node is an outfall (every rank)
+    std::vector<int> m_outfalls;  //!< the nodes that are outfalls, in order
+    //! Per outfall of m_outfalls, its links: SWMM index and +1 when the link
+    //! runs into the outfall in the .inp, -1 when out of it (I/O rank)
+    std::vector<std::vector<std::pair<int, int>>> m_outfall_links;
+    //! Per node, the first node listed before it in its cell, or -1: the
+    //! water of both goes to the cell through that node (every rank)
+    std::vector<int> m_cell_first;
+    //! Per coupled inlet cell, the depth it does not drain below, m (every rank)
+    std::vector<double> m_limit;
+    std::vector<double> m_q_x;  //!< net flow of each outfall onto its cell, m3/s (every rank)
+    double m_outfall_net = 0.0;  //!< net volume out of the outfalls, m3 (I/O rank)
+    amrex::Real m_dry_depth = amrex::Real(0.0);  //!< flume.dry_depth, m
+    std::string m_nodes_path;  //!< flume.sewer.nodes_file
+    bool m_log_started = false;  //!< sewer_exchange.txt is begun (I/O rank)
 
     bool m_open = false;  //!< SWMM is open (I/O rank)
     double m_duration = 0.0;    //!< the SWMM run, s
@@ -160,7 +205,7 @@ private:
     //! The largest volume given to SWMM ahead of a node's inlets, m3 (I/O rank).
     double m_ahead = 0.0;
     //! Per SWMM step: SWMM's time at its end, ms, then the inflow of each
-    //! node, m3/s (I/O rank).
+    //! node, m3/s, then with head the stage of each outfall, m (I/O rank).
     std::vector<double> m_history;
     long long m_steps = 0;
 };

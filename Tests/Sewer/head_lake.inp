@@ -1,0 +1,56 @@
+[TITLE]
+;;FLUME test (Tests/Sewer/inputs_head_lake): a full network under a lake at
+;;rest, coupled by head (flume.sewer.exchange = head). J1 (rim at the bed, 0
+;;m) starts 2.5 m deep, at the level of the lake (0.5 m); the outfalls O1
+;;(at the bed, C1 rising 2 m to it) and J1T (the rim of J1) start at a stage of 0.5 m, which
+;;FLUME then sets to the level of their cells. The inlet into J1 is limited
+;;by the head of J1, so nothing should move. Dynamic wave (head mode needs
+;;it), fixed step of 1 s, a deep SurDepth so that J1 never floods.
+
+[OPTIONS]
+FLOW_UNITS           CMS
+INFILTRATION         HORTON
+FLOW_ROUTING         DYNWAVE
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        NO
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             00:20:00
+DRY_STEP             00:05:00
+WET_STEP             00:05:00
+ROUTING_STEP         0:00:01
+VARIABLE_STEP        0
+LENGTHENING_STEP     0
+REPORT_STEP          00:05:00
+
+[JUNCTIONS]
+;;Name  Elevation  MaxDepth  InitDepth  SurDepth  Aponded
+J1      -2.0       2.0       2.5        5.0       0
+
+[OUTFALLS]
+;;Name  Elevation  Type  Gated
+O1      0.0        FIXED 0.5   NO
+J1T     0.0        FIXED 0.5   NO
+
+[CONDUITS]
+;;Name  From  To  Length  Roughness  InOffset  OutOffset  InitFlow  MaxFlow
+C1      J1    O1  100.0   0.013      0         0          0         0
+
+[ORIFICES]
+;;The manhole opening of J1: a bottom orifice from J1 to the outfall J1T at
+;;its rim (offset 2 m above the invert of J1, the bed), CIRCULAR of 0.5 m,
+;;discharge coefficient 0.167 (Rubinato et al. 2017, setting S3).
+;;Name  From  To   Type    Offset  Qcoeff  Gated
+M1      J1    J1T  BOTTOM  2.0     0.167   NO
+
+[XSECTIONS]
+;;Link  Shape     Geom1  Geom2  Geom3  Geom4  Barrels
+C1      CIRCULAR  0.5    0      0      0      1
+M1      CIRCULAR  0.5    0      0      0
+
+[REPORT]
+NODES ALL
+LINKS ALL
