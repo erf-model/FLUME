@@ -34,7 +34,9 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Constant rate, hyetograph, gridded rain, moving storm cell; inside
        ERF, the surface precipitation of ERF's microphysics
    * - Terrain
-     - Bed, buildings and Manning map from ESRI ASCII grids
+     - Bed, buildings and Manning map from ESRI ASCII grids; a Python tool
+       that writes them, and a conductivity map, from public US data
+       (:doc:`Preprocessing`)
    * - Losses
      - Infiltration: Green-Ampt and the runoff curve number; storm-drain
        inlets (weir and orifice capacity, or capacity from the approach
@@ -70,6 +72,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    BrooklynExample
    Inputs
    InputFiles
+   Preprocessing
    Testing
 
 .. toctree::

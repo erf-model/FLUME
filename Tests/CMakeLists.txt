@@ -1910,3 +1910,21 @@ if(FLUME_WITH_SWMM)
     # The network coupled to the surface (Tests/Sewer/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/Sewer/SewerTests.cmake)
 endif()
+
+# --- Python preprocessing (tools/) ---------------------------------------------
+# The tests of tools/prepare_rasters.py on synthetic data (tools/README.md).
+# Registered only when pytest and the packages the tools need import.
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"
+    RESULT_VARIABLE flume_prep_import OUTPUT_QUIET ERROR_QUIET)
+if(flume_prep_import EQUAL 0)
+    add_test(NAME tools_prepare_rasters
+             COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+                     ${CMAKE_SOURCE_DIR}/tools/tests)
+    # no __pycache__ in the source tree
+    set_tests_properties(tools_prepare_rasters PROPERTIES LABELS tools
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+else()
+    message(STATUS "FLUME: tools_prepare_rasters not registered (pytest, rasterio or "
+                   "geopandas missing)")
+endif()
