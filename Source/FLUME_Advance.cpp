@@ -1,4 +1,5 @@
 #include "FLUME_Advance.H"
+#include "FLUME_DryBoxes.H"
 #include "FLUME_Reconstruct.H"
 #include "FLUME_Riemann.H"
 #include "FLUME_State.H"
@@ -30,7 +31,7 @@ holds_no_water (amrex::Real h, amrex::Real dry_depth) noexcept
 void
 compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                 const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                bool skip_dry)
+                bool skip_dry, const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -40,7 +41,16 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
         const int i_tang = State::hu + 1 - d;
         const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
         const auto& f = flux[d].arrays();
-        amrex::ParallelFor(flux[d],
+        // A box left out of the stage (FLUME_DryBoxes.H): its fluxes are
+        // zero, written once when it becomes idle.
+        for_boxes(flux[d], boxes, DryBoxes::idle_zero,
+            [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+            {
+                for (int n = 0; n < State::ncomp; ++n) {
+                    f[box_no](i, j, k, n) = amrex::Real(0.0);
+                }
+            });
+        for_boxes(flux[d], boxes, DryBoxes::active,
             [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
             {
                 // Face (i, j) across direction d lies between cell (i, j) - e
@@ -79,7 +89,7 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
 void
 compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                              const amrex::MultiFab& bed, amrex::Real gravity,
-                             amrex::Real dry_depth, bool skip_dry)
+                             amrex::Real dry_depth, bool skip_dry, const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -88,7 +98,16 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
         const int i_tang = State::hu + 1 - d;
         const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
         const auto& f = flux[d].arrays();
-        amrex::ParallelFor(flux[d],
+        // A box left out of the stage (FLUME_DryBoxes.H): its fluxes are
+        // zero, written once when it becomes idle.
+        for_boxes(flux[d], boxes, DryBoxes::idle_zero,
+            [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+            {
+                for (int n = 0; n < State::ncomp; ++n) {
+                    f[box_no](i, j, k, n) = amrex::Real(0.0);
+                }
+            });
+        for_boxes(flux[d], boxes, DryBoxes::active,
             [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
             {
                 const amrex::IntVect R(i, j, k);
@@ -125,7 +144,7 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
 void
 limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
                const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt,
-               bool skip_dry)
+               bool skip_dry, const int* boxes)
 {
     const amrex::Real dtdx = dt / geom.CellSize(0);
     const amrex::Real dtdy = dt / geom.CellSize(1);
@@ -145,7 +164,7 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
         const auto& fx = flux[0].const_arrays();
         const auto& fy = flux[1].const_arrays();
         const auto& p = factor.arrays();
-        amrex::ParallelFor(state,
+        for_boxes(state, boxes, DryBoxes::active,
             [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
             {
                 const amrex::Real zero = amrex::Real(0.0);
@@ -166,7 +185,7 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
     for (int d = 0; d < 2; ++d) {
         const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
         const auto& f = flux[d].arrays();
-        amrex::ParallelFor(flux[d],
+        for_boxes(flux[d], boxes, DryBoxes::active,
             [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
             {
                 const amrex::IntVect R(i, j, k);
@@ -190,13 +209,13 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
 void
 compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                     const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                    bool skip_dry)
+                    bool skip_dry, const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
     const auto& src = source.arrays();
     const amrex::Real half_g = amrex::Real(0.5) * gravity;
-    amrex::ParallelFor(source,
+    for_boxes(source, boxes, DryBoxes::active,
         [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
         {
             const auto& a = s[box_no];
@@ -230,7 +249,7 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
 void
 compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                  const amrex::MultiFab& bed, amrex::Real gravity,
-                                 amrex::Real dry_depth, bool skip_dry)
+                                 amrex::Real dry_depth, bool skip_dry, const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -240,7 +259,7 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
         const int i_norm = State::hu + d;
         const int i_tang = State::hu + 1 - d;
         const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
-        amrex::ParallelFor(source,
+        for_boxes(source, boxes, DryBoxes::active,
             [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
             {
                 const amrex::IntVect c(i, j, k);
@@ -275,7 +294,7 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
 void
 update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& flux,
               const amrex::MultiFab& source, const amrex::Geometry& geom,
-              amrex::Real dry_depth, amrex::Real dt, bool skip_dry)
+              amrex::Real dry_depth, amrex::Real dt, bool skip_dry, const int* boxes)
 {
     const auto& s = state.arrays();
     const auto& sb = source.const_arrays();
@@ -287,7 +306,7 @@ update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& fl
     // A cell reads its own state, its bed-slope term (computed from the
     // state before the step) and the fluxes on its four faces, and writes
     // its own state: the update is in place and needs no atomics.
-    amrex::ParallelFor(state,
+    for_boxes(state, boxes, DryBoxes::active,
         [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
         {
             const auto& a = s[box_no];

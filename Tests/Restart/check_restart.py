@@ -5,7 +5,8 @@ Usage (in the directory of the first part of the run, as the check of
 Tests/run_case.py):
 
     check_restart.py --reference <dir> --gauges <n> [--balance-rtol <r>]
-                     [--rewound] [--cut-line] --restart <command...>
+                     [--prefix <plotfile prefix>] [--rewound] [--cut-line]
+                     --restart <command...>
 
 The first part of the run has already run in this directory and written the
 checkpoint that the command's flume.restart=<name> names. The script then
@@ -18,7 +19,8 @@ checkpoint that the command's flume.restart=<name> names. The script then
 2. runs the restart command here; it must exit with 0, print
    "restarted from <name> at step <n>", take step n + 1 first, and write no
    plotfile or checkpoint of step n or before;
-3. checks that every plotfile of the reference directory is here, with the
+3. checks that every plotfile of the reference directory (named <prefix>
+   and the step; plt by default, --prefix for another) is here, with the
    same step and time and every value of every cell (all variables) the same
    to the last bit, and that the last one comes from the restarted part;
 4. checks that the reference has <n> gauge files and that each is byte for
@@ -55,7 +57,7 @@ def fail(msg):
 
 def split(argv):
     out = {"--reference": [], "--gauges": [], "--balance-rtol": [], "--restart": [], "--expect": [],
-           "--compare": []}
+           "--compare": [], "--prefix": []}
     flags = {"--rewound": False, "--cut-line": False}
     key = None
     for a in argv:
@@ -75,8 +77,12 @@ def split(argv):
     return out, flags
 
 
+PREFIX = "plt"  # flume.plot_file; --prefix sets another
+
+
 def plotfiles(where):
-    return sorted(d.name for d in Path(where).iterdir() if d.is_dir() and re.fullmatch(r"plt\d{5,}", d.name))
+    pat = re.escape(PREFIX) + r"\d{5,}"
+    return sorted(d.name for d in Path(where).iterdir() if d.is_dir() and re.fullmatch(pat, d.name))
 
 
 def read_plotfile(p):
@@ -127,7 +133,12 @@ def compare_plotfiles(ref, same_set):
 
 
 def main():
+    global PREFIX
     args, flags = split(sys.argv[1:])
+    if args["--prefix"]:
+        if len(args["--prefix"]) != 1 or not re.fullmatch(r"\w+", args["--prefix"][0]):
+            fail("check_restart.py: --prefix takes one plotfile prefix (letters, digits, _)")
+        PREFIX = args["--prefix"][0]
     if args["--expect"]:
         for name in args["--expect"]:
             if not (Path(name) / "Header").is_file():

@@ -103,9 +103,10 @@ Time loop and scheme
    * - ``flume.skip_dry_cells``
      - integer
      - ``1``
-     - 1 leaves out the arithmetic of faces and cells that hold no water
-       (:ref:`sec:SkipDryCells`); 0 computes every face and cell. The
-       results are the same to the last bit. 0 or 1.
+     - 1 leaves out the arithmetic of faces and cells that hold no water,
+       and whole boxes that hold none (:ref:`sec:SkipDryCells`); 0
+       computes every face, cell and box. The results are the same to the
+       last bit. 0 or 1.
 
 Output
 ------

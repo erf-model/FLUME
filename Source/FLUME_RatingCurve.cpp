@@ -1,4 +1,5 @@
 #include "FLUME_RatingCurve.H"
+#include "FLUME_DryBoxes.H"
 #include "FLUME_State.H"
 #include "FLUME_TimeTable.H"
 
@@ -521,6 +522,27 @@ RatingCurve::close_inflow (amrex::Array<amrex::MultiFab, 2>& flux) const
     for (const auto& s : m_segments) {
         close_segment(flux[s.d], m_geom.Domain(), s.d, s.high, s.lo, s.hi);
     }
+}
+
+std::vector<amrex::Box>
+RatingCurve::face_cells () const
+{
+    std::vector<amrex::Box> cells;
+    const amrex::Box& domain = m_geom.Domain();
+    for (const auto& s : m_segments) {
+        // The faces of close_segment.
+        const int t = 1 - s.d;
+        const int face = (s.high == 1) ? domain.bigEnd(s.d) + 1 : domain.smallEnd(s.d);
+        amrex::IntVect a(0, 0, 0);
+        amrex::IntVect b(0, 0, 0);
+        a[s.d] = face;
+        b[s.d] = face;
+        a[t] = s.lo;
+        b[t] = s.hi;
+        cells.push_back(cells_beside_faces(
+            amrex::Box(a, b, amrex::IntVect::TheDimensionVector(s.d)), s.d, domain));
+    }
+    return cells;
 }
 
 amrex::Real

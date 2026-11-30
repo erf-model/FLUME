@@ -114,7 +114,8 @@ shown once with one-line changes to each branch, which fail the tests
 (``Tests/DryCells/README.md``).
 
 **What it saves.** Wall time of 200 steps on 1000 x 1000 cells, flat bed,
-still water 0.3 m deep, on one laptop (medians of three runs; the 6-rank
+still water 0.3 m deep, on one laptop, before dry boxes were added (medians
+of three runs; the 6-rank
 times vary by a few percent from run to run). In the town 73 % of the cells
 are roofs.
 
@@ -181,9 +182,88 @@ A run with no dry cell pays for the tests: 1 to 5 % here. The gain is less
 than the share of dry cells, because a dry cell was already cheaper than a
 wet one, the zeros are still written, and the fills of ghost cells, the
 check of the state and the output still visit every cell. The time step is
-not changed. Leaving boxes that are all building out of the grid is not
-done. These numbers are not from a test, and the Brooklyn runs of
-:doc:`../BrooklynExample` have not been timed with this option.
+not changed. These numbers are not from a test. For the Brooklyn run of
+:doc:`../BrooklynExample` see the end of the next section.
+
+Dry boxes
+^^^^^^^^^
+
+The same setting also leaves whole boxes out of a stage. A box is *idle* in
+a stage when
+
+- every valid cell is empty and holds the discharges exactly +0,
+- every ghost cell beside a face of the box (the ring of one cell, without
+  its four corners) is empty, and
+- no face of the box is written by a ``discharge``, ``normal_depth`` or
+  ``rating_curve`` segment, by a weir or by a bridge.
+
+Then every face of the box lies between two empty cells, and the rules above
+give: fluxes zero, bed-slope terms zero, outflow factors 1, depths unchanged
+and discharges zero, which is what the box already holds. The kernels of the
+stage skip the box. The rule reads one ghost cell at second order too,
+since the rule for a face reads only the two cells beside it. A discharge in
+an empty cell keeps its box: the initial state can hold one, and the update
+sets it to zero. So does a discharge of -0 (the initial
+:math:`hu = h\,u` of a dry cell with :math:`u < 0`), since the update
+writes +0 and the plotfiles would keep the sign. A discharge segment writes
+the fluxes of its faces into cells that may be dry, so its boxes are always
+computed.
+
+The fluxes of an idle box are written as zero in the first stage it is idle
+after one in which it was computed (and in its first stage), and are not
+touched while it stays idle. The water balance reads them on the open
+sides. The state of each box is set again from the state in every stage, so
+a restart, the rank count and the boxes do not change a result. The run
+prints how many boxes it left out, summed over its stages (after a restart,
+over the stages from the restart on; a step in which the whole domain is dry
+computes no stage and is not counted):
+
+.. code-block:: text
+
+   FLUME: dry boxes left out of the stages: 5916 of 16400 (36.1 %)
+
+**What it saves in Brooklyn.** The Ophelia run with the inlets of
+:doc:`../BrooklynExample` (771 x 587 cells of 2 m, first order), restarted at
+14000 s and run to 15000 s, through the peak of the rain (8895 steps), on 4
+ranks of one laptop. Medians of three runs, which differ by less than 1 s.
+At each ``flume.max_grid_size`` the last plotfile and the water-balance log
+are the same byte for byte with and without dry boxes.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 22 22 30
+
+   * - ``flume.max_grid_size``
+     - Without dry boxes (s)
+     - With dry boxes (s)
+     - Boxes left out
+   * - 300 (the deck's)
+     - 60.3
+     - 60.3
+     - 0 of 53370 (0 %)
+   * - 64
+     - 56.9
+     - 56.7
+     - 20 %
+   * - 32
+     - 59.4
+     - 58.6
+     - 29 %
+
+"Without dry boxes" is the code before they were added, with
+``flume.skip_dry_cells = 1``. With ``flume.skip_dry_cells = 0`` (neither the
+dry cells nor the dry boxes left out) the first row takes 79.3 s: the dry
+cells save 24 % of the time there. The dry boxes save at most 1.3 % in this
+period: in boxes of 300 every box holds some water, and in smaller boxes the
+dry ones are cheap already, since their cells are dry. Smaller boxes cost
+more in ghost cells than they save: boxes of 64 are the fastest with or
+without dry boxes. A period in which less of the town is wet, or a larger
+grid, has not been timed.
+
+``Tests/DryBoxes`` runs each case both ways in small boxes (4 x 4 cells, or
+16 x 2), compares the files byte for byte and pins the number of boxes left
+out. Each part of the rule has a case that fails without it
+(``Tests/DryBoxes/README.md``).
 
 Limitations
 -----------

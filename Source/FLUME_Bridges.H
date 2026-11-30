@@ -118,6 +118,8 @@ public:
     [[nodiscard]] bool empty () const { return m_bridges.empty(); }
     [[nodiscard]] int size () const { return static_cast<int>(m_bridges.size()); }
     [[nodiscard]] const std::string& name (int b) const { return m_bridges[static_cast<std::size_t>(b)].name; }
+    //! The faces of bridge `b` and the cells beside them.
+    [[nodiscard]] const FaceLine& line (int b) const { return m_bridges[static_cast<std::size_t>(b)].line; }
 
     //! Blend the law into the fluxes the scheme left on the faces of the
     //! bridges. `state` and `bed` are those compute_fluxes took (with their

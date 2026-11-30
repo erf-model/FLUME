@@ -1,0 +1,24 @@
+# A film that starts below the dry depth and moves (Tests/DryBoxes/README.md):
+# 32 x 8 cells of 1 m in boxes of 4 x 4, walls on every side, flat bed at
+# 0 m, no friction. For x < 24 m a film 0.004 m deep, below
+# flume.dry_depth = 0.005 m, starts with velocity (0.1, 0.02) m/s, so its
+# cells hold no water and a discharge that is not zero. The first update
+# sets that discharge to zero. Beyond x = 24 m a pool 0.05 m deep is still;
+# its wave runs into the film and does not reach x = 12 m by 4 s.
+flume.n_cell        = 32 8
+flume.prob_hi       = 32.0 8.0
+flume.max_grid_size = 4
+flume.plot_file     = film
+flume.plot_int      = 1
+flume.stop_time     = 4.0
+flume.cfl           = 0.5
+flume.log_int       = 10
+
+flume.dry_depth     = 0.005
+flume.bed.elevation = 0.0
+
+flume.init.surface_elevation     = 0.004
+flume.init.velocity              = 0.1 0.02
+flume.init.dam_position          = 24.0
+flume.init.dam_surface_elevation = 0.05
+flume.init.dam_velocity          = 0.0 0.0

@@ -1306,3 +1306,14 @@ break through streets (2 ranks); and the draining column, where the outflow
 limit acts (3 ranks). Every plotfile and the water-balance log are the same
 byte for byte. At the end of the runs 16 to 79 % of the cells are dry, so
 both the skipped and the computed branches are taken.
+
+The whole boxes the same setting leaves out (``Tests/DryBoxes``) are
+checked the same way: in boxes of 4 x 4 cells, a film below the dry depth
+that starts moving, a dry bed whose initial discharges are -0, a sheet that
+drains and dries between two open sides (with and without a pool at one
+end, and a restart), and the dry town at both orders; in boxes of 16 x 2,
+the dry channel fed through a discharge segment on its low side; in boxes
+of 4 x 4, a bridge between a pool and a dry basin. Every plotfile and the
+water-balance log are the same byte for byte, and the number of boxes left
+out, from 2 to 57 % of the box-stages, is pinned. The
+sheet with the pool pins the same number on 1 and 3 ranks.

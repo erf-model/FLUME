@@ -27,6 +27,13 @@ namespace flume {
  * operations trap, a momentum flux that is not finite no longer traps in a
  * cell that ends dry. With `skip_dry` false every face and every cell goes
  * through the full arithmetic (Tests/DryCells compares the two).
+ *
+ * `boxes` (may be null: every box computed) holds, per local box (the
+ * box_no of a MultiFab ParallelFor), the state DryBoxes::mark gave it
+ * (FLUME_DryBoxes.H). A box that is not DryBoxes::active is left out: its
+ * fluxes are zero (written by the flux kernels where the state is
+ * DryBoxes::idle_zero), and its outflow factors, bed-slope terms and state
+ * are not touched. Tests/DryBoxes compares runs with and without.
  */
 
 /**
@@ -42,7 +49,7 @@ namespace flume {
  */
 void compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                      const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                     bool skip_dry);
+                     bool skip_dry, const int* boxes = nullptr);
 
 /**
  * As compute_fluxes, second order in space: each face takes the two cells
@@ -53,7 +60,7 @@ void compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiF
  */
 void compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux,
                                   const amrex::MultiFab& state, const amrex::MultiFab& bed,
-                                  amrex::Real gravity, amrex::Real dry_depth, bool skip_dry);
+                                  amrex::Real gravity, amrex::Real dry_depth, bool skip_dry, const int* boxes = nullptr);
 
 /**
  * Scale the fluxes so that no cell gives away more water in the step `dt`
@@ -72,7 +79,7 @@ void compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux,
  */
 void limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
                     const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt,
-                    bool skip_dry);
+                    bool skip_dry, const int* boxes = nullptr);
 
 /**
  * Bed-slope term of the hydrostatic reconstruction in every valid cell:
@@ -86,7 +93,7 @@ void limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& fac
  */
 void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                          const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                         bool skip_dry);
+                         bool skip_dry, const int* boxes = nullptr);
 
 /**
  * As compute_bed_source, for compute_fluxes_second_order:
@@ -103,7 +110,7 @@ void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
  */
 void compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed, amrex::Real gravity,
-                                      amrex::Real dry_depth, bool skip_dry);
+                                      amrex::Real dry_depth, bool skip_dry, const int* boxes = nullptr);
 
 /**
  * One forward-Euler step of the valid cells:
@@ -120,7 +127,7 @@ void compute_bed_source_second_order (amrex::MultiFab& source, const amrex::Mult
  */
 void update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2>& flux,
                    const amrex::MultiFab& source, const amrex::Geometry& geom,
-                   amrex::Real dry_depth, amrex::Real dt, bool skip_dry);
+                   amrex::Real dry_depth, amrex::Real dt, bool skip_dry, const int* boxes = nullptr);
 
 /**
  * Last part of the two-stage step: the valid cells of `state` (the result of

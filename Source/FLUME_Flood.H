@@ -2,6 +2,7 @@
 #define FLUME_FLOOD_H_
 
 #include "FLUME_Boundary.H"
+#include "FLUME_DryBoxes.H"
 #include "FLUME_FloodMaps.H"
 #include "FLUME_Forcing.H"
 #include "FLUME_Gauges.H"
@@ -255,6 +256,9 @@ private:
     //! The depth-discharge laws of the normal_depth and rating_curve
     //! segments (flume.bc.*)
     std::unique_ptr<RatingCurve> m_rating;
+    //! The boxes left out of each stage while they hold no water
+    //! (flume.skip_dry_cells = 1), or null
+    std::unique_ptr<DryBoxes> m_dry_boxes;
     //! The water-balance log (flume.log_int)
     std::unique_ptr<WaterBalance> m_balance;
     //! The flood maps (flume.flood_maps = 1), or null

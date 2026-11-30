@@ -6,6 +6,7 @@
 
 #include <AMReX_Algorithm.H>
 #include <AMReX_Array.H>
+#include <AMReX_Box.H>
 #include <AMReX_Extension.H>
 #include <AMReX_Geometry.H>
 #include <AMReX_GpuContainers.H>
@@ -228,6 +229,10 @@ public:
 
     //! Whether there is no normal_depth and no rating_curve segment.
     [[nodiscard]] bool empty () const { return m_segments.empty(); }
+
+    //! The cells beside the faces whose fluxes close_inflow writes
+    //! (FLUME_DryBoxes.H: their boxes are never left out of a stage).
+    [[nodiscard]] std::vector<amrex::Box> face_cells () const;
 
     /**
      * Fill the ghost cells of `state` outside each segment, from the

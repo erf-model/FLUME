@@ -15,6 +15,7 @@ add_library(flume_lib STATIC
     FLUME_Checkpoint.cpp
     FLUME_Culverts.cpp
     FLUME_Drains.cpp
+    FLUME_DryBoxes.cpp
     FLUME_Evaporation.cpp
     FLUME_FaceLine.cpp
     FLUME_Flood.cpp

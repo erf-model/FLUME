@@ -379,6 +379,54 @@ it by ``check_same.py``.
      - ``flume.skip_dry_cells`` other than 0 or 1, or with two values,
        stops the run.
 
+Dry boxes in the step
+---------------------
+
+Decks in ``Tests/DryBoxes``, ``Tests/DryCells/inputs_town`` and
+``Tests/RatingCurve/inputs_channel_dry``, in boxes of 4 x 4 cells (16 x 2
+for the channel). Each name is a pair as above, compared by
+``Tests/DryBoxes/check_same.py``; ``<name>`` must also print the pinned
+number of boxes it left out, and ``<name>_all`` must not print it.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``dry_boxes_film_order1``, ``_order2``
+     - A film below the dry depth that starts moving, beside a pool, on 3
+       ranks: its boxes hold a discharge in the first stage, so they are
+       computed then, and are left out from the second stage on until the
+       wave of the pool reaches them. 3.968 m\ :sup:`3` stay.
+   * - ``dry_boxes_film_signed_zero``
+     - The same deck on a dry bed under a negative velocity: the initial
+       discharges of the dry cells are -0, which the update writes as +0,
+       so their boxes are computed in the first stage. 3.2 m\ :sup:`3`
+       stay.
+   * - ``dry_boxes_sheet``
+     - A sheet that drains out of an outflow side and evaporates below the
+       dry depth, with a dry end at the other outflow side, with
+       ``amrex.init_snan=1``: fluxes of a box left out from the first stage.
+   * - ``dry_boxes_sheet_pool``
+     - The same with a pool at the other end: fluxes of a box left out
+       after a stage with water leaving it. ``dry_boxes_sheet_pool_np1``
+       pins the same number on 1 rank.
+   * - ``dry_boxes_sheet_pool_restart``
+     - The same run stopped at step 20, while the boxes at the west end
+       are left out, and restarted: every plotfile and the log are those
+       of ``dry_boxes_sheet_pool`` (``Tests/Restart/check_restart.py``).
+   * - ``dry_boxes_town_order1``, ``_order2``
+     - The dry town of ``dry_cells_town`` on 5 and 3 ranks in 100 boxes:
+       the boxes of the discharge segment are always computed.
+   * - ``dry_boxes_channel``
+     - The dry channel of ``normal_depth_dry_start`` in boxes of 16 on 3
+       ranks: a discharge segment on a low side.
+   * - ``dry_boxes_bridge``
+     - A bridge between a pool and a dry basin (``Tests/Bridges/inputs_basins``)
+       on 3 ranks: the boxes beside the bridge are always computed (the
+       pinned count is 50 instead of 42 without that).
+
 Normal depth and rating curve
 -----------------------------
 
