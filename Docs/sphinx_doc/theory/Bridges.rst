@@ -104,7 +104,9 @@ length. Water that stands at the head :math:`H` and leaves with the depth
    q_O = C_O \left(\tfrac{2}{3}\right)^{3/2} \sqrt{g}\; H^{3/2}
    \qquad \left(T \le \tfrac{2}{3} H < D\right) ,
 
-critical flow under the deck, which the deck does not touch;
+critical flow under the deck. The depth in the opening is below the low
+chord, but the water upstream may be above it: :math:`D < H < 1.5\,D`. That
+happens only while :math:`w < 1` (below), so the flux there is a blend;
 
 .. math::
 
@@ -196,7 +198,8 @@ bit for bit: a bridge that the water does not reach changes nothing
 :math:`1.5 D` the flux is a mix of the two; it is a transition, not a law.
 
 **What this does.** In the law the water carries the velocity of the cell
-it leaves, and the pressure of each side acts on the deck and not on the
+it leaves (``bridges_step_moving_x_np2``, ``_y_np2``), and the pressure of
+each side acts on the deck and not on the
 other side. With :math:`q = 0` each cell has the pressure flux that balances
 its own bed-slope term, so water at rest stays at rest, also over the deck
 and over a bed that steps at the bridge (``bridges_rest_*``).
@@ -219,7 +222,16 @@ slope where the two surfaces come level; the limit keeps an explicit stage
 from carrying the surfaces past each other. With :math:`C_O = 1`, cells of
 1 m, :math:`H` = 2 m and :math:`T` = 1.9 m under a low chord at 1 m the
 law gives 1.4007 m\ :sup:`2`/s and the limit 0.4429 m\ :sup:`2`/s
-(``bridges_step_quarter_np1``).
+(``bridges_step_quarter_np1``). For an opening that is drowned, where
+:math:`q = C_O\, y \sqrt{2 g\, \Delta H}` with :math:`\Delta H = H - T` and
+:math:`y` = :math:`T` or :math:`D`, the limit acts while
+
+.. math::
+
+   \Delta H < 32\, g\, n^2 C_O^2\, y^2\, \frac{\Delta t^2}{\Delta x_n^2} :
+
+1 m in that example, with :math:`\Delta t` = 0.05644 s, against
+:math:`\Delta H` = 0.1 m.
 
 A bridge adds nothing to the bound of the time step (:doc:`TimeStep`).
 

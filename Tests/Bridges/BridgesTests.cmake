@@ -63,7 +63,7 @@ endfunction()
 #   name      bed   ZL   ZH   C_O  C_W  LOW  HIGH  case
 #   blend     flat  1.6  3    0.4  1    1    2     the weight halfway
 #   pressure  flat  1    3    0.4  1    0.5  2     the weight 1, full opening
-#   up        flat  1    3    0.4  1    2    0.5   towards lower x
+#   up        flat  1    3    0.4  1    2    0.5   towards higher x
 #   drowned   flat  1    3    0.2  1    1.6  2     full opening under water
 #   deck      flat  1    1.5  0.3  0.8  0.5  2     the water over the deck too
 #   quarter   flat  1    3    1    1    1.9  2     the limit of a stage
@@ -108,6 +108,64 @@ br_pair(bridges_step_quarter_corner_np2 NPROCS 2 MODE step
            flume.bridges.v.deck_coefficient=1
     CHECK --name b --low-chord 1 --high-chord 3 --opening 1 --deck 1 --expect-limit quarter
           --two-faces 3 4)
+# The cases blend and deck with the basins and the bridge across y: the
+# domain is 8 x 16 cells, the dam and the bridge on y = 8 m. The checks read
+# the plotfiles with x and y swapped (--across y), so they are those of the
+# cases across x, and the law, its weight and the correction of the
+# bed-slope term act across y.
+set(br_y flume.n_cell=8\ 16 flume.prob_hi=8\ 16 flume.init.dam_direction=y
+         flume.gauges.high.location=1.5\ 13.5 flume.gauges.low.location=6.5\ 2.5)
+foreach(case "blend;1.6;3;0.4;1;1.928868407;0.5" "deck;1;1.5;0.3;0.8;1.811051177;1")
+    list(GET case 0 name)
+    list(GET case 1 zl)
+    list(GET case 2 zh)
+    list(GET case 3 co)
+    list(GET case 4 cw)
+    list(GET case 5 q)
+    list(GET case 6 w)
+    if(name STREQUAL "blend")
+        set(low 1)
+    else()
+        set(low 0.5)
+    endif()
+    br_pair(bridges_step_${name}_y_np2 NPROCS 2 MODE step
+        ARGS ${br_flat} ${br_y} flume.init.surface_elevation=${low}
+             flume.init.dam_surface_elevation=2
+             flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+        BRIDGE flume.bridges.names=b "flume.bridges.b.start=0 8" "flume.bridges.b.end=8 8"
+               flume.bridges.b.low_chord=${zl} flume.bridges.b.high_chord=${zh}
+               flume.bridges.b.opening_coefficient=${co} flume.bridges.b.deck_coefficient=${cw}
+        CHECK --across y --name b --low-chord ${zl} --high-chord ${zh} --opening ${co}
+              --deck ${cw} --expect-q ${q} --expect-w ${w} --expect-limit none)
+endforeach()
+# The case blend with water that moves: 0.3 m/s across and 0.2 m/s along
+# the bridge in the low basin, -0.4 and 0.25 m/s in the high one. The water
+# flows from the high basin, so the law carries its velocity. With --moving
+# check_bridges.py takes the flux of the scheme on the line from the step
+# without the bridge in a row away from the walls (first order, flat bed,
+# each basin uniform) and predicts every component of the cells of the
+# line from it and the law, with the velocity of the cell the water leaves
+# and the pressure of the depth of each cell.
+foreach(across x y)
+    if(across STREQUAL "x")
+        set(geom)
+        set(line ${br_line})
+        set(vel "flume.init.velocity=0.3 0.2" "flume.init.dam_velocity=-0.4 0.25")
+    else()
+        set(geom ${br_y})
+        set(line flume.bridges.names=b "flume.bridges.b.start=0 8" "flume.bridges.b.end=8 8")
+        set(vel "flume.init.velocity=0.2 0.3" "flume.init.dam_velocity=0.25 -0.4")
+    endif()
+    br_pair(bridges_step_moving_${across}_np2 NPROCS 2 MODE step
+        ARGS ${br_flat} ${geom} flume.init.surface_elevation=1
+             flume.init.dam_surface_elevation=2 ${vel}
+             flume.order=1 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+        BRIDGE ${line} flume.bridges.b.low_chord=1.6 flume.bridges.b.high_chord=3
+               flume.bridges.b.opening_coefficient=0.4 flume.bridges.b.deck_coefficient=1
+        CHECK --across ${across} --moving 0.3 0.2 -0.4 0.25 --name b --low-chord 1.6 --high-chord 3
+              --opening 0.4 --deck 1 --expect-q 1.928868407 --expect-w 0.5
+              --expect-limit none)
+endforeach()
 
 # --- Below the low chord the bridge changes nothing --------------------------
 # One step with the low chord at the higher level (2 m): the weight is 0
@@ -142,6 +200,20 @@ foreach(order 1 2)
                  flume.order=${order} flume.max_step=200 flume.plot_int=50
             CHECK ${check_br} rest)
     endforeach()
+endforeach()
+# The same with the water at 1.75 m, 1.25 m over the bed of the face (0.5 m)
+# under a low chord at 1.5 m: the weight is 0.5, so the flux is half that of
+# the scheme and half that of the law, and the bed-slope term of the low
+# side is corrected by half the difference.
+foreach(order 1 2)
+    flume_add_regtest(bridges_rest_blend_order${order}_np3 NPROCS 3
+        INPUTS ${br_deck}
+        ARGS ${br_step_bed} ${br_line} flume.bridges.b.low_chord=1.5
+             flume.bridges.b.high_chord=2.5 flume.bridges.b.opening_coefficient=0.6
+             flume.bridges.b.deck_coefficient=1
+             flume.init.surface_elevation=1.75 flume.init.dam_surface_elevation=1.75
+             flume.order=${order} flume.max_step=200 flume.plot_int=50
+        CHECK ${check_br} rest)
 endforeach()
 
 # --- The two basins come level -------------------------------------------------
@@ -323,6 +395,11 @@ flume_add_abort_test(abort_bridges_low_chord_at_bed
 flume_add_abort_test(abort_bridges_pressure_gradient
     EXPECT "flume\\.bridges\\.names cannot be used with an air pressure that varies [(]flume\\.surge\\.pressure_gradient"
     ARGS ${br_none} ${br_all} "flume.surge.pressure_gradient=0.01 0")
+# A surge table (flume.surge.file, #43) that holds a pressure gradient.
+flume_add_abort_test(abort_bridges_surge_file
+    EXPECT "flume\\.bridges\\.names cannot be used with an air pressure that varies [(][^)]*the table of flume\\.surge\\.file"
+    ARGS ${br_none} ${br_all} flume.surge.file=${CMAKE_CURRENT_SOURCE_DIR}/Surge/storm.txt
+         flume.surge.drag_coefficient=0.0012)
 # Air-pressure grids (flume.surge.pressure_grids, #45), even a uniform one.
 flume_add_abort_test(abort_bridges_pressure_grids
     EXPECT "flume\\.bridges\\.names cannot be used with an air pressure that varies [(][^)]*flume\\.surge\\.pressure_grids[)]"

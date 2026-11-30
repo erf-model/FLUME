@@ -1106,6 +1106,13 @@ the volumes of the basins and the bridge columns of the balance.
        hand: the weight halfway with critical flow under the deck, a full
        opening with a free outlet in both directions, a drowned opening,
        water over the deck, a bed that steps at the bridge.
+   * - ``bridges_step_blend_y_np2``, ``bridges_step_deck_y_np2``
+     - The cases blend and deck with the basins and the bridge across y.
+   * - ``bridges_step_moving_x_np2``, ``_y_np2``
+     - The case blend with water that moves across and along the bridge in
+       both basins: every component of the cells of the line, from the flux
+       of the scheme the run without the bridge gives and the law with the
+       velocity of the cell the water leaves.
    * - ``bridges_step_quarter_np1``, ``bridges_step_quarter_corner_np2``
      - A full opening where the law asks for more than the limit of a
        stage: a quarter of the level difference moves, and an eighth in
@@ -1117,13 +1124,16 @@ the volumes of the basins and the bridge columns of the balance.
    * - ``bridges_rest_order1_np1`` ... ``bridges_rest_order2_np3``
      - Still water above the deck over a bed that steps at the bridge: at
        rest within 1e-12 for 200 steps at both orders.
+   * - ``bridges_rest_blend_order1_np3``, ``_order2_np3``
+     - The same with the water halfway up the blend (:math:`w` = 0.5).
    * - ``bridges_level_np2``, ``_np3``
      - Two basins come level: the volumes of the basins and the column of
-       the bridge.
+       the bridge. These tests check that the water is conserved and ends
+       level, not the law.
    * - ``bridges_weir_level_np2``
      - The same with a weir and a bridge end to end on the grid line: each
        carries water, and the two columns together hold the volume that
-       crosses.
+       crosses. How the volume splits between the two is not pinned.
    * - ``bridges_restart_np2``, ``_np2_np3``
      - A restart while the bridge flows gives the plotfiles to the last bit.
    * - ``abort_bridges_restart_moved``, ``_none``
@@ -1324,7 +1334,8 @@ Input checks
        one face, two bridges with one cell between them, a bridge and a
        weir on one face, crossing or side by side, a building cell beside
        it, a low chord at the bed, bridges with a gradient of the air
-       pressure or with air-pressure grids; an unknown key, a key of a name
+       pressure, a surge file whose pressure varies or air-pressure grids;
+       an unknown key, a key of a name
        not listed and a bridge key without ``flume.bridges.names``.
    * - ``abort_inflow_source_*``
      - Each inflow key: names (also two that differ only in case), missing

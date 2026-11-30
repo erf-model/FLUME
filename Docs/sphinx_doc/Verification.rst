@@ -1203,7 +1203,10 @@ runs are compared with follow from the law and the areas of the basins.
   (:ref:`sec:Culverts`) 0.5 m wide and 0.2 m high between two cells on the
   two sides of the weir: each basin ends with 96 m\ :sup:`3` within 2e-14,
   30.309 m\ :sup:`3` have crossed the crest and 1.691 m\ :sup:`3` have
-  passed through the barrel, 32 m\ :sup:`3` together within 2e-14.
+  passed through the barrel, 32 m\ :sup:`3` together within 2e-14. In
+  single precision the two columns together end 0.017 m\ :sup:`3` short
+  of 32 m\ :sup:`3`; the checks allow the water the rounding of the depths drops
+  (:ref:`sec:VerifyBridges`).
 
 .. _sec:VerifyBridges:
 
@@ -1233,7 +1236,17 @@ of the basins.
   under a low chord at 1 m with :math:`C_O` = 1, where the law gives
   1.4007 m\ :sup:`2`/s, move the 0.4429 m\ :sup:`2`/s of the limit: a
   quarter of the level difference, and half of it in the two cells that
-  meet a second bridge at a corner.
+  meet a second bridge at a corner. The cases at 1.6 m and with the deck
+  give the same with the bridge across y.
+* **One step with moving water.** The case at 1.6 m with 0.3 m/s across
+  and 0.2 m/s along the bridge in the low basin, -0.4 and 0.25 m/s in the
+  high one, across x and across y. Each basin is uniform, so the flux of
+  the scheme on the line, the same in every row, follows from the change
+  of a cell of the low basin without the bridge. From it and the law, with
+  the velocity of the high basin and the pressure of the depth of each
+  cell, every component of the cells of the line and the column are
+  predicted, to 1e-12; the column reads -0.9556561782 m\ :sup:`3`. The
+  check also pins the velocities of the two basins at the start.
 * **A deck the water does not reach.** With the low chord at the higher
   level, one step, and with the low chord at 10 m, a dam break of 20 s at
   second order on 3 ranks: every plotfile is that of the run without the
@@ -1242,15 +1255,27 @@ of the basins.
   bridge, above the deck from 1.5 m to 2.5 m: in 200 steps the depths
   change by at most 9e-16 m and the discharges stay below 5.4e-15
   m\ :sup:`2`/s, at both orders, on 1 and 3 ranks; the bridge columns stay
-  below 2.3e-13 m\ :sup:`3`.
+  below 2.3e-13 m\ :sup:`3`. With the water at 1.75 m, halfway up the
+  blend (:math:`w` = 0.5), the depths do not change, the discharges stay
+  below 2.2e-17 m\ :sup:`2`/s and the column below 3.7e-16 m\ :sup:`3`.
 * **Two basins that come level.** From 2 m and 1 m under a deck from 1.2 m
   to 1.8 m, with Manning friction: at 2000 s each basin holds 96
   m\ :sup:`3` within 3e-13, and the column reads 32 m\ :sup:`3` within
-  9e-12, on 2 and on 3 ranks.
+  9e-12, on 2 and on 3 ranks. These runs check that the water is
+  conserved and that the basins end level, not the law.
 * **A bridge in a weir.** The same run with a weir (:ref:`sec:Weirs`) from
   y = 0 to 4 m, crest at 1.2 m, and the bridge from 4 to 8 m on the same
   grid line: 2.063 m\ :sup:`3` cross the weir and 29.937 m\ :sup:`3` the
-  bridge, 32 m\ :sup:`3` together within 3e-13.
+  bridge, 32 m\ :sup:`3` together within 3e-13. The test pins the sum and
+  that each carries water, not the split.
+* **Single precision.** The column checks of the runs that come level allow,
+  in single precision, for the water the rounding of the depths drops: once
+  the basins are level, a change of a depth below its rounding is lost from
+  the state but counted in the column. The allowance is the number of steps
+  times the faces of the line times :math:`2^{-23}` times the largest depth
+  times the cell area, one ulp per step: 0.059 m\ :sup:`3` in 30700 steps,
+  against a drift of 0.012 to 0.017 m\ :sup:`3`. It is not a strict
+  bound, since every cell of a basin rounds.
 
 Rasters
 -------
