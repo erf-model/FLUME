@@ -206,7 +206,8 @@ erf_flume_add_regtest(erf_flume_plane_substeps_restart NPROCS 4
                     ${FLUME_TEST_ARGS})
 if(TEST erf_flume_plane_substeps_restart)
     set_tests_properties(erf_flume_plane_substeps_restart PROPERTIES
-                         FIXTURES_REQUIRED erf_flume_plane_step_2.0)
+                         FIXTURES_REQUIRED erf_flume_plane_step_2.0
+                         FIXTURES_SETUP erf_flume_plane_substeps_chk)
 endif()
 
 # erf_flume_plane_ranks_restart: erf_flume_plane_substeps_restart, but ERF
@@ -275,6 +276,29 @@ if(FLUME_MPI)
         ARGS erf.restart=${retitled_chk})
     set_tests_properties(abort_erf_flume_checkpoint_title PROPERTIES
                          FIXTURES_REQUIRED erf_flume_retitled_chk)
+endif()
+
+# abort_erf_flume_checkpoint_step: ERF reads the component counts of its
+# Header with `>>`, which skips blank lines, and FLUME reads the step from the
+# seventh line. A copy of chk00037 of erf_flume_plane_substeps_restart, which
+# holds the flood state, with a blank line after the second line
+# (blank_line_checkpoint.py) restarts in ERF at step 37, while FLUME reads
+# the last count line in place of the step: read_checkpoint must stop on the
+# two steps that differ rather than count FLUME's steps from the wrong one.
+if(TEST erf_flume_plane_substeps_restart)
+    set(blank_line_chk ${FLUME_TEST_RUN_DIR}/erf_flume_blank_line_chk00037)
+    add_test(NAME erf_flume_blank_line_checkpoint
+        COMMAND ${Python3_EXECUTABLE} ${erf_case_dir}/blank_line_checkpoint.py
+                ${FLUME_TEST_RUN_DIR}/erf_flume_plane_substeps_restart/chk00037 ${blank_line_chk})
+    set_tests_properties(erf_flume_blank_line_checkpoint PROPERTIES LABELS "erf;abort" TIMEOUT 60
+                         FIXTURES_REQUIRED erf_flume_plane_substeps_chk
+                         FIXTURES_SETUP erf_flume_blank_line_chk)
+    # The steps of the substeps run, although the stop comes before either matters.
+    erf_flume_add_abort_test(abort_erf_flume_checkpoint_step
+        EXPECT "flume: ERF's checkpoint .*erf_flume_blank_line_chk00037/Header gives step [0-9]+ on level 0, but ERF restarts at step 37: the header is not laid out as FLUME reads it"
+        ARGS flume.max_dt=1000 erf.fixed_dt=2.0 erf.restart=${blank_line_chk})
+    set_tests_properties(abort_erf_flume_checkpoint_step PROPERTIES
+                         FIXTURES_REQUIRED erf_flume_blank_line_chk)
 endif()
 
 # --- What FLUME does not take inside ERF ---------------------------------------

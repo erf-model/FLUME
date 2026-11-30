@@ -1,0 +1,29 @@
+# Water that leaves through a rating curve with a velocity along the side:
+# 40 x 4 cells of 1 m, periodic in y, a flat bed without friction, a wall at
+# xlo, the curve curve_shear.txt over the whole of xhi. The water is 1 m deep
+# and moves at 0.5 m/s towards the curve; the dam at x = 30 m changes only
+# the velocity along the side (flume.init.velocity and dam_velocity, set by
+# the tests), so the shear layer between the two leaves through the curve
+# from t = 20 s on. flume.max_dt binds, so the step does not depend on that
+# velocity. The state does not vary along y.
+flume.n_cell        = 40 4
+flume.prob_hi       = 40.0 4.0
+flume.periodic      = 0 1
+flume.max_grid_size = 16
+flume.plot_file     = shear
+flume.plot_int      = 500
+flume.log_int       = 100
+flume.max_dt        = 0.02
+flume.stop_time     = 30.0
+flume.order         = 2
+
+flume.bed.elevation = 0.0
+
+flume.init.surface_elevation     = 1.0
+flume.init.dam_position          = 30.0
+flume.init.dam_surface_elevation = 1.0
+
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = rating_curve
+flume.bc.out.file = curve_shear.txt

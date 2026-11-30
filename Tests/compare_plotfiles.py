@@ -11,11 +11,14 @@ Used where two decks must give the same answer to the last bit, for example
 one boundary segment and the same cells split into two segments of one type.
 
 With --cells the two runs may split the domain into different boxes, so the
-files differ; then every value of every cell (read with
-Tests/check_plotfile.py) and the time and step must be the same.
+files differ; then the variables, every value of every cell (read with
+Tests/check_plotfile.py) and the time and step must be the same. Any set of
+variables is read, so plotfiles with loss fields (infiltrated_depth and the
+others) compare as those with the five fields of the state.
 """
 import filecmp
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -29,6 +32,22 @@ def plotfiles(where, prefix):
 
 def files_of(root):
     return sorted(str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file())
+
+
+def read_cells(plotfile):
+    """Header and {(i, j): [values]} of a plotfile, whatever its variables."""
+    import check_plotfile as cp  # noqa: E402
+    for f in (plotfile / "Header", plotfile / "Level_0" / "Cell_H"):
+        if not f.is_file():
+            sys.exit(f"FAIL: {f} does not exist")
+    h = cp.read_header(plotfile / "Header")
+    _, fab_on_disk = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
+    cells, _ = cp.read_cell_data(plotfile / "Level_0", fab_on_disk)
+    nx = h["domain_hi"][0] + 1
+    ny = h["domain_hi"][1] + 1
+    if len(cells) != nx * ny:
+        sys.exit(f"FAIL: {plotfile}: {len(cells)} cells in the data files, expected {nx * ny}")
+    return h, cells
 
 
 def main():
@@ -49,18 +68,20 @@ def main():
     if len(here) < 2:
         sys.exit(f"FAIL: {len(here)} plotfile(s); the comparison needs the first and a later one")
     if cells:
-        from check_dam_break import read  # noqa: E402
         n = 0
         for name in here:
-            h_mine, mine, _ = read(Path(name))
-            h_theirs, theirs, _ = read(ref / name)
+            h_mine, mine = read_cells(Path(name))
+            h_theirs, theirs = read_cells(ref / name)
+            if h_mine["vars"] != h_theirs["vars"]:
+                sys.exit(f"FAIL: {name} holds the variables {h_mine['vars']} here and {h_theirs['vars']} in {ref}")
             if (h_mine["time"], h_mine["step"]) != (h_theirs["time"], h_theirs["step"]):
                 sys.exit(f"FAIL: {name} is of step {h_mine['step']} at {h_mine['time']!r} here and of step"
                          f" {h_theirs['step']} at {h_theirs['time']!r} in {ref}")
             if mine.keys() != theirs.keys():
                 sys.exit(f"FAIL: {name} holds other cells here than in {ref}")
             for c, v in mine.items():
-                if list(v) != list(theirs[c]):
+                # Bytes, so that -0.0 and 0.0 differ and a NaN matches only itself.
+                if len(v) != len(theirs[c]) or struct.pack(f"<{len(v)}d", *v) != struct.pack(f"<{len(v)}d", *theirs[c]):
                     sys.exit(f"FAIL: {name} cell {c}: {list(v)} here, {list(theirs[c])} in {ref}")
                 n += 1
         print(f"PASS: {len(here)} plotfiles, {n} cells, every value identical to those in {ref}")

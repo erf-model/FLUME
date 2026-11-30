@@ -87,6 +87,23 @@ flume_add_regtest(infiltration_green_ampt_balance NPROCS 3
     CHECK ${check_inf} bal --balance --hyetograph ${CMAKE_CURRENT_SOURCE_DIR}/Rain/hyetograph_steps.txt
           --impervious ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc
           --impervious-zero ${inf_dir}/conductivity_columns.asc --n-plotfiles 5)
+# The same run on 2 ranks in 25 boxes of up to 8 x 8 cells, tiles of 4: every
+# value of every cell, infiltrated_depth included, is that of the run on 9
+# boxes (Tests/compare_plotfiles.py --cells, which reads plotfiles with loss
+# fields).
+flume_add_regtest(infiltration_green_ampt_balance_boxes NPROCS 2
+    INPUTS ${inf_dir}/inputs_balance
+    ARGS flume.rain.file=${CMAKE_CURRENT_SOURCE_DIR}/Rain/hyetograph_steps.txt
+         flume.infiltration.green_ampt.conductivity_file=${inf_dir}/conductivity_columns.asc
+         flume.buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc
+         flume.max_grid_size=8 fabarray.mfiter_tile_size=4\ 4\ 1024
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py bal
+          ${FLUME_TEST_RUN_DIR}/infiltration_green_ampt_balance --cells)
+# A build without MPI registers no test on more than one rank.
+if(TEST infiltration_green_ampt_balance AND TEST infiltration_green_ampt_balance_boxes)
+    set_tests_properties(infiltration_green_ampt_balance PROPERTIES FIXTURES_SETUP inf_balance)
+    set_tests_properties(infiltration_green_ampt_balance_boxes PROPERTIES FIXTURES_REQUIRED inf_balance)
+endif()
 # A cell never loses more water than it holds: 1 mm of water on a soil that
 # could take 28 m in the first step. After it every cell is dry, holds no
 # discharge, and has infiltrated exactly its 1 mm. Two lines keep the loss

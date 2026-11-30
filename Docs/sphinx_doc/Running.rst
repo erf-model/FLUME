@@ -637,7 +637,7 @@ The coupling as it stands, with the example of
   must be one rectangle: the whole domain on level 0, or one refined region
   without holes. Each of the level's boxes must span the full height (no
   decomposition in z). ERF stops at the start otherwise. A catchment of another shape is set by its bed, its
-  outflow segments and its rasters inside that rectangle.
+  boundary segments and its rasters inside that rectangle.
 - **One level.** FLUME has no refinement of its own: one grid, ERF's columns
   refined by ``erf.flood.grid_ratio``. ERF builds it once, at the start. An
   anchor level above 0 must keep its boxes (static refinement,

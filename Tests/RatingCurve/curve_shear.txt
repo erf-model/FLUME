@@ -1,0 +1,5 @@
+# surface elevation (m), discharge (m3/s): 2 m3/s at 1 m over the 4 m of
+# inputs_shear, 0.5 m3/s per metre, the discharge of the water that arrives.
+0.0 0.0
+1.0 2.0
+2.0 6.0
