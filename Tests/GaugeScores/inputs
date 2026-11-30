@@ -1,0 +1,22 @@
+# A lake at rest on a sloped bed, scored by tools/compare_gauges.py against
+# the stage gauge and high-water marks of tools/prepare_gauges.py
+# (Tests/GaugeScores/README.md). The keys of the gauge come from
+# gauges.inputs of the prep step: FILE=<prep>/gauges.inputs.
+#
+# 40 x 30 cells of 25 m in EPSG:26918 (UTM zone 18N) from (594400, 4523600).
+# The bed rises 0.001 in x and 0.002 in y from 9 m at the lower corner, so
+# every cell has its own bed; the surface is level at 10 m, and the cells
+# whose bed is at or above 10 m are dry.
+flume.n_cell        = 40 30
+flume.prob_lo       = 594400 4523600
+flume.prob_hi       = 595400 4524350
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000000
+flume.stop_time     = 60.0
+flume.cfl           = 0.5
+flume.log_int       = 5
+flume.flood_maps    = 1
+flume.bed.elevation          = 9.0
+flume.bed.slope              = 0.001 0.002
+flume.init.surface_elevation = 10.0

@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Write the inflows, gauges and high-water marks of a FLUME run from USGS records.
+
+usage: prepare_gauges.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
+                         --start YYYY-MM-DDTHH:MM --end YYYY-MM-DDTHH:MM
+                         --sites FILE --data DIR [--download] --out DIR
+                         [--marks CSV --mark-columns X Y Z [ID]
+                          [--mark-crs EPSG:4326] [--mark-z-scale S]]
+
+The run is NX x NY cells of DX m from the lower left corner (X0, Y0) in
+--crs, as for prepare_rasters.py and prepare_rain.py. Time 0 of the run is
+--start (UTC).
+
+--sites lists the gauges (see flume_prep/gauges.py and tools/README.md).
+--download fetches each record of [start, end] from the USGS Water Data
+APIs into DIR/usgs/, keeping any file already there.
+
+The out directory receives inflow_<name>.txt (time s, discharge m3/s) for
+each inflow, stage_<name>.txt (time s, water-surface elevation m) for each
+stage gauge, marks.txt with --marks, gauges.inputs (the FLUME keys) and
+gauges.txt (the sources and the counts). compare_gauges.py scores a run
+against them.
+"""
+import argparse
+import datetime as dt
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from flume_prep import usgs  # noqa: E402
+from flume_prep.gauges import cell_of, inside, read_marks, read_sites  # noqa: E402
+from flume_prep.grid import Grid, PrepError  # noqa: E402
+from flume_prep.mrms import parse_time  # noqa: E402
+
+
+def parse(argv):
+    p = argparse.ArgumentParser(prog="prepare_gauges.py", description=__doc__.split("\n")[0])
+    p.add_argument("--crs", required=True)
+    p.add_argument("--lower", nargs=2, type=float, required=True, metavar=("X0", "Y0"))
+    p.add_argument("--cells", nargs=2, type=int, required=True, metavar=("NX", "NY"))
+    p.add_argument("--cell", type=float, required=True, metavar="DX")
+    p.add_argument("--start", required=True)
+    p.add_argument("--end", required=True)
+    p.add_argument("--sites", type=Path, required=True)
+    p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--download", action="store_true")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--marks", type=Path)
+    p.add_argument("--mark-columns", nargs="+", metavar="COLUMN")
+    p.add_argument("--mark-crs", help="default EPSG:4326")
+    p.add_argument("--mark-z-scale", type=float, help="default 1")
+    return p.parse_args(argv)
+
+
+def trapezoid(t, v):
+    """The integral of v over t, linear between the values (as FLUME reads them)."""
+    t, v = np.asarray(t, float), np.asarray(v, float)
+    return float((0.5 * (v[1:] + v[:-1]) * np.diff(t)).sum())
+
+
+def write_table(path, head, times, values):
+    with open(path, "w") as f:
+        f.write(head)
+        for t, v in zip(times, values):
+            f.write(f"{t:.17g} {v:.17g}\n")
+
+
+def run(a, log=print):
+    grid = Grid(a.crs, a.lower[0], a.lower[1], a.cells[0], a.cells[1], a.cell)
+    start = parse_time(a.start, "--start")
+    end = parse_time(a.end, "--end")
+    if end <= start:
+        raise PrepError(f"--end {a.end} must be after --start {a.start}")
+    if a.marks is None and (a.mark_columns is not None or a.mark_crs is not None
+                            or a.mark_z_scale is not None):
+        raise PrepError("--mark-columns, --mark-crs and --mark-z-scale need --marks")
+    out = a.out.resolve()
+    if '"' in str(out):
+        raise PrepError(f"--out {out}: a path with a double quote cannot go in a FLUME deck")
+    sites = read_sites(a.sites, grid)
+    marks, left_out = [], 0
+    if a.marks is not None:
+        cols = a.mark_columns or []
+        if len(cols) not in (3, 4) or len(set(cols)) != len(cols):
+            raise PrepError("--marks needs --mark-columns X Y Z [ID] (3 or 4 different "
+                            "column names)")
+        crs = a.mark_crs if a.mark_crs is not None else "EPSG:4326"
+        z_scale = a.mark_z_scale if a.mark_z_scale is not None else 1.0
+        marks, left_out = read_marks(a.marks, cols, crs, z_scale, grid)
+        if not marks:
+            raise PrepError(f"--marks {a.marks}: none of its {left_out} marks is in the domain")
+    folder = a.data.resolve() / "usgs"
+
+    # every record is read and checked, and every table made, before anything is written
+    recs, fetched = {}, 0
+    for s in sites:
+        param = usgs.DISCHARGE if s["use"] == "inflow" else usgs.GAGE_HEIGHT
+        key = (s["site"], param)
+        if key in recs:
+            continue
+        p = folder / usgs.record_name(s["site"], param, start, end)
+        if not p.exists():
+            if not a.download:
+                raise PrepError(f"--data {folder}: no record {p.name}; give --download")
+            folder.mkdir(parents=True, exist_ok=True)
+            usgs.download(s["site"], param, start, end, p, log)
+            fetched += 1
+        rec = usgs.load(p, s["site"], param, start, end)
+        recs[key] = (p, rec) + usgs.series(rec, p, start)
+
+    from pyproj import Transformer
+    to_run = Transformer.from_crs("EPSG:4326", grid.crs, always_xy=True)  # the API gives CRS84
+    stamp = f"t = 0 at {start:%Y-%m-%dT%H:%M:%S} UTC"
+    tables, inflows, stages, report = [], [], [], []
+    for s in sites:
+        param = usgs.DISCHARGE if s["use"] == "inflow" else usgs.GAGE_HEIGHT
+        p, rec, times, vals, provisional, qualified = recs[(s["site"], param)]
+        loc = rec["location"]
+        line = (f"{s['use']} {s['name']} {s['site']} ({loc.get('name')}): {len(times)} values "
+                f"from {times[0]:g} to {times[-1]:g} s")
+        gaps = np.diff(times)
+        line += f", largest gap {gaps.max() if gaps.size else 0:g} s"
+        line += f", {provisional} not approved" if provisional else ", all approved"
+        if qualified:
+            line += ", qualifiers " + " ".join(f"{k}:{v}" for k, v in sorted(qualified.items()))
+        if s["use"] == "inflow":
+            v = np.asarray(vals)
+            if (v < 0.0).any():
+                k = int(np.argmax(v < 0.0))
+                raise PrepError(f"{p}: discharge {v[k]:g} m3/s below 0 at {times[k]:g} s "
+                                f"(a tidal site?); FLUME's inflows take discharges of at least 0")
+            name = f"inflow_{s['name']}.txt"
+            tables.append((name, f"# USGS {s['site']} discharge (00060) in m3/s, {stamp}\n"
+                           "# time (s)  discharge (m3/s)\n", times, v))
+            inflows.append((s, name))
+            line += (f"; peak {v.max():.6g} m3/s, volume {trapezoid(times, v):.6g} m3 from the "
+                     f"first to the last value")
+        else:
+            if s["datum"] is not None:
+                datum, how = s["datum"], "datum= of the sites file"
+            else:
+                datum, how = usgs.datum_m(rec, p), f"USGS altitude {loc['altitude_ft']} ft NAVD88"
+            z = datum + np.asarray(vals)
+            at = s["at"]
+            if at is None:
+                at = to_run.transform(loc["lon"], loc["lat"])
+                if not inside(grid, *at):
+                    raise PrepError(f"--sites line {s['line']}: {s['site']} at ({at[0]!r}, "
+                                    f"{at[1]!r}) is outside the domain; give 'at X Y'")
+            name = f"stage_{s['name']}.txt"
+            tables.append((name, f"# USGS {s['site']} gage height (00065) + gauge datum "
+                           f"{datum:.6g} m ({how}), {stamp}\n"
+                           "# time (s)  water-surface elevation (m)\n", times, z))
+            stages.append((s, at, name))
+            line += (f"; gauge datum {datum:.6g} m ({how}), at ({at[0]!r}, {at[1]!r}), cell "
+                     f"{cell_of(grid, *at)}, peak {z.max():.6g} m")
+        if times[0] > 0.0 or times[-1] < (end - start).total_seconds():
+            line += "; does not span the whole period (FLUME holds the end values)"
+        report.append(line)
+
+    deck = [f"# Written by tools/prepare_gauges.py on {dt.date.today().isoformat()}, {stamp}\n"
+            "# The file paths are absolute: write this again if the out directory moves.\n"]
+    if inflows:
+        deck.append("flume.inflows.names = " + " ".join(s["name"] for s, _ in inflows) + "\n")
+        for s, name in inflows:
+            kind, xy = s["where"]
+            deck.append(f"flume.inflows.{s['name']}.{'location' if kind == 'point' else 'line'}"
+                        f" = {' '.join(repr(v) for v in xy)}\n"
+                        f"flume.inflows.{s['name']}.file = \"{out / name}\"\n"
+                        f"flume.inflows.{s['name']}.interpolation = linear\n")
+    if stages:
+        deck.append("# gauges write at the lines of the water-balance log: flume.log_int > 0\n")
+        deck.append("flume.gauges.names = " + " ".join(s["name"] for s, _, _ in stages) + "\n")
+        for s, at, _ in stages:
+            deck.append(f"flume.gauges.{s['name']}.location = {at[0]!r} {at[1]!r}\n")
+    if marks:
+        deck.append("# the marks are scored on the largest depth: flume.flood_maps = 1\n")
+    source = f"local {folder}"
+    if fetched:
+        source += f", {fetched} of {len(recs)} records downloaded from {usgs.API}"
+
+    # write: the files of an earlier run go first, so none is left to mix with these
+    out.mkdir(parents=True, exist_ok=True)
+    for old in ["gauges.inputs", "gauges.txt", "marks.txt"] + sorted(
+            q.name for pat in ("inflow_*.txt", "stage_*.txt") for q in out.glob(pat)):
+        (out / old).unlink(missing_ok=True)
+    for name, head, times, values in tables:
+        write_table(out / name, head, times, values)
+    if marks:
+        with open(out / "marks.txt", "w") as f:
+            f.write(f"# {len(marks)} high-water marks of {a.marks} in the domain, {left_out} "
+                    f"left out; elevation in m (x {z_scale!r})\n"
+                    "# id  x (m)  y (m)  elevation (m)  i  j\n")
+            for mid, x, y, z, i, j in marks:
+                f.write(f"{mid} {x!r} {y!r} {z!r} {i} {j}\n")
+    (out / "gauges.inputs").write_text("".join(deck))
+    (out / "gauges.txt").write_text(
+        f"date {dt.date.today().isoformat()}\ncrs {grid.crs}\nx0 {grid.x0!r}\ny0 {grid.y0!r}\n"
+        f"nx {grid.nx}\nny {grid.ny}\ncell {grid.cell!r}\n"
+        f"start {start:%Y-%m-%dT%H:%M:%S}Z\nend {end:%Y-%m-%dT%H:%M:%S}Z\nsource {source}\n"
+        + "".join(f"{r}\n" for r in report)
+        + (f"marks {len(marks)} in the domain, {left_out} left out, from {a.marks}\n"
+           if a.marks is not None else ""))
+    return out
+
+
+def main(argv=None):
+    a = parse(sys.argv[1:] if argv is None else argv)
+    try:
+        out = run(a)
+    except PrepError as e:
+        sys.exit(f"prepare_gauges.py: {e}")
+    print((out / "gauges.txt").read_text(), end="")
+
+
+if __name__ == "__main__":
+    main()

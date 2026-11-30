@@ -1912,8 +1912,8 @@ if(FLUME_WITH_SWMM)
 endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------
-# The tests of tools/prepare_rasters.py and tools/prepare_rain.py on synthetic
-# data (tools/README.md).
+# The tests of tools/prepare_rasters.py, tools/prepare_rain.py and
+# tools/prepare_gauges.py on synthetic data (tools/README.md).
 # Registered only when pytest and the packages the tools need import.
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"
@@ -1925,6 +1925,8 @@ if(flume_prep_import EQUAL 0)
     # no __pycache__ in the source tree
     set_tests_properties(tools_prepare_rasters PROPERTIES LABELS tools
                          ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # A FLUME run scored by tools/compare_gauges.py (Tests/GaugeScores/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/GaugeScores/GaugeScoresTests.cmake)
 else()
     message(STATUS "FLUME: tools_prepare_rasters not registered (pytest, rasterio or "
                    "geopandas missing)")

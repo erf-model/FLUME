@@ -1,7 +1,7 @@
 .. _sec:Preprocessing:
 
-Preprocessing: rasters and rain from public US data
-===================================================
+Preprocessing: rasters, rain and gauges from public US data
+===========================================================
 
 ``tools/prepare_rasters.py`` writes the ESRI ASCII grids of a run
 (:ref:`sec:RasterFiles`) for a place in the United States. Every grid is on
@@ -130,3 +130,69 @@ tests. MRMS is from NOAA, through the NOAA Open Data Dissemination program
 on AWS (https://registry.opendata.aws/noaa-mrms-pds); it is open to the
 public, and NOAA asks for attribution. Nothing is redistributed in the
 repository.
+
+Gauges and high-water marks
+---------------------------
+
+``tools/prepare_gauges.py`` writes the river inflows and the stage gauges
+of a run from USGS stream gauges, read from the USGS Water Data API
+(https://api.waterdata.usgs.gov/ogcapi/v1): the instantaneous discharge
+(parameter ``00060``) and gage height (``00065``) of a period. A sites file
+names each gauge, its use and its place on the grid:
+
+.. code-block:: text
+
+   # name     site            use     where (m)
+   bronx_q    USGS-01302020   inflow  point 594800 4524500
+   bronx      USGS-01302020   stage
+
+An ``inflow`` becomes a table of time (s) and discharge
+(m\ :sup:`3`/s) for ``flume.inflows`` (:ref:`sec:InflowSource`), read with
+``interpolation = linear``. A ``stage`` becomes a FLUME gauge
+(``flume.gauges``, :ref:`sec:Gauges`) and a table of the observed water-surface elevation:
+the gauge datum, the site's altitude in NAVD88 or ``datum=M`` of the sites
+file, plus the gage height. The script also writes ``gauges.inputs`` with
+the keys, and ``gauges.txt`` with the source, the counts, the gaps, the
+values not yet approved and the cell of each gauge. Every record is checked
+for its unit, its times and finite values before any file is written; a
+negative discharge, as at a tidal site, stops the script.
+
+High-water marks come from the user's own CSV. The USGS Short-Term Network,
+which holds the marks of past floods, refused every request on
+30 November 2026, so the script does not download them.
+
+``tools/compare_gauges.py`` scores a run. For each stage gauge it reads
+``gauge_<name>.txt`` of the run and gives
+
+.. math::
+
+   \mathrm{NSE} = 1 - \frac{\sum_{k=1}^{n} (m_k - o_k)^2}{\sum_{k=1}^{n} (o_k - \bar o)^2},
+   \qquad
+   \mathrm{RMSE} = \sqrt{\frac{1}{n}\sum_{k=1}^{n} (m_k - o_k)^2},
+   \qquad
+   \mathrm{bias} = \frac{1}{n}\sum_{k=1}^{n} (m_k - o_k),
+
+where :math:`o_k` is the observed stage at time :math:`t_k`, :math:`m_k` the
+modelled stage read linearly in time at :math:`t_k`, :math:`n` the number of
+observed times inside the run and :math:`\bar o` the mean of the
+:math:`o_k`. **What:** NSE is 1 for a perfect model and 0 for a model no
+better than the observed mean; it is not given when the observed stage is
+constant. The script also gives the observed and modelled peaks and the lag
+between them. For each high-water mark it takes the largest water surface
+of the mark's cell, ``bed_elevation`` plus ``max_depth`` of a plotfile of a
+run with ``flume.flood_maps = 1``, and gives the mean absolute error, the
+mean error and the largest error; a mark in a cell whose largest depth is
+not above ``--wet-depth`` (default :math:`10^{-6}` m, the default of
+``flume.dry_depth``) is counted as dry. Each observed time weighs the same.
+The script also prints the bed of each gauge's and each mark's cell, and
+the number of observations and marks below it, which point to a datum or a
+cell that does not match. FLUME must be built in double precision for the
+gauge cells of the script to match those of the run. The CTest
+``gauge_scores`` (``Tests/GaugeScores``) runs the scripts and FLUME on a
+lake at rest on a sloped bed and checks the scores against their closed
+forms.
+
+``tools/README.md`` lists the sites-file fields, the options, the checks, a
+run for the Bronx River during the remnants of Hurricane Ida (2021) and the
+tests. The gauge data are from the U.S. Geological Survey and are in the
+U.S. public domain. Nothing is redistributed in the repository.

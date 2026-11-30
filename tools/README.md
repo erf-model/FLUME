@@ -1,4 +1,4 @@
-# Preprocessing: rasters and rain from public US data
+# Preprocessing: rasters, rain and gauges from public US data
 
 ## Purpose
 
@@ -25,8 +25,14 @@ rate (mm/h) per MRMS file, on cells of the run's coordinate system. Each
 rain cell is the mean of the MRMS cells over it, weighted by the exact area
 each shares with it, so the rain volume is that of MRMS over the same area.
 
-These are PRs 1 and 2 of 4 of the preprocessing work. Gauges and
-high-water marks, and a synthetic sewer network, come later.
+`prepare_gauges.py` writes the river inflows and the stage gauges of a run
+from USGS stream gauges, and the high-water marks of an event from a file
+you give. `compare_gauges.py` scores a FLUME run against them: the
+Nash-Sutcliffe efficiency, the error and the peak of each stage gauge, and
+the error of the largest water surface at each mark.
+
+These are PRs 1 to 3 of 4 of the preprocessing work. A synthetic sewer
+network comes later, and river inflow from GEOGLOWS in a PR of its own.
 
 ## Files
 
@@ -43,6 +49,12 @@ high-water marks, and a synthetic sewer network, come later.
 | `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights. |
 | `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
 | `tests/test_prepare_rain.py` | 23 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `prepare_gauges.py` | The gauges command. Its options are in the table below. |
+| `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
+| `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
+| `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
+| `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
+| `tests/test_prepare_gauges.py` | 78 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. The tests also need pytest.
@@ -179,6 +191,125 @@ too.
 | `--download` | off | Fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. |
 | `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the product, the source and its date, the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
 
+### Gauges and high-water marks
+
+USGS stream gauges give the discharge (parameter `00060`, ft^3/s) and the
+gage height (`00065`, ft) every 5 to 15 minutes. `prepare_gauges.py` reads
+the instantaneous values (statistic `00011`) of [`--start`, `--end`] from
+the USGS Water Data API, <https://api.waterdata.usgs.gov/ogcapi/v1>, and
+writes:
+
+| File | Holds |
+| --- | --- |
+| `inflow_<name>.txt` | time (s from `--start`) and discharge (m^3/s), for `flume.inflows` |
+| `stage_<name>.txt` | time (s) and the observed water-surface elevation (m) |
+| `marks.txt` | with `--marks`: each mark in the domain, its x, y, elevation (m) and cell (i, j) |
+| `gauges.inputs` | the FLUME keys: `flume.inflows.*` with `interpolation = linear`, and `flume.gauges.*` |
+| `gauges.txt` | the grid, the period, the source, and for each site the number of values, the span, the largest gap, the values not yet approved, the qualifiers, the peak and the volume (inflow) or the datum and the cell (stage) |
+
+**Sites file.** One site a line; `#` starts a comment.
+
+```
+# name     site            use     where (m, on --crs)
+bronx_q    USGS-01302020   inflow  point 594800 4524500
+bronx      USGS-01302020   stage
+bronx_up   USGS-01302025   stage   at 594900 4524300 datum=12.5
+```
+
+| Field | Allowed values and effect |
+| --- | --- |
+| name | Letters, digits and `_`. Names of the same use may not differ only in case. It names the files and the FLUME inflow or gauge. |
+| site | A USGS monitoring location id, `USGS-` and the site number, such as `USGS-01302020`. |
+| use | `inflow` writes the discharge as an inflow; `stage` writes a gauge and the observed stage. |
+| `point X Y` or `line X0 Y0 X1 Y1` | Inflow only, one of them required: where FLUME adds the water. Inside the domain or on its edge; the two ends of a line must differ. |
+| `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
+| `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. |
+
+**Units and datum.** 1 ft = 0.3048 m exactly, so 1 ft^3/s =
+0.028316846592 m^3/s. The stage is the gauge datum plus the gage height.
+The gauge datum is the altitude of the site in the API (ft) when its
+vertical datum is NAVD88, the datum of 3DEP; another datum stops the script
+unless the line gives `datum=M`.
+
+**Checks.** Every record is read and checked, and every table made,
+before any file is written; the tables, `marks.txt`, `gauges.inputs` and
+`gauges.txt` of an earlier run in `--out` are then removed, so none is left
+to mix with the new ones. Each value must be a finite number with the unit
+of its parameter, at a time with an offset from UTC. The values are put in
+time order, and two at the same time stop the script. A negative
+discharge (a tidal site) stops the script, since FLUME's inflows take
+discharges of at least 0. A record that does not span [`--start`,
+`--end`] is noted in `gauges.txt`; FLUME holds the end values beyond it.
+Values not yet approved (provisional) and qualifiers (such as ice) are
+counted, not left out.
+
+**High-water marks** come from your own CSV with a header row.
+`--mark-columns` names the x, y and elevation columns and, if you like, an
+id column; without one, the id is the line number. A mark outside the
+domain is left out and counted. The USGS Short-Term Network (STN), which
+holds the marks of past floods, returned HTTP 403 to every request on
+30 November 2026, so this PR does not download marks; export them from STN
+or another source when you can.
+
+**Scores.** `compare_gauges.py` reads `gauge_<name>.txt` of the run for
+each stage gauge and checks that FLUME placed it in the cell of
+`gauges.txt`. With $o_k$ the observed stage at time $t_k$, $m_k$ the
+modelled stage read linearly in time at $t_k$, over the $n$ observed times
+inside the run, and $\bar o$ the mean of the $o_k$:
+
+$$\mathrm{NSE} = 1 - \frac{\sum_k (m_k - o_k)^2}{\sum_k (o_k - \bar o)^2},\qquad
+\mathrm{RMSE} = \sqrt{\tfrac{1}{n}\sum_k (m_k - o_k)^2},\qquad
+\mathrm{bias} = \tfrac{1}{n}\sum_k (m_k - o_k).$$
+
+NSE is 1 for a perfect model and 0 for one no better than the observed
+mean; it is not given when the observed stage is constant. The lag is the
+time of the modelled peak minus that of the observed peak, both between
+the first and the last of the $t_k$; when the modelled peak is at the last
+of them, the lag is printed as a lower bound. Each observed time weighs
+the same, so a record with gaps weighs the denser part more. For each gauge
+the script also prints the bed of its cell (the surface minus the depth of
+the first line of the gauge file) and the number of observations below it,
+which point to a datum or a cell that does not match. The first line of the
+scores gives the time of `--start`, time 0 of the run. For the marks the script reads the
+largest water surface of each cell, `bed_elevation` + `max_depth`, from
+`--plotfile` (a run with `flume.flood_maps = 1`), and gives the mean
+absolute error, the mean error (model minus mark) and the largest error. A
+mark in a cell whose largest depth is not above `--wet-depth` counts as
+dry and is not in the errors; the script prints how far the highest dry
+mark is above the bed of its cell, and how many marks are below the bed of
+their cell (a datum, the DEM or a building cell). It prints the time of the
+plotfile, and a note when the gauge files go on beyond it. FLUME must be
+built in double precision: the gauge cell rule of `prepare_gauges.py` is
+that of a double-precision run.
+
+### Options of prepare_gauges.py
+
+`--crs`, `--lower`, `--cells` and `--cell` are those of
+`prepare_rasters.py`.
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. |
+| `--end` | required | The end of the records, as `--start`. After `--start`. |
+| `--sites FILE` | required | The sites file above. |
+| `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period. A record written for another request stops the script. |
+| `--download` | off | Fetch each record not yet in `DIR/usgs/`. An API key in the environment variable `API_USGS_PAT` is sent with each request; without one, the API allows fewer requests an hour. |
+| `--out DIR` | required | Where the files above go. The old `gauges.inputs`, `gauges.txt`, `marks.txt`, `inflow_*.txt` and `stage_*.txt` are removed first, once every check has passed. A path with a double quote stops the script, since it cannot go in a FLUME deck. The deck holds absolute paths: write it again if the directory moves. |
+| `--marks CSV` | none | The high-water marks. |
+| `--mark-columns X Y Z [ID]` | none | With `--marks`, and required there: 3 or 4 different column names. This and the two options below stop the script without `--marks`. |
+| `--mark-crs` | `EPSG:4326` | With `--marks`: the coordinate system of X and Y (longitude and latitude for `EPSG:4326`). |
+| `--mark-z-scale` | `1` | With `--marks`: multiplies the elevations, for example `0.3048` for feet. Finite, above 0. The elevations must be on the datum of the bed. |
+
+### Options of compare_gauges.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--prep DIR` | required | The `--out` directory of `prepare_gauges.py`. |
+| `--run DIR` | required | The directory the run was started in, which holds `gauge_<name>.txt` (written when `flume.log_int` > 0). |
+| `--plotfile PLT` | none | Required when `--prep` holds `marks.txt`, and not allowed without it. A plotfile of the run with `max_depth` and `bed_elevation`, on the grid of `gauges.txt`; the last plotfile holds the largest depth of the whole run. |
+| `--wet-depth` | `1e-6` | The depth (m) a cell's largest depth must exceed for its mark to count: give the run's `flume.dry_depth` (default `1e-6`). Finite, at least 0. |
+| `--out FILE` | `<run>/compare.txt` | Where the scores go; they are also printed. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -200,12 +331,19 @@ too.
 - `MultiSensor_QPE_01H_Pass2` is out about 2 hours after the hour and the
   radar-only products a few minutes after their time, so the script serves
   past events, not forecasts.
+- A stage gauge reads one cell. A gauge on a channel narrower than a cell
+  reads a cell whose bed is the cell mean, so the modelled stage is
+  smoothed there.
+- Datums other than NAVD88 are not converted (VDatum is not in this PR):
+  give `datum=M` and marks already on the datum of the bed.
+- An inflow adds water inside the domain and nothing else: it gives no
+  momentum, and FLUME does not take water out at a negative discharge.
 
 ## Data and acknowledgements
 
 Nothing is redistributed in the repository. `--download` fetches the files
 from the services below. They are live services, so a later download can
-differ; `rasters.txt` and `rain.txt` record the date and the address. All were read on
+differ; `rasters.txt`, `rain.txt` and `gauges.txt` record the date and the address. All were read on
 30 November 2026.
 
 | Data | Source | Terms, as read on that day |
@@ -214,6 +352,8 @@ differ; `rasters.txt` and `rain.txt` record the date and the address. All were r
 | Land cover | J. Dewitz (2023), *National Land Cover Database (NLCD) 2021 Products* (ver. 2.0, June 2026), U.S. Geological Survey data release, <https://doi.org/10.5066/P9JZ7AO3>; served by the Multi-Resolution Land Characteristics Consortium, <https://www.mrlc.gov/geoserver/mrlc_download/wcs>. The earlier years are on the same service. | USGS data are in the U.S. public domain |
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
+| Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous` | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
+| High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
@@ -222,6 +362,9 @@ Services for hosting it. Thanks to the U.S. Geological Survey for the 3DEP
 elevation and the NLCD, to the Multi-Resolution Land Characteristics Consortium for serving the
 NLCD, to the Natural Resources Conservation Service for SSURGO and Soil
 Data Access, and to the City of New York for its open building footprints.
+Thanks to the U.S. Geological Survey and its Water Resources Mission Area
+for the stream gauges and the Water Data APIs, and to the people who keep
+the gauges running through floods.
 
 The four-PR plan for preprocessing follows the data sources named in the
 preprint of Z. Li (2026), *Inunda: a GPU-native, differentiable solver for
@@ -274,6 +417,25 @@ python3 tools/prepare_rain.py --crs EPSG:32618 \
 
 `brooklyn_rain/rain.inputs` holds the three rain keys; add them to the deck.
 
+The Bronx River at the New York Botanical Garden during the remnants of
+Hurricane Ida, 1 September 2021 18:00 UTC to 2 September 12:00 UTC, on a
+1 km square of cells of 10 m, with the first two lines of the sites-file
+example above as `sites.txt`:
+
+```bash
+python3 tools/prepare_gauges.py --crs EPSG:26918 \
+    --lower 594400 4523600 --cells 100 100 --cell 10 \
+    --start 2021-09-01T18:00 --end 2021-09-02T12:00 \
+    --sites sites.txt --data gauge_data --download --out ida_gauges
+```
+
+Add `ida_gauges/gauges.inputs` to the deck, with `flume.log_int` > 0 for
+the gauge files, and after the run:
+
+```bash
+python3 tools/compare_gauges.py --prep ida_gauges --run <run directory>
+```
+
 ## Expected Results
 
 On the Gowanus square, run on 30 November 2026:
@@ -298,6 +460,23 @@ Rain, with the MRMS files of 29 September 2023 (run on 30 November 2026):
 | Time of the 15-minute depth at 12:00 against the 2-minute rates summed over 11:45 to 12:00, and over 12:00 to 12:15 | correlation 0.999 and 0.622: the depth is that of the 15 minutes before its time |
 | FLUME on the hourly rain, 4 ranks, to 7500 s (SNaN fills, invalid operations trapped) | 3 grids read, up to 62.9 mm/h; 4047437.3 m3 of rain, the mean depth 53.9658 mm times the 75 km2 domain; water balance residual 1.4e-9 m3 |
 
+Gauges of the Bronx River (USGS-01302020) during Ida, with the command
+above (run on 30 November 2026):
+
+| Check | Result |
+| --- | --- |
+| Records | 73 values of each parameter, 0 to 64800 s every 15 min (largest gap 900 s), all approved |
+| Inflow | peak 84.6674 m^3/s (2990 ft^3/s) at 11:30 UTC, 2.54958e6 m^3 over the 18 h |
+| Stage | gauge datum 15.1973 m (49.86 ft NAVD88); peak 16.8981 m (5.58 ft); placed at (594863.243, 4524081.537), cell (46, 48) |
+| The API's annual peak of water year 2021 (collection `peaks`) | 3000 ft^3/s and 5.59 ft on 2 September 2021: the instantaneous peak above to its rounding. The peaks record gives 12:45 UTC, the instantaneous values 11:30 UTC; the scripts use only the instantaneous values |
+| FLUME, 4 ranks, the inflow and gauge on a closed flat basin of 1 m water, to 64800 s (SNaN fills, invalid operations trapped) | `inflow_bronx_q` 2549581.473048791 m^3, the trapezoid integral of `inflow_bronx_q.txt` within 5e-10 m^3; water balance residual 1.4e-9 m^3; the gauge file names cell (46, 48), and `compare_gauges.py` scores it |
+| FLUME, a lake at rest at 10 m on a bed at 9 m, with `flume.flood_maps = 1`; 4 marks at 10.1 m, one outside the domain | 3 marks scored: MAE 0.1 m, mean error -0.1 m; 1 left out. The marks at the two corners of the domain read the corner cells |
+
+The CTest `gauge_scores` (`Tests/GaugeScores`) repeats the whole chain
+without the network: a synthetic record and marks, `prepare_gauges.py`,
+FLUME on a lake at rest on a sloped bed, and `compare_gauges.py`, whose
+scores it checks against their closed forms.
+
 The footprints are a live service: the 1861 footprints of the Gowanus
 README were 1854 on 30 November 2026. These results need the network, so
 no test or CTest repeats them.
@@ -309,7 +488,7 @@ python3 -m pytest tools/tests
 ```
 
 or, from a build directory where pytest and the packages import,
-`ctest -L tools` (the test `tools_prepare_rasters` runs both test files; it
+`ctest -L tools` (the test `tools_prepare_rasters` runs every test file; it
 is not registered when they do not import). The tests use synthetic rasters and polygons with
 values known in closed form: a plane averaged onto the grid, footprints with
 holes and overlaps, classes on cells that straddle, each check that must
@@ -341,3 +520,20 @@ factor, the inside test, the edge points, the widened candidates, the row
 and column order, the window offset, the corner of the MRMS grid, the
 missing-value rule and the closing grid) were each caught by at least one
 test.
+
+The gauge tests write USGS records in the layout of a download and serve
+pages of the API's JSON to the download code, so no test needs the
+network. They pin the unit factors, the gauge datum, FLUME's gauge cell
+rule on faces and at the high edge, each check of the sites file, the
+records and the marks, the paging and the API key header, NSE, RMSE and
+bias against their formulas, the marks scored against a hand-built
+plotfile of several boxes (8-byte little-endian and 4-byte big-endian),
+each check of `compare_gauges.py`, and the shape of a record file. The
+CTest `gauge_scores` runs the scripts on files that FLUME writes
+(`Tests/GaugeScores/README.md`). 39 one-line changes to the code
+(among them the unit factors, the face rule, the clamp at the high edge,
+the NSE sum, the sign of the bias, the window of the run, the dry rule,
+the byte order, the paging, the negative discharge, the trapezoid, the
+gauge cell check, the grid check of the plotfile, the paging guards, the
+layout and order of a record and the marks below the bed) were each caught
+by at least one test.

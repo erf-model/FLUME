@@ -11,6 +11,7 @@ The services are live, so a later download can differ from an earlier one;
 each file holds what the service gave on the day (rasters.txt records it).
 Only the standard library is used for the requests.
 """
+import http.client
 import json
 import math
 import urllib.error
@@ -33,14 +34,15 @@ SDA_CHUNK = 400            # map units per texture query
 AGENT = "flume-prep/1"
 
 
-def _open(url, data=None, timeout=300):
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": AGENT})
-    if data is not None:
-        req.add_header("Content-Type", "application/json")
+def _open(url, data=None, timeout=300, headers=None):
     try:
+        req = urllib.request.Request(url, data=data,
+                                     headers={"User-Agent": AGENT, **(headers or {})})
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
-    except (urllib.error.URLError, OSError) as e:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
         raise PrepError(f"download from {url.split('?')[0]} failed: {e}")
 
 
