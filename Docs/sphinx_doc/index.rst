@@ -42,7 +42,8 @@ where its rain can be the surface precipitation of ERF's microphysics
        capacity, one value or a map); evaporation at a prescribed rate
    * - Surge
      - Wind stress and a gradient of the air pressure, the same in every
-       cell, constant or from a table in time
+       cell, constant or from a table in time; or a wind and an air
+       pressure that vary in space, from a series of ESRI ASCII grids
    * - Structures
      - Culverts between two cells; weirs along cell faces, with a crest
        elevation and a discharge coefficient, free and drowned flow

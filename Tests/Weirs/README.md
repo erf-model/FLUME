@@ -25,6 +25,7 @@ The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
 | `bed_step.asc` | A bed at 0 m for x < 8 m and at 0.5 m beyond. |
 | `bed_rough.asc` | A bed of `0.2 + 0.2 sin(1.7 i + 0.3) cos(2.3 j + 1.1)` m in cell (i, j): 0 to 0.4 m. |
 | `buildings_block.asc` | A building of 3 m on cell (8, 3), for the abort tests of a weir beside a building cell. |
+| `pressure_flat.txt`, `pressure_flat.asc` | A uniform air pressure of 101325 Pa over the basins (`flume.surge.pressure_grids`, #45), for the abort test of a weir with pressure grids. |
 | `make_bed.py` | Writes the three rasters. |
 | `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
 | `WeirsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
@@ -93,7 +94,7 @@ python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficien
 | `weirs_restart_np1`, `_np2` | a restart at step 500: plotfiles to the last bit, log and gauges byte for byte |
 | `weirs_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
 | `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
-| `abort_weirs_*` (35 tests) | each malformed input stops the run with a message naming the key |
+| `abort_weirs_*` (36 tests) | each malformed input stops the run with a message naming the key |
 
 The drain results are not to round-off because a weir reads the level of
 the cells beside it, where its own water holds a drawdown, and leaves out
@@ -148,5 +149,5 @@ water over a bed at 0.5 m is not a single-precision number.
 `abort_weirs_edge_low`, `abort_weirs_edge_high`, `abort_weirs_midway`, `abort_weirs_no_face`,
 `abort_weirs_shared_face`, `abort_weirs_beside`, `abort_weirs_building_high`,
 `abort_weirs_building_low`, `abort_weirs_crest_below_bed`,
-`abort_weirs_pressure_gradient`, `abort_weirs_unlisted`,
+`abort_weirs_pressure_gradient`, `abort_weirs_pressure_grids`, `abort_weirs_unlisted`,
 `abort_weirs_unknown_key`, `abort_weirs_no_names`.

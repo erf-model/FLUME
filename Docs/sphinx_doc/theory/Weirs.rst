@@ -244,9 +244,10 @@ Limitations
 * A weir is closed under its crest: there is no gate. A culvert
   (:ref:`sec:Culverts`) between the cells of its two sides gives an opening
   of a fixed size.
-* A weir cannot be used with a gradient of the air pressure
-  (``flume.surge.pressure_gradient`` or a surge file with one): the run
-  stops. The wind stress can be used.
+* A weir cannot be used with an air pressure that varies
+  (``flume.surge.pressure_gradient``, a surge file with a gradient, or
+  ``flume.surge.pressure_grids``, #45): the run stops. The wind stress can
+  be used.
 * A weir cannot lie on a side of the domain, also where the side is
   periodic.
 * A weir has one crest elevation and one coefficient along its length; a

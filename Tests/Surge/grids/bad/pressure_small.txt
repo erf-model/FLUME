@@ -1,0 +1,2 @@
+# A grid that covers part of the domain
+0 pressure_small.asc

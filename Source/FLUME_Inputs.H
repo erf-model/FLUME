@@ -540,10 +540,12 @@ struct Inputs
     RainInterpolation evaporation_interpolation = RainInterpolation::step;
 
     //! Whether wind or air pressure acts on the water (FLUME_Surge.H): set
-    //! when flume.surge.wind, .pressure_gradient or .file is given.
+    //! when flume.surge.wind, .pressure_gradient, .file, .wind_grids or
+    //! .pressure_grids is given.
     bool surge = false;
 
-    //! Whether the inputs give a wind: flume.surge.wind or flume.surge.file.
+    //! Whether the inputs give a wind: flume.surge.wind, flume.surge.file or
+    //! flume.surge.wind_grids.
     bool surge_has_wind = false;
 
     //! Wind at 10 m above the water, m/s, in x and in y, the same in every
@@ -562,25 +564,39 @@ struct Inputs
     //! flume.surge.wind or flume.surge.pressure_gradient)
     std::string surge_file;
 
-    //! How the wind stress and the pressure gradient run between the
-    //! entries of the table (flume.surge.interpolation; default linear;
-    //! step or linear; read only with flume.surge.file)
+    //! An index of grids of the wind that vary in space (FLUME_SurgeField.H):
+    //! lines of a time in s and the paths of two ESRI ASCII grids, of the
+    //! wind in x and of the wind in y in m/s (flume.surge.wind_grids;
+    //! default none; not empty; not with flume.surge.wind or
+    //! flume.surge.file)
+    std::string surge_wind_grids;
+
+    //! An index of grids of the air pressure that vary in space: lines of a
+    //! time in s and the path of an ESRI ASCII grid of the air pressure at
+    //! the surface in Pa (flume.surge.pressure_grids; default none; not
+    //! empty; not with flume.surge.pressure_gradient or flume.surge.file)
+    std::string surge_pressure_grids;
+
+    //! How the wind stress and the pressure run between the entries of the
+    //! table and of the indexes of grids (flume.surge.interpolation; default
+    //! linear; step or linear; read only with flume.surge.file,
+    //! flume.surge.wind_grids or flume.surge.pressure_grids)
     RainInterpolation surge_interpolation = RainInterpolation::linear;
 
     //! Drag coefficient of the wind on the water, no unit
     //! (flume.surge.drag_coefficient; no default: required with
-    //! flume.surge.wind or flume.surge.file; finite, > 0 and <= 0.1; read
-    //! only with one of them)
+    //! flume.surge.wind, flume.surge.file or flume.surge.wind_grids; finite,
+    //! > 0 and <= 0.1; read only with one of them)
     double surge_drag_coefficient = 0.0;
 
     //! Density of the air, kg/m3 (flume.surge.air_density; default 1.225;
-    //! finite, > 0 and <= 10; read only with flume.surge.wind or
-    //! flume.surge.file)
+    //! finite, > 0 and <= 10; read only with flume.surge.wind,
+    //! flume.surge.file or flume.surge.wind_grids)
     double surge_air_density = 1.225;
 
     //! Density of the water, kg/m3 (flume.surge.water_density; default
     //! 1000; finite, >= 500 and <= 2000; read only with flume.surge.wind,
-    //! .pressure_gradient or .file)
+    //! .pressure_gradient, .file, .wind_grids or .pressure_grids)
     double surge_water_density = 1000.0;
 
     //! Elevation of the initial, level water surface, m, on the same datum

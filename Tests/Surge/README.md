@@ -4,12 +4,16 @@
 
 Check the wind stress and the pressure gradient of `flume.surge.*`: the two
 terms a storm adds to the momentum of the water, the same in every cell,
-constant or from a table in time. Each term is checked against a closed
+constant or from a table in time, or varying in space, from grids in time
+(`flume.surge.wind_grids`, `flume.surge.pressure_grids`). Each term is checked against a closed
 form: still water whose surface tilts under a pressure gradient (with
 walls, a periodic direction, a stage segment and a shore), the steady
 discharge where wind or pressure balance Manning friction, the discharge
 that a table of wind and pressure adds without friction, and the wind setup
-of a closed basin. Further tests check that a dry bed stays dry and still,
+of a closed basin. With grids: still water under a low and under a plane
+of pressure that rises and falls in time, each row of a channel holding the
+friction balance of its own wind, and the discharge that frames of a wind
+that varies in space add without friction. Further tests check that a dry bed stays dry and still,
 that a restart gives the run without a break, and that every malformed
 input or file stops the run with a message naming the key and the file. The
 model is in `Docs/sphinx_doc/theory/Surge.rst` and the inputs in
@@ -19,14 +23,18 @@ model is in `Docs/sphinx_doc/theory/Surge.rst` and the inputs in
 
 | File | What it is |
 | --- | --- |
-| `check_surge.py` | Reads the last plotfile of a run and compares it with a closed form computed from the inputs (`--wind`, `--gradient`, or `--table` with `--interpolation`): `--mode rest` (the tilted surface, no discharge; `--segment` adds the water through a stage segment), `--mode uniform` (one discharge in every cell: the balance with friction, `--manning`, or the integral of the forcing) and `--mode setup` (the surface of a closed basin under wind). |
+| `check_surge.py` | Reads the last plotfile of a run and compares it with a closed form computed from the inputs (`--wind`, `--gradient`, or `--table` with `--interpolation`): `--mode rest` (the tilted surface, no discharge; `--curvature` adds the bowl k r^2 of a low; `--segment` adds the water through a stage segment), `--mode uniform` (one discharge in every cell: the balance with friction, `--manning`, or the integral of the forcing), `--mode field` (the discharge of each cell from its own wind, from the linear fields of `--fields`) and `--mode setup` (the surface of a closed basin under wind). |
+| `make_surge_grids.py` | Writes every file in `grids/` from formulas; running it again writes them byte for byte. |
 | `inputs_rest` | 50 x 30 cells of 2 m in 8 boxes, a rough sloping bed that is partly dry, walls; a pressure gradient of (49.05, -19.62) Pa/m and the surface that it holds at rest. |
+| `inputs_rest_grids` | `inputs_rest` without the pressure gradient and the initial slope: the tests give the pressure grids and the surface. |
 | `inputs_channel` | 16 x 8 cells of 10 m, periodic in x and y, flat, 2 m of still water, Manning n = 0.03, to 20000 s. The tests add the wind or the pressure. |
 | `inputs_setup` | 64 x 4 cells, 1600 m between walls, flat, 2 m of water, Manning n = 0.03, to 12000 s. The tests give the wind file. |
 | `wind_ramp.txt` | A wind along x whose stress rises over 3612 s to that of 20 m/s. |
 | `wind_turn.txt` | A wind that rises, turns and dies between 50 s and 400 s; no pressure gradient. |
 | `storm.txt` | The same wind with a pressure gradient that changes sign. |
 | `gusts.txt` | A minute of wind and pressure, for the restart tests. |
+| `grids/` | Wind and pressure grids (ESRI ASCII) and their index files: a low (`pressure_bowl`), a plane (`pressure_plane`) and the plane raised and lowered in time (`pressure_drift`), winds linear in x or y (`wind_shear_x`, `wind_shear_y`, `wind_frames`) with their fields (`*_fields.txt`), the wind of `wind_turn.txt` as grids, a plane whose gradient swings in time (`pressure_swing`, with the same gradients as a table in `pressure_swing_table.txt`), a wind along x with a pressure rising in y (`wind_along_x`, `pressure_rise_y`), a pressure the same everywhere, the restart fields and the small grids of the abort tests. |
+| `grids/bad/` | Thirteen malformed index files and grids, one per check of the grid reader. |
 | `bad/` | Nine malformed tables, one per check of the reader; the folder itself is the path that is not a file. |
 | `SurgeTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
@@ -36,8 +44,8 @@ The restart tests take `Tests/Restart/inputs_first_order` and
 
 ## Data and acknowledgements
 
-No data are downloaded, and nothing needs to be. The decks and tables are
-synthetic, written for these tests. The winds, pressure gradients and drag
+No data are downloaded, and nothing needs to be. The decks, tables and grids are
+synthetic, written for these tests (the grids by `make_surge_grids.py`). The winds, pressure gradients and drag
 coefficients are round numbers chosen so that the closed forms are short;
 they are not measured or taken from a publication.
 
@@ -69,6 +77,13 @@ python3 <repo>/Tests/Surge/check_surge.py channel --mode uniform \
 | Wind from a table, no friction | q = integral of the stress | below 1e-15, held and linear |
 | Wind and pressure from a table, held and linear | q = integral of both | 3e-6 at first order, 5e-14 at second |
 | Wind setup, 1600 m, 20 m/s | h^2 = C + 2 tau x / g, a rise of 7.99 cm | 0.09 % of the rise at first order, 0.08 % at second |
+| Still water under a low from a pressure grid, 108 cells wet | surface L - k r^2: 0.68 m across the domain | depth 8.4e-16 m, discharge below 2e-16 m2/s, both orders |
+| The gradient above as a grid of offset 10 m cells; also drifting in time | the same plane at rest | depth 9.0e-16 m, discharge below 2.5e-15 m2/s |
+| Wind grid across a periodic channel, 4.5 to 19.5 m/s, against friction | the balance of each row, up to 0.73 m2/s | 5.6e-12 of the largest, both orders |
+| Three frames of a wind grid, no friction | q = integral of the stress of each row | below 1e-15, held and linear |
+| A plane of pressure swinging in time, as grids and as a table | the plotfile of the table | 1.3e-14 of the largest discharge, held and linear |
+| Both grids: wind along x, pressure tilting the surface in y | the balance of each row in its own depth, up to 0.54 m2/s | 4.8e-12 of the largest, both orders |
+| Grids of the wind of `wind_turn.txt` | the closed form of the table | below 1e-15, held and linear |
 
 In the setup case the stress rises over five periods of the longest wave
 between the walls (722.5 s). A rise over 5.5 periods leaves a wave of 2 % of
@@ -84,13 +99,20 @@ of the step in place of its mean, a pressure bed that is not rebuilt when
 the gradient changes, a stage segment that sees the pressure bed, the
 stress from the wind component in place of the wind speed, the stress times
 the step in place of its integral, the stress on dry cells, the stress
-after the friction, and each density left at its default.
+after the friction, and each density left at its default. The grid tests
+were shown to fail on: the mean head not divided by the step, the stress
+from W in place of |W| W, the wind in x and in y swapped, the ghost cells
+of the head not filled, the head with the other sign, the wind on dry
+cells, the first entry of a step only, the head at the start of the step
+in place of its mean, the pressure grid not given to the stages, nearest
+sampling in place of bilinear (of the wind and of the pressure), and each
+of the wind and pressure limits widened.
 
 ## CTest
 
-`ctest -R surge` runs 30 regression tests (`surge_rest_*`, `surge_dry`,
+`ctest -R surge` runs 55 regression tests (`surge_rest_*`, `surge_dry`,
 `surge_limits_*`, `surge_zero`, `surge_wind_friction_*`,
 `surge_pressure_friction_*`, `surge_wind_pressure_friction`,
-`surge_table_*`, `surge_setup_*`, `surge_restart_*`) and 46 abort tests
-(`abort_surge_*`). The largest runs on 3 ranks. A build without MPI runs
+`surge_table_*`, `surge_setup_*`, `surge_restart_*`, and the 25 grid tests
+`surge_grid_*`) and 68 abort tests (`abort_surge_*`, 22 of them on grids). The largest runs on 3 ranks. A build without MPI runs
 the tests on 1 rank.

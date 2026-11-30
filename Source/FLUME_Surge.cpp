@@ -35,7 +35,8 @@ largest (const std::vector<double>& v)
 
 } // namespace
 
-Surge::Surge (const Inputs& in)
+Surge::Surge (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
+              const amrex::DistributionMapping& dm)
 {
     AMREX_ALWAYS_ASSERT(in.surge);
     std::vector<double> time{0.0};
@@ -56,7 +57,9 @@ Surge::Surge (const Inputs& in)
     double speed_max = 0.0;
     std::vector<double> sx(time.size(), 0.0);
     std::vector<double> sy(time.size(), 0.0);
-    if (in.surge_has_wind) {
+    // The wind of the table: flume.surge.wind or the file, not the grids.
+    const bool table_wind = in.surge_has_wind && in.surge_wind_grids.empty();
+    if (table_wind) {
         const double c = in.surge_air_density / in.surge_water_density * in.surge_drag_coefficient;
         for (std::size_t k = 0; k < time.size(); ++k) {
             const double speed = std::hypot(v[0][k], v[1][k]);
@@ -85,22 +88,48 @@ Surge::Surge (const Inputs& in)
     m_slope.emplace_back(time, std::move(v[2]), mode);
     m_slope.emplace_back(time, std::move(v[3]), mode);
 
-    if (in.surge_file.empty()) {
-        amrex::Print() << "FLUME: surge: constant";
-    } else {
-        amrex::Print() << "FLUME: surge: table from " << in.surge_file << ", "
-                       << (mode == RainInterpolation::linear ? "linear" : "step") << " in time";
+    // The line of the table: what flume.surge.wind, .pressure_gradient and
+    // .file give. Grids alone print only their own lines.
+    const bool table = !in.surge_file.empty() || table_wind || m_has_pressure
+                       || (in.surge_wind_grids.empty() && in.surge_pressure_grids.empty());
+    if (table) {
+        if (in.surge_file.empty()) {
+            amrex::Print() << "FLUME: surge: constant";
+        } else {
+            amrex::Print() << "FLUME: surge: table from " << in.surge_file << ", "
+                           << (mode == RainInterpolation::linear ? "linear" : "step") << " in time";
+        }
+        if (table_wind) {
+            amrex::Print() << ", wind up to " << speed_max << " m/s (drag coefficient "
+                           << in.surge_drag_coefficient << ", air " << in.surge_air_density
+                           << " kg/m3)";
+        }
+        if (!in.surge_file.empty() || m_has_pressure) {
+            amrex::Print() << ", pressure gradient up to " << g_max << " Pa/m";
+        }
+        amrex::Print() << ", water " << in.surge_water_density << " kg/m3\n";
     }
-    if (in.surge_has_wind) {
-        amrex::Print() << ", wind up to " << speed_max << " m/s (drag coefficient "
+    const char* const in_time =
+        (in.surge_interpolation == RainInterpolation::linear) ? "linear" : "step";
+    if (!in.surge_wind_grids.empty()) {
+        m_wind_field = std::make_unique<SurgeField>(SurgeField::Kind::wind, in, geom, ba, dm);
+        amrex::Print() << "FLUME: surge: wind from " << m_wind_field->size() << " grid pair(s) of "
+                       << in.surge_wind_grids << ", " << in_time << " in time, up to "
+                       << m_wind_field->max_speed() << " m/s (drag coefficient "
                        << in.surge_drag_coefficient << ", air " << in.surge_air_density
-                       << " kg/m3)";
+                       << " kg/m3), water " << in.surge_water_density << " kg/m3\n";
     }
-    if (!in.surge_file.empty() || m_has_pressure) {
-        amrex::Print() << ", pressure gradient up to " << g_max << " Pa/m";
+    if (!in.surge_pressure_grids.empty()) {
+        m_pressure_field = std::make_unique<SurgeField>(SurgeField::Kind::pressure, in, geom, ba,
+                                                        dm);
+        const auto pr = m_pressure_field->pressure_range();
+        amrex::Print() << "FLUME: surge: air pressure from " << m_pressure_field->size()
+                       << " grid(s) of " << in.surge_pressure_grids << ", " << in_time
+                       << " in time, from " << pr[0] << " to " << pr[1] << " Pa, water "
+                       << in.surge_water_density << " kg/m3\n";
     }
-    amrex::Print() << ", water " << in.surge_water_density << " kg/m3\n";
-    if (!any_wind && !m_has_pressure) {
+    const bool field_acts = (m_wind_field && !m_wind_field->all_zero()) || m_pressure_field;
+    if (!any_wind && !m_has_pressure && !field_acts) {
         amrex::Print() << "FLUME: surge: note: the wind and the pressure gradient are zero at"
                           " every time: nothing acts on the water\n";
     }
@@ -136,9 +165,14 @@ WindStress::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real
 {
     // The ends of the step in double precision, as the rain (Rain::apply).
     const auto imp = m_surge.stress_impulse(ctx.time, ctx.time_end);
-    if (imp[0] == 0.0 && imp[1] == 0.0) { return; }
-    apply_wind_stress(state, {{static_cast<amrex::Real>(imp[0]), static_cast<amrex::Real>(imp[1])}},
-                      m_dry_depth);
+    if (imp[0] != 0.0 || imp[1] != 0.0) {
+        apply_wind_stress(state,
+                          {{static_cast<amrex::Real>(imp[0]), static_cast<amrex::Real>(imp[1])}},
+                          m_dry_depth);
+    }
+    if (const SurgeField* f = m_surge.wind_field()) {
+        f->add_impulse(state, ctx.time, ctx.time_end, m_dry_depth);
+    }
 }
 
 void

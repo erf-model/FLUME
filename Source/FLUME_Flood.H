@@ -222,9 +222,9 @@ private:
     //! hold references to it
     std::unique_ptr<Weirs> m_weirs;
     //! The bed plus the height of water the air pressure equals
-    //! (add_pressure_head), with the ghost layers of the bed: what the
-    //! explicit stage takes as the bed under a pressure gradient. Not
-    //! defined without one.
+    //! (add_pressure_head, or SurgeField::fill_head for pressure grids),
+    //! with the ghost layers of the bed: what the explicit stage takes as
+    //! the bed under a pressure gradient. Not defined without one.
     amrex::MultiFab m_bed_pressure;
     //! The slope of the pressure head that m_bed_pressure holds, once set
     amrex::Array<amrex::Real, 2> m_bed_pressure_slope{{amrex::Real(0.0), amrex::Real(0.0)}};
