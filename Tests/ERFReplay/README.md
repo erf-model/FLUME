@@ -20,7 +20,10 @@ The checks:
 - a restart of the coupled run from ERF's checkpoint writes the same index
   and grids, to the byte;
 - a restart without the index, with an index that is not the run's, or
-  from a checkpoint without what the writer holds back, stops.
+  from a checkpoint without what the writer holds back, stops;
+- a flood that starts at 15 s (ERF restarted with the flood on from a
+  checkpoint written without it) writes an index that starts with the grid
+  of no rain at 0 s, and the replay from 0 s gives the coupled flood.
 
 The replay description is in `Docs/sphinx_doc/Running.rst` (Replay of
 ERF's rain). The checks are bounded for double precision; a
@@ -31,7 +34,7 @@ single-precision build fails them.
 | File | What it is |
 | --- | --- |
 | `inputs_replay` | The stand-alone replay: the grid ERF sets for `Tests/ERFRain/inputs_kessler` (32 x 32 cells of 50 m, periodic in x and y), in 16 boxes of 8 x 8 cells, `flume.max_dt = 0.25` (ERF's step), a plotfile every 60 steps, 30 s. It is run with `FILE=<repo>/Tests/ERFRain/flume_basin` and then `flume.rain.type=gridded` and `flume.rain.file=<index>` on the command line, so the flood is the coupled run's. |
-| `check_replay.py` | The checks above, in the directory of the coupled run. It runs the replay in `replay/`, the run to 60 s in `recession/`, the three restarts that must stop in `abort_index/`, `abort_stale/` and `abort_held/`, and the restart. |
+| `check_replay.py` | The checks above, in the directory of the coupled run. It runs the replay in `replay/`, the run to 60 s in `recession/`, the three restarts that must stop in `abort_index/`, `abort_stale/` and `abort_held/`, and the restart. With `--late <step> <command...>` it first runs the given ERF restart, whose flood starts at that step, checks the index from 0 s, and compares the replay at the middle and at the end of the flood; the recession and restart checks are then left out. |
 | `ERFReplayTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` with `FLUME_WITH_ERF=ON`. |
 
 The coupled run uses `Tests/ERFRain/inputs_kessler`, `sounding_moist` and
@@ -83,6 +86,7 @@ after the rain.
 | Replay | Every depth of flood00060 and flood00120 within 0.008 of 64 eps (h + R) of the coupled depth (R = 4.2e-7 m, the largest rain of a cell); both discharges within 64 eps of the largest discharge; rain 0.34244512577368186 m3 against 0.3424451257736819 m3 (1.6e-16 of it). |
 | Recession | The run reaches 60 s; the rain at 60 s is that at 30 s, to the bit; a depth changes by 0.011 m from 30 s to 60 s. |
 | Restart | From `chk00060`: the index and the 120 grids (119 of rain and the grid of no rain) are those of the first run, to the byte. |
+| Late start (`erf_flume_rain_replay_late`) | ERF runs 60 steps (15 s) with `erf.flood.enable = false`, then restarts from `chk00060` with the flood on to 30 s. Index: 62 lines, the grid of no rain at 0 s, 60 grids of rain from 15 s to 29.75 s, the grid of no rain at 30 s; their rain, 0.26381662654526744 m3, is that of the water balance (difference 5.6e-17 m3). Replay from 0 s: the depths of flood00090 and flood00120 within 0.006 of 64 eps (h + R); the rain is the coupled rain to the bit. Without the line at 0 s (the code before this test), the replay takes the first grid from 0 s to 15 s, 0.168 m3 more rain, and fails by 3.2e13 times the bound. |
 | Aborts | Without the index: `flume.rain.replay_file: rain/replay.txt: cannot be opened`. With the index cut back to 7.5 s and closed there (as a run that went on from an older checkpoint and was stopped leaves it): `flume.rain.replay_file: rain/replay.txt: does not hold what the run wrote up to the checkpoint`. From a checkpoint without `rain_replay_held`: `flume.restart: ...: it was written without flume.rain.replay_file`. |
 
 The tolerance of the replay: each step's rate is written with 17 digits,
@@ -116,7 +120,7 @@ the mutants of the restart.
 
 ## CTest
 
-`erf_flume_rain_replay` (4 ranks), `abort_erf_flume_rain_replay_directory`
+`erf_flume_rain_replay`, `erf_flume_rain_replay_late` (4 ranks each), `abort_erf_flume_rain_replay_directory`
 and `abort_erf_flume_rain_replay_hash` (1 rank each). The stand-alone checks
 of the key are `abort_rain_replay_file_with_constant`,
 `abort_rain_replay_file_without_type` and `abort_rain_replay_file_empty_name`

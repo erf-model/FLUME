@@ -90,6 +90,32 @@ erf_flume_add_regtest(erf_flume_plane_substeps NPROCS 2
          erf.check_int=-1 erf.plot_int_1=75 erf.flood.plot_int=25
     CHECK ${check_coupled} flood --dt 2.0 --substeps)
 
+# erf_flume_plane_ramp: rain that changes inside ERF's steps. The rain of
+# hyetograph_ramp.txt rises over 40 s and stops between 75.1 s and 75.2 s,
+# inside the ERF step from 74 s to 76 s. ERF's step is 2 s and FLUME's 0.25 s
+# (flume.max_dt), so each ERF step holds 8 FLUME steps, each FLUME step is
+# that of the stand-alone run flood_plane_ramp, and the times sum exactly in
+# binary. Each flood plotfile N must be plotfile 8 N of the stand-alone run
+# and the logs those of that run, to the last bit: FLUME takes the rain of
+# each of its steps inside an ERF step at its own times.
+set(erf_ramp FILE=${erf_case_dir}/flume_plane_ramp
+    flume.rain.file=${erf_case_dir}/hyetograph_ramp.txt)
+flume_add_regtest(flood_plane_ramp NPROCS 2
+    INPUTS ${erf_case_dir}/inputs_standalone
+    ARGS ${erf_ramp}
+    CHECK ${check_coupled} flood --dt 0.25)
+erf_flume_add_regtest(erf_flume_plane_ramp NPROCS 2
+    INPUTS ${erf_case_dir}/inputs_erf
+    ARGS ${erf_ramp} erf.fixed_dt=2.0 max_step=75 erf.check_int=-1 erf.plot_int_1=-1
+         erf.flood.plot_int=25
+    CHECK ${check_coupled} flood --dt 2.0 --substeps
+          --reference ${FLUME_TEST_RUN_DIR}/flood_plane_ramp --reference-every 8
+          --log ${erf_logs})
+if(TEST erf_flume_plane_ramp AND TEST flood_plane_ramp)
+    set_tests_properties(flood_plane_ramp PROPERTIES FIXTURES_SETUP flood_plane_ramp)
+    set_tests_properties(erf_flume_plane_ramp PROPERTIES FIXTURES_REQUIRED flood_plane_ramp)
+endif()
+
 # erf_flume_plane_stop_time: ERF ends on its stop time, 52.2 s, after 174
 # steps of 0.3 s, which sum to 52.19999999999986 s: short of 52.2 s by
 # 1.4e-13 s, three times 4 machine epsilons of the stop time and less than

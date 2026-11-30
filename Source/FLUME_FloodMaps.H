@@ -49,10 +49,12 @@ public:
     //! arrival_time (s).
     [[nodiscard]] std::vector<PlotField> plot_fields () const;
 
-    //! The four maps, as the field "flood_maps". Collective.
+    //! The four maps, as the field "flood_maps", and the dry and arrival
+    //! depths they were made with ("flood_maps/depths"). Collective.
     void write_checkpoint (CheckpointWriter& chk) const;
     //! Read the maps back; aborts if the checkpoint holds none (it was
-    //! written with flume.flood_maps = 0). Collective.
+    //! written with flume.flood_maps = 0) or if its dry or arrival depth
+    //! differs from that of the inputs. Collective.
     void read_checkpoint (const CheckpointReader& chk);
 
 private:

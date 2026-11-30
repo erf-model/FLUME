@@ -134,15 +134,21 @@ ReplayIndex::start (double t, const std::function<void()>& write_zero)
     amrex::ParallelDescriptor::Barrier();
     write_zero();
     if (amrex::ParallelDescriptor::IOProcessor()) {
+        // A run that starts at t > 0 (a flood that starts later than ERF)
+        // first gets the grids of zero at 0 s: a replay read back from 0 s
+        // then has none of the host's data before t. Without that line it
+        // would hold the first line's grids back to 0 s (FLUME_Forcing.H,
+        // FLUME_RainField.H: before the first time, the first entry).
+        const std::string head = t > 0.0 ? line(0.0, zero_names()) : std::string();
         const std::string close = line(t, zero_names());
         std::ofstream out(m_index, std::ios::binary | std::ios::trunc);
-        out << close;
+        out << head << close;
         out.close();
         if (!out) { fail("cannot be written"); }
-        m_close_at = 0;
+        m_close_at = head.size();
         m_close_time = t;
         m_close_step = 0.0;
-        m_size = close.size();
+        m_size = head.size() + close.size();
     }
     amrex::ParallelDescriptor::Barrier();
 }

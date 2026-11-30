@@ -57,9 +57,13 @@ private:
  * rank reads the file and sends the table to every rank. Every rank aborts
  * with the same message, naming the input, the file and the line, when the
  * file cannot be opened or is not a regular file, a line does not hold
- * exactly two finite numbers, a value is below 0 (unless `any_sign`), a time
- * is not above the one before, or the file holds no entry. Returns the times
- * (s) and the values (as written). Collective.
+ * exactly two finite decimal numbers (a hexadecimal number such as 0x10 is
+ * not one; a token that is not a number is shown cut after 40 characters),
+ * a value is below 0 (unless `any_sign`), a time is not above the one
+ * before, or the file holds no entry. A time may be below 0: an entry before
+ * the start of the run enters the value the run starts from (held, or
+ * interpolated to the next entry). Returns the
+ * times (s) and the values (as written). Collective.
  */
 void read_time_table (const std::string& key, const std::string& path, const std::string& quantity,
                       const std::string& unit, std::vector<double>& time,

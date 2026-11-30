@@ -184,9 +184,11 @@ foreach(case
         "negative|, line 2: the rate of evaporation must be >= 0 mm/h; it is -1"
         "not_increasing|, line 3: the time must be above the time of the entry before \\(60 s\\); it is 30"
         "empty|: the file holds no entry: it needs at least one line with a time in s and a rate of evaporation in mm/h")
-    string(REPLACE "|" ";" pair "${case}")
-    list(GET pair 0 file)
-    list(GET pair 1 expect)
+    # The file, then the message, which may hold a ";" (a list split would
+    # drop what follows it).
+    string(REGEX MATCH "^([^|]*)[|](.*)$" pair "${case}")
+    set(file "${CMAKE_MATCH_1}")
+    set(expect "${CMAKE_MATCH_2}")
     flume_add_abort_test(abort_evaporation_file_${file} EXPECT "${ebad}${expect}"
         ARGS ${ok} flume.evaporation.file=${evp_rain_bad}/${file}.txt)
 endforeach()

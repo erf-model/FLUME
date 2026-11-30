@@ -156,7 +156,8 @@ Output
        boundary segments other than walls, gauge cells and precision must be
        those of the run that wrote it; with a log (``flume.log_int > 0``) it must have been
        written with a log, and with ``flume.flood_maps = 1`` it must hold
-       maps (:ref:`sec:Restart`).
+       maps made with the same ``flume.dry_depth`` and
+       ``flume.flood_maps.arrival_depth`` (:ref:`sec:Restart`).
    * - ``flume.flood_maps``
      - integer
      - ``0``

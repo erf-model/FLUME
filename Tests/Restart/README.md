@@ -33,6 +33,7 @@ described in `Docs/sphinx_doc/Running.rst`, the inputs in
 | `inputs_first_order` | A dam break with constant rain and Green-Ampt infiltration on the same grid, first order, walls on every side, to 60 s; no maps and no gauges. |
 | `check_restart.py` | Runs the restart in the directory of the first part and compares its plotfiles, gauge files and log with those of the reference (`--reference`, `--restart`); checks that checkpoints were written (`--expect`); or compares the plotfiles of two runs cell by cell (`--compare`). |
 | `make_bad_checkpoints.py` | Copies a checkpoint and alters each copy in one way (version, precision, a key given twice, a negative step, a NaN in the state), for the abort tests. |
+| `drop_checkpoint_key.py` | Removes one key from a checkpoint's `Header`, then runs the restart command: a checkpoint as written before the key was added. |
 | `RestartTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 ## Data and acknowledgements
@@ -73,6 +74,8 @@ command line of each test.
 | `restart_np1_np1_off_interval` | the same from the checkpoint of the last step, 405, which is not a multiple of the log interval |
 | `restart_np1_np2`, `restart_np2_np1_boxes_8`, `restart_np2_np2_boxes_8` | the plotfiles and gauge files to the bit; the log to 4.4e-16 of the largest value of a column (1e-14 allowed) |
 | `restart_first_order_np2` | the first part logs to step 450; the restart from step 300 gives the plotfiles and the log byte for byte |
+| `restart_maps_without_depths` | the checkpoint of step 400 without `flood_maps/depths` (as written before the key was added): the restart prints the note and gives the plotfiles, the gauge files and the log of the reference, byte for byte |
+| `abort_restart_maps_dry_depth`, `abort_restart_maps_arrival_depth` | a restart from `chk00400` with `flume.dry_depth = 2e-6` or `flume.flood_maps.arrival_depth = 0.01` stops, naming the depth the maps were made with and the one of the inputs |
 
 The numbers in the table are what the runs give in double precision.
 
@@ -82,7 +85,8 @@ The numbers in the table are what the runs give in double precision.
 `restart_first_order_reference`, `restart_first_order_no_log`,
 `restart_np1_np1`, `restart_np2_np2`, `restart_np1_np2`,
 `restart_np1_np1_off_interval`, `restart_np2_np1_boxes_8`,
-`restart_np2_np2_boxes_8`, `restart_first_order_np2`, the fixtures
+`restart_np2_np2_boxes_8`, `restart_first_order_np2`,
+`restart_maps_without_depths`, the fixtures
 `restart_bad_checkpoints` and `restart_bad_checkpoints_write`, and the abort
 tests `abort_check_int_negative`, `abort_check_int_two`,
 `abort_check_file_empty`, `abort_check_file_without_int`,
@@ -90,6 +94,7 @@ tests `abort_check_int_negative`, `abort_check_int_two`,
 `abort_restart_missing`, `abort_restart_plotfile`, `abort_restart_grid`,
 `abort_restart_domain`, `abort_restart_bed`, `abort_restart_sources`,
 `abort_restart_periodic`, `abort_restart_columns`, `abort_restart_maps`,
+`abort_restart_maps_dry_depth`, `abort_restart_maps_arrival_depth`,
 `abort_restart_segments`, `abort_restart_gauges`, `abort_restart_no_balance`,
 `abort_restart_version`, `abort_restart_precision`, `abort_restart_duplicate`,
 `abort_restart_step` and `abort_restart_nan`. The tests run on 1 or

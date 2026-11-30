@@ -231,7 +231,7 @@ def main():
         fail("<dt> must be > 0 and <step> even")
     rows, _, area = check_rain(index, nstep)
     r_max = check_replay.check_index(index, dt, nstep)
-    check_replay.check_replay(index, nstep, args[i + 1:j], r_max)
+    check_replay.check_replay(index, dt, nstep, args[i + 1:j], r_max)
     check_hyetograph(args[j + 1:], rows, area)
     check_hydrographs()
 

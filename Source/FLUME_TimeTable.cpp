@@ -19,15 +19,26 @@ namespace flume {
 
 namespace {
 
-//! The whole token as a finite double, or false.
+//! The whole token as a finite decimal double, or false. A hexadecimal
+//! number (0x10) is not one.
 bool
 to_double (const std::string& t, double& v)
 {
-    if (t.empty()) { return false; }
+    if (t.empty() || t.find_first_of("xX") != std::string::npos) { return false; }
     errno = 0;
     char* end = nullptr;
     v = std::strtod(t.c_str(), &end);
     return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
+}
+
+//! A token as a message shows it: in quotes, and cut after 40 characters
+//! with its length when it is longer.
+std::string
+shown (const std::string& t)
+{
+    constexpr std::size_t max_shown = 40;
+    if (t.size() <= max_shown) { return "\"" + t + "\""; }
+    return "\"" + t.substr(0, max_shown) + "...\" (" + std::to_string(t.size()) + " characters)";
 }
 
 //! A double as text with every digit.
@@ -78,11 +89,10 @@ parse_table (const std::string& key, const std::string& path, const std::string&
         double tv = 0.0;
         double vv = 0.0;
         if (!to_double(tok[0], tv)) {
-            return where + ": the " + first + " must be a finite number; it is \"" + tok[0] + "\"";
+            return where + ": the " + first + " must be a finite number; it is " + shown(tok[0]);
         }
         if (!to_double(tok[1], vv)) {
-            return where + ": the " + quantity + " must be a finite number; it is \"" + tok[1]
-                   + "\"";
+            return where + ": the " + quantity + " must be a finite number; it is " + shown(tok[1]);
         }
         if (!any_sign && !(vv >= 0.0)) {
             return where + ": the " + quantity + " must be >= 0 " + unit + "; it is "
@@ -143,7 +153,7 @@ parse_columns (const std::string& key, const std::string& path,
         }
         double tv = 0.0;
         if (!to_double(tok[0], tv)) {
-            return where + ": the time must be a finite number; it is \"" + tok[0] + "\"";
+            return where + ": the time must be a finite number; it is " + shown(tok[0]);
         }
         if (!time.empty() && !(tv > time.back())) {
             return where + ": the time must be above the time of the entry before ("
@@ -153,8 +163,8 @@ parse_columns (const std::string& key, const std::string& path,
         for (std::size_t q = 0; q < columns.size(); ++q) {
             const auto& c = columns[q];
             if (!to_double(tok[q + 1], row[q])) {
-                return where + ": the " + c.quantity + " must be a finite number; it is \""
-                       + tok[q + 1] + "\"";
+                return where + ": the " + c.quantity + " must be a finite number; it is "
+                       + shown(tok[q + 1]);
             }
             if (!(std::abs(row[q]) <= c.limit)) {
                 return where + ": the " + c.quantity + " must be >= -" + all_digits(c.limit)

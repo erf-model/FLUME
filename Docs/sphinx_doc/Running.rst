@@ -371,7 +371,11 @@ cell (its width, height, invert and coefficient may change), a weir
 change), a bridge (``flume.bridges.*``) on other faces (its chords and its
 coefficients may change), a build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
-without maps when ``flume.flood_maps = 1``. It also stops on a checkpoint of
+without maps when ``flume.flood_maps = 1``, or one whose maps were made
+with another ``flume.dry_depth`` or ``flume.flood_maps.arrival_depth``
+(the maps would mix two thresholds; a checkpoint written before the
+depths were kept restarts with a note that takes them to be those of the
+inputs). It also stops on a checkpoint of
 another version, one with a key given twice, and a state that is not finite
 in some cell. Other inputs, such as the CFL number, the Manning coefficient
 (between values above 0; a change to or from 0 changes the list of sources),
@@ -381,7 +385,7 @@ segment changed between ``outflow``, ``zero_gradient``, ``stage``,
 run that wrote the checkpoint had Manning friction, which that type needs),
 the level, level file and interpolation of a stage segment, the slope of a
 normal-depth segment and the curve of a rating-curve segment,
-``flume.dry_depth``, ``flume.skip_dry_cells`` (which changes no result),
+``flume.dry_depth`` (without flood maps), ``flume.skip_dry_cells`` (which changes no result),
 the rain (its rate, its file, or one type in place of
 another; only ``none`` changes the list of sources), the capacity of the
 canopy, the soil parameters of the infiltration model (conductivity, suction
@@ -577,17 +581,25 @@ without advancing ERF.
 - A negative depth of a step (a correction from a finer level) is not
   written in its step: it is taken from the rain the cell gets in the steps
   that follow, and the part still held goes into the checkpoint. The
-  coupled run takes such a deficit from the depth at the next step with
-  rain; a rate cannot be negative, so the replay takes it from that rain
-  only. The replay is deeper by up to the deficit until the rain has made it
+  coupled run takes such a deficit from the depth at the next step whose
+  amount is 0 or more (a step of no rain too), with the discharge of the
+  cell kept, so its velocity grows in that step; a rate cannot be negative,
+  so the replay takes it from the rain that follows only. The replay is deeper by up to the deficit until the rain has made it
   up; the totals agree.
 - The stand-alone run sets the flood grid that ERF sets in the coupled run
   (``flume.n_cell``, ``flume.prob_lo``, ``flume.prob_hi``,
   ``flume.periodic``; ``Tests/ERFReplay/inputs_replay`` is an example),
   keeps ``flume.rain.interpolation = step``, and does not set
   ``flume.rain.replay_file``. The times of the index are ERF's: a flood
-  that starts with ERF at a time :math:`T > 0` has an index that starts at
-  :math:`T`, and a replay from 0 s is dry until then. To end the replay
+  that starts with ERF at a time :math:`T > 0` (a restart from a checkpoint
+  written with ``erf.flood.enable = false``) has an index whose first line
+  is the grid of zero at 0 s and whose second is at :math:`T`, so a replay
+  from 0 s is dry until :math:`T` (gridded rain takes the first grid of an
+  index before its time, :ref:`sec:RainIndexFiles`). An index that such a
+  run wrote with an earlier build of FLUME has no line at 0 s, and a run
+  continued from it does not add one; before a replay from 0 s, add by hand
+  a first line at 0 s that names a grid of zero rain.
+  To end the replay
   where the coupled run ended, set ``flume.stop_time`` to the time of the
   last line of the index, written with 17 digits.
 - The replay runs on any boxes and ranks. With the same steps as the
@@ -623,7 +635,9 @@ as long as FLUME's own step is not shorter than ERF's (:ref:`sec:SurgeERF`).
 It writes one pair of grids per ERF step, about 40 bytes per flood cell, as
 every step has a wind: a run of :math:`N` ERF steps writes :math:`2N + 1`
 files, each gathered on one rank. A restart from ERF's checkpoint cuts the index back to what the run
-had written then and goes on, as for the rain.
+had written then and goes on, as for the rain. As for the rain, a flood
+that starts at a time :math:`T > 0` has an index that starts with the grid
+of zero at 0 s, so a replay from 0 s has no wind until :math:`T`.
 
 .. _sec:CouplingLimits:
 

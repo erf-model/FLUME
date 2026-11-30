@@ -23,7 +23,8 @@ namespace flume {
  * (ReplayIndex). Each host step from t0 to t1 adds the line
  * "t0 <stem>_<n>_x.asc <stem>_<n>_y.asc", n counting the steps from 000001,
  * and the index always ends with the line "t <stem>_zero.asc <stem>_zero.asc",
- * no wind at the end of the last step (or at the start of the run). Read with
+ * no wind at the end of the last step (or at the start of the run); a run
+ * that starts at t > 0 first writes the line of no wind at 0 s. Read with
  * flume.surge.interpolation = step, the wind grids give ERF's wind step by
  * step, and no wind after the last step.
  *

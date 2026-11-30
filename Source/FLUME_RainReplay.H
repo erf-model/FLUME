@@ -24,7 +24,8 @@ namespace flume {
  * line "t0 <stem>_<n>.asc", where the grid is the depth of the step over
  * t1 - t0 and n counts the grids from 000001. The index always ends with the
  * line "t <stem>_zero.asc", a grid of no rain at the end of the last step
- * with rain (or at the start of the run): read with
+ * with rain (or at the start of the run). A run that starts at t > 0 first
+ * writes the line "0 <stem>_zero.asc" (ReplayIndex::start). Read with
  * flume.rain.interpolation = step, the gridded rain gives the host's rain
  * step by step and no rain after it, for as long as the stand-alone run goes
  * on. A step of no rain adds no line, and the closing line of the step

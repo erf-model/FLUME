@@ -18,13 +18,14 @@ set(check_rs ${Python3_EXECUTABLE} ${rs_dir}/check_restart.py)
 # flume_add_restart_test(<name> REFERENCE <test> INPUTS <file>
 #                        FIRST_NPROCS <n> RESTART_NPROCS <m>
 #                        [FIRST_ARGS <key=value>...] [RESTART_ARGS <key=value>...]
-#                        [CHECK_ARGS <options of check_restart.py>...])
+#                        [CHECK_ARGS <options of check_restart.py>...]
+#                        [RESTART_PREFIX <command the restart runs under>...])
 # The first part runs on FIRST_NPROCS ranks with FIRST_ARGS, the restart on
 # RESTART_NPROCS ranks with RESTART_ARGS (which name the checkpoint with
 # flume.restart). Registered only when the reference test is.
 function(flume_add_restart_test name)
     cmake_parse_arguments(T "" "REFERENCE;INPUTS;FIRST_NPROCS;RESTART_NPROCS"
-                          "FIRST_ARGS;RESTART_ARGS;CHECK_ARGS" ${ARGN})
+                          "FIRST_ARGS;RESTART_ARGS;CHECK_ARGS;RESTART_PREFIX" ${ARGN})
     if(NOT TEST ${T_REFERENCE})
         return()
     endif()
@@ -36,7 +37,7 @@ function(flume_add_restart_test name)
         INPUTS ${T_INPUTS}
         ARGS ${T_FIRST_ARGS}
         CHECK ${check_rs} --reference ${FLUME_TEST_RUN_DIR}/${T_REFERENCE} ${T_CHECK_ARGS}
-              --restart ${restart_launcher} $<TARGET_FILE:flume> ${T_INPUTS} ${T_RESTART_ARGS}
+              --restart ${T_RESTART_PREFIX} ${restart_launcher} $<TARGET_FILE:flume> ${T_INPUTS} ${T_RESTART_ARGS}
                         ${FLUME_TEST_ARGS})
     if(TEST ${name})
         set(np ${T_FIRST_NPROCS})
@@ -104,6 +105,16 @@ flume_add_restart_test(restart_np1_np1 REFERENCE restart_reference_np1 INPUTS ${
     FIRST_ARGS flume.check_int=400 flume.max_step=550
     RESTART_ARGS flume.check_int=400 flume.restart=chk00400
     CHECK_ARGS --gauges 2 --rewound --cut-line)
+# A checkpoint with maps written before flood_maps/depths was added: the
+# restart cannot check the depths of the maps, prints a note, and goes on as
+# the reference (Tests/Restart/drop_checkpoint_key.py removes the key).
+flume_add_restart_test(restart_maps_without_depths REFERENCE restart_reference_np1
+    INPUTS ${rs_main}
+    FIRST_NPROCS 1 RESTART_NPROCS 1
+    FIRST_ARGS flume.check_int=400 flume.max_step=400
+    RESTART_ARGS flume.check_int=400 flume.restart=chk00400
+    RESTART_PREFIX ${Python3_EXECUTABLE} ${rs_dir}/drop_checkpoint_key.py chk00400 flood_maps/depths
+    CHECK_ARGS --gauges 2)
 # The checkpoint of the last step: the first part stops at step 400 with
 # flume.check_int = 1000.
 flume_add_restart_test(restart_np2_np2 REFERENCE restart_reference_np2 INPUTS ${rs_main}
@@ -208,6 +219,14 @@ rs_abort(abort_restart_columns restart_first_order_reference
 rs_abort(abort_restart_maps restart_first_order_reference
     EXPECT "written with flume\\.flood_maps = 0: it holds no maps to continue"
     ARGS ${rs_first} flume.restart=${rs_ref_first}/chk00300 flume.flood_maps=1)
+# The maxima and arrival times of the maps keep the depths they were made
+# with (Tests/Restart/inputs: flume.flood_maps = 1, the default depths).
+rs_abort(abort_restart_maps_dry_depth restart_reference_np1
+    EXPECT "its flood maps were made with flume\\.dry_depth = (1e-06|9\\.99999[0-9]*e-07), not the (2e-06|1\\.99999[0-9]*e-06) of the inputs"
+    ARGS ${rs_main} flume.restart=${rs_ref1}/chk00400 flume.dry_depth=2e-6)
+rs_abort(abort_restart_maps_arrival_depth restart_reference_np1
+    EXPECT "its flood maps were made with flume\\.flood_maps\\.arrival_depth = (1e-06|9\\.99999[0-9]*e-07), not the (0\\.01|0\\.0099999[0-9]*) of the inputs"
+    ARGS ${rs_main} flume.restart=${rs_ref1}/chk00400 flume.flood_maps.arrival_depth=0.01)
 rs_abort(abort_restart_segments restart_reference_np1
     EXPECT "its outflow, zero-gradient, discharge, stage, normal-depth and rating-curve segments [(] out:xhi:4:11 [)] cover other faces than those of the inputs [(] out:xhi:4:10 [)]"
     ARGS ${rs_main} flume.restart=${rs_ref1}/chk00400 flume.bc.out.range=8\ 22)

@@ -600,6 +600,15 @@ the solver.
        check; restarts from the checkpoints after steps 2 and 3 write them
        again to the byte; a restart with an index that is not the run's, and
        a step that starts before the end of the last, stop.
+   * - ``rain_carry_unit``
+     - The rain source's addition (``add_rain_depth``) on its own
+       (``Tests/Rain``, a driver linked to the FLUME library, 2 ranks):
+       four cells, three steps with amounts below 0, as ERF's precipitation
+       corrected down gives them. A step amount below 0 leaves the depth
+       and is held in the carry; the next step of 0 or more adds the amount
+       plus the carry when the cell holds enough (0.5 m to 0.375 m) and
+       holds the sum otherwise. Depths, carries and discharges exact in
+       both precisions.
 
 Infiltration
 ------------
@@ -1299,7 +1308,9 @@ Checkpoint and restart
      - Each check of the checkpoint keys, and a checkpoint that does not
        match the inputs: a plotfile, another grid, domain, bed, source
        list, set of periodic sides, water-balance columns, outflow or
-       discharge segment or gauge cell, maps asked of a checkpoint without them, and a log
+       discharge segment or gauge cell, maps asked of a checkpoint without them, maps
+       made with another ``flume.dry_depth`` or
+       ``flume.flood_maps.arrival_depth``, and a log
        asked of a checkpoint without a balance. Copies of a checkpoint
        altered by ``Tests/Restart/make_bad_checkpoints.py``: another
        version, the other precision, a key given twice, a negative step, and a NaN in the state.
@@ -1321,7 +1332,9 @@ Input checks
      - Each check of the raster reader, on files in ``Tests/Raster/bad``.
    * - ``abort_rain_*``
      - Each check of the rain inputs and of the hyetograph reader, on files
-       in ``Tests/Rain/bad``.
+       in ``Tests/Rain/bad``: among them a time and a rate in hexadecimal,
+       and a word of 200 characters, which the message cuts after 40. Each
+       message is matched whole, past the ``;`` it holds.
    * - ``abort_infiltration_*``
      - Each infiltration key: ranges, missing and excluded keys, a value
        with a file, the curve number without rain, and files with values
@@ -1551,6 +1564,12 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        with a blank line after the second line (``erf_flume_blank_line_checkpoint``) restarts in ERF
        at step 37, while FLUME reads another number as the step: FLUME stops
        with the message that names both steps.
+   * - ``flood_plane_ramp``, ``erf_flume_plane_ramp``
+     - Rain from a hyetograph, linear between its entries, that falls from
+       50 mm/h to 0 between 75.1 s and 75.2 s, inside one ERF step of 2 s
+       and one FLUME step of 0.25 s. ERF with 8 FLUME steps per ERF step
+       gives the flood plotfiles and logs of the stand-alone run with steps
+       of 0.25 s, byte for byte.
    * - ``erf_flume_plane_stop_time``
      - ERF ends on ``stop_time = 52.2`` after 174 steps of 0.3 s, which sum
        to 1.4 :math:`\times` 10\ :sup:`-13` s less, with ``flume.max_dt``
@@ -1601,6 +1620,14 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        writes the same index and grids, to the byte; the restart without
        the index, with the index cut back to 7.5 s, or from a checkpoint
        without what the writer holds back, stops.
+   * - ``erf_flume_rain_replay_late``
+     - The same coupled rain, with the flood started at 15 s: ERF runs 60
+       steps with ``erf.flood.enable = false``, then restarts from
+       ``chk00060`` with the flood on, to 30 s. The index starts with the
+       grid of no rain at 0 s, then 60 grids from 15 s, and holds the rain
+       of the water balance. The replay from 0 s gives every depth at
+       22.5 s and 30 s to 64 eps (h + R) (largest difference 0.006 of the
+       bound) and the coupled rain to the bit.
    * - ``abort_erf_flume_rain_replay_directory``,
        ``abort_erf_flume_rain_replay_hash``
      - ``flume.rain.replay_file`` that does not end in a file name, or

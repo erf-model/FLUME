@@ -4,7 +4,8 @@
 Usage (in the directory of the run, as the check of Tests/run_case.py):
 
     check_coupled.py <prefix> --dt <s> [--substeps]
-    check_coupled.py <prefix> --dt <s> [--substeps] --reference <dir> --log <file>...
+    check_coupled.py <prefix> --dt <s> [--substeps] --reference <dir> [--reference-every <k>]
+                     --log <file>...
                      [--column-mean <ERF plotfile> <flood plotfile> <ratio>]
                      [--restart-balance-rtol <r>] [--restart-ranks <n>]
                      [--restart <checkpoint> <command...>]
@@ -28,6 +29,12 @@ With --reference, every plotfile here must also be in <dir>, and the other
 way round, with the same value in every cell, the same time and the same step
 (Tests/compare_plotfiles.py --cells); and each log file (water_balance.txt,
 gauge_<name>.txt) must be byte for byte that of <dir>.
+
+With --reference-every k, the plotfile <prefix>N here is compared with
+<prefix>M of <dir>, M = k N: the reference is a stand-alone run that names
+its plotfiles with FLUME's step, and each ERF step here holds k FLUME steps
+(the step in the header must then be M too). It goes with --substeps and
+without --restart.
 
 With --column-mean, each field flood_<name> of the ERF plotfile must hold,
 in the lowest layer of each column, the mean of <name> (depth, discharge_x,
@@ -121,9 +128,22 @@ def check_balance_close(log, ref, rtol):
           f"column's scale (allowed {rtol:g})")
 
 
-def check_reference(prefix, ref, logs, rtol=0.0):
-    r = subprocess.run([sys.executable, str(TESTS / "compare_plotfiles.py"), prefix, str(ref),
-                        "--cells"])
+def check_reference(prefix, ref, logs, rtol=0.0, every=1):
+    if every == 1:
+        r = subprocess.run([sys.executable, str(TESTS / "compare_plotfiles.py"), prefix, str(ref),
+                            "--cells"])
+    else:
+        # The plotfiles here under the names of the reference's, in a
+        # directory of links, compared from there.
+        named = Path("reference_names")
+        if named.exists():
+            shutil.rmtree(named)
+        named.mkdir()
+        for name in plotfiles(".", prefix):
+            n = int(name[len(prefix):])
+            (named / f"{prefix}{every * n:05d}").symlink_to(Path(name).resolve())
+        r = subprocess.run([sys.executable, str(TESTS / "compare_plotfiles.py"), prefix,
+                            str(ref.resolve()), "--cells"], cwd=named)
     if r.returncode != 0:
         fail(f"the flood plotfiles differ from those of {ref}")
     for log in logs:
@@ -135,7 +155,8 @@ def check_reference(prefix, ref, logs, rtol=0.0):
         if not filecmp.cmp(log, ref / log, shallow=False):
             fail(f"{log} differs from {ref / log}")
     exact = [log for log in logs if not (rtol > 0.0 and log == "water_balance.txt")]
-    print(f"PASS: the flood plotfiles and {', '.join(exact)} are those of {ref}")
+    renamed = f" (plotfile N here as {every} N there)" if every != 1 else ""
+    print(f"PASS: the flood plotfiles{renamed} and {', '.join(exact)} are those of {ref}")
 
 
 def read_layers(level_dir):
@@ -239,6 +260,16 @@ def main():
         args = args[:i]
     substeps = "--substeps" in args
     args = [a for a in args if a != "--substeps"]
+    every = 1
+    if "--reference-every" in args:
+        i = args.index("--reference-every")
+        try:
+            every = int(args[i + 1])
+        except (IndexError, ValueError):
+            fail("--reference-every takes a whole number")
+        if every < 2 or restart:
+            fail("--reference-every takes a number of 2 or more and goes without --restart")
+        del args[i:i + 2]
     ref = None
     if "--reference" in args:
         i = args.index("--reference")
@@ -246,8 +277,10 @@ def main():
             fail("--reference takes a directory")
         ref = Path(args[i + 1])
         del args[i:i + 2]
-    if len(args) != 3 or args[1] != "--dt" or bool(ref) != bool(logs) or (restart and not ref):
-        fail("usage: check_coupled.py <prefix> --dt <s> [--substeps] [--reference <dir> --log <file>... "
+    if len(args) != 3 or args[1] != "--dt" or bool(ref) != bool(logs) or (restart and not ref) \
+            or (every != 1 and not (ref and substeps)):
+        fail("usage: check_coupled.py <prefix> --dt <s> [--substeps] [--reference <dir> "
+             "[--reference-every <k>] --log <file>... "
              "[--restart-balance-rtol <r>] [--restart-ranks <n>] [--restart <checkpoint> <command...>]]")
     prefix, dt = args[0], float(args[2])
 
@@ -256,7 +289,7 @@ def main():
         return
     if not ref.is_dir() or ref.resolve() == Path(".").resolve():
         fail(f"no reference directory {ref}, or it is this directory")
-    check_reference(prefix, ref, logs)
+    check_reference(prefix, ref, logs, every=every)
     if column:
         check_column_mean(*column)
     if not restart:

@@ -35,7 +35,7 @@ model is in `Docs/sphinx_doc/theory/Surge.rst` and the inputs in
 | `gusts.txt` | A minute of wind and pressure, for the restart tests. |
 | `grids/` | Wind and pressure grids (ESRI ASCII) and their index files: a low (`pressure_bowl`), a plane (`pressure_plane`) and the plane raised and lowered in time (`pressure_drift`), winds linear in x or y (`wind_shear_x`, `wind_shear_y`, `wind_frames`) with their fields (`*_fields.txt`), the wind of `wind_turn.txt` as grids, a plane whose gradient swings in time (`pressure_swing`, with the same gradients as a table in `pressure_swing_table.txt`), a wind along x with a pressure rising in y (`wind_along_x`, `pressure_rise_y`), a pressure the same everywhere, the restart fields and the small grids of the abort tests. |
 | `grids/bad/` | Thirteen malformed index files and grids, one per check of the grid reader. |
-| `bad/` | Nine malformed tables, one per check of the reader; the folder itself is the path that is not a file. |
+| `bad/` | Ten malformed tables, one per check of the reader; the folder itself is the path that is not a file. |
 | `SurgeTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The restart tests take `Tests/Restart/inputs_first_order` and
