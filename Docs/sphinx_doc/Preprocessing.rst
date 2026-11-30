@@ -18,7 +18,9 @@ own cell centre.
      - Source and rule
    * - ``bed.asc``
      - ``flume.bed.file``
-     - USGS 3D Elevation Program (3DEP), or a GeoTIFF. The mean of the DEM
+     - USGS 3D Elevation Program (3DEP), a GeoTIFF or other GDAL raster,
+       or a CF NetCDF file (read with netCDF4; ``--bed-var`` names the
+       variable). The mean of the DEM
        cells inside each grid cell; GDAL's area-weighted average when the
        DEM is not aligned with the grid; GDAL's bilinear interpolation when
        the DEM is coarser than the grid. A DEM in feet needs
@@ -32,7 +34,8 @@ own cell centre.
        placeholder for that key, so FLUME stops until it is set.
    * - ``manning.asc``
      - ``flume.friction.manning_file``
-     - NLCD land cover, or a class raster, and the user's table of Manning's
+     - NLCD land cover, or a class raster (GDAL or CF NetCDF, with
+       ``--landcover-var``), and the user's table of Manning's
        n for each class. On a grid finer than the raster, the class of the
        raster cell that holds the centre (FLUME's rule for a centre on an
        edge); on a coarser grid, the most common class.

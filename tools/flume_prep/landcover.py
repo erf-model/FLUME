@@ -42,7 +42,7 @@ def _at_centres(src, t, src_crs, grid, path):
     return out
 
 
-def classes_on_grid(grid, path):
+def classes_on_grid(grid, path, var=None):
     """The class of each grid cell (rows, columns; north first), and how it was taken.
 
     On a grid finer than the raster, a cell takes the raster cell that
@@ -51,17 +51,16 @@ def classes_on_grid(grid, path):
     the most common class among the raster cells it covers (GDAL's mode; a
     tie goes to the class GDAL meets first). A grid cell that reads the
     raster's no-data value, covers any of it, or lies outside the raster,
-    stops.
+    stops. A NetCDF file is read without GDAL (netcdf.open_raster); `var`
+    names its variable (--landcover-var) and how it was read is added to
+    the method.
     """
-    import rasterio
     from rasterio.warp import Resampling, reproject
     from rasterio.windows import transform as window_transform
+    from .netcdf import open_raster
     from .terrain import _window, source_cell_on_grid
-    try:
-        r = rasterio.open(path)
-    except rasterio.errors.RasterioIOError as e:
-        raise PrepError(f"land cover {path}: not a raster ({e})")
-    with r:
+    with open_raster(path, "land cover", grid, var, "--landcover-var",
+                     classes=True) as (r, note):
         if r.crs is None:
             raise PrepError(f"land cover {path}: no coordinate system")
         if r.dtypes[0] not in CLASS_TYPES:
@@ -95,7 +94,8 @@ def classes_on_grid(grid, path):
     if bad.any():
         raise PrepError(f"land cover {path}: {int(bad.sum())} grid cells read no data, cover "
                         f"some, or lie outside the raster")
-    return out, ("cell that holds the centre" if fine else "most common class (mode)")
+    how = "cell that holds the centre" if fine else "most common class (mode)"
+    return out, how + (f"; {note}" if note else "")
 
 
 def manning_from_table(classes, table_path):

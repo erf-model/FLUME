@@ -3,11 +3,12 @@
 
 usage: prepare_rasters.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                           --out DIR [--data DIR [--download]]
-                          [--bed 3dep|FILE [--dem-cell M] [--bed-z-scale S]]
+                          [--bed 3dep|FILE [--dem-cell M] [--bed-z-scale S] [--bed-var V]]
                           [--buildings FILE [--height-field F] [--height-scale S]
                                             [--min-height M] [--gap-cells N]
                                             [--gap-close-at-edge]]
-                          [--landcover nlcd|FILE [--nlcd-year Y] [--manning-table CSV]]
+                          [--landcover nlcd|FILE [--nlcd-year Y] [--manning-table CSV]
+                                                 [--landcover-var V]]
                           [--soil ssurgo|FILE [--soil-field F] [--soil-missing-key K]
                                               [--conductivity-table CSV]]
 
@@ -22,6 +23,10 @@ dem_3dep.tif (USGS 3DEP), nlcd_<year>.tif (MRLC NLCD) and ssurgo.geojson
 the request. Without it those files must be there, downloaded for the same
 grid and request.
 Footprints are always a local file (GeoJSON, shapefile, GeoPackage).
+
+A bed or land-cover FILE is any raster GDAL reads (GeoTIFF and others), or
+a CF NetCDF file, read with the netCDF4 library rather than GDAL; --bed-var
+and --landcover-var name its variable when it holds more than one.
 
 No Manning or conductivity table is built in: give your own CSV
 (class,manning or texture,conductivity). See tools/README.md.
@@ -52,6 +57,7 @@ def parse(argv):
     p.add_argument("--bed")
     p.add_argument("--dem-cell", type=float)
     p.add_argument("--bed-z-scale", type=float)
+    p.add_argument("--bed-var")
     p.add_argument("--buildings", type=Path)
     p.add_argument("--height-field")
     p.add_argument("--height-scale", type=float)
@@ -61,6 +67,7 @@ def parse(argv):
     p.add_argument("--landcover")
     p.add_argument("--nlcd-year", type=int)
     p.add_argument("--manning-table", type=Path)
+    p.add_argument("--landcover-var")
     p.add_argument("--soil")
     p.add_argument("--soil-field")
     p.add_argument("--soil-missing-key")
@@ -71,6 +78,7 @@ def parse(argv):
 def check(a):
     """Options that only mean something with another one."""
     needs = (("dem_cell", "bed", "3dep"), ("bed_z_scale", "bed", None),
+             ("bed_var", "bed", None), ("landcover_var", "landcover", None),
              ("height_field", "buildings", None), ("gap_close_at_edge", "gap_cells", None),
              ("height_scale", "height_field", None), ("min_height", "height_field", None),
              ("gap_cells", "buildings", None), ("nlcd_year", "landcover", "nlcd"),
@@ -93,6 +101,13 @@ def check(a):
         raise PrepError("nothing to write: give --bed, --buildings, --landcover or --soil")
     if a.bed == "3dep" and a.bed_z_scale is not None:
         raise PrepError("--bed-z-scale: --bed 3dep is in metres")
+    if a.bed == "3dep" and a.bed_var is not None:
+        raise PrepError("--bed-var is for a NetCDF FILE, not --bed 3dep")
+    if a.landcover == "nlcd" and a.landcover_var is not None:
+        raise PrepError("--landcover-var is for a NetCDF FILE, not --landcover nlcd")
+    for opt, v in (("--bed-var", a.bed_var), ("--landcover-var", a.landcover_var)):
+        if v is not None and not v.strip():
+            raise PrepError(f"{opt} must not be empty")
     if a.nlcd_year is not None and a.nlcd_year not in fetch.NLCD_YEARS:
         raise PrepError(f"--nlcd-year {a.nlcd_year}: must be one of "
                         f"{', '.join(map(str, fetch.NLCD_YEARS))}")
@@ -148,7 +163,8 @@ def run(a, log=print):
             src = Path(a.bed)
             report.append(f"bed_source {src.resolve()}\n"
                           f"bed_vertical_datum that of the file\n")
-        bed, how = terrain.bed_from_raster(grid, local(src, "--bed"), a.bed_z_scale)
+        bed, how = terrain.bed_from_raster(grid, local(src, "--bed"), a.bed_z_scale,
+                                           a.bed_var)
         if a.bed_z_scale is not None:
             report.append(f"bed_z_scale {a.bed_z_scale!r}\n")
         write_asc(out / "bed.asc", bed, grid, "%.4f")
@@ -198,7 +214,8 @@ def run(a, log=print):
         else:
             src = Path(a.landcover)
             report.append(f"landcover_source {src.resolve()}\n")
-        classes, how = landcover.classes_on_grid(grid, local(src, "--landcover"))
+        classes, how = landcover.classes_on_grid(grid, local(src, "--landcover"),
+                                                 a.landcover_var)
         write_asc(out / "landcover.asc", classes, grid, "%d")
         u, c = np.unique(classes, return_counts=True)
         report.append(f"landcover_method {how}\n"
