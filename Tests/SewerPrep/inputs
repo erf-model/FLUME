@@ -1,0 +1,22 @@
+# A network written by tools/prepare_sewer.py, coupled to the surface
+# (Tests/SewerPrep/README.md). The tests give flume.bed.file and
+# flume.buildings.file (the grids prepare_sewer_case.py writes) and
+# FILE=<prep>/<mode>/sewer.inputs (the network, the nodes and one inlet per
+# listed manhole) with their paths.
+#
+# 40 x 9 cells of 5 m in EPSG:26918 (UTM zone 18N) from (500000, 4500000),
+# in boxes of 16 cells (3 boxes). Walls on all four sides. The bed is the
+# plane 10 + 0.01 (x - 500000) + 0.004 (y - 4500000); one building cell,
+# (20, 8), 8 m high (buildings.asc holds the heights). Rain of 180 mm/h, the
+# design intensity of the network, for 1800 s, the length of the SWMM run.
+flume.n_cell        = 40 9
+flume.prob_lo       = 500000 4500000
+flume.prob_hi       = 500200 4500045
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000000
+flume.stop_time     = 1800.0
+flume.log_int       = 10
+
+flume.rain.type = constant
+flume.rain.rate = 180.0

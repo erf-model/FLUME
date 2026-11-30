@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain and gauges from public US data
+# Preprocessing: rasters, rain, gauges and a sewer network from public data
 
 ## Purpose
 
@@ -31,8 +31,15 @@ you give. `compare_gauges.py` scores a FLUME run against them: the
 Nash-Sutcliffe efficiency, the error and the peak of each stage gauge, and
 the error of the largest water surface at each mark.
 
-These are PRs 1 to 3 of 4 of the preprocessing work. A synthetic sewer
-network comes later, and river inflow from GEOGLOWS in a PR of its own.
+`prepare_sewer.py` writes a synthetic storm-sewer network of a run, for a
+place where the real network is not at hand. It lays pipes under the
+streets, from a vector file of street lines or from OpenStreetMap, sizes
+them by the rational method and Manning's formula, and writes the EPA SWMM
+5 input file, the nodes file and the inlet keys of FLUME's sewer coupling
+(`flume.sewer.*`, `flume.drains.*`).
+
+These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from
+GEOGLOWS comes in a PR of its own.
 
 ## Files
 
@@ -57,6 +64,10 @@ network comes later, and river inflow from GEOGLOWS in a PR of its own.
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
 | `tests/test_prepare_gauges.py` | 78 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
+| `prepare_sewer.py` | The sewer command. Its options are in the table below. |
+| `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
+| `flume_prep/osm.py` | OpenStreetMap streets through the Overpass API, and the record of each download. |
+| `tests/test_prepare_sewer.py` | 81 tests of the network on synthetic streets and grids. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
@@ -333,6 +344,116 @@ that of a double-precision run.
 | `--wet-depth` | `1e-6` | The depth (m) a cell's largest depth must exceed for its mark to count: give the run's `flume.dry_depth` (default `1e-6`). Finite, at least 0. |
 | `--out FILE` | `<run>/compare.txt` | Where the scores go; they are also printed. |
 
+### A synthetic sewer network
+
+`prepare_sewer.py` builds the network in five steps (`flume_prep/sewer.py`):
+
+1. **Streets.** The lines of `--streets` (any vector file geopandas reads,
+   with a coordinate system), or the OpenStreetMap ways of `--data` (below).
+   In a file with a `highway` field, a line whose value is not one of
+   `--highways`, or that has no value, is left out. A bridge or a tunnel is
+   left out too (a `bridge` or `tunnel` value other than empty, `no`, `0`
+   or `false`). A file without these fields keeps every line, and
+   `--highways` does not apply to it. The lines are clipped to the domain
+   and cut where they cross or meet. Their points are rounded to 1 cm
+   first, so a street that ends within half a centimetre of another one
+   meets it. A filter that keeps no line stops the script.
+2. **Manholes.** One at each crossing and each street end, and more along
+   each street so that the pieces between them are equal and at most
+   `--max-pipe-length` long. A closed loop gets 3 pieces at least. Each
+   manhole sits at the centre of its cell, and two in one cell are one
+   manhole. A link between two manholes is the length along the street, or
+   the distance between the two cell centres if that is longer; two links
+   between one pair keep the shorter.
+3. **Drainage tree.** In each connected street network the outfall is the
+   manhole of lowest bed on the edge of the domain, or of all its manholes
+   when none is on the edge. Every other manhole drains along the shortest
+   street path to it. A street that closes a loop carries no pipe. SWMM's
+   dynamic wave allows one pipe into an outfall: an outfall that two or
+   more manholes drain into becomes a junction, and a pipe of one cell's
+   length, sized as the others, takes the water to a new outfall in the
+   same cell.
+4. **Areas.** Each cell drains to the nearest manhole that takes water: a
+   junction not in a building cell (`--building-grid` above 0). A tie goes
+   to the manhole first in the order of rows from the south, then columns
+   from the west. An outfall and a junction in a building cell drain no
+   area.
+5. **Pipes,** from the leaves down. The design flow is the rational
+   $Q = C\,i\,A/3.6\times10^6$ m^3/s, with $C$ = `--runoff`, $i$ =
+   `--intensity` (mm/h) and $A$ the area upstream (m^2). Each pipe is the
+   smallest diameter of `--diameters`, and not smaller than any pipe into
+   it, whose Manning capacity flowing full,
+   $Q_f = \frac{1}{n} \frac{\pi d^2}{4} \left(\frac{d}{4}\right)^{2/3} S^{1/2}$,
+   carries $Q$. Its crown is `--cover` below the bed at its upper end, or
+   lower to match the lowest crown of the pipes into it. Its lower end is
+   `--min-slope` lower, or lower still to keep `--cover` at the downstream
+   manhole. A flow too large for the largest diameter takes more barrels
+   of it, so the number of barrels can fall downstream where the slope is
+   steeper. The invert of a manhole is the lowest pipe end at it. The
+   slope does not change with the diameter, so the first diameter that
+   carries $Q$ is the smallest one that can. SWMM takes the drop over the
+   length as its slope too; a drop under 0.3 mm or above the length gives
+   a SWMM warning (WARN04, WARN08) and a capacity no smaller than the
+   design.
+
+The files, in `--out`:
+
+| File | Holds |
+| --- | --- |
+| `network.inp` | The EPA SWMM 5 network in CMS units with depth offsets: a junction for each manhole (invert, and depth to the bed), a FREE outfall for each network, a circular conduit for each pipe. With `--exchange head`, also an outfall `<J>T` at the rim of each junction of `nodes.txt` and an orifice `M<n>` from the junction to it (`flume.sewer.exchange = head`). The orifice crest is at the bed; the outfall is at the bed rounded up to a single-precision number (at most 1.2e-7 of the bed above it), so that FLUME's check of an outfall below the bed passes in both precisions. |
+| `nodes.txt` | `flume.sewer.nodes_file`: each junction that takes water at its cell centre (and its `<J>T` with head). Outfalls and junctions in building cells are not listed: FLUME stops on a node in a building cell. |
+| `pipes.csv` | Each conduit: from, to, length, diameter, barrels, slope, inverts, area upstream, design flow and full-flow capacity. |
+| `sewer.inputs` | The FLUME keys: `flume.sewer.inp_file`, `nodes_file` and `exchange`, and one inlet `flume.drains.<J>` a listed junction, at its cell centre, tied to it with `node`. |
+| `sewer.txt` | The grid, the period, the source of the streets, the design inputs and the counts: lines, links, pipes, nodes, diameters, barrels, junction depths, the area drained, the networks with an outfall away from the domain edge, the outlet pipes, and each outfall. |
+
+The SWMM run lasts from `--start` to `--end`; FLUME stops when the SWMM
+run ends before `flume.stop_time`. Add `sewer.inputs` to the deck. It sets
+`flume.drains.names`, and ParmParse keeps the last value of a key: to keep
+inlets of your own, add their names to that line of `sewer.inputs`. No
+other inlet of the deck may sit in a node's cell.
+
+**OpenStreetMap.** With `--data DIR` the streets are read from
+`DIR/osm/streets.json`, the answer of one Overpass query for the ways with
+one of the `--highways` values over the domain and 50 m around it. With
+`--download` the file is fetched when it is missing or was written for
+another grid or list; otherwise such a file stops the script. An answer
+that the server cut short (a `remark` of a timeout or a memory limit) stops
+the script. The public Overpass instance asks for fair use: one download a
+place is enough, and the file is reused.
+
+### Options of prepare_sewer.py
+
+`--crs`, `--lower`, `--cells` and `--cell` are those of
+`prepare_rasters.py`.
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--start`, `--end` | required | The SWMM run, UTC, as for `prepare_gauges.py`. Whole minutes; `--end` after `--start`. |
+| `--bed FILE` | required | The bed of `prepare_rasters.py` on this grid. Every value must be a number: a `NODATA_value` line or a NaN stops the script. |
+| `--building-grid FILE` | none | Building heights or a mask on this grid; a cell above 0 is a building. A value below 0 stops the script. |
+| `--streets FILE` | | A vector file of lines. Give this or `--data`, not both. |
+| `--data DIR` | | The OpenStreetMap file is `DIR/osm/streets.json`. |
+| `--download` | off | With `--data`: fetch the file from Overpass when it is missing or for another request. |
+| `--highways VALUE ...` | `motorway` to `living_street` (13 values, see `--help`) | The `highway` values kept, in any order. ASCII letters, digits and `_` only. |
+| `--out DIR` | required | Where the files above go. The old ones are removed first, once every check has passed. A path with a double quote stops the script. The deck holds absolute paths. |
+| `--max-pipe-length` | `100` | The longest piece of street between manholes (m). Finite, at least the cell size. |
+| `--runoff` | required | $C$. Above 0 and at most 1. |
+| `--intensity` | required | $i$ (mm/h). Finite, above 0. |
+| `--cover` | required | The least depth of soil over a crown (m). Finite, at least 0. |
+| `--min-slope` | required | The least pipe slope. Above 0 and below 1. |
+| `--roughness` | required | Manning's $n$ of the pipes (s/m^(1/3)), also written to `network.inp`. Above 0 and below 1. |
+| `--diameters M ...` | US nominal 12 to 96 in (0.3048 to 2.4384 m) | The diameters to choose from (m), from the smallest up, none twice, each finite and above 0. |
+| `--inlet-type` | `weir_orifice` | `weir_orifice` or `approach_flow`: `flume.drains.<J>.type`. |
+| `--inlet-area` | required | `flume.drains.<J>.area` (m^2). Above 0 and at most the area of a cell. |
+| `--inlet-perimeter` | none | `flume.drains.<J>.perimeter` (m). Above 0. Required with `weir_orifice`, not allowed with `approach_flow`. |
+| `--exchange` | `overflow` | `overflow` or `head`: `flume.sewer.exchange`. `head` needs `--routing DYNWAVE`. |
+| `--manhole-diameter` | none | With `head` only, and required there: the orifice diameter (m). Above 0. |
+| `--manhole-coefficient` | none | With `head` only, and required there: the orifice discharge coefficient. Above 0 and at most 1. |
+| `--surcharge-depth` | `0` with `overflow`; required with `head` | SWMM's surcharge depth of each junction (m): how far its head may rise above the bed before it floods. Finite; at least 0 with `overflow`, above 0 with `head`. With `head` the orifice crest is at the bed, so with 0 the head never rises above it and the opening could only take water in. |
+| `--routing` | `DYNWAVE` | `DYNWAVE` or `KINWAVE`. |
+| `--routing-step` | `1` | SWMM's routing step (s). Above 0 and at most 3600. |
+| `--report-step` | `300` | SWMM's report, wet and dry steps (s). Whole seconds, at least 1 and at most 86400. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -361,12 +482,24 @@ that of a double-precision run.
   give `datum=M` and marks already on the datum of the bed.
 - An inflow adds water inside the domain and nothing else: it gives no
   momentum, and FLUME does not take water out at a negative discharge.
+- The synthetic network is a design, not a survey. Its catchments are the
+  cells nearest each manhole, not the paths water takes over the surface.
+  It is sized for one rain intensity, with one runoff coefficient, and
+  every outfall is FREE: no tide or river stage at the outfall.
+- A street that closes a loop carries no pipe. A bridge or a tunnel is
+  left out, and a street that passes over another one meets it at a
+  manhole as if they crossed.
+- An outfall has no inlet. A junction in a building cell keeps its pipes
+  but has no inlet and drains no area; if it floods, its water leaves the
+  model (FLUME counts it as lost).
+- One intensity sizes every pipe, with no reduction for a longer time of
+  concentration downstream, so the larger pipes are conservative.
 
 ## Data and acknowledgements
 
 Nothing is redistributed in the repository. `--download` fetches the files
 from the services below. They are live services, so a later download can
-differ; `rasters.txt`, `rain.txt` and `gauges.txt` record the date and the address. All were read on
+differ; `rasters.txt`, `rain.txt`, `gauges.txt` and `sewer.txt` record the date and the address. All were read on
 30 November 2026.
 
 | Data | Source | Terms, as read on that day |
@@ -377,6 +510,7 @@ differ; `rasters.txt`, `rain.txt` and `gauges.txt` record the date and the addre
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous` | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
+| Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
@@ -387,7 +521,10 @@ NLCD, to the Natural Resources Conservation Service for SSURGO and Soil
 Data Access, and to the City of New York for its open building footprints.
 Thanks to the U.S. Geological Survey and its Water Resources Mission Area
 for the stream gauges and the Water Data APIs, and to the people who keep
-the gauges running through floods.
+the gauges running through floods. Thanks to the OpenStreetMap
+contributors for the streets, and to the operators of the Overpass API for
+serving them. The sewer coupling runs EPA SWMM 5.2 of the U.S.
+Environmental Protection Agency.
 
 The four-PR plan for preprocessing follows the data sources named in the
 preprint of Z. Li (2026), *Inunda: a GPU-native, differentiable solver for
@@ -459,6 +596,23 @@ the gauge files, and after the run:
 python3 tools/compare_gauges.py --prep ida_gauges --run <run directory>
 ```
 
+A synthetic sewer under the streets of the Gowanus square, with the bed
+and buildings of `prepare_rasters.py` above, for a 10-year rain of 100 mm/h
+(an example: take the design rain and runoff of your place):
+
+```bash
+python3 tools/prepare_sewer.py --crs EPSG:26918 \
+    --lower 585400 4502900 --cells 500 500 --cell 2 \
+    --start 2023-09-29T11:00 --end 2023-09-29T13:00 \
+    --bed gowanus_rasters/bed.asc --building-grid gowanus_rasters/buildings.asc \
+    --data gowanus_data --download --out gowanus_sewer \
+    --runoff 0.9 --intensity 100 --cover 1 --min-slope 0.001 --roughness 0.013 \
+    --inlet-area 0.5 --inlet-perimeter 3
+```
+
+Add `gowanus_sewer/sewer.inputs` to the deck, and build FLUME with
+`-DFLUME_WITH_SWMM=ON`.
+
 ## Expected Results
 
 On the Gowanus square, run on 30 November 2026:
@@ -499,6 +653,12 @@ The CTest `gauge_scores` (`Tests/GaugeScores`) repeats the whole chain
 without the network: a synthetic record and marks, `prepare_gauges.py`,
 FLUME on a lake at rest on a sloped bed, and `compare_gauges.py`, whose
 scores it checks against their closed forms.
+
+The CTest `sewer_prep` (`Tests/SewerPrep`) lays a network under two
+synthetic streets and checks every pipe against values worked out by hand;
+`sewer_prep_overflow` and `sewer_prep_head` run FLUME on the files it
+writes, in both exchange modes, and close the water balance
+(`Tests/SewerPrep/README.md`).
 
 The footprints are a live service: the 1861 footprints of the Gowanus
 README were 1854 on 30 November 2026. These results need the network, so
@@ -579,3 +739,24 @@ the byte order, the paging, the negative discharge, the trapezoid, the
 gauge cell check, the grid check of the plotfile, the paging guards, the
 layout and order of a record and the marks below the bed) were each caught
 by at least one test.
+
+The sewer tests pin the pipe capacity and the rational flow against their
+formulas, a street pipe by hand from the bed to the inverts, the cut into
+equal pieces, the shorter of two streets between one pair of manholes, a
+closed loop, the order of the manholes, the outfall on each edge and away
+from them, the ties of the areas (three or more manholes at one distance),
+the diameter that never shrinks, crowns matched below the cover, the
+outfall invert, extra barrels, the bed read north side first, the bridge
+and tunnel fields, the building cells, the files and keys written in both
+exchange modes, the outlet pipe of an outfall that takes two pipes (every
+outfall ends one link, on three layouts), a street end that misses
+another street by rounding, the rim outfall above the bed in both
+precisions, the Overpass record and its remark, and every check that must
+stop. 41 one-line changes to the code (among them the capacity, the
+rational factor, the piece count, the link length, the manhole order, the
+edge test, the outfall choice, the tie rule, the no-shrink rule, the crown
+match, the cover at the lower end, the barrels, the outfall invert, the
+loop, the outlet pipe, the snapping, the float32 rounding of the rim
+outfall, the bounding box order, the bridge field, the row order of the bed,
+the surcharge depth of head mode and the grid checks) were each caught by
+at least one test.

@@ -1914,6 +1914,20 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
      - The networks of ``Tests/Manhole/ctest`` are those
        ``prepare_manhole.py`` writes from ``manhole_ng.csv`` with the
        fitted coefficients, byte for byte. Fails when either changes.
+   * - ``sewer_prep``, ``sewer_prep_overflow``, ``sewer_prep_head``
+     - ``tools/prepare_sewer.py`` lays a network under two synthetic streets
+       on a sloped bed with a building cell (``Tests/SewerPrep``): every
+       pipe's length, diameter, inverts, area and design flow against
+       values worked out by hand and the table of its README, and the cells
+       and coordinates of ``nodes.txt`` and the inlets of ``sewer.inputs``. Then
+       FLUME on the files it writes, 3 ranks, rain at the design intensity,
+       in both exchange modes: each node coupled in its own cell and the
+       building junction not, the water balance, SWMM's continuity within
+       2 %, no flooding in overflow mode, and the head-mode exchange
+       volume against ``sewer_exchange.txt`` and its size (-83 m\ :sup:`3`).
+       Label ``tools`` (``sewer_prep``), ``tools`` and ``regression`` (the
+       two runs); registered when FLUME is built with SWMM and the packages
+       of ``tools/`` import.
    * - ``abort_restart_sewer_exchange_head``, ``_overflow``
      - A restart with another ``flume.sewer.exchange`` than the run that
        wrote the checkpoint stops, in both directions.
