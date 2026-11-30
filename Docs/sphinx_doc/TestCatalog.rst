@@ -748,6 +748,61 @@ each plotfile, independently of the solver.
      - A restart gives every plotfile to the last bit, on the same and on
        other ranks and boxes.
 
+Wind and air pressure
+---------------------
+
+Decks in ``Tests/Surge``, checked by ``check_surge.py``, which computes the
+closed form from the inputs and the time of the last plotfile,
+independently of the solver.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``surge_rest_order1``, ``_order2``
+     - Still water with a shore under a pressure gradient in x and y, walls:
+       the tilted surface stays at rest to round-off.
+   * - ``surge_rest_periodic_order1``, ``_order2``
+     - The same, periodic across the gradient.
+   * - ``surge_rest_stage_order1``, ``_order2``
+     - The same with a stage segment at the level of its boundary cells:
+       at rest, and no water through the segment.
+   * - ``surge_dry``
+     - A dry bed under wind and pressure: nothing moves.
+   * - ``surge_limits_water_500``, ``_2000``
+     - Every key at a limit of its range is accepted, and the line of the
+       run gives the wind speed and the size of the gradient.
+   * - ``surge_zero``
+     - A wind of zero: the run says that nothing acts, and nothing moves.
+   * - ``surge_wind_friction_order1``, ``_order2``, ``_densities``
+     - Wind against Manning friction in a periodic channel: the steady
+       discharge of the balance, to 1e-11, with the default and with other
+       densities.
+   * - ``surge_pressure_friction_order1``, ``_order2``
+     - A pressure gradient against friction: the Manning discharge on the
+       slope :math:`G / (\rho_w g)`, to 2e-4 at first order and 1e-11 at
+       second.
+   * - ``surge_wind_pressure_friction``
+     - Both, with another gravity and other densities, to 1e-11.
+   * - ``surge_table_wind_step``, ``_linear``, ``_default``
+     - A wind from a table without friction: the discharge is the integral
+       of the stress, to 1e-12, held and linear; linear is the default.
+   * - ``surge_table_storm_step_order1``, ``_order2``,
+       ``surge_table_storm_linear_order1``, ``_order2``
+     - Wind and pressure from a table, held and linear: the integral of
+       both, to 1e-5 at first order and 1e-11 at second.
+   * - ``surge_setup_order1``, ``_order2``
+     - Wind setup in a closed basin: the surface of the closed form to
+       0.4 % of its rise, the water at rest.
+   * - ``surge_restart_reference``, ``surge_restart_np1``,
+       ``_np2_np1_boxes_8``
+     - A restart gives every plotfile to the last bit, on the same and on
+       other ranks and boxes.
+   * - ``surge_restart_order2_reference``, ``_np2_np3``
+     - The same at second order.
+
 Inflows inside the domain
 -------------------------
 
@@ -927,6 +982,13 @@ Input checks
      - The rate: a value below 0 or not finite, two values, a rate with a
        table, the interpolation without a table or with an unknown name, and
        each check of the table reader, on files in ``Tests/Rain/bad``.
+   * - ``abort_surge_*``
+     - Each surge key: the number of values, ranges, values that are not
+       finite, a table with a constant, the interpolation without a table
+       or with an unknown name, the drag coefficient missing or without a
+       wind, the densities without what they act on, a pressure head that
+       the bed elevation does not resolve, and each check of the table
+       reader, on files in ``Tests/Surge/bad``.
    * - ``abort_drains_*``
      - Each drain key: names, missing keys, ranges, a location outside the
        domain, an unknown key, a key of a name not listed, two inlets in one

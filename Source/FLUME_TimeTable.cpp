@@ -104,6 +104,74 @@ parse_table (const std::string& key, const std::string& path, const std::string&
     return {};
 }
 
+//! As parse_table, for the lines of read_time_columns.
+std::string
+parse_columns (const std::string& key, const std::string& path,
+               const std::vector<TableColumn>& columns, std::vector<double>& time,
+               std::vector<std::vector<double>>& value)
+{
+    const std::string w = key + " (" + path + ")";
+    std::string layout = "a time in s";
+    for (const auto& c : columns) { layout += ", the " + c.quantity + " in " + c.unit; }
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        std::string msg = w + ": the file cannot be opened";
+        if (std::filesystem::path(path).is_relative()) {
+            const auto cwd = std::filesystem::current_path(ec);
+            if (!ec) { msg += " (a relative path, taken from " + cwd.string() + ")"; }
+        }
+        return msg;
+    }
+    if (!std::filesystem::is_regular_file(path, ec)) { return w + ": the path is not a regular file"; }
+    std::ifstream f(path);
+    if (!f.good()) { return w + ": the file cannot be opened"; }
+    std::string line;
+    long long line_no = 0;
+    while (std::getline(f, line)) {
+        ++line_no;
+        const std::string where = w + ", line " + std::to_string(line_no);
+        const std::size_t hash = line.find('#');
+        if (hash != std::string::npos) { line.erase(hash); }
+        std::istringstream in(line);
+        std::vector<std::string> tok;
+        std::string t;
+        while (in >> t) { tok.push_back(t); }
+        if (tok.empty()) { continue; }
+        if (tok.size() != columns.size() + 1) {
+            return where + ": a line holds " + std::to_string(columns.size() + 1) + " numbers, "
+                   + layout + "; it holds " + std::to_string(tok.size()) + " item(s)";
+        }
+        double tv = 0.0;
+        if (!to_double(tok[0], tv)) {
+            return where + ": the time must be a finite number; it is \"" + tok[0] + "\"";
+        }
+        if (!time.empty() && !(tv > time.back())) {
+            return where + ": the time must be above the time of the entry before ("
+                   + all_digits(time.back()) + " s); it is " + all_digits(tv);
+        }
+        std::vector<double> row(columns.size(), 0.0);
+        for (std::size_t q = 0; q < columns.size(); ++q) {
+            const auto& c = columns[q];
+            if (!to_double(tok[q + 1], row[q])) {
+                return where + ": the " + c.quantity + " must be a finite number; it is \""
+                       + tok[q + 1] + "\"";
+            }
+            if (!(std::abs(row[q]) <= c.limit)) {
+                return where + ": the " + c.quantity + " must be >= -" + all_digits(c.limit)
+                       + " and <= " + all_digits(c.limit) + " " + c.unit + "; it is "
+                       + all_digits(row[q]);
+            }
+        }
+        time.push_back(tv);
+        for (std::size_t q = 0; q < columns.size(); ++q) { value[q].push_back(row[q]); }
+    }
+    if (f.bad()) { return w + ": the file cannot be read"; }
+    if (time.empty()) {
+        return w + ": the file holds no entry: it needs at least one line with " + layout;
+    }
+    return {};
+}
+
 } // namespace
 
 TimeTable::TimeTable (std::vector<double> time, std::vector<double> value, RainInterpolation mode)
@@ -204,6 +272,36 @@ read_table (const std::string& key, const std::string& path, const std::string& 
     value.resize(static_cast<std::size_t>(n));
     amrex::ParallelDescriptor::Bcast(time.data(), static_cast<std::size_t>(n), io);
     amrex::ParallelDescriptor::Bcast(value.data(), static_cast<std::size_t>(n), io);
+}
+
+void
+read_time_columns (const std::string& key, const std::string& path,
+                   const std::vector<TableColumn>& columns, std::vector<double>& time,
+                   std::vector<std::vector<double>>& value)
+{
+    const int io = amrex::ParallelDescriptor::IOProcessorNumber();
+    time.clear();
+    value.assign(columns.size(), std::vector<double>{});
+    std::string error;
+    if (amrex::ParallelDescriptor::IOProcessor()) {
+        error = parse_columns(key, path, columns, time, value);
+    }
+    // The message (empty when the file is good), then the table.
+    long long len = static_cast<long long>(error.size());
+    amrex::ParallelDescriptor::Bcast(&len, 1, io);
+    if (len > 0) {
+        error.resize(static_cast<std::size_t>(len));
+        amrex::ParallelDescriptor::Bcast(error.data(), static_cast<std::size_t>(len), io);
+        amrex::Abort(error);
+    }
+    long long n = static_cast<long long>(time.size());
+    amrex::ParallelDescriptor::Bcast(&n, 1, io);
+    time.resize(static_cast<std::size_t>(n));
+    amrex::ParallelDescriptor::Bcast(time.data(), static_cast<std::size_t>(n), io);
+    for (auto& v : value) {
+        v.resize(static_cast<std::size_t>(n));
+        amrex::ParallelDescriptor::Bcast(v.data(), static_cast<std::size_t>(n), io);
+    }
 }
 
 } // namespace flume

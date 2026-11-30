@@ -27,6 +27,7 @@ add_library(flume_lib STATIC
     FLUME_Raster.cpp
     FLUME_Source.cpp
     FLUME_Stage.cpp
+    FLUME_Surge.cpp
     FLUME_TimeStep.cpp
     FLUME_TimeTable.cpp
     FLUME_WaterBalance.cpp)

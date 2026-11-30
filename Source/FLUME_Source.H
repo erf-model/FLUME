@@ -32,6 +32,8 @@ struct SourceContext
     double time_end;              //!< time at the end of the step, s
 };
 
+class Surge;
+
 /**
  * A source term: a change of the state that is not a flux between cells.
  *
@@ -109,9 +111,11 @@ public:
  * step, then the
  * storm-drain inlets (flume.drains.names), which take what the soil left,
  * then evaporation (flume.evaporation.rate or .file), which takes from what
- * both left, then Manning friction (flume.friction.manning > 0 or
- * flume.friction.manning_file), which sees the depth after all of them.
- * `forcing` must outlive the sources. `buildings` (may be null) is the
+ * both left, then the wind stress when `surge` is not null and holds a wind
+ * (flume.surge.*), then Manning friction (flume.friction.manning > 0 or
+ * flume.friction.manning_file), which sees the depth after all of them and
+ * the discharge with the stress added.
+ * `forcing` and `surge` must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
  * infiltrate nothing and hold no inlet and no inflow. Prints the names, or "none", at start-up.
  */
@@ -119,7 +123,8 @@ std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex
                                                    const amrex::BoxArray& ba,
                                                    const amrex::DistributionMapping& dm,
                                                    const Forcing* forcing,
-                                                   const amrex::MultiFab* buildings);
+                                                   const amrex::MultiFab* buildings,
+                                                   const Surge* surge = nullptr);
 
 } // namespace flume
 

@@ -1331,6 +1331,87 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // surge.wind and surge.pressure_gradient (two finite values each), or
+    // surge.file (a table of both), not a file with either; surge.
+    // interpolation only with the file; surge.drag_coefficient required
+    // with a wind, surge.air_density only with one, surge.water_density
+    // only with any of the three.
+    {
+        const double wind_max = 200.0;
+        const double gradient_max = 100.0;
+        const bool wind = query_finite_pair(pp, "surge.wind", in.surge_wind);
+        const bool gradient = query_finite_pair(pp, "surge.pressure_gradient",
+                                                in.surge_pressure_gradient);
+        for (int d = 0; d < 2; ++d) {
+            if (!(std::abs(in.surge_wind[d]) <= wind_max)) {
+                amrex::Abort("flume.surge.wind must be >= -200 and <= 200 (m/s) in x and y; it is "
+                             + all_digits(in.surge_wind[d]) + " in " + (d == 0 ? "x" : "y"));
+            }
+            if (!(std::abs(in.surge_pressure_gradient[d]) <= gradient_max)) {
+                amrex::Abort("flume.surge.pressure_gradient must be >= -100 and <= 100 (Pa/m) in x"
+                             " and y; it is " + all_digits(in.surge_pressure_gradient[d]) + " in "
+                             + (d == 0 ? "x" : "y"));
+            }
+        }
+        const bool file = query_file(pp, "surge.file", in.surge_file,
+                                     "a table (a time in s, the wind in x and y in m/s and the"
+                                     " pressure gradient in x and y in Pa/m per line)");
+        if (file && wind) {
+            defer("flume.surge.file cannot be used with flume.surge.wind: the file gives the wind"
+                  " at every time");
+        }
+        if (file && gradient) {
+            defer("flume.surge.file cannot be used with flume.surge.pressure_gradient: the file"
+                  " gives the pressure gradient at every time");
+        }
+        in.surge = wind || gradient || file;
+        in.surge_has_wind = wind || file;
+        if (pp.contains("surge.interpolation")) {
+            require_count(pp, "surge.interpolation", 1);
+            std::string v;
+            pp.get("surge.interpolation", v);
+            if (v == "step") {
+                in.surge_interpolation = RainInterpolation::step;
+            } else if (v == "linear") {
+                in.surge_interpolation = RainInterpolation::linear;
+            } else {
+                amrex::Abort("flume.surge.interpolation must be step or linear; it is " + v);
+            }
+            if (!file) { defer("flume.surge.interpolation is read only with flume.surge.file"); }
+        }
+        const bool drag = query_finite(pp, "surge.drag_coefficient", in.surge_drag_coefficient);
+        if (drag && !(in.surge_drag_coefficient > 0.0 && in.surge_drag_coefficient <= 0.1)) {
+            amrex::Abort("flume.surge.drag_coefficient must be > 0 and <= 0.1; it is "
+                         + all_digits(in.surge_drag_coefficient));
+        }
+        if (drag && !in.surge_has_wind) {
+            defer("flume.surge.drag_coefficient is read only with flume.surge.wind or"
+                  " flume.surge.file");
+        }
+        if (!drag && in.surge_has_wind) {
+            defer("flume.surge.drag_coefficient is required with flume.surge.wind or"
+                  " flume.surge.file: the drag coefficient of the wind on the water (no unit)");
+        }
+        const bool air = query_finite(pp, "surge.air_density", in.surge_air_density);
+        if (!(in.surge_air_density > 0.0 && in.surge_air_density <= 10.0)) {
+            amrex::Abort("flume.surge.air_density must be > 0 and <= 10 (kg/m3); it is "
+                         + all_digits(in.surge_air_density));
+        }
+        if (air && !in.surge_has_wind) {
+            defer("flume.surge.air_density is read only with flume.surge.wind or"
+                  " flume.surge.file");
+        }
+        const bool water = query_finite(pp, "surge.water_density", in.surge_water_density);
+        if (!(in.surge_water_density >= 500.0 && in.surge_water_density <= 2000.0)) {
+            amrex::Abort("flume.surge.water_density must be >= 500 and <= 2000 (kg/m3); it is "
+                         + all_digits(in.surge_water_density));
+        }
+        if (water && !in.surge) {
+            defer("flume.surge.water_density is read only with flume.surge.wind,"
+                  " flume.surge.pressure_gradient or flume.surge.file");
+        }
+    }
+
     // init.surface_slope, init.surface_curvature: optional, finite
     const bool surface_slope = query_finite_pair(pp, "init.surface_slope", in.init_surface_slope);
     const bool surface_curvature = query_finite(pp, "init.surface_curvature",

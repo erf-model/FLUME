@@ -1,0 +1,24 @@
+# Still water under a gradient of the air pressure: 50 x 30 cells of 2 m in
+# boxes of at most 16 cells, a bed that rises by 1 cm per metre in x from 0 m
+# with a roughness of 5 cm, so part of the bed is above the water. The
+# pressure rises by 49.05 Pa per metre in x and falls by 19.62 Pa per metre
+# in y: with 1000 kg/m3 and g = 9.81 m/s2 these are the slopes 0.005 and
+# -0.002 of the height of water the pressure equals. The surface starts with
+# the slopes -0.005 and 0.002 about 0.4 m at the centre, where it is at
+# rest. Walls on every side; the tests add a stage segment. No friction. The
+# tests give the order.
+flume.n_cell        = 50 30
+flume.prob_hi       = 100.0 60.0
+flume.max_grid_size = 16
+flume.plot_file     = rest
+flume.plot_int      = 100000
+flume.log_int       = 1
+flume.max_step      = 200
+
+flume.bed.elevation = 0.0
+flume.bed.slope     = 0.01 0.0
+flume.bed.noise     = 0.05
+flume.init.surface_elevation = 0.4
+flume.init.surface_slope     = -0.005 0.002
+
+flume.surge.pressure_gradient = 49.05 -19.62

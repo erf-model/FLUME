@@ -443,6 +443,50 @@ struct Inputs
     //! only with flume.evaporation.file)
     RainInterpolation evaporation_interpolation = RainInterpolation::step;
 
+    //! Whether wind or air pressure acts on the water (FLUME_Surge.H): set
+    //! when flume.surge.wind, .pressure_gradient or .file is given.
+    bool surge = false;
+
+    //! Whether the inputs give a wind: flume.surge.wind or flume.surge.file.
+    bool surge_has_wind = false;
+
+    //! Wind at 10 m above the water, m/s, in x and in y, the same in every
+    //! cell (flume.surge.wind; default none; two values, each finite and
+    //! from -200 to 200; not with flume.surge.file)
+    amrex::Array<double, 2> surge_wind{{0.0, 0.0}};
+
+    //! Gradient of the air pressure at the surface, Pa/m, in x and in y, the
+    //! same in every cell (flume.surge.pressure_gradient; default none; two
+    //! values, each finite and from -100 to 100; not with flume.surge.file)
+    amrex::Array<double, 2> surge_pressure_gradient{{0.0, 0.0}};
+
+    //! A table of the wind and of the pressure gradient: lines of a time in
+    //! s, the wind in x and in y in m/s, and the pressure gradient in x and
+    //! in y in Pa/m (flume.surge.file; default none; not empty; not with
+    //! flume.surge.wind or flume.surge.pressure_gradient)
+    std::string surge_file;
+
+    //! How the wind stress and the pressure gradient run between the
+    //! entries of the table (flume.surge.interpolation; default linear;
+    //! step or linear; read only with flume.surge.file)
+    RainInterpolation surge_interpolation = RainInterpolation::linear;
+
+    //! Drag coefficient of the wind on the water, no unit
+    //! (flume.surge.drag_coefficient; no default: required with
+    //! flume.surge.wind or flume.surge.file; finite, > 0 and <= 0.1; read
+    //! only with one of them)
+    double surge_drag_coefficient = 0.0;
+
+    //! Density of the air, kg/m3 (flume.surge.air_density; default 1.225;
+    //! finite, > 0 and <= 10; read only with flume.surge.wind or
+    //! flume.surge.file)
+    double surge_air_density = 1.225;
+
+    //! Density of the water, kg/m3 (flume.surge.water_density; default
+    //! 1000; finite, >= 500 and <= 2000; read only with flume.surge.wind,
+    //! .pressure_gradient or .file)
+    double surge_water_density = 1000.0;
+
     //! Elevation of the initial, level water surface, m, on the same datum
     //! (flume.init.surface_elevation; no default: the domain starts dry; finite)
     std::optional<amrex::Real> init_surface_elevation;

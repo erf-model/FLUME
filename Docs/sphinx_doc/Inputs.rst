@@ -536,6 +536,73 @@ has stopped.
      - ``step`` (each rate held to the next entry) or ``linear``. Only with
        ``flume.evaporation.file``.
 
+Wind and air pressure
+---------------------
+
+The model is in :ref:`sec:Surge`. The wind and the pressure gradient are the
+same in every cell: two constants, or one table of both, not a table with a
+constant. Without ``flume.surge.wind``, ``.pressure_gradient`` or ``.file``
+neither acts, and the other keys of this table are then not allowed. A
+checkpoint of a run with a wind (``flume.surge.wind`` or
+``flume.surge.file``) restarts only with one of the two keys, and a
+checkpoint without only without; the values, and the pressure gradient, may
+change at a restart and are not checked.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.surge.wind``
+     - 2 reals
+     - none
+     - Wind at 10 m above the water in x and in y, m/s, the same at all
+       times. Each finite, from -200 to 200. Not with ``flume.surge.file``.
+   * - ``flume.surge.pressure_gradient``
+     - 2 reals
+     - none
+     - Gradient of the air pressure at the surface in x and in y, Pa/m (1
+       hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
+       to 100. Not with ``flume.surge.file``. The head
+       :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
+       rounding of the largest bed elevation or more (:ref:`sec:Surge`).
+   * - ``flume.surge.file``
+     - string
+     - none
+     - A table of times (s), the wind in x and y (m/s) and the pressure
+       gradient in x and y (Pa/m), with the ranges above
+       (:ref:`sec:SurgeFiles`). The first line acts before the first time
+       and the last line after the last. Not with ``flume.surge.wind`` or
+       ``flume.surge.pressure_gradient``; needs
+       ``flume.surge.drag_coefficient``.
+   * - ``flume.surge.interpolation``
+     - string
+     - ``linear``
+     - ``linear`` or ``step`` (each line held to the next): how the wind
+       stress and the pressure gradient run between the lines. Only with
+       ``flume.surge.file``. The default is not that of
+       ``flume.rain.interpolation``.
+   * - ``flume.surge.drag_coefficient``
+     - real
+     - none
+     - Drag coefficient :math:`C_d` of the wind on the water, no unit.
+       Required with ``flume.surge.wind`` or ``flume.surge.file`` (also
+       when the wind is zero), and allowed only with one of them. Finite,
+       above 0 and at most 0.1.
+   * - ``flume.surge.air_density``
+     - real
+     - 1.225
+     - Density of the air, kg/m\ :sup:`3`. Finite, above 0 and at most 10.
+       Only with ``flume.surge.wind`` or ``flume.surge.file``.
+   * - ``flume.surge.water_density``
+     - real
+     - 1000
+     - Density of the water, kg/m\ :sup:`3`. Finite, from 500 to 2000. Only
+       with ``flume.surge.wind``, ``.pressure_gradient`` or ``.file``.
+
 Storm-drain inlets
 ------------------
 

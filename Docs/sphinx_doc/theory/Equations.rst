@@ -46,6 +46,9 @@ discharges :math:`hu` and :math:`hv` over a fixed bed of elevation
      - m\ :sup:`2`/s\ :sup:`2`
      - Manning friction (:ref:`sec:Friction`).
 
+With ``flume.surge.*`` the momentum equations also hold the wind stress and
+the gradient of the air pressure (:ref:`sec:Surge`).
+
 State
 -----
 

@@ -6,8 +6,8 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-storm-drain inlets, evaporation, then Manning friction. They act on a dry
-domain too.
+storm-drain inlets, evaporation, the wind stress (:ref:`sec:Surge`), then
+Manning friction. They act on a dry domain too.
 
 The bed-slope term is not one of these sources: it is part of each explicit
 stage (:ref:`sec:HydrostaticReconstruction`).
