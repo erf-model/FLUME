@@ -1915,7 +1915,8 @@ endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------
 # The tests of tools/prepare_rasters.py, tools/prepare_rain.py,
-# tools/prepare_gauges.py and tools/prepare_sewer.py on synthetic data (tools/README.md).
+# tools/prepare_surge.py, tools/prepare_gauges.py and tools/prepare_sewer.py
+# on synthetic data (tools/README.md).
 # Registered only when pytest and the packages the tools need import.
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"

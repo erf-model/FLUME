@@ -26,6 +26,14 @@ coordinate system. Each rain cell is the mean of the source cells over it,
 weighted by the exact area each shares with it, so the rain volume is that
 of the source over the same area.
 
+`prepare_surge.py` writes the wind and the air pressure of a run from a CF
+NetCDF file: the index files of `flume.surge.wind_grids` and
+`flume.surge.pressure_grids`, with grids of the wind at 10 m (m/s) and of
+the pressure at mean sea level (Pa) on cells of the run's coordinate
+system. The values are interpolated bilinearly between the file's cell
+centres, as FLUME interpolates its own grids, and the wind is turned onto
+the run's x and y axes.
+
 `prepare_gauges.py` writes the river inflows and the stage gauges of a run
 from USGS stream gauges, and the high-water marks of an event from a file
 you give. `compare_gauges.py` scores a FLUME run against them: the
@@ -57,10 +65,13 @@ GEOGLOWS comes in a PR of its own.
 | `prepare_rain.py` | The rain command. Its options are in the table below. |
 | `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights (also used for NetCDF rain). |
 | `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
+| `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
+| `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
 | `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
+| `tests/test_netcdf_surge.py` | 65 tests of the wind and pressure on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
@@ -308,6 +319,142 @@ the intervals came from, their number and the same depths as for MRMS.
 | `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data`. |
 | `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds or with `--data`. |
 | `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
+
+### Wind and pressure from a NetCDF file
+
+`prepare_surge.py --netcdf FILE` reads the wind and the air pressure of a
+CF NetCDF file with netCDF4, as a NetCDF bed is read. Each variable has one
+time dimension, whose coordinate has units `<unit> since <date>`, and two
+dimensions in x and y; any other dimension must have one value. Its grid,
+coordinate system, packing and fill values are read as for a NetCDF bed,
+its times (calendar, units, rounding of large numbers) as for NetCDF rain.
+
+**Variables.** Without options, the wind in x is the one variable whose
+`standard_name` is `eastward_wind`, `x_wind` or `grid_eastward_wind`, the
+wind in y the one with `northward_wind`, `y_wind` or
+`grid_northward_wind`, and the pressure the one with
+`air_pressure_at_mean_sea_level` or `air_pressure_at_sea_level`. None, or
+more than one, stops the script and asks for `--wind-vars U V` or
+`--pressure-var NAME`. `--fields` picks what is written.
+
+**Units.**
+
+| Field | `units` | m/s or Pa in one unit |
+| --- | --- | --- |
+| wind | `m/s`, `m s-1`, `m/sec`, `meter/second`, `metre/second`, `meters/second`, `metres/second` | 1 |
+| wind | `km/h`, `km h-1`, `km/hr`, `km hr-1` | 1/3.6 |
+| wind | `kt`, `kts`, `knot`, `knots` | 1852/3600 |
+| wind | `mph`, `mi/h`, `mi h-1` | 0.44704 |
+| pressure | `Pa`, `pascal`, `pascals` | 1 |
+| pressure | `hPa`, `mbar`, `millibar`, `millibars`, `mb` | 100 |
+| pressure | `kPa` | 1000 |
+
+Spelling is free of case, `**` and `^`, as for rain. Other units, or none,
+stop the script.
+
+**What is refused.** A pressure whose `standard_name` is
+`surface_air_pressure` or `air_pressure`: the pressure at the ground falls
+with the height of the ground, about 12 Pa per m, so its gradient would
+push the water uphill, towards the lower pressure on high ground, where the
+air at rest does not. FLUME's pressure is that at its datum,
+taken here as mean sea level. A pressure with no `standard_name` is taken
+as the pressure at mean sea level, and `surge.txt` says so. A wind whose
+coordinate with `standard_name` `height` is not 10 m (FLUME's wind is at
+10 m above the water); with no such coordinate the wind is taken as at
+10 m, and `surge.txt` says so. A variable whose `cell_methods` give its
+time dimension a method other than `point` (as `time: mean`): FLUME runs
+between values at points in time, and a mean over an hour has no one time;
+taken at the end of its hour it would be half an hour late, about 9 km for
+a storm moving at 5 m/s. A variable with no `cell_methods` (as in many
+reanalysis files) is taken as values at points in time, and `surge.txt`
+says so.
+
+**Direction of the wind.** The two components are turned onto the x and y
+axes of the run. The frame they are in comes from their `standard_name`:
+`eastward_wind` and `northward_wind` are east and north, `x_wind`,
+`y_wind`, `grid_eastward_wind` and `grid_northward_wind` the x and y axes
+of the file's grid. Without a `standard_name`, a file in longitude and
+latitude has east and north as its axes; a projected file stops the script
+and asks for `--wind-frame earth` or `grid`. On longitude and latitude axes
+the two frames are the same, and either `--wind-frame` is taken. On a
+projected file `--wind-frame` wins over the `standard_name`, and
+`surge.txt` says so. Two components in different frames, or given in the
+wrong order, stop the script. At each output cell the
+unit vectors of the frame's two directions are found in the run's system by
+central differences through the projection, and the wind is
+`u e1 + v e2`. In UTM east and north are turned by the meridian
+convergence (about 0.65 degrees at 74 degrees west and 40.6 north in UTM
+zone 18). The speed is kept where the two directions are at right angles:
+in any conformal projection (UTM, Lambert conformal, polar stereographic,
+Mercator) and for east and north in most conic projections. A model grid on
+a sphere taken into a run on WGS84 is about 0.1 degree off a right angle;
+`surge.txt` records the turn and how far the two directions are from a
+right angle.
+
+Models on a Lambert conformal or polar stereographic grid (HRRR or WRF, for example)
+often store the wind along the grid, and some converters still label it
+`eastward_wind`. Over New York the two frames of such a grid differ by
+about 15 degrees, and the file cannot show which one it holds. Check the
+model's documentation; for winds along the grid give `--wind-vars` and
+`--wind-frame grid`.
+
+**Grids.** The output grid has cells of `--surge-cell` m from one cell west
+and south of the run's corner, over the run and one cell more on each side,
+so FLUME's own interpolation near the edge reads values of the file. Its
+default is a quarter of the file's spacing near the centre of the run (the
+smaller of the two spacings of the wind in x, or of the pressure when only
+the pressure is written), in whole metres and at least `--cell`. FLUME
+interpolates these grids once more to its cells; with cells of a quarter of
+the file's spacing that second step smooths little. With cells as coarse as
+the file it lowers the peak pressure gradient of a hurricane on a 0.25
+degree file by about 15% more. A `--surge-cell` coarser than the file's
+spacing stops the script, as it would skip cells of the file. Each output value is the bilinear mean of the four
+file values around its centre, found in the file's system. A centre outside
+the file's centres, or a fill value with a weight above 0, stops the script
+with the variable, the time index and the output cell. Every wind in x and
+in y must be from -200 to 200 m/s, and every pressure from 80000 to 110000
+Pa, as FLUME checks; a value outside stops the script with its time and
+cell. With wind and pressure both, they share the output grid; each may
+have its own times. A run that crosses the seam of the file's longitudes
+(longitude 0 in a file from 0 to 360, or 180 in one from -180 to 180) stops
+with the coverage message: roll the file's longitudes first.
+
+**Times.** The times written are those of the file, from the last at or
+before `--start` to the first at or after `--end`; the file must cover
+`--start` to `--end`. A time before `--start` is written as a negative
+number of seconds, which FLUME takes. The grids are written with 6
+significant digits for the wind and 10 for the pressure (0.0001 Pa), so the
+rounding adds little to the gradient over small cells. `surge.inputs` sets `flume.surge.interpolation = linear`, as each grid is a value at its
+time. It does not set `flume.surge.drag_coefficient`, which
+`flume.surge.wind_grids` needs: choose it for the site. A run with
+`flume.surge.pressure_grids` cannot have weirs or bridges, and FLUME
+stops if the head of the pressure rises from cell to cell by less than 100
+times the rounding of the largest bed elevation (lower the datum of the bed,
+or use a double-precision build; see `flume.surge.pressure_grids` in the
+inputs).
+
+Each field is written to `wind.part` or `pressure.part` and renamed only
+when every grid of every field is written. A run that stops removes its
+`.part` folders and leaves no index. A run first removes `surge.inputs`,
+`surge.txt`, `wind/`, `pressure/` and any `.part` folder in `--out`, so a
+run with only one field leaves no folder of the other behind; put the
+outputs of two files in two `--out` folders.
+
+### Options of prepare_surge.py
+
+`--crs`, `--lower`, `--cells` and `--cell` are those of
+`prepare_rasters.py`; `--start` and `--end` those of `prepare_rain.py`
+without the MRMS step.
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--netcdf FILE` | required | A CF NetCDF file (NetCDF-3, or NetCDF-4 named `.nc`, `.nc4`, `.cdf` or `.netcdf`). |
+| `--fields` | `wind pressure` | `wind`, `pressure` or both: what is written. |
+| `--wind-vars U V` | by `standard_name` | The variables of the wind in x (east) and in y (north). Not empty, two different variables of the file. Only with `wind` in `--fields`. |
+| `--wind-frame` | from `standard_name` | `earth` (east and north) or `grid` (the file's x and y). Required for a projected file whose components have no wind `standard_name`; wins over the `standard_name` on a projected file (for winds along a model grid labelled `eastward_wind`). Either value on a longitude-latitude file. Only with `wind` in `--fields`. |
+| `--pressure-var` | by `standard_name` | The variable of the pressure at mean sea level. Not empty; a variable of the file; not one whose `standard_name` is `surface_air_pressure` or `air_pressure`. Only with `pressure` in `--fields`. |
+| `--surge-cell` | a quarter of the file's spacing, whole m, at least `--cell` | The cell of the output grids (m). Finite, above 0, not coarser than the file's spacing at the run's centre, at most 2^26 cells per grid. |
+| `--out DIR` | required | Where `wind/index.txt` with `wind_x_<time>.asc` and `wind_y_<time>.asc`, `pressure/index.txt` with `pressure_<time>.asc`, `surge.inputs` and `surge.txt` go. `surge.txt` records the grid, the file, the times, the output grid and where its cell came from, the variables, their units, the frame and turn of the wind, its height, the `cell_methods` of each variable, the number of entries, the largest speed and the range of the pressure. |
 
 ### Gauges and high-water marks
 
@@ -680,6 +827,19 @@ the gauge files, and after the run:
 python3 tools/compare_gauges.py --prep ida_gauges --run <run directory>
 ```
 
+Wind and pressure of a NetCDF file `storm.nc` over the Brooklyn rain grid
+above, from 12:00 to 18:00 UTC:
+
+```bash
+python3 tools/prepare_surge.py --crs EPSG:32618 \
+    --lower 583000 4500000 --cells 400 300 --cell 25 \
+    --start 2023-09-29T12:00 --end 2023-09-29T18:00 \
+    --netcdf storm.nc --out brooklyn_surge
+```
+
+Add `brooklyn_surge/surge.inputs` to the deck with
+`flume.surge.drag_coefficient`.
+
 A synthetic sewer under the streets of the Gowanus square, with the bed
 and buildings of `prepare_rasters.py` above, for a 10-year rain of 100 mm/h
 (an example: take the design rain and runoff of your place):
@@ -838,6 +998,47 @@ bound, the snapping of times and its tolerance, the UDUNITS dots, the
 missing file, an empty `--product` and the undoing of the longitude shift)
 were each caught by at least one test. The MRMS outputs are the same, to
 the byte, as before this change.
+
+The NetCDF wind and pressure tests write CF NetCDF files with netCDF4.
+Planes in x and y on the run's own system come back as the plane at each
+output centre (bilinear interpolation is exact on a plane), with the
+output grid, its ring, the index and the deck checked. Winds of 10 m/s to
+the east, to the north and at a slant on a longitude-latitude file must
+come out in UTM zone 18 turned by the meridian convergence
+`atan(tan(lon - lon0) sin(lat))`, worked out on the sphere without pyproj
+(within 2e-5 m/s, or 6e-5 m/s above 10 m/s where 6 digits are written),
+with their speed kept; `x_wind` on cells of UTM zone 17 must turn by the
+difference of the two convergences (within 2e-5 rad; the sphere and the
+ellipsoid differ by 2.6e-6 rad there), and `x_wind` on a longitude-latitude
+file as east. The tests also cover every unit factor of the table but the
+spellings, the times from the last at or before `--start` to the first at
+or after `--end` (a negative time and one that is not whole seconds), the
+default cell on a projected and a longitude-latitude file, the 10 digits of
+the pressure, fill values read with a weight of 0 and above 0, `time:
+point`, `--wind-frame` over the `standard_name`, and every check that must
+stop (the pressure at the ground by `standard_name`, `air_pressure` and by
+`--pressure-var`, a height of 100 m, too little coverage on each side,
+unknown units, components swapped or in two frames, the same variable
+twice, an empty or unknown variable, an unknown frame, `time: mean` and
+other methods after other names, a pressure above and below its range and
+a wind of either sign out of range, a file that does not reach the ring, a
+`--surge-cell` coarser than the file or too fine, options of a field not
+written, two candidates, components on different times, a missing file and
+`--end` before `--start`). 37 one-line changes to the code were each
+caught by at least one test: the turn of the wind, its sign, the turn of
+its north part and e2 taken as e1 mirrored; the first entry; the half-cell
+offset of the sampling; the hPa, knot, mph and km/h factors; the ring and
+the cap of 2^26 cells; the height check; the cell-method check, its parse
+of names before the method, `time: point` taken, and the note of a missing
+`cell_methods`; the ground-pressure check and `air_pressure` in it; the
+weight-0 rule; the coverage check, on the east and on the south; the frame
+choice and `--wind-frame` over the `standard_name`; the range checks of the
+wind (both signs) and of the pressure (both ends); the time checks of the
+file and of `--start` and `--end`; the empty name; the default cell (its
+quarter and its floor at `--cell`); the refusal of a coarse
+`--surge-cell`; and the digits of the pressure. One change survives and
+gives the same answer: on a longitude-latitude file the grid frame turned
+through the file's own system instead of WGS84, which there are the same.
 
 The gauge tests write USGS records in the layout of a download and serve
 pages of the API's JSON to the download code, so no test needs the

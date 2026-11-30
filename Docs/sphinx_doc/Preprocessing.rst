@@ -162,6 +162,63 @@ same area. A fill value or a value below 0 under the rain grid stops the
 script. ``tools/README.md`` lists the units, the time rules, the options
 and the tests.
 
+Wind and air pressure from a NetCDF file
+----------------------------------------
+
+``tools/prepare_surge.py --netcdf FILE`` writes the index files of
+``flume.surge.wind_grids`` and ``flume.surge.pressure_grids``
+(:ref:`sec:SurgeGrids`) from a CF NetCDF file read with netCDF4. The wind
+at 10 m in x and in y and the air pressure at mean sea level are found by
+their ``standard_name`` or named with ``--wind-vars`` and
+``--pressure-var``; each has a CF time dimension and two dimensions in x
+and y, read as for a NetCDF bed. The wind may be in m/s, km/h, knots or
+mph, the pressure in Pa, hPa (mbar) or kPa.
+
+The output grids cover the run and one cell more on each side, on cells of
+``--surge-cell`` m (by default a quarter of the file's spacing near the
+run, at least the run cell; never coarser than the file). Each value is the
+bilinear mean of the four file values around the output centre, found in
+the file's coordinate system, as FLUME itself interpolates a grid.
+**Why:** a field that is linear in space comes through unchanged, and no
+step appears at the edges of the file's cells. **Why a quarter:** FLUME
+interpolates these grids once more; on cells as coarse as the file that
+second step lowers the peak pressure gradient of a hurricane on a 0.25
+degree file by about 15% more, and on cells of a quarter it adds little.
+
+The two components :math:`(u, v)` of the wind are turned onto the run's
+axes:
+
+.. math::
+
+   \mathbf{W} = u\,\hat{\mathbf{e}}_1 + v\,\hat{\mathbf{e}}_2,
+
+where :math:`\hat{\mathbf{e}}_1` and :math:`\hat{\mathbf{e}}_2` are the unit
+vectors, in the run's x and y, of the directions of the file's
+components: east and north for ``eastward_wind`` and ``northward_wind``,
+the file's own x and y for ``x_wind`` and ``y_wind``. They are found at each
+output cell by central differences through the projection. **What:** in
+UTM, east and north are turned by the meridian convergence
+:math:`\gamma \approx \arctan(\tan(\lambda - \lambda_0) \sin\varphi)`, with
+:math:`\lambda` the longitude, :math:`\lambda_0` that of the zone's central
+meridian and :math:`\varphi` the latitude; about 0.65 degrees over
+Brooklyn. The speed is kept where :math:`\hat{\mathbf{e}}_1` and
+:math:`\hat{\mathbf{e}}_2` are at right angles: in any conformal projection,
+and within about 0.1 degree for a model grid on a sphere taken into a run on
+WGS84. ``--wind-frame`` names the frame of the file's components and wins
+over their ``standard_name``: models on Lambert conformal grids often store
+the wind along the grid, and some converters label it ``eastward_wind``.
+
+A pressure at the ground (``surface_air_pressure`` or ``air_pressure``) is
+refused: it falls with the height of the ground, about 12 Pa per m, and its
+gradient would push the water uphill, towards the lower pressure on high
+ground. Also refused are a wind at a height other than
+10 m, a mean over an interval of time (``cell_methods`` ``time: mean``), a
+fill value read by an output cell and a wind or a pressure outside the
+ranges FLUME takes. The times written are those of the file, from the last
+at or before ``--start`` to the first at or after ``--end``, and
+``flume.surge.interpolation = linear`` runs between them.
+``tools/README.md`` lists the units, the rules, the options and the tests.
+
 Gauges and high-water marks
 ---------------------------
 
