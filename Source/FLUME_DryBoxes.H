@@ -27,7 +27,8 @@ namespace flume {
  *  - every ghost cell beside a face of the box holds no water (the ring of
  *    one ghost cell without its four corners, which touch no face), and
  *  - no face of the box is set by a discharge segment, a normal_depth or
- *    rating_curve segment or a weir (those boxes are always active).
+ *    rating_curve segment, a weir or a bridge (those boxes are always
+ *    active).
  *
  * Then every face of the box lies between two cells that hold no water, and
  * the rules of skip_dry (FLUME_Advance.H) give: fluxes zero, bed-slope terms

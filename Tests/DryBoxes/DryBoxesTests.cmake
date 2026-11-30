@@ -119,3 +119,18 @@ db_pair(dry_boxes_channel NPROCS 3
     ARGS flume.bc.in.file=${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inflow_2.txt
          flume.max_grid_size=16 flume.stop_time=300 flume.plot_int=500 flume.log_int=50
     REFERENCE_CHECK ${check_dc_balance} --expect-columns stored in_in out_out)
+
+# --- A bridge in a dry basin ----------------------------------------------------
+# Tests/Bridges/inputs_basins on 3 ranks (8 boxes of 4 x 4), flat bed: water
+# 0.5 m deep beyond x = 12 m runs under the bridge on the grid line x = 8 m
+# (low chord 0.2 m, so the law is blended in) into the dry basin. The boxes
+# beside the bridge are always computed: without that the results here are
+# the same, but 50 boxes are left out instead of 42. Walls: the 16 m3 stay.
+db_pair(dry_boxes_bridge NPROCS 3
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/Bridges/inputs_basins PREFIX basins LEFT_OUT "42 of 2416"
+    ARGS flume.bed.elevation=0.0 flume.init.dam_position=12 flume.init.surface_elevation=0.0
+         flume.init.dam_surface_elevation=0.5 flume.stop_time=20 flume.plot_int=20
+         flume.bridges.names=b "flume.bridges.b.start=8 0" "flume.bridges.b.end=8 8"
+         flume.bridges.b.low_chord=0.2 flume.bridges.b.high_chord=1
+         flume.bridges.b.opening_coefficient=0.4 flume.bridges.b.deck_coefficient=1
+    REFERENCE_CHECK ${check_dc_balance} --expect-final stored=16)

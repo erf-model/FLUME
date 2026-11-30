@@ -68,7 +68,9 @@ water (README.md), so the agreement is not to round-off.
 
 volumes: the water of the two basins in the last plotfile and the last
 value of the columns weir_NAME_hi against the values given, within R (1e-12
-in double precision, 1e-5 in single) of the water of the run; and the
+in double precision, 1e-5 in single) of the water of the run (in single
+precision the columns may also differ by the water the rounding of the
+depths drops, float_drift); and the
 surface of the basin that starts higher is not under the other in any
 plotfile by more than --overshoot of the first level difference (default
 1e-3; mean levels: the water that arrives keeps moving, so the mean levels
@@ -340,6 +342,25 @@ def check_drain(a):
     return ok
 
 
+def float_drift(log, real_size, cells, h_max):
+    """In single precision, the allowance for the water a structure column
+    may differ by from the water the cells have exchanged, m3 (0 in double
+    precision). Each step rounds the depth of a cell to a float: a change
+    below the rounding of the depth is lost from the state, but the column,
+    summed from the fluxes in double precision, counts it. At second order
+    the two stages and their average round three times, up to one ulp of the
+    depth, h_max 2^-23, per step. Near rest a current or a level difference
+    of an ulp can carry water across a line in every step that the cells
+    never take, so the allowance is the number of steps times the cells on
+    one side of the structure times h_max 2^-23 times the cell area (1 m2).
+    It is not a strict bound: every cell of a basin rounds, not only those
+    beside the line; the level runs drift by a fifth to a third of it, and
+    it stays below 2e-3 of the water that crosses."""
+    if real_size == 8:
+        return 0.0
+    return log["step"][-1] * cells * h_max * 2.0 ** -23
+
+
 def check_volumes(a):
     runs = plotfiles(a.prefix)
     first = None
@@ -361,18 +382,26 @@ def check_volumes(a):
     ok &= close("water of the high side, m3", w_hi, a.hi, tol)
     log = balance()
     ok &= columns_cancel(log, p.real_size, w_lo + w_hi)
+    # The faces of the weir, one per cell along it; a culvert has one cell
+    # at each end.
+    rows = max(c[1 if a.direction == "x" else 0] for c in p.cells) + 1
+    h_max = max(v[p.h] for v in Plot(runs[0]).cells.values())
+    col_tol = tol + float_drift(log, p.real_size, rows, h_max)
     for item in a.column:
         name, value = item.split("=")
         col = f"weir_{name}_hi"
         if col not in log:
             print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
             return False
-        ok &= close(col + ", m3", log[col][-1], float(value), tol)
+        ok &= close(col + ", m3", log[col][-1], float(value), col_tol)
     for name, value, share_rtol in a.share:
         if name not in log:
             print(f"FAIL water_balance.txt has no column {name}: {sorted(log)}")
             return False
-        ok &= close(name + ", m3", log[name][-1], float(value), float(share_rtol) * abs(float(value)))
+        cells = 1 if name.startswith("culvert_") else rows
+        ok &= close(name + ", m3", log[name][-1], float(value),
+                    float(share_rtol) * abs(float(value))
+                    + float_drift(log, p.real_size, cells, h_max))
     if a.sum:
         *names, value = a.sum
         missing = [c for c in names if c not in log]
@@ -380,7 +409,7 @@ def check_volumes(a):
             print(f"FAIL water_balance.txt has no column {missing}: {sorted(log)}")
             return False
         ok &= close(" + ".join(names) + ", m3", sum(log[c][-1] for c in names), float(value),
-                    tol)
+                    col_tol)
     return ok
 
 

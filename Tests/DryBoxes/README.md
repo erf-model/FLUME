@@ -5,8 +5,8 @@
 Check the whole boxes that `flume.skip_dry_cells` (default 1) leaves out of
 the stages of the step (`Source/FLUME_DryBoxes.H`). A box is left out when
 its valid cells hold no water and no discharge, the ghost cells beside its
-faces hold no water, and no boundary segment or weir writes the fluxes of
-its faces. The results must be the same to the last bit as with
+faces hold no water, and no boundary segment, weir or bridge writes the
+fluxes of its faces. The results must be the same to the last bit as with
 `flume.skip_dry_cells = 0`.
 
 Each case runs twice on the same ranks, in boxes of 4 x 4 cells (16 x 2 for
@@ -29,9 +29,11 @@ when that part is taken out:
 | ... and again after a stage in which it was computed | `dry_boxes_sheet_pool` |
 | A discharge segment keeps its boxes | `dry_boxes_town_order*` (on a high side), `dry_boxes_channel` (on a low side) |
 
-Boxes beside a `normal_depth` or `rating_curve` segment or a weir are also
-always computed. No case here fails without that: the ghost cells of such a
-box show the water on the other side. It is kept as a guard.
+Boxes beside a `normal_depth` or `rating_curve` segment, a weir or a bridge
+are also always computed. No case here gives other results without that:
+the ghost cells of such a box show the water on the other side. It is kept
+as a guard. For a bridge, `dry_boxes_bridge` fails through its pinned count
+(50 boxes left out instead of 42).
 
 ## Files
 
@@ -42,9 +44,11 @@ box show the water on the other side. It is kept as a guard.
 | `check_same.py` | Compares the plotfiles of a run with those of a reference run (`Tests/compare_plotfiles.py`, to the last bit) and `water_balance.txt` byte for byte. It reads no field of the plotfiles, so plotfiles with `evaporated_depth` can be compared. |
 | `DryBoxesTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
-The town cases reuse `Tests/DryCells/inputs_town`, and the channel case
+The town cases reuse `Tests/DryCells/inputs_town`, the channel case
 `Tests/RatingCurve/inputs_channel_dry` (a discharge segment at x = 0 and a
-`normal_depth` segment at x = 200 m, in boxes of 16).
+`normal_depth` segment at x = 200 m, in boxes of 16), and the bridge case
+`Tests/Bridges/inputs_basins` (a bridge on the line x = 8 m, water 0.5 m
+deep beyond x = 12 m, a dry bed elsewhere).
 
 ## Data and acknowledgements
 
@@ -91,6 +95,7 @@ for byte. Boxes left out, summed over the stages, of boxes times stages:
 | Town of `Tests/DryCells` | 5, 100 | 1 | 5916 of 16400 |
 | Town of `Tests/DryCells` | 3, 100 | 2 | 12860 of 33000 |
 | Dry channel of `Tests/RatingCurve`, 300 s | 3, 13 | 2 | 14983 of 117962 |
+| Bridge into a dry basin, 20 s | 3, 8 | 2 | 42 of 2416 |
 
 The draining sheet with a dry east end counts 17 of its 30 steps: from about
 1.7 s every cell is dry and the step computes no fluxes at all. A restarted
@@ -109,3 +114,4 @@ run counts the stages from the restart on.
 | `dry_boxes_town_order1` | 5 | As above. `*_all`: 40 m3 in through `north`. |
 | `dry_boxes_town_order2` | 3 | As above. |
 | `dry_boxes_channel` | 3 | As above. `*_all`: the columns of the water balance. |
+| `dry_boxes_bridge` | 3 | As above, with a bridge. `*_all`: 16 m3 stored at the end. |

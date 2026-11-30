@@ -10,7 +10,9 @@ storm-drain inlets, pumps, culverts, evaporation, the wind stress (:ref:`sec:Sur
 Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
 is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
 the culverts; they only hold its two columns of the water balance, and the
-weir itself acts on the fluxes of each stage.
+weir itself acts on the fluxes of each stage. A bridge (:ref:`sec:Bridges`)
+is listed the same way, as ``bridge_<name>_lo`` and ``bridge_<name>_hi``,
+after the weirs.
 
 The bed-slope term is not one of these sources: it is part of each explicit
 stage (:ref:`sec:HydrostaticReconstruction`).
@@ -668,7 +670,8 @@ as that of an inflow inside the domain (:ref:`sec:InflowSource`).
   There is no start-up or run-down time, no minimum run time, and no limit
   on the number of starts.
 * Gates and breaches are not pumps and are not available; a culvert
-  (:ref:`sec:Culverts`) and a weir (:ref:`sec:Weirs`) are.
+  (:ref:`sec:Culverts`), a weir (:ref:`sec:Weirs`) and a bridge
+  (:ref:`sec:Bridges`) are.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 
@@ -833,8 +836,9 @@ cell gets no momentum, as the two cells of a pump (:ref:`sec:Pumps`).
   either way.
 * Each culvert costs one reduction over the ranks and two passes over the
   boxes per step, and two columns of the water-balance log.
-* Bridge openings are not available. A weir on cell faces is in
-  :ref:`sec:Weirs`.
+* A culvert has no deck to overtop. A weir on cell faces is in
+  :ref:`sec:Weirs`, and an opening under a deck, with flow over the deck,
+  in :ref:`sec:Bridges`.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 

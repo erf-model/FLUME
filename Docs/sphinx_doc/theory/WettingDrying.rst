@@ -195,7 +195,7 @@ a stage when
 - every ghost cell beside a face of the box (the ring of one cell, without
   its four corners) is empty, and
 - no face of the box is written by a ``discharge``, ``normal_depth`` or
-  ``rating_curve`` segment or by a weir.
+  ``rating_curve`` segment, by a weir or by a bridge.
 
 Then every face of the box lies between two empty cells, and the rules above
 give: fluxes zero, bed-slope terms zero, outflow factors 1, depths unchanged

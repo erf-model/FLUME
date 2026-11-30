@@ -96,6 +96,13 @@ python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficien
 | `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
 | `abort_weirs_*` (36 tests) | each malformed input stops the run with a message naming the key |
 
+In single precision the columns of the runs that come level also allow for
+the water the rounding of the depths drops: once the basins are level, a
+change of a depth below its rounding is lost from the state but counted in
+the column. The allowance is the steps times the faces of the line times
+2^-23 times the largest depth times the cell area (one ulp per step;
+`float_drift` in `check_weirs.py`).
+
 The drain results are not to round-off because a weir reads the level of
 the cells beside it, where its own water holds a drawdown, and leaves out
 the velocity of the water that approaches it

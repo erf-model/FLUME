@@ -8,6 +8,7 @@ endif()
 add_library(flume_lib STATIC
     FLUME_Advance.cpp
     FLUME_Boundary.cpp
+    FLUME_Bridges.cpp
     FLUME_Buildings.cpp
     FLUME_CellExchange.cpp
     FLUME_CellParameter.cpp
@@ -16,6 +17,7 @@ add_library(flume_lib STATIC
     FLUME_Drains.cpp
     FLUME_DryBoxes.cpp
     FLUME_Evaporation.cpp
+    FLUME_FaceLine.cpp
     FLUME_Flood.cpp
     FLUME_FloodMaps.cpp
     FLUME_Forcing.cpp

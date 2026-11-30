@@ -14,6 +14,7 @@
 #include "FLUME_Stage.H"
 #include "FLUME_Surge.H"
 #include "FLUME_WaterBalance.H"
+#include "FLUME_Bridges.H"
 #include "FLUME_Weirs.H"
 
 #include <AMReX_Array.H>
@@ -222,6 +223,9 @@ private:
     //! The weirs (flume.weirs.*), or null; declared before m_sources, which
     //! hold references to it
     std::unique_ptr<Weirs> m_weirs;
+    //! The bridges (flume.bridges.*), or null; declared before m_sources,
+    //! which hold references to it
+    std::unique_ptr<Bridges> m_bridges;
     //! The bed plus the height of water the air pressure equals
     //! (add_pressure_head, or SurgeField::fill_head for pressure grids),
     //! with the ghost layers of the bed: what the explicit stage takes as
