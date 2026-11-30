@@ -275,8 +275,8 @@ precision and held over the ERF step.
 
 **Why the datum.** Over ground of varying height :math:`p_s` carries the
 change of the hydrostatic pressure with height, about 12 Pa per m. As a
-head that is 1.2 mm per m of relief: a force that drives water from high
-ground to low ground under air at rest. Brought to one level, a pressure
+head that is 1.2 mm per m of relief: a force that drives water from low
+ground to high ground, towards the lower pressure, under air at rest. Brought to one level, a pressure
 at rest is the same in every column and moves no water.
 
 **Why** :math:`\rho_a`. It is the density the wind stress takes, so a run
