@@ -598,6 +598,8 @@ def test_ssurgo_takes_only_whole_number_map_unit_keys(tmp_path, monkeypatch):
     (["--bed", "3dep", "--data", "d", "--dem-cell", "0"], "--dem-cell must be"),
 ])
 def test_cli_checks(tmp_path, extra, msg):
+    # --data d is a folder under tmp_path, so that no test writes where it runs
+    extra = [str(tmp_path / "d") if x == "d" else x for x in extra]
     with pytest.raises(PrepError, match=msg):
         run_cli(tmp_path, *extra)
 

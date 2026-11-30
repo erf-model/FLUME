@@ -1,4 +1,4 @@
-# Preprocessing: rasters from public US data
+# Preprocessing: rasters and rain from public US data
 
 ## Purpose
 
@@ -19,8 +19,14 @@ No Manning or soil table is built in. You give your own table as a CSV, so
 that every number in a run comes from a source you chose. Tables taken from
 published papers are planned for a later PR.
 
-This is PR 1 of 4 of the preprocessing work. Gridded MRMS radar rain,
-gauges and high-water marks, and a synthetic sewer network come later.
+`prepare_rain.py` writes the gridded rain of a run from NOAA MRMS radar
+rain: an index file for `flume.rain.type = gridded` and one grid of the
+rate (mm/h) per MRMS file, on cells of the run's coordinate system. Each
+rain cell is the mean of the MRMS cells over it, weighted by the exact area
+each shares with it, so the rain volume is that of MRMS over the same area.
+
+These are PRs 1 and 2 of 4 of the preprocessing work. Gauges and
+high-water marks, and a synthetic sewer network, come later.
 
 ## Files
 
@@ -33,7 +39,10 @@ gauges and high-water marks, and a synthetic sewer network come later.
 | `flume_prep/buildings.py` | Heights or a mask from footprint polygons; closing small gaps between buildings. |
 | `flume_prep/landcover.py` | Land-cover classes on the grid, and Manning's n from a table. |
 | `flume_prep/soil.py` | Soil keys from SSURGO map units, and conductivity from a table. |
-| `tests/test_flume_prep.py` | 52 tests on synthetic data. No network. |
+| `prepare_rain.py` | The rain command. Its options are in the table below. |
+| `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights. |
+| `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
+| `tests/test_prepare_rain.py` | 23 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. The tests also need pytest.
@@ -64,6 +73,64 @@ Green-Ampt is often an effective value, smaller than the saturated
 conductivity measured in the laboratory; give the source of the values you
 use. If you take SSURGO's `ksat_r`, note that it is in µm/s: multiply by
 3.6 for mm/h.
+
+### Rain from MRMS
+
+MRMS (Multi-Radar/Multi-Sensor System) grids are GRIB2 files on cells of
+0.01 degree of longitude and latitude (about 0.85 km east-west by 1.1 km
+north-south at New York)
+over the conterminous US. `--product` takes one of three:
+
+| `--product` | Every | A file at time T holds | Rate written (mm/h) |
+| --- | --- | --- | --- |
+| `MultiSensor_QPE_01H_Pass2` (default) | 1 h | the depth (mm) of (T - 1 h, T], radar corrected with gauges; out about 2 h after T | depth |
+| `RadarOnly_QPE_15M` | 15 min | the depth (mm) of (T - 15 min, T], radar only | 4 x depth |
+| `PrecipRate` | 2 min | the rate (mm/h) at T, radar only | the rate, held over (T - 2 min, T] |
+
+**Times.** Time 0 of the run is `--start` (UTC). The files used are those
+at `--start` + one step, ..., `--end`. A file at T becomes the index entry
+at T - step - `--start`, so each rate holds over the interval it describes
+(`flume.rain.interpolation = step`). A grid of 0 at `--end` - `--start`
+closes the index, so no rain falls after `--end`. That a PrecipRate file
+holds over the 2 minutes before its time was checked against the 15-minute
+depths (Expected Results).
+
+**Grids.** The rain grid starts at the run's corner, with cells of
+`--rain-cell` m (a whole multiple of the run cell, by default the run cell)
+and enough of them to hold the run. Each MRMS cell is drawn in the run's
+coordinate system as a polygon with 8 points on each edge; adjacent cells
+share their edge points, so the polygons tile the plane. A rain cell inside
+one MRMS cell takes its value; a rain cell cut by an MRMS edge takes the
+area-weighted mean of the MRMS cells it meets. The MRMS cells tried for it
+are those its corners fall in and one more on each side, since a straight
+edge in the run's coordinates bows in latitude; the shares found must sum
+to 1 within 1e-6, or the script stops. The weights are found once and used
+for every file. With the default `--rain-cell`, FLUME takes each
+cell's value as it is, and the rain volume over the domain is that of MRMS.
+With a coarser rain cell, the volume over the rain grid is kept, and each
+run cell takes the value of the rain cell it is in.
+
+**Checks.** Each file must hold the product named, its unit, the valid time
+of its name and cells of 0.01 degree, on the same grid as the first file.
+MRMS marks missing data with values below 0 (-1 missing, -3 no coverage):
+any such value under the rain grid stops the script, with the number of
+MRMS and rain cells; no missing value is taken as 0. A file that is not
+there stops it, with a list of the times. A damaged or empty file stops it,
+with its name. The grids are written into `rain.part`, which replaces
+`rain` only at the end, and the old `rain.inputs` and `rain.txt` are
+removed first, so a run that stops leaves no index that mixes two runs.
+
+**Coordinates.** GRIB2 gives MRMS longitudes and latitudes on a spheroid
+of radius 6378160 m and flattening 1/298.25. They are taken as WGS 84; in
+UTM the two differ by about 0.3 m north-south, under 1/2500 of an MRMS
+cell. GDAL finds the MRMS cell from the first and last points of the file,
+which carry rounding (0.009999999714 degree); the script sets the cell to
+0.01 degree and the corner to the nearest micro-degree, the unit of GRIB2.
+
+**Size.** Each grid holds every rain cell with 6 significant digits. A run
+of 1000 x 1000 cells writes about 5 MB a grid with rain (2 MB without):
+120 MB a day of hourly grids, 3.6 GB a day of PrecipRate grids. A coarser
+`--rain-cell` makes them smaller: fewer cells, each up to 8 bytes.
 
 **Suction and deficit.** FLUME's Green-Ampt model also needs
 `flume.infiltration.green_ampt.suction` and `.deficit`. This PR leaves them
@@ -97,6 +164,21 @@ Every check that fails stops the script with a message that names the
 option or the file. An option given without the one it belongs to stops it
 too.
 
+### Options of prepare_rain.py
+
+`--crs`, `--lower`, `--cells` and `--cell` are those of
+`prepare_rasters.py`.
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. Another offset stops. A whole multiple of the product's step past midnight. |
+| `--end` | required | The end of the rain, as `--start`. After `--start`, a whole multiple of the step past midnight; at most 50000 files from `--start`. |
+| `--product` | `MultiSensor_QPE_01H_Pass2` | `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. |
+| `--rain-cell` | the run cell | The rain grid's cell (m). A whole multiple of `--cell`. |
+| `--data DIR` | required | The files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). |
+| `--download` | off | Fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. |
+| `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the product, the source and its date, the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -113,12 +195,17 @@ too.
   same datum.
 - On a grid coarser than the land cover, a cell takes the most common
   class, so smaller classes do not count in its Manning's n.
+- MRMS rain is on cells of about 1 km. A rain cell finer than that does not
+  add detail: it splits the depth of one MRMS cell, or of the few it meets.
+- `MultiSensor_QPE_01H_Pass2` is out about 2 hours after the hour and the
+  radar-only products a few minutes after their time, so the script serves
+  past events, not forecasts.
 
 ## Data and acknowledgements
 
 Nothing is redistributed in the repository. `--download` fetches the files
 from the services below. They are live services, so a later download can
-differ; `rasters.txt` records the date and the address. All were read on
+differ; `rasters.txt` and `rain.txt` record the date and the address. All were read on
 30 November 2026.
 
 | Data | Source | Terms, as read on that day |
@@ -126,10 +213,13 @@ differ; `rasters.txt` records the date and the address. All were read on
 | Terrain, bare earth, NAVD88 | U.S. Geological Survey, *3D Elevation Program (3DEP)*, dynamic elevation service of The National Map, <https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer> | USGS data are in the U.S. public domain |
 | Land cover | J. Dewitz (2023), *National Land Cover Database (NLCD) 2021 Products* (ver. 2.0, June 2026), U.S. Geological Survey data release, <https://doi.org/10.5066/P9JZ7AO3>; served by the Multi-Resolution Land Characteristics Consortium, <https://www.mrlc.gov/geoserver/mrlc_download/wcs>. The earlier years are on the same service. | USGS data are in the U.S. public domain |
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
+| Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 
-Thanks to the U.S. Geological Survey for the 3DEP elevation and the NLCD,
-to the Multi-Resolution Land Characteristics Consortium for serving the
+Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
+tables, and to the NOAA Open Data Dissemination program and Amazon Web
+Services for hosting it. Thanks to the U.S. Geological Survey for the 3DEP
+elevation and the NLCD, to the Multi-Resolution Land Characteristics Consortium for serving the
 NLCD, to the Natural Resources Conservation Service for SSURGO and Soil
 Data Access, and to the City of New York for its open building footprints.
 
@@ -171,6 +261,19 @@ mpirun -np 4 <build>/flume gowanus_rasters/rasters.inputs \
     flume.infiltration.green_ampt.deficit=<fraction>
 ```
 
+Rain of Hurricane Ophelia's remnants over Brooklyn on 29 September 2023,
+the hours that end at 12:00 and 13:00 UTC, on the 400 x 300 cells of 25 m
+of the Expected Results below:
+
+```bash
+python3 tools/prepare_rain.py --crs EPSG:32618 \
+    --lower 583000 4500000 --cells 400 300 --cell 25 \
+    --start 2023-09-29T11:00 --end 2023-09-29T13:00 \
+    --data mrms_data --download --out brooklyn_rain
+```
+
+`brooklyn_rain/rain.inputs` holds the three rain keys; add them to the deck.
+
 ## Expected Results
 
 On the Gowanus square, run on 30 November 2026:
@@ -184,6 +287,17 @@ On the Gowanus square, run on 30 November 2026:
 | SSURGO | key `cemented material` (urban land, 245528 cells) and `none` (water, 4472 cells) |
 | FLUME on the four grids | bed, buildings, Manning and conductivity read; water balance residual 2e-12 m3 after 30 s of rain on 4 ranks |
 
+Rain, with the MRMS files of 29 September 2023 (run on 30 November 2026):
+
+| Check | Result |
+| --- | --- |
+| Hourly rain, 400 x 300 cells of 25 m (command above) | 2 files; 6407 of 120000 rain cells cut by an MRMS edge; mean depth 53.966 mm, largest 90.4 mm; 1.7 s |
+| The 13:00 hourly grid, 10 x 7.5 km with cells of 100 m, 250 m and 1250 m, against an independent reference: each rain cell drawn with 64 points an edge in longitude and latitude, clipped to the exact 0.01 degree cells and its pieces measured back in UTM | volume within 6.2e-9, each cell within 1.6e-5 mm; GDAL's average resampling differs in volume by 1.2e-4 to 1.3e-4 |
+| Time of PrecipRate: the 15-minute depths at 12:00 and 12:15 UTC against the sum of the 2-minute rates, each held over the 2 minutes **before** its time (T - 14 min, ..., T), over the CONUS cells with data | root mean square difference 0.046 and 0.040 mm, correlation 0.9993 and 0.9995 |
+| The same, each rate held over the 2 minutes after its time (T - 16 min, ..., T - 2 min) | 0.117 and 0.154 mm |
+| Time of the 15-minute depth at 12:00 against the 2-minute rates summed over 11:45 to 12:00, and over 12:00 to 12:15 | correlation 0.999 and 0.622: the depth is that of the 15 minutes before its time |
+| FLUME on the hourly rain, 4 ranks, to 7500 s (SNaN fills, invalid operations trapped) | 3 grids read, up to 62.9 mm/h; 4047437.3 m3 of rain, the mean depth 53.9658 mm times the 75 km2 domain; water balance residual 1.4e-9 m3 |
+
 The footprints are a live service: the 1861 footprints of the Gowanus
 README were 1854 on 30 November 2026. These results need the network, so
 no test or CTest repeats them.
@@ -195,8 +309,8 @@ python3 -m pytest tools/tests
 ```
 
 or, from a build directory where pytest and the packages import,
-`ctest -L tools` (the test `tools_prepare_rasters`; it is not registered
-when they do not import). The tests use synthetic rasters and polygons with
+`ctest -L tools` (the test `tools_prepare_rasters` runs both test files; it
+is not registered when they do not import). The tests use synthetic rasters and polygons with
 values known in closed form: a plane averaged onto the grid, footprints with
 holes and overlaps, classes on cells that straddle, each check that must
 stop, downloads recorded for another grid, a DEM in feet, an integer DEM
@@ -207,3 +321,23 @@ centre rules, the gap size and edge rule, the class sampling, the no-data
 guards, the table check, the tie of components, the download record, the
 units check, the header and the tile split) were each caught by at least
 one test.
+
+The rain tests write MRMS-like GRIB2 files with GDAL, with the MRMS table
+entries of the real files, so each reads back with the element, unit and
+valid time of an MRMS file. On a plate carree projection the MRMS cells are
+rectangles, and each rain cell is checked against the product of the
+overlaps in x and in y. In UTM the volume is checked against MRMS cells
+drawn on their own with 64 points an edge and cut by the whole rain grid
+(within 1e-7), and single cells against 1600 sample points. A 10 km cell
+on the UTM central meridian, whose north edge bows into the MRMS row beyond
+its corners, keeps its whole area. The tests also cover the time of each
+product, the closing grid of 0, missing values
+inside and outside the window, a file on another grid, the GRIB2 checks,
+the file list, downloads of only the missing files, a download cut short,
+an empty file, the mean depth over the domain, a rerun that replaces the
+rain, the grid set to 0.01 degree and every check that must stop. 27
+one-line changes to the code (among them the time shift, the depth-to-rate
+factor, the inside test, the edge points, the widened candidates, the row
+and column order, the window offset, the corner of the MRMS grid, the
+missing-value rule and the closing grid) were each caught by at least one
+test.

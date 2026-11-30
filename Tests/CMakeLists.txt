@@ -1912,7 +1912,8 @@ if(FLUME_WITH_SWMM)
 endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------
-# The tests of tools/prepare_rasters.py on synthetic data (tools/README.md).
+# The tests of tools/prepare_rasters.py and tools/prepare_rain.py on synthetic
+# data (tools/README.md).
 # Registered only when pytest and the packages the tools need import.
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"

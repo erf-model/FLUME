@@ -1,7 +1,7 @@
 .. _sec:Preprocessing:
 
-Preprocessing: rasters from public US data
-==========================================
+Preprocessing: rasters and rain from public US data
+===================================================
 
 ``tools/prepare_rasters.py`` writes the ESRI ASCII grids of a run
 (:ref:`sec:RasterFiles`) for a place in the United States. Every grid is on
@@ -73,3 +73,60 @@ J. Dewitz, 2023, https://doi.org/10.5066/P9JZ7AO3, served by the
 Multi-Resolution Land Characteristics Consortium) and the Natural
 Resources Conservation Service (SSURGO, Soil Data Access); all are in the
 U.S. public domain. Nothing is redistributed in the repository.
+
+Gridded rain from MRMS
+----------------------
+
+``tools/prepare_rain.py`` writes the gridded rain of a run
+(:ref:`sec:RainIndexFiles`) from NOAA MRMS (Multi-Radar/Multi-Sensor
+System) radar rain, on cells of 0.01 degree over the conterminous US. It
+writes an index file, one ESRI ASCII grid of the rate (mm/h) per MRMS file,
+and ``rain.inputs`` with ``flume.rain.type = gridded``, ``flume.rain.file``
+and ``flume.rain.interpolation = step``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 12 54
+
+   * - ``--product``
+     - Every
+     - A file at time :math:`T` holds
+   * - ``MultiSensor_QPE_01H_Pass2`` (default)
+     - 1 h
+     - The depth of :math:`(T - 1\,\mathrm{h}, T]`, radar corrected with
+       gauges.
+   * - ``RadarOnly_QPE_15M``
+     - 15 min
+     - The depth of :math:`(T - 15\,\mathrm{min}, T]`, radar only.
+   * - ``PrecipRate``
+     - 2 min
+     - The rate at :math:`T`, held over :math:`(T - 2\,\mathrm{min}, T]`.
+
+Time 0 of the run is ``--start`` (UTC). A file at :math:`T` is the index
+entry at :math:`T - \Delta t - t_\mathrm{start}`, where :math:`\Delta t` is
+the product's step, and a depth :math:`d` (mm) becomes the rate
+:math:`3600\,d/\Delta t` (mm/h). A grid of 0 at ``--end`` closes the index.
+
+The rain grid starts at the run's corner, with cells of ``--rain-cell`` m,
+a whole multiple of the run cell (by default the run cell). The rate of a
+rain cell :math:`i` is
+
+.. math::
+
+   r_i = \sum_j \frac{|C_i \cap M_j|}{|C_i|}\, m_j,
+
+where :math:`C_i` is the rain cell, :math:`M_j` an MRMS cell drawn in the
+run's coordinate system (8 points on each edge, shared with its
+neighbours), :math:`m_j` its rate and :math:`|\cdot|` an area. **Why:** the
+rain volume over the rain grid is then that of MRMS over the same area; on
+data of 29 September 2023 it agrees within 6.2e-9 with an independent
+reference, where GDAL's average resampling differs by 1.3e-4. The shares
+of each rain cell must sum to 1 within 1e-6. Any missing MRMS value (below
+0) under the rain grid stops the script; none is taken as 0.
+
+``tools/README.md`` lists the options, the checks, the sizes of the
+files, the check of the time of each product against the others, and the
+tests. MRMS is from NOAA, through the NOAA Open Data Dissemination program
+on AWS (https://registry.opendata.aws/noaa-mrms-pds); it is open to the
+public, and NOAA asks for attribution. Nothing is redistributed in the
+repository.
