@@ -115,6 +115,10 @@ struct DrainInlet
     amrex::Real orifice_coefficient = amrex::Real(0.67); //!< C_o, no unit (weir_orifice)
     amrex::Real coefficient = amrex::Real(0.302);        //!< k, no unit (approach_flow)
     amrex::Real froude_exponent = amrex::Real(-0.816);   //!< alpha, no unit (approach_flow)
+    //! The node of the drainage network that takes the water of these inlets
+    //! (flume.drains.<name>.node; needs flume.sewer.inp_file); empty: the
+    //! water leaves the model
+    std::string node;
 };
 
 /**
@@ -305,6 +309,19 @@ struct Inputs
     //! may share cells. None sits in a building cell (checked when the
     //! inlets are placed, FLUME_Drains.H).
     std::vector<DrainInlet> drains;
+
+    //! The drainage network, run by EPA SWMM 5.2 (flume.sewer.*,
+    //! FLUME_Sewer.H; needs a build with -DFLUME_WITH_SWMM=ON). On when
+    //! sewer_inp_file is given (default none):
+    //!   - inp_file: the SWMM input file (flow units CMS);
+    //!   - nodes_file: lines of a node name, x and y in m, the surface cell
+    //!     of each coupled node (required with inp_file);
+    //!   - report_file: the SWMM report (default sewer.rpt);
+    //!   - output_file: the SWMM binary results (default sewer.out).
+    std::string sewer_inp_file;
+    std::string sewer_nodes_file;
+    std::string sewer_report_file = "sewer.rpt";
+    std::string sewer_output_file = "sewer.out";
 
     //! Inflows inside the domain (flume.inflows.names and
     //! flume.inflows.<name>.*; default none), in the order listed:

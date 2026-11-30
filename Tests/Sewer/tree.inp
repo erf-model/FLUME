@@ -1,0 +1,50 @@
+[TITLE]
+;;FLUME test (Tests/Sewer/inputs_tree): two branches to a free outfall O1.
+;;J1 takes the water of two FLUME inlets and sends it through the wide pipe
+;;C1 to J2, which is not on the FLUME surface and drains through the narrow
+;;pipe C2: J2 overflows, and SWMM books that water as flooding. J3 takes the
+;;water of three inlets of a list file; its pipe C3 is too small, and its
+;;overflow returns to its surface cell.
+
+[OPTIONS]
+FLOW_UNITS           CMS
+INFILTRATION         HORTON
+FLOW_ROUTING         KINWAVE
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        NO
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             00:10:00
+DRY_STEP             00:05:00
+WET_STEP             00:05:00
+ROUTING_STEP         0:00:05
+REPORT_STEP          00:01:00
+
+[JUNCTIONS]
+;;Name  Elevation  MaxDepth  InitDepth  SurDepth  Aponded
+J1      11.0       2.0       0          0         0
+J2      10.0       2.0       0          0         0
+J3      10.5       2.0       0          0         0
+
+[OUTFALLS]
+;;Name  Elevation  Type  Gated
+O1      9.0        FREE  NO
+
+[CONDUITS]
+;;Name  From  To  Length  Roughness  InOffset  OutOffset  InitFlow  MaxFlow
+C1      J1    J2  100.0   0.013      0         0          0         0
+C2      J2    O1  100.0   0.013      0         0          0         0
+C3      J3    O1  150.0   0.013      0         0          0         0
+
+[XSECTIONS]
+;;Link  Shape     Geom1  Geom2  Geom3  Geom4  Barrels
+C1      CIRCULAR  0.6    0      0      0      1
+C2      CIRCULAR  0.15   0      0      0      1
+C3      CIRCULAR  0.3    0      0      0      1
+
+[REPORT]
+NODES ALL
+LINKS ALL

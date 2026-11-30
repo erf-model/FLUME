@@ -1,0 +1,4 @@
+# The inlets of name st (Tests/Sewer/inputs_tree), x y in m: all drain into J3.
+20.5 12.5
+12.5 20.5
+20.5 20.5

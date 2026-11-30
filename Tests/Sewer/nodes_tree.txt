@@ -1,0 +1,4 @@
+# The nodes of tree.inp on the surface of Tests/Sewer/inputs_tree (x y, m).
+# J2 and O1 are not listed: J2's overflow leaves the model.
+J1  16.5  4.5
+J3  27.5 27.5

@@ -1,0 +1,21 @@
+# A closed basin over a pipe that is too small (Tests/Sewer/README.md):
+# 32 x 32 cells of 1 m in boxes of 16, walls on all four sides, flat bed at
+# 0, still water 1 m deep, no rain. One inlet in cell (8, 8) sends its water
+# to junction J1 of pipe.inp, whose pipe C1 carries at most Q_full; J1's
+# overflow returns to its cell (24, 24). The basin then loses Q_full. The
+# tests give flume.sewer.inp_file and flume.sewer.nodes_file with their paths.
+flume.n_cell        = 32 32
+flume.prob_hi       = 32.0 32.0
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000
+flume.log_int       = 10
+flume.stop_time     = 1800.0
+
+flume.init.surface_elevation = 1.0
+
+flume.drains.names           = grate
+flume.drains.grate.location  = 8.5 8.5
+flume.drains.grate.perimeter = 2.0
+flume.drains.grate.area      = 0.1
+flume.drains.grate.node      = J1

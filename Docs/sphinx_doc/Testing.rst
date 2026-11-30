@@ -35,8 +35,9 @@ registered.
        ``FLUME_ERF_DIR``). An ``erf`` test labelled ``abort`` checks the
        message only, as ERF's helper does, not the exit code.
    * - ``swmm``
-     - The EPA SWMM toolkit test (``Tests/SWMM``), registered only with
-       ``FLUME_WITH_SWMM=ON``. It is also labelled ``regression``.
+     - The EPA SWMM toolkit test (``Tests/SWMM``) and the drainage network
+       (``Tests/Sewer``), registered only with ``FLUME_WITH_SWMM=ON``. They
+       are also labelled ``regression`` or ``abort``.
 
 :doc:`Verification` gives the analytical cases and their errors;
 :doc:`TestCatalog` lists every test.

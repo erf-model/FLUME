@@ -531,15 +531,22 @@ Flood::set_time (double t)
 void
 Flood::step_to (const std::optional<double>& target)
 {
+    // A source may set a time the step lands on (the end of the step of the
+    // drainage network): the earlier of it and the target.
+    std::optional<double> land = target;
+    for (auto& s : m_sources) {
+        const std::optional<double> t = s->start_step(m_time);
+        if (t.has_value() && (!land.has_value() || *t < *land)) { land = t; }
+    }
     bool lands = false;
     bool dry = false;
-    const double dt = compute_dt(lands, dry, target);
+    const double dt = compute_dt(lands, dry, land);
 
     // The fluxes leave a dry domain as it is: only the sources act on it.
     // Otherwise the state advances with the step in its own precision;
     // in single precision that differs from dt by rounding.
     const auto dt_real = static_cast<amrex::Real>(dt);
-    const double time_end = lands ? *target : m_time + dt;
+    const double time_end = lands ? *land : m_time + dt;
     if (!dry) {
         if (m_in.order == 2) {
             // Two stages from the state, then the mean with it.
@@ -620,6 +627,7 @@ Flood::finish (bool write_plot)
         write_checkpoint();
         m_last_check = m_step;
     }
+    for (auto& s : m_sources) { s->finish_run(); }
     m_balance->print_summary();
     if (m_dry_boxes) { m_dry_boxes->print_summary(); }
     amrex::Print() << "FLUME: " << m_step << " step(s), time " << m_time << " s\n";

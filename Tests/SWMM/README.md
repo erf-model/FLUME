@@ -3,8 +3,8 @@
 ## Purpose
 
 Check the EPA SWMM 5.2 library that `-DFLUME_WITH_SWMM=ON` builds from
-`Submodules/SWMM`, before any coupling to FLUME. The drainage network will
-put the water of FLUME's inlets into SWMM nodes through the toolkit
+`Submodules/SWMM`, on its own. The drainage network (`Tests/Sewer`) puts
+the water of FLUME's inlets into SWMM nodes through the toolkit
 (`swmm_setValue(swmm_NODE_LATFLOW)`) and take back what a full node gives
 up (`swmm_getValue(swmm_NODE_OVERFLOW)`). These tests pin both calls on one
 pipe whose answer is known:
@@ -142,8 +142,8 @@ them. At Q = 0.2 m3/s SWMM's storage of C1 at the end, `0.5 (a1 + a2) L`
 (`flowrout.c`), is the full pipe, 7.07 m3, while the routed flows of
 `results.txt` put about 1.8 m3 into C1; that difference is -0.73 % of the
 inflow. At Q = 0.1 m3/s the water made in item 4, about 7.1 m3 over the
-hour, adds -1.97 %. The balance of the coupled runs (planned) will be
-checked against SWMM's own continuity figures for this reason.
+hour, adds -1.97 %. The balance of the coupled runs (`Tests/Sewer`) is
+checked against SWMM's own figures for this reason.
 
 Each part of the tests was first shown to fail:
 

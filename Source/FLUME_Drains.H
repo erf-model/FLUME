@@ -49,8 +49,9 @@ namespace flume {
  * closed form (drain_depth_after, approach_depth_after; the second holds the
  * speed of the cell fixed over the step, as the removal of water does): the
  * loss does not depend on the step, and the depth never falls below 0.
- * The water leaves the model: no pipe network, no surcharge back to the
- * surface. The depth each cell has drained since the start of the run is
+ * The water leaves the model, or, for the inlets of a name with
+ * flume.drains.<name>.node, enters that node of the drainage network
+ * (FLUME_Sewer.H), which returns what a full node cannot hold. The depth each cell has drained since the start of the run is
  * kept, written to the plotfiles as `drained_depth`, and counted in the
  * water balance as the column `drained`.
  *
@@ -96,6 +97,22 @@ public:
     //! ghost cells.
     [[nodiscard]] const amrex::MultiFab& drained () const { return m_drained; }
 
+    //! The rounding carried in the drained depth: drained() plus this is
+    //! the depth drained to round-off of the sum (one component, no ghost
+    //! cells).
+    [[nodiscard]] const amrex::MultiFab& drained_carry () const { return m_drained_carry; }
+
+    //! An inlet cell and the entry of in.drains whose inlets it holds.
+    struct Cell
+    {
+        amrex::IntVect cell;
+        std::size_t group = 0;
+    };
+
+    //! The inlet cells, in the order they are placed (the same on every
+    //! rank).
+    [[nodiscard]] const std::vector<Cell>& cells () const { return m_cells; }
+
 private:
     amrex::MultiFab m_weir;     //!< a = C_w P / (dx dy), 1/(m^(1/2) s); 0 without an inlet
     amrex::MultiFab m_orifice;  //!< b = C_o A sqrt(2 g) / (dx dy), m^(1/2)/s
@@ -116,6 +133,7 @@ private:
     //! name:file:<inlets>:<cells>:<hash of the cells and their counts>:
     //! then P:A:C_w:C_o or approach_flow:A:k:alpha.
     std::vector<std::string> m_words;
+    std::vector<Cell> m_cells;  //!< the inlet cells and their entries of in.drains
 };
 
 /**

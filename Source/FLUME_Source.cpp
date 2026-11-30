@@ -8,6 +8,9 @@
 #include "FLUME_Culverts.H"
 #include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
+#ifdef FLUME_WITH_SWMM
+#include "FLUME_Sewer.H"
+#endif
 #include "FLUME_Surge.H"
 #include "FLUME_Bridges.H"
 #include "FLUME_Weirs.H"
@@ -47,7 +50,19 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         sources.push_back(std::make_unique<CurveNumber>(in, geom, ba, dm, buildings, *rain));
     }
     if (!in.drains.empty()) {
-        sources.push_back(std::make_unique<Drains>(in, geom, ba, dm, buildings));
+        auto d = std::make_unique<Drains>(in, geom, ba, dm, buildings);
+        const Drains& drains = *d;
+        sources.push_back(std::move(d));
+#ifdef FLUME_WITH_SWMM
+        // The drainage network, after the inlets that feed it.
+        if (!in.sewer_inp_file.empty()) {
+            sources.push_back(std::make_unique<Sewer>(in, geom, ba, dm, drains, buildings));
+        }
+#else
+        // read_inputs stops on flume.sewer.inp_file in a build without SWMM.
+        AMREX_ALWAYS_ASSERT(in.sewer_inp_file.empty());
+        amrex::ignore_unused(drains);
+#endif
     }
     for (const auto& spec : in.pumps) {
         auto p = std::make_unique<Pump>(spec, geom, buildings, in.dry_depth);
