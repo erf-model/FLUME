@@ -1,0 +1,23 @@
+# A culvert between two streams (Tests/Culverts/README.md): 32 x 8 cells of
+# 1 m in 8 boxes, periodic in x and y, flat bed at 0 m. Water 1 m deep for
+# x < 16 m and 2 m deep beyond, all of it moving at 1 m/s in x and 0.5 m/s
+# in y, and one step of it. The two steps of level, at x = 16 m and at the
+# periodic side, change the cells within 4 cells of them in this step; the
+# cells of the culvert, in columns 8 and 24, are outside, so the plotfile at
+# step 1 shows what the culvert alone did to them. The culvert is given on
+# the command line by Tests/Culverts/CulvertsTests.cmake.
+flume.n_cell        = 32 8
+flume.prob_hi       = 32.0 8.0
+flume.periodic      = 1 1
+flume.max_grid_size = 8
+flume.plot_file     = stream
+flume.plot_int      = 1
+flume.max_step      = 1
+flume.cfl           = 0.5
+flume.order         = 2
+
+flume.bed.elevation              = 0.0
+flume.init.surface_elevation     = 1.0
+flume.init.velocity              = 1.0 0.5
+flume.init.dam_position          = 16.0
+flume.init.dam_surface_elevation = 2.0

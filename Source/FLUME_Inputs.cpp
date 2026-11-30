@@ -1066,6 +1066,92 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // culverts.names and culverts.<name>.*: two ends inside the domain (on
+    // its edge too), a barrel (width and height), the elevation of its floor
+    // and a discharge coefficient. Every key is required.
+    if (pp.contains("culverts.names")) {
+        std::vector<std::string> names;
+        pp.getarr("culverts.names", names);
+        for (const auto& name : names) {
+            const bool ok_name = !name.empty()
+                && std::all_of(name.begin(), name.end(), [] (char c) {
+                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+                   });
+            if (!ok_name) {
+                amrex::Abort("flume.culverts.names: a name may hold only letters, digits and _; "
+                             "it is \"" + name + "\"");
+            }
+            for (const auto& f : in.culverts) {
+                if (f.name == name) {
+                    amrex::Abort("flume.culverts.names lists " + name + " twice");
+                }
+            }
+            // culvert_<name>_end1 and culvert_<name>_end2 are the columns of the
+            // two ends, and culvert_<name>_end2 is the source of the second.
+            for (const std::string tail : {"_end1", "_end2"}) {
+                if (name.size() >= tail.size()
+                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                    amrex::Abort("flume.culverts.names: a name must not end in " + tail
+                                 + " (culvert_<name>" + tail + " is the column of an end of"
+                                 " culvert <name>); it is \"" + name + "\"");
+                }
+            }
+            CulvertSpec c;
+            c.name = name;
+            const std::string key = "culverts." + name + ".";
+            bool complete = true;
+            const auto end = [&] (const std::string& k, amrex::Array<amrex::Real, 2>& xy) {
+                if (!query_finite_pair(pp, key + k, xy)) {
+                    defer("flume.culverts.names lists " + name + ", which needs flume." + key + k
+                          + " (x y of one end of the culvert, m)");
+                    complete = false;
+                    return;
+                }
+                for (int dd = 0; dd < 2; ++dd) {
+                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
+                        std::string msg = "flume." + key + k + " must be inside the domain: from ";
+                        msg += all_digits(in.prob_lo[dd]);
+                        msg += " to ";
+                        msg += all_digits(in.prob_hi[dd]);
+                        msg += " in ";
+                        msg += dir_name[dd];
+                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
+                        msg += all_digits(xy[dd]);
+                        amrex::Abort(msg);
+                    }
+                }
+            };
+            end("end1", c.end1);
+            end("end2", c.end2);
+            // A size of the barrel, m: required, finite, above 0.
+            const auto size = [&] (const std::string& k, amrex::Real& v) {
+                if (!query_finite(pp, key + k, v)) {
+                    defer("flume.culverts.names lists " + name + ", which needs flume." + key + k
+                          + " (the " + k + " of the barrel, m)");
+                    complete = false;
+                } else if (!(v > amrex::Real(0.0))) {
+                    amrex::Abort("flume." + key + k + " must be > 0 (m); it is " + all_digits(v));
+                }
+            };
+            size("width", c.width);
+            size("height", c.height);
+            if (!query_finite(pp, key + "invert", c.invert)) {
+                defer("flume.culverts.names lists " + name + ", which needs flume." + key
+                      + "invert (the elevation of the floor of the barrel, m)");
+                complete = false;
+            }
+            if (!query_finite(pp, key + "discharge_coefficient", c.coefficient)) {
+                defer("flume.culverts.names lists " + name + ", which needs flume." + key
+                      + "discharge_coefficient (above 0 and at most 1; it has no default)");
+                complete = false;
+            } else if (!(c.coefficient > amrex::Real(0.0) && c.coefficient <= amrex::Real(1.0))) {
+                amrex::Abort("flume." + key + "discharge_coefficient must be > 0 and <= 1; it is "
+                             + all_digits(c.coefficient));
+            }
+            if (complete) { in.culverts.push_back(c); }
+        }
+    }
+
     // friction.manning: optional, one finite real >= 0
     query_finite(pp, "friction.manning", in.friction_manning);
     if (!(in.friction_manning >= amrex::Real(0.0))) {

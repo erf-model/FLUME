@@ -817,6 +817,70 @@ Two pumps may share a cell.
 The keys of a pump are required, or allowed, for each name in
 ``flume.pumps.names``; a key for a name not listed is unknown.
 
+Culverts
+--------
+
+The model is in :ref:`sec:Culverts`. Each culvert joins the cells of its two
+ends, and the water goes from the higher surface to the lower at the
+discharge of a rectangular barrel. Neither cell may be a building cell
+(``flume.buildings.file``), and the two may not be one cell: the run stops.
+Two culverts may share a cell. Every key of a culvert is required: none has
+a default.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.culverts.names``
+     - words
+     - none
+     - Names of the culverts, each of letters, digits and ``_``, none twice
+       and none that ends in ``_end1`` or ``_end2``. The culverts act in this order.
+       The water-balance columns of each are ``culvert_<name>_end1`` and
+       ``culvert_<name>_end2``.
+   * - ``flume.culverts.<name>.end1``
+     - 2 reals
+     - required
+     - x and y of one end of the culvert, m, finite, inside the domain or
+       on its edge. The cell that holds the point is the end.
+   * - ``flume.culverts.<name>.end2``
+     - 2 reals
+     - required
+     - x and y of the other end, m, finite, inside the domain or on its
+       edge, in another cell.
+   * - ``flume.culverts.<name>.width``
+     - real
+     - required
+     - Width of the barrel, m, finite, above 0. For several equal barrels
+       side by side, the sum of their widths.
+   * - ``flume.culverts.<name>.height``
+     - real
+     - required
+     - Height of the barrel, m, finite, above 0.
+   * - ``flume.culverts.<name>.invert``
+     - real
+     - required
+     - Elevation of the floor of the barrel, m, in the datum of the bed,
+       finite, the same at both ends. At or above the bed of both end
+       cells: it is an elevation, not a depth. This is checked in the first
+       step, so a run with ``flume.max_step = 0`` does not reach the check.
+       For a barrel that slopes, give the floor at its highest point; where
+       the bed of an end cell is above the surveyed floor, lower that cell
+       of the bed or give the bed elevation.
+   * - ``flume.culverts.<name>.discharge_coefficient``
+     - real
+     - required
+     - Discharge coefficient :math:`C` of :ref:`sec:Culverts`, finite,
+       above 0 and at most 1. It holds the entrance, barrel and exit
+       losses, and is set from the culvert at hand.
+
+The keys of a culvert are required for each name in
+``flume.culverts.names``; a key for a name not listed is unknown.
+
 Initial state
 -------------
 

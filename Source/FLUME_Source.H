@@ -118,6 +118,8 @@ public:
  * storm-drain inlets (flume.drains.names), which take what the soil left,
  * then one pump per name of flume.pumps.names, in that order (with an outlet
  * also the source of its returned_<name> column, which changes nothing),
+ * then one culvert per name of flume.culverts.names, in that order (each
+ * with the source of the column of its second end, which changes nothing),
  * then evaporation (flume.evaporation.rate or .file), which takes from what
  * they left, then the wind stress when `surge` is not null and holds a wind
  * (flume.surge.*), then Manning friction (flume.friction.manning > 0 or
@@ -125,7 +127,7 @@ public:
  * the discharge with the stress added.
  * `forcing` and `surge` must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
- * infiltrate nothing and hold no inlet, no inflow and no end of a pump. Prints the names, or "none", at start-up.
+ * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert. Prints the names, or "none", at start-up.
  */
 std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex::Geometry& geom,
                                                    const amrex::BoxArray& ba,

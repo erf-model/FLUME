@@ -912,6 +912,69 @@ columns of the balance and the cells of the stream against closed forms.
        and the step is the root of the cubic of the rain-limited step. A
        cell emptied in one step holds no water and no discharge.
 
+Culverts
+--------
+
+Decks in ``Tests/Culverts``. ``inputs_basins`` is two basins of 72 and
+40 m\ :sup:`2` with beds at 0 and 1 m on the two sides of a dry
+embankment, each with still water at its own level; ``inputs_stream`` is
+one step of water 2 m deep beside water 1 m deep, all of it moving.
+``check_culverts.py`` checks the cells of the culvert after one step
+against the discharge law, and the levels of the basins against closed
+forms.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``culverts_step_free_np1``, ``_np2``, ``_drowned_``, ``_full_free_``,
+       ``_full_under_``, ``_up_``
+     - One step in each case of the discharge law, and from the low basin
+       to the high one: the higher cell has lost :math:`Q \Delta t / A`,
+       the lower one has gained it, the other cells are unchanged, to
+       1e-12, with :math:`Q` also pinned to a number worked out by hand.
+   * - ``culverts_step_half_np1``, ``_np2``, ``_floor_``,
+       ``culverts_step_empty_np1``,
+       ``culverts_step_under_floor_np1``, ``culverts_step_level_np1``
+     - The limits of a step: a barrel that asks for more than half the
+       level difference leaves the two cells level; one that asks for more
+       than the head leaves the higher cell at the floor of the barrel,
+       and dry when the floor is on its bed.
+       Levels under the floor, and equal levels, move nothing.
+   * - ``culverts_stream_np1``, ``_np3``, ``culverts_stream_up_np2``
+     - One step in moving water: the higher cell keeps its velocity, the
+       lower cell keeps its discharges, with either end given first.
+   * - ``culverts_orifice_np1``, ``_np2``, ``_np3``,
+       ``culverts_orifice_up_np2``, ``culverts_orifice_end_np2``
+     - Both ends under water: the level difference of the basins against
+       the closed form of the orifice at every plotfile, in either
+       direction; at the end the basins are level and the columns hold the
+       volume moved.
+   * - ``culverts_pair_np1``, ``_np2``
+     - Two equal culverts between other cells of the basins: twice the
+       discharge.
+   * - ``culverts_shared_np3``
+     - Two culverts that share a cell, after a pump of rate 0: twice the
+       discharge, the columns of each culvert sum to 0, the columns in the
+       order the sources act.
+   * - ``culverts_weir_np1``, ``_np2``, ``culverts_weir_dry_np1``, ``_np3``
+     - A floor above the tail water: the head of the high basin against
+       the closed form of the weir, onto water and onto a dry bed.
+   * - ``culverts_small_np2``
+     - A discharge below the last digit of the depth of its cell per step:
+       the column grows at that discharge (double precision only).
+   * - ``culverts_large_np2``
+     - A barrel far larger than its cells can feed: no depth below 0, the
+       water kept, the basins level at the end.
+   * - ``culverts_restart_np1``, ``_np2``, ``_np2_np3``
+     - A restart while the culvert flows: every plotfile to the last bit;
+       the log byte for byte on the same ranks, to 1e-14 on others.
+   * - ``abort_culverts_restart_moved``, ``_end2_moved``, ``_none``
+     - A restart with an end in another cell, or without the culvert,
+       stops.
+
 Water balance, flood maps and gauges
 ------------------------------------
 
@@ -1068,6 +1131,14 @@ Input checks
        twice, or is empty, an unknown key, a key of a name not listed and
        a pump key without ``flume.pumps.names``; a dry domain with a pump
        and ``flume.max_step`` alone.
+   * - ``abort_culverts_*``
+     - Each culvert key: names (also one given twice and one that ends in
+       ``_end1`` or ``_end2``), each of the six keys missing, the count of values,
+       values not finite or outside the domain, a width or a height at or
+       below 0, a coefficient of 0, below 0 or above 1, the two ends in one cell,
+       an end in a building cell, an invert below the bed of either end
+       cell, an unknown key, a key of a name not listed and a culvert key
+       without ``flume.culverts.names``.
    * - ``abort_inflow_source_*``
      - Each inflow key: names (also two that differ only in case), missing
        keys, the count of values, a point and a line together,
