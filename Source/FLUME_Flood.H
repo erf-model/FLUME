@@ -8,6 +8,7 @@
 #include "FLUME_Gauges.H"
 #include "FLUME_Inflow.H"
 #include "FLUME_Inputs.H"
+#include "FLUME_PressureReplay.H"
 #include "FLUME_RainReplay.H"
 #include "FLUME_WindReplay.H"
 #include "FLUME_Source.H"
@@ -189,6 +190,19 @@ public:
     //! wind is written for a replay (WindReplay::record). Collective.
     void set_host_wind_step (double t0, double t1, const std::string& host);
 
+    //! The air pressure a host model hands over (flume.surge.erf_pressure =
+    //! 1), or nullptr without it.
+    [[nodiscard]] HostPressure* host_pressure ()
+    {
+        return m_surge ? m_surge->host_pressure() : nullptr;
+    }
+
+    //! The host step from `t0` to `t1` (s) that host_pressure()->pressure()
+    //! holds: HostPressure::set_step(), then, with
+    //! flume.surge.pressure_replay_file, the pressure is written for a replay
+    //! (PressureReplay::record). Collective.
+    void set_host_pressure_step (double t0, double t1, const std::string& host);
+
 private:
     //! One forward-Euler stage of `dt` on m_state, at the order of the run,
     //! in the step that ends at `time_end`, s (the inflow hydrographs give the
@@ -237,7 +251,8 @@ private:
     //! which hold references to it
     std::unique_ptr<Bridges> m_bridges;
     //! The bed plus the height of water the air pressure equals
-    //! (add_pressure_head, or SurgeField::fill_head for pressure grids),
+    //! (add_pressure_head, SurgeField::fill_head for pressure grids, or
+    //! HostPressure::fill_head for the host's pressure),
     //! with the ghost layers of the bed: what the explicit stage takes as
     //! the bed under a pressure gradient. Not defined without one.
     amrex::MultiFab m_bed_pressure;
@@ -271,6 +286,9 @@ private:
     //! The writer of the host's wind for a replay
     //! (flume.surge.wind_replay_file), or null
     std::unique_ptr<WindReplay> m_wind_replay;
+    //! The writer of the host's air pressure for a replay
+    //! (flume.surge.pressure_replay_file), or null
+    std::unique_ptr<PressureReplay> m_pressure_replay;
     //! Time, s. In double precision in every build: a single-precision sum of
     //! steps stops growing after about 2^24 steps.
     double m_time = 0.0;

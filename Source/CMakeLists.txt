@@ -23,6 +23,7 @@ add_library(flume_lib STATIC
     FLUME_Forcing.cpp
     FLUME_Friction.cpp
     FLUME_Gauges.cpp
+    FLUME_HostPressure.cpp
     FLUME_HostWind.cpp
     FLUME_Inflow.cpp
     FLUME_InflowSource.cpp
@@ -31,6 +32,7 @@ add_library(flume_lib STATIC
     FLUME_IO.cpp
     FLUME_Init.cpp
     FLUME_Inputs.cpp
+    FLUME_PressureReplay.cpp
     FLUME_Pumps.cpp
     FLUME_Rain.cpp
     FLUME_RainField.cpp

@@ -1,6 +1,7 @@
 #ifndef FLUME_SURGE_H_
 #define FLUME_SURGE_H_
 
+#include "FLUME_HostPressure.H"
 #include "FLUME_HostWind.H"
 #include "FLUME_Inputs.H"
 #include "FLUME_Source.H"
@@ -55,9 +56,14 @@ namespace flume {
  * host step (flume.surge.erf_wind = 1): HostWind holds it, and its stress
  * is added after that of the table, which is then zero.
  *
- * Nothing changes from step to step but the time and the host's wind, which
- * the host sets before each of its steps, so a checkpoint holds nothing of
- * this class.
+ * The air pressure may instead come from a host model, per cell and held
+ * over each host step (flume.surge.erf_pressure = 1): HostPressure holds
+ * it, and its head takes the place of the plane of the gradient, which is
+ * then zero.
+ *
+ * Nothing changes from step to step but the time and the host's wind and
+ * pressure, which the host sets before each of its steps, so a checkpoint
+ * holds nothing of this class.
  */
 class Surge
 {
@@ -80,6 +86,10 @@ public:
     [[nodiscard]] const HostWind* host_wind () const { return m_host_wind.get(); }
     //! The pressure grids, or null.
     [[nodiscard]] const SurgeField* pressure_field () const { return m_pressure_field.get(); }
+    //! The air pressure of the host model (flume.surge.erf_pressure = 1), or
+    //! null.
+    [[nodiscard]] HostPressure* host_pressure () { return m_host_pressure.get(); }
+    [[nodiscard]] const HostPressure* host_pressure () const { return m_host_pressure.get(); }
     //! The largest size at any time of the slope G / (rho_w g), in x and in y.
     [[nodiscard]] amrex::Array<double, 2> max_pressure_slope () const { return m_slope_max; }
 
@@ -98,6 +108,7 @@ private:
     std::unique_ptr<SurgeField> m_wind_field;
     std::unique_ptr<SurgeField> m_pressure_field;
     std::unique_ptr<HostWind> m_host_wind;
+    std::unique_ptr<HostPressure> m_host_pressure;
     bool m_has_wind = false;
     bool m_has_pressure = false;
     amrex::Array<double, 2> m_slope_max{{0.0, 0.0}};

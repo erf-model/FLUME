@@ -639,6 +639,29 @@ had written then and goes on, as for the rain. As for the rain, a flood
 that starts at a time :math:`T > 0` has an index that starts with the grid
 of zero at 0 s, so a replay from 0 s has no wind until :math:`T`.
 
+.. _sec:PressureReplay:
+
+Replay of ERF's air pressure
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With ``flume.surge.erf_pressure = 1`` (:ref:`sec:SurgeERFPressure`) and
+``flume.surge.pressure_replay_file = <dir>/<stem>.txt``, FLUME writes the
+air pressure at its datum, on the flood cells, as pressure grids
+(:ref:`sec:SurgeGrids`): for ERF step :math:`n` the grid
+``<stem>_<n>.asc`` and a line of the index at the step's start. The index
+ends with a line of the grid of 101325 Pa, ``<stem>_reference.asc``, at the
+end of the last step. A stand-alone run of the same flood with
+``flume.surge.pressure_grids`` set to that index,
+``flume.surge.interpolation = step``, the same ``flume.surge.water_density``
+and ``flume.max_dt`` equal to ERF's step gives the coupled flood to the bit
+(``erf_flume_surge_pressure``, ``Tests/ERFSurge``), on the conditions of the
+wind replay above; in single precision the replay can stop on the rise of
+the head of its grids, which the coupled run only notes
+(:ref:`sec:SurgeERFPressure`). It writes one grid per ERF step, about 20 bytes per
+flood cell: a run of :math:`N` ERF steps writes :math:`N + 1` files, each
+gathered on one rank. A restart from ERF's checkpoint cuts the index back
+to what the run had written then and goes on.
+
 .. _sec:CouplingLimits:
 
 Limits of the coupling
@@ -656,8 +679,9 @@ The coupling as it stands, with the example of
   refined by ``erf.flood.grid_ratio``. ERF builds it once, at the start. An
   anchor level above 0 must keep its boxes (static refinement,
   ``erf.regrid_int`` not above 0); ERF stops at the start otherwise.
-- **One way.** ERF gives FLUME its precipitation and, with
-  ``flume.surge.erf_wind = 1``, its wind. The flood does not change
+- **One way.** ERF gives FLUME its precipitation, its wind with
+  ``flume.surge.erf_wind = 1`` and its surface pressure with
+  ``flume.surge.erf_pressure = 1``. The flood does not change
   ERF's surface (moisture, roughness, fluxes); ERF's plotfile carries the
   flood fields, averaged over each column, for output only.
 - **No snowpack.** Frozen precipitation becomes water on the flood grid in

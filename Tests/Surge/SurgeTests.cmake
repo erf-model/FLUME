@@ -474,7 +474,7 @@ flume_add_abort_test(abort_surge_air_density_large
     EXPECT "flume\\.surge\\.air_density must be > 0 and <= 10 \\(kg/m3\\); it is 10\\.5"
     ARGS ${ok} ${sg_wind} flume.surge.air_density=10.5)
 flume_add_abort_test(abort_surge_air_density_without_wind
-    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
+    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids, flume\\.surge\\.erf_wind = 1 or flume\\.surge\\.erf_pressure = 1"
     ARGS ${ok} flume.surge.pressure_gradient=1\ 0 flume.surge.air_density=1.2)
 flume_add_abort_test(abort_surge_water_density_small
     EXPECT "flume\\.surge\\.water_density must be >= 500 and <= 2000 \\(kg/m3\\); it is 499\\.5"
@@ -486,7 +486,7 @@ flume_add_abort_test(abort_surge_water_density_inf
     EXPECT "flume\\.surge\\.water_density must be finite"
     ARGS ${ok} ${sg_wind} flume.surge.water_density=inf)
 flume_add_abort_test(abort_surge_water_density_alone
-    EXPECT "flume\\.surge\\.water_density is read only with flume\\.surge\\.wind, flume\\.surge\\.pressure_gradient, flume\\.surge\\.file, flume\\.surge\\.wind_grids, flume\\.surge\\.pressure_grids or flume\\.surge\\.erf_wind = 1"
+    EXPECT "flume\\.surge\\.water_density is read only with flume\\.surge\\.wind, flume\\.surge\\.pressure_gradient, flume\\.surge\\.file, flume\\.surge\\.wind_grids, flume\\.surge\\.pressure_grids, flume\\.surge\\.erf_wind = 1 or flume\\.surge\\.erf_pressure = 1"
     ARGS ${ok} flume.surge.water_density=1025)
 flume_add_abort_test(abort_surge_file_empty_name
     EXPECT "flume\\.surge\\.file must not be empty: the name of a table"
@@ -531,7 +531,7 @@ flume_add_abort_test(abort_surge_air_density_nan
     EXPECT "flume\\.surge\\.air_density must be finite"
     ARGS ${ok} ${sg_wind} flume.surge.air_density=nan)
 flume_add_abort_test(abort_surge_air_density_alone
-    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids or flume\\.surge\\.erf_wind = 1"
+    EXPECT "flume\\.surge\\.air_density is read only with flume\\.surge\\.wind, flume\\.surge\\.file, flume\\.surge\\.wind_grids, flume\\.surge\\.erf_wind = 1 or flume\\.surge\\.erf_pressure = 1"
     ARGS ${ok} flume.surge.air_density=1.2)
 flume_add_abort_test(abort_surge_air_density_two_values
     EXPECT "flume\\.surge\\.air_density needs exactly 1 value; it has 2"

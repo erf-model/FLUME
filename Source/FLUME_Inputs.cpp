@@ -1840,10 +1840,12 @@ read_inputs (const amrex::Geometry* host_grid)
     // and surge.pressure_grids (indexes of grids) in place of the wind and of
     // the gradient, not with the file; surge.erf_wind (inside ERF only) in
     // place of the wind, not with the file, with surge.roughness_length
-    // required and surge.wind_replay_file; surge.interpolation only with a
-    // table or an index; surge.drag_coefficient required with a wind,
-    // surge.air_density only with one, surge.water_density only with any of
-    // the six.
+    // required and surge.wind_replay_file; surge.erf_pressure (inside ERF
+    // only) in place of the gradient, not with the file, with
+    // surge.pressure_replay_file; surge.interpolation only with a table or
+    // an index; surge.drag_coefficient required with a wind,
+    // surge.air_density only with one or with surge.erf_pressure,
+    // surge.water_density only with any of the seven.
     {
         const double wind_max = 200.0;
         const double gradient_max = 100.0;
@@ -1943,7 +1945,60 @@ read_inputs (const amrex::Geometry* host_grid)
             amrex::Abort("flume.surge.wind_replay_file must not be flume.rain.replay_file ("
                          + in.rain_replay_file + "): the two write different indexes");
         }
-        in.surge = wind || gradient || file || wind_grids || pressure_grids || in.surge_erf_wind;
+        int erf_pressure = 0;
+        query_int(pp, "surge.erf_pressure", 0, 1, erf_pressure);
+        in.surge_erf_pressure = erf_pressure == 1;
+        if (in.surge_erf_pressure && host_grid == nullptr) {
+            amrex::Abort("flume.surge.erf_pressure = 1 takes the air pressure from ERF and needs"
+                         " FLUME inside ERF (erf.flood.engine = flume); a stand-alone run takes"
+                         " flume.surge.pressure_gradient, flume.surge.file or"
+                         " flume.surge.pressure_grids");
+        }
+        if (in.surge_erf_pressure && gradient) {
+            defer("flume.surge.erf_pressure = 1 cannot be used with"
+                  " flume.surge.pressure_gradient: ERF gives the air pressure");
+        }
+        if (in.surge_erf_pressure && file) {
+            defer("flume.surge.erf_pressure = 1 cannot be used with flume.surge.file: the file"
+                  " gives the pressure gradient at every time");
+        }
+        if (in.surge_erf_pressure && pressure_grids) {
+            defer("flume.surge.erf_pressure = 1 cannot be used with flume.surge.pressure_grids:"
+                  " the grids give the pressure in every cell");
+        }
+        const bool pressure_replay = query_file(pp, "surge.pressure_replay_file",
+                                                in.surge_pressure_replay_file,
+                                                "the index file to write ERF's air pressure at the"
+                                                " datum to, for a replay with"
+                                                " flume.surge.pressure_grids");
+        if (pressure_replay && !in.surge_erf_pressure) {
+            defer("flume.surge.pressure_replay_file is read only with flume.surge.erf_pressure ="
+                  " 1: it writes ERF's air pressure for a stand-alone replay");
+        }
+        if (pressure_replay) {
+            // The grids of an index are named after its directory and stem
+            // (<dir>/<stem>_<n>.asc), so two indexes with the same directory
+            // and stem would write the same grids.
+            const auto same = [&] (const std::string& other) {
+                if (other.empty()) { return false; }
+                const auto a = std::filesystem::absolute(in.surge_pressure_replay_file).lexically_normal();
+                const auto b = std::filesystem::absolute(other).lexically_normal();
+                return a.parent_path() == b.parent_path() && a.stem() == b.stem();
+            };
+            if (same(in.rain_replay_file)) {
+                amrex::Abort("flume.surge.pressure_replay_file must not be flume.rain.replay_file ("
+                             + in.rain_replay_file + "), nor have its directory and stem: the two"
+                             " write different indexes, and their grids are named after them");
+            }
+            if (same(in.surge_wind_replay_file)) {
+                amrex::Abort("flume.surge.pressure_replay_file must not be"
+                             " flume.surge.wind_replay_file (" + in.surge_wind_replay_file
+                             + "), nor have its directory and stem: the two write different"
+                               " indexes, and their grids are named after them");
+            }
+        }
+        in.surge = wind || gradient || file || wind_grids || pressure_grids || in.surge_erf_wind
+                   || in.surge_erf_pressure;
         in.surge_has_wind = wind || file || wind_grids || in.surge_erf_wind;
         if (pp.contains("surge.interpolation")) {
             require_count(pp, "surge.interpolation", 1);
@@ -1980,9 +2035,10 @@ read_inputs (const amrex::Geometry* host_grid)
             amrex::Abort("flume.surge.air_density must be > 0 and <= 10 (kg/m3); it is "
                          + all_digits(in.surge_air_density));
         }
-        if (air && !in.surge_has_wind) {
+        if (air && !in.surge_has_wind && !in.surge_erf_pressure) {
             defer("flume.surge.air_density is read only with flume.surge.wind,"
-                  " flume.surge.file, flume.surge.wind_grids or flume.surge.erf_wind = 1");
+                  " flume.surge.file, flume.surge.wind_grids, flume.surge.erf_wind = 1 or"
+                  " flume.surge.erf_pressure = 1");
         }
         const bool water = query_finite(pp, "surge.water_density", in.surge_water_density);
         if (!(in.surge_water_density >= 500.0 && in.surge_water_density <= 2000.0)) {
@@ -1992,7 +2048,8 @@ read_inputs (const amrex::Geometry* host_grid)
         if (water && !in.surge) {
             defer("flume.surge.water_density is read only with flume.surge.wind,"
                   " flume.surge.pressure_gradient, flume.surge.file, flume.surge.wind_grids,"
-                  " flume.surge.pressure_grids or flume.surge.erf_wind = 1");
+                  " flume.surge.pressure_grids, flume.surge.erf_wind = 1 or"
+                  " flume.surge.erf_pressure = 1");
         }
     }
 

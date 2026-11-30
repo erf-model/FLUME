@@ -16,14 +16,16 @@ namespace flume {
 /**
  * The index file of a replay of what a host model hands over: lines of a
  * time in s and the names of `ngrids` ESRI ASCII grids in the index file's
- * directory (one for the rain of RainReplay, two for the wind in x and y of
- * WindReplay). A replay is read back with step interpolation.
+ * directory (one for the rain of RainReplay and for the air pressure of
+ * PressureReplay, two for the wind in x and y of WindReplay). A replay is
+ * read back with step interpolation.
  *
  * Each host step from t0 to t1 that the replay writes adds the line of grid
- * n, "t0 <names of n>", n counting from 1 (after a line "0 <zero names>"
- * when the run starts at t > 0), and the index always ends with
- * the closing line "t <zero names>", the grids of zero at the end of the
- * last step written (or at the start of the run). A step that starts where
+ * n, "t0 <names of n>", n counting from 1 (after a line "0 <closing names>"
+ * when the run starts at t > 0), and the index always ends with the closing
+ * line "t <closing names>", the grids of zero (of the reference pressure for
+ * PressureReplay) at the end of the last step written (or at the start of
+ * the run). A step that starts where
  * the last one written ended writes its line over the closing line; a step
  * after a gap leaves the closing line, which then stands for the gap.
  *
@@ -45,18 +47,22 @@ public:
      * is its path, `what` is what the replay writes ("the rain") and
      * `grids` what its count of grids is ("grids of rain"), `step` what a
      * step it writes is ("step with rain"); `chk` is the stem of the
-     * checkpoint entries (rain_replay). Aborts, naming `key`,
-     * when the path does not end in a file name, or the name holds a blank
-     * or a '#'.
+     * checkpoint entries (rain_replay); `close` names the grids of the
+     * closing line, <stem>_<close>.asc ("zero" for the rain and the wind,
+     * "reference" for the pressure, whose closing grid holds the reference
+     * pressure). Aborts, naming `key`, when the path does not end in a file
+     * name, or the name holds a blank or a '#'.
      */
     ReplayIndex (std::string key, std::string index, int ngrids, std::string what,
-                 std::string grids, std::string step, std::string chk);
+                 std::string grids, std::string step, std::string chk,
+                 std::string close = "zero");
 
     //! The index file.
     [[nodiscard]] const std::string& index () const { return m_index; }
     //! The path of the grid `name`, in the index file's directory.
     [[nodiscard]] std::string path (const std::string& name) const;
-    //! The names of the grids of zero: <stem>_zero.asc, once per grid.
+    //! The names of the grids of the closing line: <stem>_<close>.asc
+    //! (<stem>_zero.asc for the rain and the wind), once per grid.
     [[nodiscard]] std::vector<std::string> zero_names () const;
     //! The names of the grids of the next line: <stem>_<n>.asc for one grid,
     //! <stem>_<n>_x.asc and <stem>_<n>_y.asc for two, n with six digits.
@@ -105,6 +111,7 @@ private:
     std::string m_grids_word;
     std::string m_step_word;
     std::string m_chk;
+    std::string m_close;   //!< the name of the closing grids after the stem
     long long m_grids = 0;            //!< the lines of grids written so far
     // On the I/O rank only:
     std::uintmax_t m_size = 0;        //!< the index file's size, bytes
