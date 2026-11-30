@@ -750,6 +750,13 @@ cell (``flume.buildings.file``) holds none: each aborts.
      - ``-0.816``
      - Exponent :math:`\alpha` of the Froude number in the approach-flow
        law, no unit. Finite, at least -1 and at most 0. Only with ``approach_flow``.
+   * - ``flume.drains.<name>.node``
+     - string
+     - none
+     - The node of the drainage network that takes the water of these
+       inlets (Drainage network, below). Not empty, and listed in
+       ``flume.sewer.nodes_file``; read only with ``flume.sewer.inp_file``.
+       Without it the water leaves the model.
 
 The keys of an inlet are required, or allowed, for each name in
 ``flume.drains.names``; a key for a name not listed is unknown. A key of
@@ -763,6 +770,69 @@ without it) aborts. An example of a list of street inlets:
    flume.drains.street.file            = inlets.txt
    flume.drains.street.area            = 0.4
    flume.drains.street.coefficient     = 0.226
+
+Drainage network
+----------------
+
+The model is in :ref:`sec:Sewer`: a pipe network routed by EPA SWMM 5.2,
+in a build with ``-DFLUME_WITH_SWMM=ON``. The inlets of a name with
+``flume.drains.<name>.node`` send their water to that node, and the water a
+full node cannot hold returns to the node's cell.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.sewer.inp_file``
+     - string
+     - none (no network)
+     - The SWMM input file of the network. In a build without SWMM the run
+       stops. The file must open, give ``FLOW_UNITS CMS`` and
+       ``ALLOW_PONDING NO``, hold no data in ``[INLET_USAGE]``, and give a
+       routing step and a duration above 0; its run must last at least to
+       ``flume.stop_time``, and the run stops if it goes past the end of
+       the SWMM run. At least one inlet must name a node. A path that is
+       not absolute starts at the directory of the run.
+   * - ``flume.sewer.nodes_file``
+     - string
+     - required with ``inp_file``
+     - A text file with one node per line: its name in the network, its x
+       and its y in m, finite and inside the domain or on its edge. ``#``
+       starts a comment; empty lines are skipped. At least one node, none
+       twice, each a node of the network, at most one per cell and none in
+       a building cell (``flume.buildings.file``). The cell is chosen as
+       for a gauge. Nodes not listed stay in the network, and their
+       overflow leaves the model.
+   * - ``flume.sewer.report_file``
+     - string
+     - ``sewer.rpt``
+     - SWMM's report, written at the end of the run. Read only with
+       ``inp_file``; not the same file as ``inp_file`` or ``output_file``.
+   * - ``flume.sewer.output_file``
+     - string
+     - ``sewer.out``
+     - SWMM's binary results. Read only with ``inp_file``; not the same
+       file as ``inp_file`` or ``report_file``.
+
+An example, with the inlets of the list ``street`` draining into the node
+``J1``:
+
+.. code-block:: none
+
+   flume.drains.street.node = J1
+   flume.sewer.inp_file     = network.inp
+   flume.sewer.nodes_file   = nodes.txt
+
+and ``nodes.txt``:
+
+.. code-block:: none
+
+   # node  x      y
+   J1      120.5  48.0
 
 Inflows inside the domain
 -------------------------

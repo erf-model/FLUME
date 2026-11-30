@@ -6,7 +6,7 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-storm-drain inlets, pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
+storm-drain inlets, the drainage network (:ref:`sec:Sewer`), pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
 Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
 is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
 the culverts; they only hold its two columns of the water balance, and the
@@ -559,14 +559,142 @@ coefficients :math:`a`, :math:`b` and :math:`c` are multiplied by
   On cells not much wider than the inlet it can be more than the discharge
   that crosses the cell; the cell then empties and the inlet takes what
   arrives.
-* The sewer has no limit: there is no pipe network, so an inlet takes its
-  capacity whatever the state of the sewer below it.
+* The sewer has no limit: an inlet takes its capacity whatever the state
+  of the pipes below it. With a drainage network (:ref:`sec:Sewer`) the
+  water an inlet takes goes to a node, and the water a full node cannot
+  hold comes back to the surface; the inlet itself still takes its
+  capacity.
 * HEC-22 does not give the capacity between the depths where the weir and
   the orifice formulas hold; the smaller of the two is taken there.
-* The water does not come back: an inlet always drains while its cell is
-  wet.
+* The water does not come back through the inlet: an inlet always drains
+  while its cell is wet. Without ``flume.drains.<name>.node`` its water
+  leaves the model.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
+
+.. _sec:Sewer:
+
+Drainage network
+----------------
+
+The pipes, manholes and outfalls of a SWMM input file (``flume.sewer.*``)
+are routed by EPA SWMM 5.2, the Storm Water Management Model of the US
+Environmental Protection Agency
+(https://github.com/USEPA/Stormwater-Management-Model, release v5.2.4).
+SWMM is public domain and provided "as is"; FLUME thanks its authors, and
+its use here does not imply endorsement by the EPA. FLUME must be built
+with ``-DFLUME_WITH_SWMM=ON`` (:doc:`../Building`).
+
+Each node that takes part has a surface cell, given by a nodes file. The
+inlets of a name with ``flume.drains.<name>.node`` (:ref:`sec:Drains`)
+send the water they take to that node; the inlets of the other names still
+take it out of the model. Water that a full node cannot hold returns to the
+node's cell.
+
+**Time.** SWMM steps first and the surface follows. At the time
+:math:`T` where the last SWMM step ended (or the start of the run), SWMM
+takes its next routing step, to :math:`T + \Delta T`, with the inflow of each
+coupled node
+
+.. math::
+
+   Q_\mathrm{in} = \frac{C - D}{\Delta T_\mathrm{route}} ,
+
+where
+
+* :math:`C` is the volume the node's inlets have taken since the start
+  (m\ :sup:`3`), from their drained depth and its compensated sum;
+* :math:`D` is the volume given to SWMM so far (m\ :sup:`3`);
+* :math:`\Delta T_\mathrm{route}` is the routing step of the ``.inp`` (s).
+
+SWMM books :math:`Q_\mathrm{in} \Delta T`, which is added to :math:`D`.
+No SWMM step is longer than :math:`\Delta T_\mathrm{route}` (a variable
+step of dynamic wave routing is at most it, and the last step is cut short),
+so :math:`D` never passes :math:`C`: SWMM is never given more water than the
+inlets took. With a fixed step, :math:`\Delta T = \Delta T_\mathrm{route}`
+and the water of one step is given whole in the next; a shorter step gives a
+part, and the rest waits in :math:`C - D`.
+The surface then takes its steps from :math:`T` to :math:`T + \Delta T`,
+and the last of them lands on :math:`T + \Delta T` (:doc:`TimeStep`).
+SWMM's overflow rate of the node at the end of its step,
+:math:`Q_\mathrm{ov}`, is returned to the node's cell over those steps: each
+adds :math:`Q_\mathrm{ov} \, \Delta t`, and the last adds the rest, so the
+cell gains :math:`Q_\mathrm{ov} \Delta T`, the volume SWMM books as flooding.
+The water enters with no momentum, as at a pump outlet, through a
+compensated sum of the depth.
+
+**Why one step late.** The water the inlets take over a SWMM step is known
+only at its end. Giving it in the next step keeps every volume: what the
+inlets take is given to SWMM, and what SWMM gives up returns to the
+surface. The cost is a lag of one SWMM step (1 to 30 s, against surface
+steps of 0.1 to 1 s), or of the routing step when SWMM's step varies. For a node that overflows at a steady pipe flow
+:math:`Q_\mathrm{full}`, the surface loses
+
+.. math::
+
+   -\frac{dV}{dt} = Q_\mathrm{full} + \Delta T \frac{dc}{dt} ,
+
+with :math:`c` the rate its inlets take water at: :math:`\Delta T \, dc/dt` is
+the lag, 7.8e-4 of :math:`Q_\mathrm{full}` in the test of
+:doc:`../TestCatalog` (Drainage network).
+
+**What SWMM zeroes.** An inflow below SWMM's ``FLOW_TOL`` (10\ :sup:`-5`
+ft\ :sup:`3`/s, 2.83e-7 m\ :sup:`3`/s) would be dropped by SWMM; it is not
+given and waits in :math:`C - D`. SWMM drops overflows below 2.83e-6
+m\ :sup:`3`/s.
+
+**Ranks.** SWMM runs on the I/O rank. Per SWMM step, the drained depths of
+the coupled inlet cells are summed to the I/O rank, one value per cell from
+the rank that holds it, so the sum does not depend on the ranks or the
+boxes. The overflow rates are then sent to every rank.
+
+**Balance.** The column ``sewer_return`` is the volume returned to the
+surface (:doc:`WaterBalance`). The water the coupled inlets take stays in
+``drained``. At the end the run prints the volume taken by the coupled
+inlets, given to SWMM and not yet given; the largest volume given to SWMM
+ahead of a node's inlets over the run (0 to rounding); the volume returned
+and not yet returned; the overflow of nodes not in the nodes file (SWMM
+books it as flooding, and it leaves the model); the length, inflow and
+overflow of the last SWMM step; and SWMM's continuity error of the flow
+routing. SWMM's report (``flume.sewer.report_file``) adds each step's flows
+half at its end and half at the start of the next, so it counts the last
+step by half; with a variable step those halves are of steps of other
+lengths, and its totals differ from the volumes the run prints by about
+one step of flow. When
+the run stops before the end of the SWMM run, the summary says so: SWMM's
+report and continuity error then cover only the part it ran.
+
+**Restart.** SWMM can write its state only at the end of a run. The
+checkpoint keeps the inflow of every node for every SWMM step taken; a
+restart runs SWMM again from its start with those inflows and stops unless
+it reaches the same times and overflows to the bit. The inflows are kept
+as text in the checkpoint's header, up to 17 digits a value, which every
+rank reads: a network of 100 nodes with 1 s steps adds up to about 7 MB per
+simulated hour, and the replay takes time in proportion to the steps. The
+checkpoint also keeps a hash of the ``.inp`` file, the node cells and the
+node of each inlet name, and a restart with others stops. The hash covers
+the ``.inp`` file only, not the files it names (time series, rain files): a
+change in those shows only where it changes SWMM's times or overflows in
+the replay. A restart with a ``flume.stop_time`` after the end of the SWMM
+run stops at once.
+
+**Limits.**
+
+* Water flows only from the surface into the network at the inlets, and
+  back at the node cells when a node overflows. A node under pressure does
+  not push water out of an inlet, and an outfall does not see the water
+  over it (an exchange that depends on the head is planned).
+* The network needs CMS flow units and ``ALLOW_PONDING NO``: a node that
+  ponds would hold the water FLUME returns. SWMM's own street inlets
+  (``[INLET_USAGE]``) are not allowed, since FLUME's inlets already take
+  the water.
+* SWMM's kinematic wave books a continuity error when a node overflows, and
+  between :math:`Q_\mathrm{full}` and about 1.134 :math:`Q_\mathrm{full}`
+  a pipe carries more than its full flow (``Tests/SWMM/README.md``). Dynamic
+  wave routing avoids both.
+* SWMM's subcatchments still run, apart from the FLUME surface; their
+  count is printed at start-up, so rain counted twice can be seen.
+* SWMM keeps its state in global variables: one network per run.
 
 .. _sec:Pumps:
 

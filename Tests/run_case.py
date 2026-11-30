@@ -82,6 +82,8 @@ def main():
     run = subprocess.run(args["--run"], cwd=run_dir, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, encoding="utf-8", errors="backslashreplace")
     print(run.stdout, flush=True)
+    # Kept for the checks that read what the run prints (Tests/Sewer).
+    (run_dir / "run.out").write_text(run.stdout, encoding="utf-8")
 
     if expect:
         if run.returncode == 0:

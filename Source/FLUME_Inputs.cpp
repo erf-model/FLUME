@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <filesystem>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -859,7 +860,81 @@ read_inputs (const amrex::Geometry* host_grid)
                                  + all_digits(d.orifice_coefficient));
                 }
             }
+            // node: the node of the drainage network that takes the water
+            if (pp.contains(key + "node")) {
+                require_count(pp, key + "node", 1);
+                pp.get(key + "node", d.node);
+                if (d.node.empty()) {
+                    amrex::Abort("flume." + key + "node must not be empty: the name of a node in"
+                                 " flume.sewer.nodes_file");
+                }
+            }
             if (complete) { in.drains.push_back(d); }
+        }
+    }
+
+    // sewer.*: the drainage network, run by EPA SWMM 5.2 (FLUME_Sewer.H).
+    {
+        const bool has_inp = query_file(pp, "sewer.inp_file", in.sewer_inp_file,
+                                        "a SWMM input file");
+        const bool has_nodes = query_file(pp, "sewer.nodes_file", in.sewer_nodes_file,
+                                          "a file of nodes (a node name, an x and a y in m per"
+                                          " line)");
+        query_file(pp, "sewer.report_file", in.sewer_report_file, "the SWMM report file");
+        query_file(pp, "sewer.output_file", in.sewer_output_file, "the SWMM output file");
+        if (has_inp) {
+#ifndef FLUME_WITH_SWMM
+            amrex::Abort("flume.sewer.inp_file is given, but this build of FLUME has no"
+                         " drainage network: configure it with -DFLUME_WITH_SWMM=ON (and run"
+                         " git submodule update --init Submodules/SWMM)");
+#endif
+            if (!has_nodes) {
+                defer("flume.sewer.inp_file needs flume.sewer.nodes_file: lines of a node name,"
+                      " an x and a y in m, the surface cell of each node that takes the water"
+                      " of an inlet or returns its overflow");
+            }
+            // The files by their paths with ".", ".." and links resolved
+            // (./pipe.inp is pipe.inp): SWMM writes the report and output.
+            const std::string* const files[4] = {&in.sewer_inp_file, &in.sewer_nodes_file,
+                                                 &in.sewer_report_file, &in.sewer_output_file};
+            const char* const keys[4] = {"inp_file", "nodes_file", "report_file", "output_file"};
+            std::filesystem::path paths[4];
+            for (int a = 0; a < 4; ++a) {
+                std::error_code ec;
+                paths[a] = std::filesystem::weakly_canonical(
+                    std::filesystem::absolute(*files[a], ec), ec);
+                if (ec) { paths[a] = std::filesystem::path(*files[a]).lexically_normal(); }
+            }
+            for (int a = 0; a < 4; ++a) {
+                for (int b = a + 1; b < 4; ++b) {
+                    if (files[a]->empty() || files[b]->empty()) { continue; }
+                    if (paths[a] == paths[b]) {
+                        amrex::Abort(std::string("flume.sewer.") + keys[a] + " and flume.sewer."
+                                     + keys[b] + " name one file, " + *files[a]
+                                     + (b >= 2 ? ": SWMM would write over it"
+                                               : ": they are two files of their own"));
+                    }
+                }
+            }
+            bool any_node = false;
+            for (const auto& d : in.drains) { any_node = any_node || !d.node.empty(); }
+            if (!any_node) {
+                defer("flume.sewer.inp_file is given, but no inlet names a node: set"
+                      " flume.drains.<name>.node for the inlets that drain into the network");
+            }
+        } else {
+            for (const char* k : {"nodes_file", "report_file", "output_file"}) {
+                if (pp.contains(std::string("sewer.") + k)) {
+                    defer(std::string("flume.sewer.") + k + " is read only with"
+                          " flume.sewer.inp_file");
+                }
+            }
+            for (const auto& d : in.drains) {
+                if (!d.node.empty()) {
+                    defer("flume.drains." + d.name + ".node is read only with"
+                          " flume.sewer.inp_file: the drainage network");
+                }
+            }
         }
     }
 

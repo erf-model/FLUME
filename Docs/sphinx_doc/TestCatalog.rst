@@ -1674,3 +1674,86 @@ the junction overflows.
        Q - Q\ :sub:`full`, so flow plus overflow exceed the inflow by
        1.968e-3 m\ :sup:`3`/s. Both are pinned to 1e-12, as SWMM 5.2.4 gives
        them (``Tests/SWMM/README.md``).
+
+Drainage network
+----------------
+
+Registered with ``-DFLUME_WITH_SWMM=ON`` only, labels ``swmm`` and
+``regression`` or ``abort``. Decks in ``Tests/Sewer``, checked by
+``check_sewer.py`` (``Tests/Sewer/README.md``). ``inputs_surcharge``: a
+closed basin of 32 x 32 cells of 1 m, still water 1 m deep, one inlet into
+junction J1 of ``pipe.inp`` (the pipe of ``Tests/SWMM``), 1800 s; the inlet
+takes about 2.8 times the full-pipe flow, and J1's overflow returns to its
+cell. ``inputs_tree``: the same basin with water 0.5 m deep over
+``tree.inp``, two inlets into J1, whose water overflows at J2, a node not
+on the surface; three inlets of a list file into J3, whose overflow
+returns; one inlet with no node; 600 s.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``sewer_surcharge``
+     - The basin loses :math:`Q_\mathrm{full} + \Delta T \, dc/dt` over
+       four windows from 600 s, to 1e-5 of :math:`Q_\mathrm{full}` (the run
+       is within 1.3e-6; the lag term is 7.8e-4), with
+       :math:`Q_\mathrm{full}` = 0.0967192447765544 m\ :sup:`3`/s from
+       Manning's formula in SWMM's constants. The volumes the run prints
+       against ``drained`` and ``sewer_return`` (to the 10 digits printed)
+       and against SWMM's report, External Inflow and Flooding Loss (to its
+       1 m\ :sup:`3`). Proven by mutants: the overflow not returned, the
+       inflow over 2 :math:`\Delta T` (late), the given volume not booked.
+   * - ``sewer_surcharge_boxes_8_np4``, ``sewer_tree_boxes_8_np4``
+     - 4 ranks in boxes of 8: every plotfile that of the 1-rank run to the
+       last bit. The second fails when the sum of the inlet cells to the I/O
+       rank is left out.
+   * - ``sewer_restart_np1_np3``
+     - Continued on 3 ranks from the checkpoint of step 8000 of a 1-rank
+       run: SWMM is replayed from its start, and the plotfiles are those of
+       ``sewer_surcharge`` to the last bit. It fails when the replay leaves
+       out the last SWMM step.
+   * - ``sewer_tree``
+     - The volumes the run prints against the water balance and SWMM's
+       report, with water lost at J2 and ``drained`` above the water of the
+       coupled inlets. No unused key with ``amrex.parmparse.verbose = 1``.
+       Fails when the overflow of J2 is not counted.
+   * - ``sewer_tree_dynwave``
+     - The network of ``tree.inp`` by dynamic wave with a variable step
+       (0.5 to 5 s, under a routing step of 5 s): SWMM is never given more
+       water than the inlets of a node took (the largest volume given ahead,
+       which the run prints, is 0 to rounding), and the volumes match the
+       water balance. Fails when the inflow is the water waiting over the
+       last SWMM step in place of the routing step.
+   * - ``sewer_tree_slope_all``, ``sewer_tree_slope_dry_boxes``
+     - The network of ``tree.inp`` on a bed rising to the north, so J3's
+       cell and its boxes start dry and J3's overflow wets them, in boxes of
+       4 with ``flume.skip_dry_cells`` 0 and 1: every plotfile and the water
+       balance log are the same byte for byte, and the second run leaves dry
+       boxes out. Fails when the dry boxes are marked only in the first
+       stage, so the boxes the overflow wets stay left out.
+   * - ``sewer_tree_restart_summary_np2``
+     - Continued on 2 ranks from the checkpoint of step 2000 of
+       ``sewer_tree`` to the end: the volumes the run prints, with those the
+       checkpoint keeps, match the water balance and SWMM's report. Fails
+       when the volume lost at J2 is not restored.
+   * - ``abort_sewer_*``
+     - Each check of the inputs stops the run with a message naming the
+       key: the nodes file (missing, empty, a line of 2 items, a node twice,
+       not finite, outside the domain, two nodes in a cell, a node not in
+       the network or in a building cell, an inlet's node not listed); the
+       ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``, a SWMM
+       error, a run shorter than ``flume.stop_time``, a run that goes past
+       the end of SWMM's); two keys naming one file, also through ``.`` or
+       ``..`` (on copies in the build tree), the nodes file among them;
+       ``inp_file`` with no
+       nodes file or no inlet with a node; ``node`` or a ``sewer`` key with
+       no ``inp_file``; an empty ``node``.
+   * - ``abort_restart_sewer_inp``, ``_node_moved``,
+       ``_inlet_node_changed``, ``_stop_time``
+     - A restart with another ``.inp``, a node in another cell or inlets
+       sending their water to another node stops; so does one with a
+       ``flume.stop_time`` after the end of the SWMM run, at once. The last
+       two fail when the node of each inlet name is left out of the
+       checkpoint, or the check of the stop time out of the restart.

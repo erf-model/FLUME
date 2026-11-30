@@ -1907,4 +1907,6 @@ endif()
 # The SWMM toolkit on its own, before any coupling (Tests/SWMM/README.md).
 if(FLUME_WITH_SWMM)
     include(${CMAKE_CURRENT_SOURCE_DIR}/SWMM/SWMMTests.cmake)
+    # The network coupled to the surface (Tests/Sewer/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/Sewer/SewerTests.cmake)
 endif()

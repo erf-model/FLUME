@@ -52,7 +52,10 @@ which is zero in exact arithmetic.
   as :math:`Q_m` below; the two columns are that volume with the two
   signs, so they add nothing to the stored water (:ref:`sec:Weirs`). Each
   bridge, columns ``bridge_<name>_lo`` and ``bridge_<name>_hi``, counts the
-  same way, from the blended flux (:ref:`sec:Bridges`).
+  same way, from the blended flux (:ref:`sec:Bridges`). The drainage
+  network, column ``sewer_return``, counts the depth its node cells have
+  gained, with the part its compensated sum carries (:ref:`sec:Sewer`); the
+  water its inlets take is in ``drained``.
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

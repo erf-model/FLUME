@@ -3,7 +3,8 @@
 ## Purpose
 
 Check the storm-drain inlets of `flume.drains.*`, which send water out of
-the model, under their two capacity laws: `weir_orifice`, grates in a sag
+the model (or, with `flume.drains.<name>.node`, into a node of the drainage
+network: `Tests/Sewer`), under their two capacity laws: `weir_orifice`, grates in a sag
 that take the smaller of the weir and the orifice capacity at the depth of
 their cell, and `approach_flow`, Q = k u A Fr^alpha from the speed u and
 the Froude number of the water of the cell. Inlets are given one by one

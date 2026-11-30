@@ -38,7 +38,7 @@ option(FLUME_WERROR       "Warnings in FLUME's own sources are errors"          
 option(FLUME_WITH_ERF     "Also build ERF (erf_exec) from FLUME_ERF_DIR, on one AMReX" OFF)
 set(FLUME_ERF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Submodules/ERF CACHE PATH
     "ERF source tree: AMReX is taken from its Submodules/AMReX; with FLUME_WITH_ERF it is also built")
-option(FLUME_WITH_SWMM    "Also build EPA SWMM 5.2 from FLUME_SWMM_DIR, for the planned drainage network (flume does not link it yet)" OFF)
+option(FLUME_WITH_SWMM    "Build EPA SWMM 5.2 from FLUME_SWMM_DIR and link it, for the drainage network (flume.sewer.*)" OFF)
 set(FLUME_SWMM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Submodules/SWMM CACHE PATH
     "EPA SWMM source tree (USEPA/Stormwater-Management-Model); used with FLUME_WITH_SWMM")
 

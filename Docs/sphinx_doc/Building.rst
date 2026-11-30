@@ -87,13 +87,14 @@ double precision on the CPU. GPU builds with ERF are not tested there.
 Building EPA SWMM with FLUME
 ----------------------------
 
-FLUME's drainage network is planned as a coupling to EPA SWMM 5.2, the Storm
-Water Management Model of the US Environmental Protection Agency
+FLUME's drainage network (``flume.sewer.*``, :ref:`sec:Sewer`) is a
+coupling to EPA SWMM 5.2, the Storm Water Management Model of the US
+Environmental Protection Agency
 (https://github.com/USEPA/Stormwater-Management-Model). SWMM is public
 domain and provided "as is". FLUME thanks its authors; its use here does
-not imply endorsement by the EPA. The coupling itself
-is not in FLUME yet; ``-DFLUME_WITH_SWMM=ON`` builds the SWMM library and
-its toolkit test only, and ``flume`` does not link it.
+not imply endorsement by the EPA. ``-DFLUME_WITH_SWMM=ON`` builds the SWMM
+library and links it into ``flume``; without it a run that gives
+``flume.sewer.inp_file`` stops.
 
 .. code-block:: bash
 
@@ -112,9 +113,10 @@ state in global variables, so one process holds one network. SWMM keeps
 the folder of its input file in a buffer of 260 characters: give paths to
 ``.inp`` files shorter than that. Its numbers can differ in the last bits
 from EPA's own Windows binaries, which are built with other compiler
-flags. The test is
-``swmm_toolkit`` (:doc:`TestCatalog`, EPA SWMM built with FLUME). With
-``FLUME_ENABLE_TESTS=OFF`` only the library is built.
+flags. The tests are
+``swmm_toolkit`` (:doc:`TestCatalog`, EPA SWMM built with FLUME) and those
+of the network (:doc:`TestCatalog`, Drainage network). With
+``FLUME_ENABLE_TESTS=OFF`` only the library and ``flume`` are built.
 
 The continuous integration builds SWMM and runs its test with gcc, MPI and
 double precision on Linux. Other combinations (Clang, single precision, no
@@ -168,7 +170,9 @@ CMake options
    * - ``FLUME_WITH_SWMM``
      - ``OFF``
      - Also build EPA SWMM 5.2 from ``FLUME_SWMM_DIR`` as the static library
-       ``flume_swmm``, and its test. See `Building EPA SWMM with FLUME`_.
+       ``flume_swmm``, link it into ``flume`` for the drainage network
+       (``flume.sewer.*``), and register its tests. See `Building EPA SWMM
+       with FLUME`_.
    * - ``FLUME_SWMM_DIR``
      - ``Submodules/SWMM``
      - SWMM source tree. With ``FLUME_WITH_SWMM``, a folder without

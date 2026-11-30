@@ -333,6 +333,8 @@ Drains::Drains (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxA
                        << d.file << " in " << (cells.size() - first) << " cell(s), " << shared
                        << " with more than one inlet: " << text.str() << "\n";
     }
+    m_cells.reserve(cells.size());
+    for (const InletCell& c : cells) { m_cells.push_back({c.cell, c.group}); }
     // The rates of each inlet cell: those of one inlet times the number.
     // They are binned by the box that holds the cell, and each box of this
     // rank is filled in one pass.

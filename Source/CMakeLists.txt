@@ -51,6 +51,13 @@ add_library(flume_lib STATIC
 target_include_directories(flume_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(flume_lib PUBLIC AMReX::amrex)
 
+# The drainage network (FLUME_Sewer), with SWMM only.
+if(FLUME_WITH_SWMM)
+    target_sources(flume_lib PRIVATE FLUME_Sewer.cpp)
+    target_compile_definitions(flume_lib PUBLIC FLUME_WITH_SWMM)
+    target_link_libraries(flume_lib PUBLIC FLUME::swmm)
+endif()
+
 add_executable(flume main.cpp)
 target_link_libraries(flume PRIVATE flume_lib)
 
