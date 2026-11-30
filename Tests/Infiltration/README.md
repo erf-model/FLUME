@@ -19,6 +19,7 @@ file. The models are in `Docs/sphinx_doc/theory/SourceTerms.rst`
 | File | What it is |
 | --- | --- |
 | `check_infiltration.py` | Reads every plotfile of a run and checks it: Green-Ampt against the closed forms solved by bisection (`--green-ampt`), the curve-number loss (`--curve-number`, with `--cn-map`), the water balance of a closed domain (`--balance`), and a film that infiltrates in one step (`--cap`); `--impervious` and `--impervious-zero` check that the cells a raster marks lose nothing; `--ledger-eps` checks each cell's depth plus infiltrated depth against the water it got, and `--steady-tol` keeps the bound from growing with the steps. |
+| `Tests/compare_plotfiles.py` | Shared: with `--cells`, compares two runs cell by cell whatever their boxes (`infiltration_green_ampt_balance_boxes`). |
 | `make_infiltration_grids.py` | Writes the `.asc` files below; running it again writes them byte for byte. |
 | `inputs_ponded` | 8 x 8 cells of 40 m in 4 boxes, closed and flat; 0.5 m of still water on silt loam, to 6 h. |
 | `inputs_rain_green_ampt` | 8 x 8 cells of 10 m, closed, flat and dry; 36 mm/h on sandy loam, to 2 h. |
@@ -110,6 +111,7 @@ python3 <repo>/Tests/Infiltration/check_infiltration.py bal --balance \
 | `infiltration_curve_number_many_steps` | CN 75 on 2 cm cells, 279217 steps; largest difference 1.4e-17 m (4.5e-9 m in single precision, 1.2e-5 m without the compensated rain total) |
 | `infiltration_curve_number_map` | every cell its own loss, buildings and CN 100 none; largest difference 3.5e-18 m |
 | `infiltration_green_ampt_balance` | 18.04 m infiltrated and 10.76 m on the surface (sums over the cells) of 28.8 m of rain; difference 5.7e-14 |
+| `infiltration_green_ampt_balance_boxes` | the same run in boxes of 8 and tiles of 4 on 2 ranks: every value of every cell identical |
 | `infiltration_green_ampt_cap`, `_cap_moving` | 1 mm infiltrated exactly, no water or discharge left |
 | `infiltration_green_ampt_burst` | every cell emptied in the first step stays at 0 in the second; without the fix to the rain carry, about 400 of the 1600 cells go below 0 |
 
@@ -124,6 +126,7 @@ checks use (`InfiltrationTests.cmake`, `Docs/sphinx_doc/Verification.rst`).
 `infiltration_green_ampt_rain`, `infiltration_curve_number_rain`,
 `infiltration_curve_number_ia_ratio`, `infiltration_curve_number_many_steps`,
 `infiltration_curve_number_map`, `infiltration_green_ampt_balance`,
+`infiltration_green_ampt_balance_boxes`,
 `infiltration_green_ampt_cap`, `infiltration_green_ampt_cap_moving`,
 `infiltration_green_ampt_burst`, and the `abort_infiltration_*` tests.
 They run on 1 to 4 ranks.

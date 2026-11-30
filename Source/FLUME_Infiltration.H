@@ -28,10 +28,11 @@ namespace flume {
  * above. The water that leaves takes its share of the discharge with it:
  * the velocity does not change, and a cell left at or below the dry depth
  * holds no discharge. The depth each cell has lost since the start of the run
- * is kept and written to the plotfiles as `infiltrated_depth`, so that the
- * water of the run balances: the water on the surface plus the infiltrated
- * water is the initial water plus the rain, less what leaves through the
- * sides.
+ * is kept and written to the plotfiles as `infiltrated_depth`. Its volume is
+ * the `infiltrated` column of the water balance (FLUME_WaterBalance.H), one
+ * of the terms that close it with the columns of the other sources (rain,
+ * canopy interception, inflows, inlets, pumps, culverts, weirs, bridges,
+ * evaporation) and the water through the boundary segments.
  *
  * The soil parameters are per-cell fields, filled from one value or from an
  * ESRI ASCII grid (each cell takes the raster cell that holds its centre).

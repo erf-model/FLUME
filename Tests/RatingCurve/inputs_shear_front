@@ -1,0 +1,29 @@
+# A dry-bed dam break towards a curve that is nearly closed: 50 x 4 cells of
+# 1 m by 10 m, periodic in y, a flat bed without friction, a wall at xlo, the
+# curve curve_shut.txt over the whole of xhi. Water 1 m deep fills x < 25 m
+# and moves along the side only (flume.init.velocity, set by the tests); the
+# front reaches the curve near t = 4 s as a thin layer under the level the
+# law holds, where the flux of the solver can point in (close_segment).
+# flume.max_dt binds, so the step does not depend on the velocity along the
+# side. The state does not vary along y.
+flume.n_cell        = 50 4
+flume.prob_hi       = 50.0 40.0
+flume.periodic      = 0 1
+flume.max_grid_size = 16
+flume.plot_file     = front
+flume.plot_int      = 500
+flume.log_int       = 1
+flume.max_dt        = 0.004
+flume.stop_time     = 10.0
+flume.order         = 2
+
+flume.bed.elevation = 0.0
+
+flume.init.surface_elevation     = 1.0
+flume.init.dam_position          = 25.0
+flume.init.dam_surface_elevation = 0.0
+
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = rating_curve
+flume.bc.out.file = curve_shut.txt

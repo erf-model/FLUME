@@ -238,6 +238,88 @@ foreach(o 1 2)
         CHECK ${check_rc} sect --segment out --mode closed --min-speed 0.5 --rtol-out 1e-4)
 endforeach()
 
+# --- Still water at the first elevation of the curve --------------------------
+# The basin of inputs_pool with its surface at 0.5 m, the first elevation of
+# curve_pool.txt, which passes nothing there. rating_ghost keeps the depth of
+# water at rest as it is, so in this basin the law sees the level at 0.5 m to
+# the last bit and the segment is a wall: out_out stays exactly 0 on every
+# step (--tol-eps 0). The water moves at round-off only (below 1e-15 m/s on
+# the sloping bed), so the speed is not checked (--min-speed -1). Proven at
+# order 2: a rest depth taken from the square of half the invariant
+# (c_rest^2 / g, about one rounding off h) lets water out on 451 of 519
+# steps. Here at order 1 that depth rounds back to h and nothing leaves
+# either way, so the test runs at order 2 only. Exact closure holds for this
+# surface, not for every one: at 0.3 m or 0.7 m, or on a bed that falls
+# towards the segment, the round-off motion lifts a boundary level one
+# rounding above the first elevation, and about 1e-16 of the stored volume
+# leaves.
+flume_add_regtest(rating_curve_still_at_first_elevation NPROCS 2
+    INPUTS ${rc_dir}/inputs_pool
+    ARGS flume.bc.out.file=${rc_dir}/curve_pool.txt flume.init.surface_elevation=0.5
+         flume.stop_time=60 flume.log_int=1
+    CHECK ${check_rc} pool --segment out --mode closed --tol-eps 0 --min-speed -1)
+
+# --- The velocity along the side ----------------------------------------------
+# Each pair of runs differs only in the velocity along y of its initial state,
+# 1 m/s more in the second (Tests/RatingCurve/check_shift.py). The domains are
+# periodic in y, the beds flat and without friction and flume.max_dt sets the
+# step, so the depth and the discharge along x of the two runs agree to the
+# last bit and the discharge along y differs by 1 m/s times the depth.
+#
+# inputs_shear: the shear layer of a dam that changes only that velocity (1 to
+# 0 m/s in the second run, 0 to -1 m/s in the first) leaves through
+# curve_shear.txt. The ghost cells carry the velocity of the boundary cells
+# along the side (h_g u_t), so the minmod slope of the boundary cells is that
+# of the first run; ghost cells without it (0) give them a slope where the
+# velocity falls towards the side, and a discharge along y 4e-2 off. Order 2
+# only: at order 1 the faces take that velocity from upwind, the cells.
+flume_add_regtest(rating_curve_shear_reference NPROCS 2
+    INPUTS ${rc_dir}/inputs_shear
+    ARGS flume.bc.out.file=${rc_dir}/curve_shear.txt
+         flume.init.velocity=0.5\ 0.0 flume.init.dam_velocity=0.5\ -1.0
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_balance.py --expect-columns stored out_out)
+flume_add_regtest(rating_curve_shear NPROCS 2
+    INPUTS ${rc_dir}/inputs_shear
+    ARGS flume.bc.out.file=${rc_dir}/curve_shear.txt
+         flume.init.velocity=0.5\ 1.0 flume.init.dam_velocity=0.5\ 0.0
+    CHECK ${Python3_EXECUTABLE} ${rc_dir}/check_shift.py shear
+          ${FLUME_TEST_RUN_DIR}/rating_curve_shear_reference --shift 1.0 --dry 1e-6)
+if(TEST rating_curve_shear_reference AND TEST rating_curve_shear)
+    set_tests_properties(rating_curve_shear_reference PROPERTIES FIXTURES_SETUP rating_curve_shear)
+    set_tests_properties(rating_curve_shear PROPERTIES FIXTURES_REQUIRED rating_curve_shear)
+endif()
+# inputs_shear_front: a dry-bed dam break, at rest in the first run and moving
+# along y at 1 m/s in the second, reaches the nearly closed curve_shut.txt
+# as a thin layer, where the flux of the solver points in. close_segment sets
+# that mass flux and the flux of momentum along the side it carries to zero;
+# keeping the second gives the boundary cell a discharge along y 70 (order 2)
+# and 0.34 (order 1) off. The cells the front wets hold no discharge at or
+# below the dry depth D = 1e-6 m in either run; each of the N = 25 cells the
+# front crosses loses up to V D more in the second run, carried on to the
+# boundary cell, so the shift holds to N V D = 2.5e-5 (2e-5 measured), not
+# to round-off: --rtol 1e-4. The front arrives faster than its waves, and
+# the faces pass the flux of the cells until the bore forms: at order 2, 5e-4
+# of the stored volume leaves, more than the law gives. The first runs check
+# their water balance.
+foreach(o 1 2)
+    flume_add_regtest(rating_curve_front_reference_order${o} NPROCS 2
+        INPUTS ${rc_dir}/inputs_shear_front
+        ARGS flume.bc.out.file=${rc_dir}/curve_shut.txt flume.init.velocity=0.0\ 0.0 flume.order=${o}
+        CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_balance.py --expect-columns stored out_out)
+    flume_add_regtest(rating_curve_front_order${o} NPROCS 2
+        INPUTS ${rc_dir}/inputs_shear_front
+        ARGS flume.bc.out.file=${rc_dir}/curve_shut.txt flume.init.velocity=0.0\ 1.0 flume.order=${o}
+        CHECK ${Python3_EXECUTABLE} ${rc_dir}/check_shift.py front
+              ${FLUME_TEST_RUN_DIR}/rating_curve_front_reference_order${o} --shift 1.0 --dry 1e-6
+              --rtol 1e-4)
+    if(TEST rating_curve_front_reference_order${o} AND TEST rating_curve_front_order${o})
+        set_tests_properties(rating_curve_front_reference_order${o} PROPERTIES
+                             FIXTURES_SETUP rating_curve_front_order${o})
+        set_tests_properties(rating_curve_front_order${o} PROPERTIES
+                             FIXTURES_REQUIRED rating_curve_front_order${o})
+    endif()
+endforeach()
+
 # --- A share that falls as the level rises ------------------------------------
 # curve_step.txt is nearly level from 0.3 m to 1 m, where the wet section of
 # inputs_section grows eightfold: the face of the lane with its bed at 0.1 m

@@ -23,6 +23,7 @@ run with a message naming ERF's key. The coupling is described in
 | `check_coupled.py` | Checks that each flood plotfile `floodNNNNN` holds FLUME step N at time 0.25 N exactly; with `--reference`, that the plotfiles and logs are those of the other run; with `--column-mean`, that the flood fields of ERF's plotfile are the means of FLUME's cells over each column; with `--restart`, that ERF continued from its checkpoint gives them again; with `--substeps`, that FLUME landed on the end of every ERF step after more FLUME steps than ERF steps (also with `--reference` and `--restart`); with `--restart-balance-rtol r`, for a restart on another number of ranks, that `water_balance.txt` after the restart has the same steps and times as the other run's and each value within r of its column's largest magnitude, the residual within r of the largest volume (the plotfiles and gauge files still byte for byte); with `--restart-ranks n`, that the restart's output reports n MPI processes. |
 | `check_start_without_flood.py` | For ERF's restart, with the flood on, from a checkpoint written with `erf.flood.enable = false`: runs the restart and checks that ERF reports a checkpoint without flood state, that FLUME writes its summary at ERF's last step, that the water balance and gauge files start at ERF's time of the checkpoint (step 0) and the balance closes, and that in each flood plotfile the cells wet at the start (a flat surface above the bed) arrived at that time exactly, and no other cell earlier. |
 | `retitle_checkpoint.py` | Copies an ERF checkpoint with another title line in its `Header`, for `abort_erf_flume_checkpoint_title`. |
+| `blank_line_checkpoint.py` | Copies an ERF checkpoint with a blank line after the second line of its `Header`, for `abort_erf_flume_checkpoint_step`. |
 | `ERFTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` with `FLUME_WITH_ERF=ON`. |
 
 ## Why the two runs agree to the last bit
@@ -88,8 +89,10 @@ python3 <repo>/Tests/ERF/check_coupled.py flood --dt 0.25 --reference <stand-alo
 `erf_flume_plane_substeps_restart`, `erf_flume_plane_ranks_restart` (restart on 3)
 and `erf_flume_start_without_flood` (4 ranks each);
 `erf_flume_plane_step_lengths` (a check of the runs of others, no run of its
-own); `erf_flume_retitle_checkpoint` (no run, the copy of the checkpoint); and
-the `abort_erf_flume_host_*` and `abort_erf_flume_checkpoint_title` tests (1 rank). Logs
+own); `erf_flume_retitle_checkpoint` and `erf_flume_blank_line_checkpoint`
+(no run, the copies of the checkpoint); and the `abort_erf_flume_host_*`,
+`abort_erf_flume_checkpoint_title` and `abort_erf_flume_checkpoint_step`
+tests (1 rank). Logs
 (`water_balance.txt`) are compared byte for byte only between runs on the
 same boxes and ranks: their sums differ in the last digits with the boxes,
 and with the ranks (`erf_flume_plane_ranks_restart`). See

@@ -431,8 +431,8 @@ Normal depth and rating curve
 -----------------------------
 
 Decks in ``Tests/RatingCurve``, checked by ``check_rating.py`` against
-closed forms (:doc:`Verification`), by ``check_stage.py`` and by
-``check_balance.py``.
+closed forms (:doc:`Verification`), by ``check_stage.py``, by
+``check_balance.py`` and by ``check_shift.py``.
 
 .. list-table::
    :header-rows: 1
@@ -472,6 +472,20 @@ closed forms (:doc:`Verification`), by ``check_stage.py`` and by
    * - ``rating_curve_nearly_closed_order1``, ``_order2``
      - Water that runs towards a curve that passes 1 l/s: the segment
        column, written every step, never falls.
+   * - ``rating_curve_still_at_first_elevation``
+     - Still water with its surface at the first elevation of the curve,
+       0.5 m, second order: the segment column stays exactly 0 on every
+       step. At other surfaces round-off motion lets about 1e-16 of the
+       stored volume out.
+   * - ``rating_curve_shear_reference``, ``rating_curve_shear``;
+       ``rating_curve_front_reference_order1``, ``_order2``,
+       ``rating_curve_front_order1``, ``_order2``
+     - Pairs of runs, periodic across, that differ only in a velocity of
+       1 m/s along the side: a shear layer that leaves through a curve,
+       and a dry-bed dam break that reaches a nearly closed curve. The
+       depth and the discharge normal to the side agree to the last bit
+       and the discharge along the side differs by 1 m/s times the depth
+       (to 4096 epsilons; to 10\ :sup:`-4` with the wet and dry front).
    * - ``rating_curve_falling_share``
      - A curve under which the discharge of a face falls as the level
        rises: the note at the start of the run.
@@ -592,7 +606,8 @@ Infiltration
 
 Decks in ``Tests/Infiltration``, checked by ``check_infiltration.py``, which
 computes the closed forms independently of the solver (bisection for the
-Green-Ampt equation).
+Green-Ampt equation), and by ``Tests/compare_plotfiles.py`` for the run
+on smaller boxes.
 
 .. list-table::
    :header-rows: 1
@@ -621,6 +636,10 @@ Green-Ampt equation).
      - A sloped, walled domain, second order, hyetograph, conductivity map
        and buildings: surface water plus infiltrated water equals the rain,
        to round-off.
+   * - ``infiltration_green_ampt_balance_boxes``
+     - The same run on 2 ranks in boxes of 8 and tiles of 4: every value
+       of every cell, ``infiltrated_depth`` included, is that of the run on
+       9 boxes.
    * - ``infiltration_green_ampt_cap``, ``_cap_moving``
      - A 1 mm film on a soil that could take 28 m in a step: the cell loses
        exactly its water and holds no discharge.
@@ -1525,6 +1544,13 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        ERF skips its title line, so a copy of that ``chk00037`` with
        another title (``erf_flume_retitle_checkpoint``) restarts in ERF,
        and FLUME stops with the message that names the header.
+   * - ``abort_erf_flume_checkpoint_step``
+     - ERF reads the component counts of its ``Header`` with ``>>``, which
+       skips blank lines. A copy of the ``chk00037`` of
+       ``erf_flume_plane_substeps_restart``, which holds the flood state,
+       with a blank line after the second line (``erf_flume_blank_line_checkpoint``) restarts in ERF
+       at step 37, while FLUME reads another number as the step: FLUME stops
+       with the message that names both steps.
    * - ``erf_flume_plane_stop_time``
      - ERF ends on ``stop_time = 52.2`` after 174 steps of 0.3 s, which sum
        to 1.4 :math:`\times` 10\ :sup:`-13` s less, with ``flume.max_dt``

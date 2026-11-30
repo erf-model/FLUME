@@ -17,7 +17,9 @@ or milder than the bed gives the drawdown and the backwater curve of
 gradually varied flow; that a `rating_curve` segment over a section with a
 cross slope passes the discharge of the curve and shares it among its faces
 by depth; that a basin draining through a curve follows the closed form in
-time; that water below the first elevation of a curve stays at rest; that
+time; that water below the first elevation of a curve stays at rest, and
+still water at that elevation lets nothing out; that the velocity along the
+side leaves with the water and does not enter where no water does; that
 the state outside bounds the time step; that no water enters while a front
 arrives at a dry segment; that the run stops when the water
 rises above the last elevation of the curve; that a restart continues the
@@ -33,17 +35,21 @@ inputs in `Docs/sphinx_doc/Inputs.rst` (Boundaries) and the numbers in
 | --- | --- |
 | `check_restart_balance.py` | For a restart with another segment type: checks the columns of its water balance and that segment columns never fall, and joins the log to that of the first run so that the balance check of every test covers the whole run. |
 | `check_rating.py` | Reads the last plotfile and `water_balance.txt` of a run and compares them with a closed form: uniform flow (`--mode uniform`), the profile of gradually varied flow (`profile`), a basin that drains through a curve (`pool`) or a side that passes nothing (`closed`). Its docstring gives each formula. It imports `Tests/check_dam_break.py` and `Tests/Stage/check_stage.py`. |
+| `check_shift.py` | Compares two runs that differ only in the velocity along y of their initial state: the depth and the discharge along x must agree to the last bit and the discharge along y must differ by that velocity times the depth. It imports `Tests/check_dam_break.py`. |
 | `inputs_channel` | 200 x 2 cells over 200 x 2 m, periodic across, a bed that falls by 1 mm per metre, Manning 0.03, uniform flow of 1 m2/s at the start (depth 0.96888616 m), a `discharge` segment `in` on xlo and a `normal_depth` segment `out` of slope 0.001 on xhi, second order, to 600 s. |
 | `inputs_channel_dry` | The same channel from a dry bed, to 1200 s. |
 | `inputs_lanes` | Two lanes of 1 m between walls, Manning 0.03 in one and 0.06 in the other (`manning_lanes.asc`), 1 m2/s and 0.5 m2/s in, one `normal_depth` segment over both. |
 | `inputs_section` | 100 x 2 cells of 1 m, a bed that rises by 0.2 m per metre across the channel and is level along it, a surface at 1 m (depths 0.9 m and 0.7 m), 1 m/s along the channel, two `discharge` segments in and a `rating_curve` segment `out` on xhi. |
 | `inputs_pool` | 20 x 20 cells over 20 x 20 m in boxes of 8, a bed that rises by 5 cm per metre along the side, still water at 1 m, a `rating_curve` segment `out` on xhi, to 600 s. |
 | `inputs_pool_outflow`, `inputs_channel_curve` | The basin with an `outflow` segment and the channel with a `rating_curve` segment (`curve_channel.txt`), for the restarts with another type. |
+| `inputs_shear` | 40 x 4 cells of 1 m, periodic in y, flat and without friction, 1 m of water towards a `rating_curve` segment on xhi, a dam at 30 m that changes only the velocity along y (the velocities, 0.5 m/s along x and the ones along y, are set by the tests), `flume.max_dt = 0.02`, to 30 s. |
+| `inputs_shear_front` | 50 x 4 cells of 1 m by 10 m, periodic in y, flat and without friction, a dry-bed dam break from 1 m at 25 m towards `curve_shut.txt` on xhi (the velocity along y is set by the tests), `flume.max_dt = 0.004`, to 10 s. |
 | `inputs_fall` | 200 x 2 cells of 1 m by 4 m, 1 m of still water, a `rating_curve` segment on xlo, one step. |
 | `inputs_friction_map` | 8 x 8 cells, a `normal_depth` segment on xlo from 0 to 5 m, five steps. |
 | `inflow_2.txt`, `inflow_1.txt`, `inflow_05.txt`, `inflow_09.txt`, `inflow_07.txt`, `inflow_12.txt` | Hydrographs of one line: 2, 1, 0.5, 0.9, 0.7 and 1.2 m3/s. |
 | `curve_section.txt` | 0 m3/s at 0.2 m, 1.6 m3/s at 1 m, 6 m3/s at 2 m. |
 | `curve_pool.txt` | 0 m3/s at 0.5 m, 0.02 at 0.6 m, 0.2 at 0.8 m, 0.5 at 1.2 m. |
+| `curve_shear.txt` | 0 m3/s at 0 m, 2 m3/s at 1 m, 6 m3/s at 2 m: the discharge of `inputs_shear` at its depth. |
 | `curve_flat.txt` | 0 m3/s at 0.5 m, 4 m3/s at 1.5 m; for the abort tests. |
 | `curve_fall.txt` | 0 m3/s at 0 m, 1000 m3/s at 2 m: more than the critical flow, so the water falls freely. |
 | `curve_high.txt` | 0 m3/s at 2 m, 5 m3/s at 3 m: the first elevation is above the water. |
@@ -105,6 +111,8 @@ the pool volume is relative to the volume that leaves in the run.
 | Still water below the curve, 200 steps: volume out | within 3e-16 m3 | the same |
 | Flow at 1 m/s towards a curve that starts above it, 20 s: volume out over volume stored | below 1e-19 | below 1e-19 |
 | The same towards a curve of 1 l/s at 3 m, 20 s: volume out over volume stored; steps on which `out_out` falls | 3.9e-5; 0 of 309 | 4.4e-5; 0 of 309 |
+| Still water at the first elevation, 519 steps: volume out | not run | 0 exactly |
+| Velocity along the side shifted by 1 m/s: discharge along y against the shift | not run (shear); 1.6e-5 (front) | 2.3e-15 (shear); 1.8e-5 (front) |
 | First step with a free fall on xlo | 0.10642514280235015 s | not run |
 
 The restart tests give every plotfile of the pool run and of the channel
@@ -138,6 +146,9 @@ tolerance.
 | `rating_curve_rest_order{1,2}` | Still water below the first elevation over a rough bed stays at rest. |
 | `rating_curve_closed_order{1,2}` | Water that runs at 1 m/s towards a segment whose curve starts above it meets a wall: `out_out` stays at 0. |
 | `rating_curve_nearly_closed_order{1,2}` | The same water under a curve that passes 1 l/s at 3 m: `out_out`, written every step, never falls, and less than 1e-4 of the stored volume leaves. |
+| `rating_curve_still_at_first_elevation` | Still water at the first elevation of `curve_pool.txt` (0.5 m), order 2: `out_out` stays exactly 0 on every step. Exact for this surface; at others round-off lets about 1e-16 of the volume out. |
+| `rating_curve_shear_reference`, `rating_curve_shear` | A shear layer leaves through the curve: `check_shift.py` against the run with 1 m/s less along y, to 4096 epsilons. |
+| `rating_curve_front_reference_order{1,2}`, `rating_curve_front_order{1,2}` | A dry-bed dam break reaches a nearly closed curve: `check_shift.py` to 1e-4 (cells at or below the dry depth hold no discharge). The first runs check their water balance. |
 | `rating_curve_falling_share` | A curve under which the discharge of a face falls as the level rises: the note at the start, with its range of levels; the section tests print none. |
 | `rating_curve_step` | The state outside a free fall bounds the first step. |
 | `abort_rating_curve_above_top`, `_critical` | The run stops when the level at which the curve is read rises above the last elevation: the level it holds, or the critical level of a free fall. |
