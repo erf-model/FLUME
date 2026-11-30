@@ -44,12 +44,13 @@ all_digits (double v)
     return s.str();
 }
 
-//! Parse the index on the I/O rank. Returns the message of the first failed
-//! check, or an empty string.
+//! Parse an index of grids on the I/O rank: lines of a time and `n_grid`
+//! paths. Returns the message of the first failed check, or an empty string.
 std::string
-parse_index (const std::string& path, std::vector<double>& time, std::vector<std::string>& grid)
+parse_index (const std::string& key, const std::string& path, const std::string& layout,
+             int n_grid, std::vector<double>& time, std::vector<std::string>& grid)
 {
-    const std::string w = "flume.rain.file (" + path + ")";
+    const std::string w = key + " (" + path + ")";
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
         std::string msg = w + ": the file cannot be opened";
@@ -63,6 +64,7 @@ parse_index (const std::string& path, std::vector<double>& time, std::vector<std
     std::ifstream f(path);
     if (!f.good()) { return w + ": the file cannot be opened"; }
     const std::filesystem::path dir = std::filesystem::path(path).parent_path();
+    const auto n_item = static_cast<std::size_t>(1 + n_grid);
     std::string line;
     int line_no = 0;
     while (std::getline(f, line)) {
@@ -75,9 +77,9 @@ parse_index (const std::string& path, std::vector<double>& time, std::vector<std
         std::string t;
         while (in >> t) { tok.push_back(t); }
         if (tok.empty()) { continue; }
-        if (tok.size() != 2) {
-            return where + ": a line holds a time in s and the path of an ESRI ASCII grid of the"
-                   " rain rate in mm/h; it holds " + std::to_string(tok.size()) + " item(s)";
+        if (tok.size() != n_item) {
+            return where + ": a line holds " + layout + "; it holds " + std::to_string(tok.size())
+                   + " item(s)";
         }
         double tv = 0.0;
         if (!to_double(tok[0], tv)) {
@@ -87,14 +89,15 @@ parse_index (const std::string& path, std::vector<double>& time, std::vector<std
             return where + ": the time must be above the time of the entry before ("
                    + all_digits(time.back()) + " s); it is " + all_digits(tv);
         }
-        const std::filesystem::path g(tok[1]);
         time.push_back(tv);
-        grid.push_back(g.is_relative() ? (dir / g).string() : g.string());
+        for (std::size_t c = 1; c < n_item; ++c) {
+            const std::filesystem::path g(tok[c]);
+            grid.push_back(g.is_relative() ? (dir / g).string() : g.string());
+        }
     }
     if (f.bad()) { return w + ": the file cannot be read"; }
     if (time.empty()) {
-        return w + ": the file holds no entry: it needs at least one line with a time in s and"
-               " the path of an ESRI ASCII grid of the rain rate in mm/h";
+        return w + ": the file holds no entry: it needs at least one line with " + layout;
     }
     return {};
 }
@@ -187,15 +190,24 @@ entry_weights (const std::vector<double>& time, RainInterpolation mode, double t
     return w;
 }
 
-void
-read_rain_index (const std::string& path, std::vector<double>& time,
-                 std::vector<std::string>& grid)
+std::pair<int, int>
+entry_span (const std::vector<double>& time, RainInterpolation mode, double t0, double t1)
 {
+    return entry_range(time, mode, t0, t1);
+}
+
+void
+read_grid_index (const std::string& key, const std::string& path, const std::string& layout,
+                 int n_grid, std::vector<double>& time, std::vector<std::string>& grid)
+{
+    AMREX_ALWAYS_ASSERT(n_grid >= 1);
     const int io = amrex::ParallelDescriptor::IOProcessorNumber();
     time.clear();
     grid.clear();
     std::string error;
-    if (amrex::ParallelDescriptor::IOProcessor()) { error = parse_index(path, time, grid); }
+    if (amrex::ParallelDescriptor::IOProcessor()) {
+        error = parse_index(key, path, layout, n_grid, time, grid);
+    }
     bcast_string(error, io);
     if (!error.empty()) { amrex::Abort(error); }
     long long n = static_cast<long long>(time.size());
@@ -210,7 +222,16 @@ read_rain_index (const std::string& path, std::vector<double>& time,
     std::istringstream in(joined);
     std::string g;
     while (std::getline(in, g)) { grid.push_back(g); }
-    AMREX_ALWAYS_ASSERT(static_cast<long long>(grid.size()) == n);
+    AMREX_ALWAYS_ASSERT(static_cast<long long>(grid.size()) == n * n_grid);
+}
+
+void
+read_rain_index (const std::string& path, std::vector<double>& time,
+                 std::vector<std::string>& grid)
+{
+    read_grid_index("flume.rain.file", path,
+                    "a time in s and the path of an ESRI ASCII grid of the rain rate in mm/h", 1,
+                    time, grid);
 }
 
 GriddedRain::GriddedRain (const std::string& index, RainInterpolation mode,

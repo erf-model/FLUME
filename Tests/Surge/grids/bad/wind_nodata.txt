@@ -1,0 +1,2 @@
+# A NODATA value in the wind in y
+0 ../ok_wind.asc wind_nodata.asc

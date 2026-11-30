@@ -1,0 +1,2 @@
+# W_x = 12, no W_y; time (s), grid of W_x, grid of W_y (m/s)
+0.0 wind_along_x_0_x.asc wind_along_x_0_y.asc

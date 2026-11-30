@@ -255,6 +255,54 @@ Rules:
   grid only the current step uses is read and freed at once. A grid of no
   rain is not read again. The files must not change during the run.
 
+.. _sec:SurgeGrids:
+
+Wind and pressure grid index files
+----------------------------------
+
+``flume.surge.wind_grids`` holds lines of a time in s and the paths of two
+ESRI ASCII grids, of the wind in x and of the wind in y in m/s, at 10 m
+above the water. ``flume.surge.pressure_grids`` holds lines of a time in s
+and the path of one grid of the air pressure at the surface in Pa:
+
+.. code-block:: text
+
+   # time (s)  wind in x (m/s)   wind in y (m/s)
+   0      u10_0000.asc  v10_0000.asc
+   3600   u10_3600.asc  v10_3600.asc   # one hour later
+
+.. code-block:: text
+
+   # time (s)  air pressure (Pa)
+   0      msl_0000.asc
+   3600   msl_3600.asc
+
+Rules:
+
+* Comments, blank lines, the times and relative paths are as in a gridded
+  rain index (:ref:`sec:RainIndexFiles`). Each line of a wind index holds
+  exactly three items and each line of a pressure index exactly two.
+* Each grid has its own cells, and the two grids of a wind entry need not
+  share them. The values are mapped to the solver's cells by bilinear
+  interpolation between the centres of the grid's cells; within half a
+  grid cell of the grid's edge the edge cells hold. Each grid must hold the
+  whole domain, and a cell must not read a ``NODATA_value``.
+* A grid is kept over the cells the domain reads and one more on each
+  side. Every value kept must be finite: a wind from -200 to 200 m/s in x
+  and in y, or a pressure from 80000 to 110000 Pa (a grid in hPa stops the
+  run), also in the extra ring of cells. Every grid is read and checked at
+  start-up; a failed check names the key, the index file, the entry, the
+  time and the grid, and for a value out of range the grid cell.
+* Before the first time the first entry holds, and after the last time the
+  last one. ``flume.surge.interpolation`` (default ``linear``) holds each
+  entry to the next or runs linearly between them: the wind stress and the
+  pressure head of each cell run in time, not the wind.
+* During the run an entry is read again when a step needs it, and the
+  entries a later step can use are kept, as for gridded rain. An entry of
+  no wind is not read again. The files must not change during the run.
+* The run prints the number of entries, the interpolation and the largest
+  wind speed, or the lowest and highest pressure, of any cell at any entry.
+
 .. _sec:Precision:
 
 Single precision and large coordinates

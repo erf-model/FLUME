@@ -802,6 +802,44 @@ independently of the solver.
        other ranks and boxes.
    * - ``surge_restart_order2_reference``, ``_np2_np3``
      - The same at second order.
+   * - ``surge_grid_rest_bowl_order1``, ``_order2``
+     - Still water with a shore under a low over the centre from a
+       pressure grid, :math:`p = p_0 + \rho_w g k r^2`: the curved surface
+       stays at rest to round-off.
+   * - ``surge_grid_rest_plane_order1``, ``_order2``
+     - The gradient of ``surge_rest_order1`` as a grid of 10 m cells offset
+       from the solver's: bilinear interpolation gives the plane, at rest.
+   * - ``surge_grid_rest_drift_step``, ``_linear``
+     - The same plane under a pressure that rises and falls in time, the
+       same in every cell: still at rest, held and linear.
+   * - ``surge_grid_swing_step``, ``_linear`` (with
+       ``surge_grid_swing_table_step``, ``_linear``)
+     - A plane of pressure whose gradient swings in time, as grids and as
+       a table: the water sloshes between the walls, and the grids give the
+       plotfile of the table to 1e-12, on other ranks.
+   * - ``surge_grid_both_order1``, ``_order2``
+     - Both grids: a wind along x and a pressure that tilts the surface in
+       y, walls in y. Each row holds the friction balance of the wind in its
+       own depth, to 1e-11.
+   * - ``surge_grid_dry``
+     - A dry bed under pressure and wind grids: nothing moves.
+   * - ``surge_grid_shear_x_order1``, ``_order2``, ``_y_order1``,
+       ``_order2``
+     - A wind that varies across a periodic channel, in x and in y, against
+       friction: each row holds the balance of its own stress, to 1e-11.
+   * - ``surge_grid_frames_step``, ``_linear``
+     - Three frames of a wind that varies in y, no friction: each row gains
+       the integral of its stress, to 1e-12, held and linear.
+   * - ``surge_grid_turn_step``, ``_linear``
+     - The wind of ``surge_table_wind_*`` as grids: the closed form of the
+       table.
+   * - ``surge_grid_mixed``
+     - A constant wind with a pressure grid that is the same everywhere:
+       the balance of the wind alone.
+   * - ``surge_grid_restart_reference``, ``_np1``, ``_np2_np3_boxes_8``
+     - A restart under wind and pressure grids that vary in x, y and time
+       gives every plotfile to the last bit, on the same and on other ranks
+       and boxes.
 
 Inflows inside the domain
 -------------------------
@@ -1178,7 +1216,15 @@ Input checks
        or with an unknown name, the drag coefficient missing or without a
        wind, the densities without what they act on, a pressure head that
        the bed elevation does not resolve, and each check of the table
-       reader, on files in ``Tests/Surge/bad``.
+       reader, on files in ``Tests/Surge/bad``. For the grids: each key with
+       the keys it replaces, the drag coefficient missing, an empty or
+       missing index, an entry with the wrong number of grids, times that do
+       not increase, a missing grid, a wind beyond -200 m/s in y and beyond
+       200 m/s in x, a pressure in hPa (below the range) and one above
+       it, a NODATA value that a cell reads in a pressure and in a wind
+       grid, a grid that
+       does not hold the domain, and a head the bed does not resolve, on
+       files in ``Tests/Surge/grids/bad``.
    * - ``abort_drains_*``
      - Each drain key: names, missing keys, ranges, a location outside the
        domain, an unknown key, a key of a name not listed, two inlets in one
@@ -1217,7 +1263,8 @@ Input checks
        1.5; a weir on the edge of the domain, one midway between two
        grid lines, one that holds no cell face, two weirs on one face, two
        weirs with one cell between them, a building cell on either side, a
-       crest below the bed, weirs with a gradient of the air pressure; an
+       crest below the bed, weirs with a gradient of the air pressure or
+       with air-pressure grids; an
        unknown key, a key of a name not listed and a weir key without
        ``flume.weirs.names``.
    * - ``abort_inflow_source_*``

@@ -1,0 +1,2 @@
+# A wind entry with one grid
+0 ../ok_wind.asc

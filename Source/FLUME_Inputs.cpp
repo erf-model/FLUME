@@ -1744,10 +1744,12 @@ read_inputs (const amrex::Geometry* host_grid)
     }
 
     // surge.wind and surge.pressure_gradient (two finite values each), or
-    // surge.file (a table of both), not a file with either; surge.
-    // interpolation only with the file; surge.drag_coefficient required
-    // with a wind, surge.air_density only with one, surge.water_density
-    // only with any of the three.
+    // surge.file (a table of both), not a file with either; surge.wind_grids
+    // and surge.pressure_grids (indexes of grids) in place of the wind and of
+    // the gradient, not with the file; surge.interpolation only with a table
+    // or an index; surge.drag_coefficient required with a wind,
+    // surge.air_density only with one, surge.water_density only with any of
+    // the five.
     {
         const double wind_max = 200.0;
         const double gradient_max = 100.0;
@@ -1776,8 +1778,32 @@ read_inputs (const amrex::Geometry* host_grid)
             defer("flume.surge.file cannot be used with flume.surge.pressure_gradient: the file"
                   " gives the pressure gradient at every time");
         }
-        in.surge = wind || gradient || file;
-        in.surge_has_wind = wind || file;
+        const bool wind_grids = query_file(pp, "surge.wind_grids", in.surge_wind_grids,
+                                           "an index of grids (a time in s and the paths of two"
+                                           " ESRI ASCII grids of the wind in x and in y in m/s"
+                                           " per line)");
+        const bool pressure_grids = query_file(pp, "surge.pressure_grids", in.surge_pressure_grids,
+                                               "an index of grids (a time in s and the path of an"
+                                               " ESRI ASCII grid of the air pressure in Pa per"
+                                               " line)");
+        if (wind_grids && wind) {
+            defer("flume.surge.wind_grids cannot be used with flume.surge.wind: the grids give the"
+                  " wind in every cell");
+        }
+        if (wind_grids && file) {
+            defer("flume.surge.wind_grids cannot be used with flume.surge.file: the file gives the"
+                  " wind at every time");
+        }
+        if (pressure_grids && gradient) {
+            defer("flume.surge.pressure_grids cannot be used with flume.surge.pressure_gradient:"
+                  " the grids give the pressure in every cell");
+        }
+        if (pressure_grids && file) {
+            defer("flume.surge.pressure_grids cannot be used with flume.surge.file: the file gives"
+                  " the pressure gradient at every time");
+        }
+        in.surge = wind || gradient || file || wind_grids || pressure_grids;
+        in.surge_has_wind = wind || file || wind_grids;
         if (pp.contains("surge.interpolation")) {
             require_count(pp, "surge.interpolation", 1);
             std::string v;
@@ -1789,7 +1815,10 @@ read_inputs (const amrex::Geometry* host_grid)
             } else {
                 amrex::Abort("flume.surge.interpolation must be step or linear; it is " + v);
             }
-            if (!file) { defer("flume.surge.interpolation is read only with flume.surge.file"); }
+            if (!file && !wind_grids && !pressure_grids) {
+                defer("flume.surge.interpolation is read only with flume.surge.file,"
+                      " flume.surge.wind_grids or flume.surge.pressure_grids");
+            }
         }
         const bool drag = query_finite(pp, "surge.drag_coefficient", in.surge_drag_coefficient);
         if (drag && !(in.surge_drag_coefficient > 0.0 && in.surge_drag_coefficient <= 0.1)) {
@@ -1797,12 +1826,13 @@ read_inputs (const amrex::Geometry* host_grid)
                          + all_digits(in.surge_drag_coefficient));
         }
         if (drag && !in.surge_has_wind) {
-            defer("flume.surge.drag_coefficient is read only with flume.surge.wind or"
-                  " flume.surge.file");
+            defer("flume.surge.drag_coefficient is read only with flume.surge.wind,"
+                  " flume.surge.file or flume.surge.wind_grids");
         }
         if (!drag && in.surge_has_wind) {
-            defer("flume.surge.drag_coefficient is required with flume.surge.wind or"
-                  " flume.surge.file: the drag coefficient of the wind on the water (no unit)");
+            defer("flume.surge.drag_coefficient is required with flume.surge.wind,"
+                  " flume.surge.file or flume.surge.wind_grids: the drag coefficient of the wind"
+                  " on the water (no unit)");
         }
         const bool air = query_finite(pp, "surge.air_density", in.surge_air_density);
         if (!(in.surge_air_density > 0.0 && in.surge_air_density <= 10.0)) {
@@ -1810,8 +1840,8 @@ read_inputs (const amrex::Geometry* host_grid)
                          + all_digits(in.surge_air_density));
         }
         if (air && !in.surge_has_wind) {
-            defer("flume.surge.air_density is read only with flume.surge.wind or"
-                  " flume.surge.file");
+            defer("flume.surge.air_density is read only with flume.surge.wind,"
+                  " flume.surge.file or flume.surge.wind_grids");
         }
         const bool water = query_finite(pp, "surge.water_density", in.surge_water_density);
         if (!(in.surge_water_density >= 500.0 && in.surge_water_density <= 2000.0)) {
@@ -1820,7 +1850,8 @@ read_inputs (const amrex::Geometry* host_grid)
         }
         if (water && !in.surge) {
             defer("flume.surge.water_density is read only with flume.surge.wind,"
-                  " flume.surge.pressure_gradient or flume.surge.file");
+                  " flume.surge.pressure_gradient, flume.surge.file, flume.surge.wind_grids or"
+                  " flume.surge.pressure_grids");
         }
     }
 

@@ -539,14 +539,18 @@ has stopped.
 Wind and air pressure
 ---------------------
 
-The model is in :ref:`sec:Surge`. The wind and the pressure gradient are the
-same in every cell: two constants, or one table of both, not a table with a
-constant. Without ``flume.surge.wind``, ``.pressure_gradient`` or ``.file``
-neither acts, and the other keys of this table are then not allowed. A
-checkpoint of a run with a wind (``flume.surge.wind`` or
-``flume.surge.file``) restarts only with one of the two keys, and a
-checkpoint without only without; the values, and the pressure gradient, may
-change at a restart and are not checked.
+The model is in :ref:`sec:Surge`. The wind and the pressure gradient of
+``flume.surge.wind``, ``.pressure_gradient`` and ``.file`` are the same in
+every cell: two constants, or one table of both, not a table with a
+constant. ``flume.surge.wind_grids`` and ``.pressure_grids`` give a wind
+and an air pressure that vary in space, from grids
+(:ref:`sec:SurgeGrids`); each takes the place of the constant or the table
+of its own part, and the other part may come from a constant or from the
+other grids. Without one of these five keys nothing acts, and the other
+keys of this table are then not allowed. A checkpoint of a run with a wind
+(``flume.surge.wind``, ``.file`` or ``.wind_grids``) restarts only with one
+of the three keys, and a checkpoint without only without; the values, the
+grids and the pressure may change at a restart and are not checked.
 
 .. list-table::
    :header-rows: 1
@@ -560,13 +564,15 @@ change at a restart and are not checked.
      - 2 reals
      - none
      - Wind at 10 m above the water in x and in y, m/s, the same at all
-       times. Each finite, from -200 to 200. Not with ``flume.surge.file``.
+       times. Each finite, from -200 to 200. Not with ``flume.surge.file``
+       or ``flume.surge.wind_grids``.
    * - ``flume.surge.pressure_gradient``
      - 2 reals
      - none
      - Gradient of the air pressure at the surface in x and in y, Pa/m (1
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
-       to 100. Not with ``flume.surge.file`` and not with weirs
+       to 100. Not with ``flume.surge.file`` or
+       ``flume.surge.pressure_grids``, and not with weirs
        (``flume.weirs.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
@@ -576,34 +582,55 @@ change at a restart and are not checked.
      - A table of times (s), the wind in x and y (m/s) and the pressure
        gradient in x and y (Pa/m), with the ranges above
        (:ref:`sec:SurgeFiles`). The first line acts before the first time
-       and the last line after the last. Not with ``flume.surge.wind`` or
-       ``flume.surge.pressure_gradient``; needs
-       ``flume.surge.drag_coefficient``. A table that holds a pressure
-       gradient cannot be used with weirs (``flume.weirs.names``).
+       and the last line after the last. Not with ``flume.surge.wind``,
+       ``.pressure_gradient``, ``.wind_grids`` or ``.pressure_grids``;
+       needs ``flume.surge.drag_coefficient``. A table that holds a
+       pressure gradient cannot be used with weirs (``flume.weirs.names``).
+   * - ``flume.surge.wind_grids``
+     - string
+     - none
+     - An index of times (s) and two ESRI ASCII grids each, of the wind in
+       x and in y (m/s) (:ref:`sec:SurgeGrids`). Every value of the part
+       of a grid that is kept is from -200 to 200; each grid holds the domain. Not with
+       ``flume.surge.wind`` or ``flume.surge.file``; needs
+       ``flume.surge.drag_coefficient``.
+   * - ``flume.surge.pressure_grids``
+     - string
+     - none
+     - An index of times (s) and one ESRI ASCII grid each, of the air
+       pressure (Pa, not hPa) (:ref:`sec:SurgeGrids`). Every value of the part of a
+       grid that is kept is from 80000 to 110000; each grid holds the domain. Not with
+       ``flume.surge.pressure_gradient`` or ``flume.surge.file``, and not
+       with weirs (``flume.weirs.names``). The
+       largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
+       to the next must be 100 times the rounding of the largest bed
+       elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.interpolation``
      - string
      - ``linear``
      - ``linear`` or ``step`` (each line held to the next): how the wind
-       stress and the pressure gradient run between the lines. Only with
-       ``flume.surge.file``. The default is not that of
+       stress and the pressure gradient run between the lines, or the
+       stress and the head between the entries of the grids. Only with
+       ``flume.surge.file``, ``.wind_grids`` or ``.pressure_grids``; one
+       value for all of them. The default is not that of
        ``flume.rain.interpolation``.
    * - ``flume.surge.drag_coefficient``
      - real
      - none
      - Drag coefficient :math:`C_d` of the wind on the water, no unit.
-       Required with ``flume.surge.wind`` or ``flume.surge.file`` (also
-       when the wind is zero), and allowed only with one of them. Finite,
+       Required with ``flume.surge.wind``, ``.file`` or ``.wind_grids``
+       (also when the wind is zero), and allowed only with one of them. Finite,
        above 0 and at most 0.1.
    * - ``flume.surge.air_density``
      - real
      - 1.225
      - Density of the air, kg/m\ :sup:`3`. Finite, above 0 and at most 10.
-       Only with ``flume.surge.wind`` or ``flume.surge.file``.
+       Only with ``flume.surge.wind``, ``.file`` or ``.wind_grids``.
    * - ``flume.surge.water_density``
      - real
      - 1000
      - Density of the water, kg/m\ :sup:`3`. Finite, from 500 to 2000. Only
-       with ``flume.surge.wind``, ``.pressure_gradient`` or ``.file``.
+       with one of the five keys above.
 
 Storm-drain inlets
 ------------------

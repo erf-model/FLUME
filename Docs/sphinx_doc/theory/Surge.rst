@@ -7,7 +7,9 @@ A storm raises the sea in two ways: the wind drags the water along, and the
 water rises where the air pressure is low. With a prescribed level at a side
 (:ref:`sec:Stage`) these two give a coastal surge. Both are inputs
 (``flume.surge.*``): the wind and the gradient of the air pressure, the same
-in every cell, constant or from a table in time (:ref:`sec:SurgeFiles`).
+in every cell, constant or from a table in time (:ref:`sec:SurgeFiles`), or
+a wind and an air pressure that vary in space, from grids in time
+(:ref:`sec:SurgeGrids`, :ref:`sec:SurgeFields` below).
 
 .. math::
 
@@ -28,11 +30,13 @@ in every cell, constant or from a table in time (:ref:`sec:SurgeFiles`).
      - Discharge per unit width, :math:`(hu, hv)`.
    * - :math:`\mathbf{W}`
      - m/s
-     - Wind at 10 m above the water (``flume.surge.wind``, or the file).
+     - Wind at 10 m above the water (``flume.surge.wind``, the file or the
+       grids).
    * - :math:`\mathbf{G}`
      - Pa/m
      - Gradient of the air pressure at the surface, :math:`\nabla p_a`
-       (``flume.surge.pressure_gradient``, or the file).
+       (``flume.surge.pressure_gradient``, the file, or the gradient of the
+       pressure :math:`p_a` of the grids).
    * - :math:`C_d`
      - none
      - Drag coefficient of the wind on the water
@@ -128,11 +132,68 @@ side the plane goes on, as with ``flume.bed.continue_slope``. A pressure
 gradient along a periodic direction therefore drives the water as a bed of
 slope :math:`\mathbf{s}` does.
 
+.. _sec:SurgeFields:
+
+Wind and pressure from grids
+----------------------------
+
+**What.** ``flume.surge.wind_grids`` and ``flume.surge.pressure_grids``
+give :math:`\mathbf{W}` and :math:`p_a` in each cell, from grids at given
+times (:ref:`sec:SurgeGrids`). Each entry of an index is mapped to the
+solver's cells once, by bilinear interpolation at the cell centres, into a
+frame:
+
+.. math::
+
+   \boldsymbol{\tau}_{k,c} = \frac{\rho_a}{\rho_w} C_d
+      |\mathbf{W}_{k,c}|\, \mathbf{W}_{k,c} , \qquad
+   \Phi_{k,c} = \frac{p_{k,c} - p_\mathrm{ref}}{\rho_w g} ,
+
+with :math:`\mathbf{W}_{k,c}` and :math:`p_{k,c}` the values of entry
+:math:`k` interpolated at the centre of cell :math:`c`, and
+:math:`p_\mathrm{ref} = 101325` Pa. :math:`\Phi` takes the place of
+:math:`\mathbf{s} \cdot (\mathbf{x} - \mathbf{x}_c)` above: the explicit
+stages take :math:`z_b + \Phi`, and
+
+.. math::
+
+   -g h \nabla \left( z_b + \Phi \right)
+      = -g h \nabla z_b - \frac{h}{\rho_w} \nabla p_a .
+
+**Why bilinear.** A weather grid is coarse next to the cells. The value of
+the cell that holds a centre would put a step in the head at each edge of a
+grid cell, and a step in :math:`\Phi` is a jump in the force. Bilinear
+interpolation gives a head with no steps, and a plane of pressure on any
+grid gives the plane of ``flume.surge.pressure_gradient`` to round-off.
+
+**Why** :math:`p_\mathrm{ref}`. A pressure that is the same in every cell
+moves no water, so :math:`p_\mathrm{ref}` changes the results by round-off
+only. Without it the head would be about 10 m, and it would cost digits of
+the bed it is added to. The reference is taken away from the grid values in
+double precision, before interpolation.
+
+**Step.** The frames run in time as the table of ``flume.surge.file``:
+held or linear between the entries, with the same weights in every cell.
+Over a step each cell gains :math:`\Delta \mathbf{q}` of the closed form
+above, from its own :math:`\boldsymbol{\tau}_{k,c}`, and each stage takes
+the mean of :math:`\Phi` over the step. The bed of the stages is built
+again only when the weights of the entries change, so a held frame builds
+it once.
+
+**Ghost cells.** The ghost cells of :math:`z_b + \Phi` are filled as
+those of the bed: the mirror cell beside a wall and the boundary cell
+beside any other segment. Across a periodic side the head of the other
+side is copied: there is no plane to go on with.
+
 Properties
 ----------
 
 * Without a ``flume.surge`` key nothing of this page runs, and a run gives
-  the same numbers as before.
+  the same numbers as before. The constant and the table give the same
+  numbers as before the grids were added.
+* Grids of a plane of pressure keep the surface of the same
+  ``flume.surge.pressure_gradient`` at rest, and grids of a wind that is
+  the same in every cell give the closed form of the same table.
 * A gradient that is zero at every time builds nothing: the explicit stages
   take the bed. A wind that is given is in the list of sources, also when
   it is zero at every time.
@@ -140,10 +201,10 @@ Properties
   water over a dry bed.
 * The tables depend on the time only, so a checkpoint holds nothing of
   them. A restart compares the list of sources: a checkpoint of a run with
-  a wind restarts only with a wind (``flume.surge.wind`` or
-  ``flume.surge.file``), and one without only without. The values of the
-  wind and the pressure gradient are not compared: a restart with other
-  values runs on with them.
+  a wind restarts only with a wind (``flume.surge.wind``,
+  ``flume.surge.file`` or ``flume.surge.wind_grids``), and one without only
+  without. The values of the wind and the pressure, and the grids, are not
+  compared: a restart with others runs on with them.
 * Inside ERF the keys act as in a stand-alone run. The wind and the surface
   pressure of ERF are not used.
 * With a wind and no Manning friction the run prints a note (see the
@@ -153,9 +214,15 @@ Properties
 Limitations
 -----------
 
-* The wind and the pressure gradient are the same in every cell. Fields
-  that vary in space, and the wind and surface pressure of ERF, are not
-  part of this model.
+* The wind and surface pressure of ERF are not used; give them as grids.
+* The grids are mapped to the cells by bilinear interpolation at the cell
+  centres. Detail finer than a few cells of a grid is smoothed, and a
+  grid's value is not conserved over a cell.
+* Across a periodic side the head is copied from the other side. Still
+  water with the surface :math:`L - \Phi` stays at rest also when the
+  field does not match there, but water that moves feels a jump in the
+  force at the seam. A plane of pressure along a periodic direction needs
+  ``flume.surge.pressure_gradient``, which goes on across the side.
 * :math:`C_d` is one number. A coefficient that grows with the wind speed
   is not built in.
 * The wind is not taken relative to the water, and buildings and terrain do
@@ -177,7 +244,8 @@ Limitations
 * A pressure gradient cannot be used with weirs (``flume.weirs.names``,
   :ref:`sec:Weirs`): the run stops. The wind stress can.
 * Still water under a pressure gradient is exact where the surface can
-  tilt. A basin that is periodic along the gradient has no such state.
+  tilt. A basin that is periodic along a uniform gradient has no such
+  state.
 * The stress is first order in time, as the other sources are. The pressure
   gradient has the order of the scheme; at first order the bed-slope term
   on a plane of slope :math:`s` is low by about
@@ -194,5 +262,7 @@ Limitations
   build. A run stops at start-up when the largest rise of the head from
   cell to cell is below 100 times the rounding of the largest bed
   elevation (in single precision, :math:`1.2 \times 10^{-5}` of it): lower
-  the datum, or use double precision.
+  the datum, or use double precision. With grids the check takes the
+  largest rise of any cell at any entry, in x and in y; a smaller rise
+  elsewhere in the field is held to that rounding.
 * No Coriolis force and no wave setup.

@@ -471,8 +471,13 @@ flume_add_abort_test(abort_weirs_crest_below_bed
     ARGS ${we_deck} ${we_step_bed} flume.init.surface_elevation=1
          flume.init.dam_surface_elevation=2 ${we_s} ${we_e} flume.weirs.w.crest=0.4 ${we_c})
 flume_add_abort_test(abort_weirs_pressure_gradient
-    EXPECT "flume\\.weirs\\.names cannot be used with an air-pressure gradient"
+    EXPECT "flume\\.weirs\\.names cannot be used with an air pressure that varies"
     ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} "flume.surge.pressure_gradient=0.01 0")
+# Air-pressure grids (flume.surge.pressure_grids, #45), even a uniform one.
+flume_add_abort_test(abort_weirs_pressure_grids
+    EXPECT "flume\\.weirs\\.names cannot be used with an air pressure that varies [(][^)]*flume\\.surge\\.pressure_grids[)]"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c}
+         flume.surge.pressure_grids=${we_dir}/pressure_flat.txt)
 # Keys nothing reads.
 flume_add_abort_test(abort_weirs_unlisted
     EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.v\\.crest"
