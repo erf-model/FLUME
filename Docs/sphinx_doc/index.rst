@@ -27,8 +27,7 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Walls, periodic sides, outflow and zero-gradient segments, discharge
        segments with a hydrograph, stage segments with a prescribed water
        level, outflow at normal depth or by a rating curve; inflows at a point or along a line inside
-       the domain; pumps from one point to another or out of the domain;
-       culverts between two cells
+       the domain; pumps from one point to another or out of the domain
    * - Friction
      - Manning, one coefficient or a map
    * - Rain
@@ -45,6 +44,9 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Wind stress and a gradient of the air pressure, the same in every
        cell, constant or from a table in time; or a wind and an air
        pressure that vary in space, from a series of ESRI ASCII grids
+   * - Structures
+     - Culverts between two cells; weirs along cell faces, with a crest
+       elevation and a discharge coefficient, free and drowned flow
    * - Grid
      - One uniform grid; the full shallow-water equations on every cell
    * - Output
@@ -79,6 +81,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/SourceTerms
    theory/Boundaries
    theory/Surge
+   theory/Weirs
    theory/WaterBalance
    theory/TimeStep
 

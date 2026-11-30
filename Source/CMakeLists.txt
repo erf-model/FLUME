@@ -34,7 +34,8 @@ add_library(flume_lib STATIC
     FLUME_SurgeField.cpp
     FLUME_TimeStep.cpp
     FLUME_TimeTable.cpp
-    FLUME_WaterBalance.cpp)
+    FLUME_WaterBalance.cpp
+    FLUME_Weirs.cpp)
 
 target_include_directories(flume_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(flume_lib PUBLIC AMReX::amrex)

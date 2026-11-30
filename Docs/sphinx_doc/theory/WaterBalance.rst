@@ -46,7 +46,11 @@ which is zero in exact arithmetic.
   the columns ``culvert_<name>_end1`` and ``culvert_<name>_end2``, the
   volume each of its end cells has gained from the culvert, below 0 for a
   loss (:ref:`sec:Culverts`); both count as water added, and their sum is 0
-  to round-off.
+  to round-off. Each weir, columns
+  ``weir_<name>_lo`` and ``weir_<name>_hi``, counts the volume that crosses
+  its faces from the mass flux the update uses, after the outflow limit,
+  as :math:`Q_m` below; the two columns are that volume with the two
+  signs, so they add nothing to the stored water (:ref:`sec:Weirs`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

@@ -245,6 +245,11 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
      - Water the cell of each end of culvert ``<name>`` has gained through
        the culvert, below 0 for a loss (``flume.culverts.names``). The two
        add up to 0 to round-off.
+   * - ``weir_<name>_lo``, ``weir_<name>_hi``
+     - Water the cells on the side of the lower coordinate of weir
+       ``<name>``, and those of the other side, have gained through the
+       weir, below 0 for a loss (``flume.weirs.names``). The two sum to 0
+       to round-off.
    * - ``evaporated``
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
@@ -267,7 +272,7 @@ enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
 A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets, pumps,
-culverts or evaporation has only ``stored`` and ``residual``. The segment columns come
+culverts, weirs or evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
@@ -345,7 +350,7 @@ The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
 columns (rain, interception, inflows, infiltration, drain inlets, pumps,
-culverts, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
+culverts, weirs, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
 discharge segments), such segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
@@ -356,7 +361,9 @@ ends, a pump (``flume.pumps.*``) with its intake or its outlet in another
 cell (its rate, curve and levels may change; a pump given on and off
 levels at the restart is off, and the restart prints the state of every
 switched pump), a culvert (``flume.culverts.*``) with an end in another
-cell (its width, height, invert and coefficient may change), a build of the other precision, a checkpoint
+cell (its width, height, invert and coefficient may change), a weir
+(``flume.weirs.*``) on other faces (its crest and its coefficient may
+change), a build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
 without maps when ``flume.flood_maps = 1``. It also stops on a checkpoint of
 another version, one with a key given twice, and a state that is not finite

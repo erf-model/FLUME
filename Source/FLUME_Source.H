@@ -33,6 +33,7 @@ struct SourceContext
 };
 
 class Surge;
+class Weirs;
 
 /**
  * A source term: a change of the state that is not a flux between cells.
@@ -120,12 +121,15 @@ public:
  * also the source of its returned_<name> column, which changes nothing),
  * then one culvert per name of flume.culverts.names, in that order (each
  * with the source of the column of its second end, which changes nothing),
+ * then the two columns of each weir of `weirs` (flume.weirs.names), in that
+ * order, which change nothing: a weir acts in the stages of the step
+ * (FLUME_Weirs.H),
  * then evaporation (flume.evaporation.rate or .file), which takes from what
  * they left, then the wind stress when `surge` is not null and holds a wind
  * (flume.surge.*), then Manning friction (flume.friction.manning > 0 or
  * flume.friction.manning_file), which sees the depth after all of them and
  * the discharge with the stress added.
- * `forcing` and `surge` must outlive the sources. `buildings` (may be null) is the
+ * `forcing`, `surge` and `weirs` (may be null) must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
  * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert. Prints the names, or "none", at start-up.
  */
@@ -134,7 +138,8 @@ std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex
                                                    const amrex::DistributionMapping& dm,
                                                    const Forcing* forcing,
                                                    const amrex::MultiFab* buildings,
-                                                   const Surge* surge = nullptr);
+                                                   const Surge* surge = nullptr,
+                                                   Weirs* weirs = nullptr);
 
 } // namespace flume
 

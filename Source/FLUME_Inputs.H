@@ -180,6 +180,24 @@ struct CulvertSpec
 };
 
 /**
+ * A weir (flume.weirs.<name>.*, FLUME_Weirs.H): a straight line of cell faces
+ * from `start` to `end`, along x or along y, where the discharge of a weir
+ * with the crest elevation `crest` takes the place of the flux of the scheme.
+ */
+struct WeirSpec
+{
+    std::string name;
+    amrex::Array<amrex::Real, 2> start{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    amrex::Array<amrex::Real, 2> end{{amrex::Real(0.0), amrex::Real(0.0)}};    //!< x y, m
+    amrex::Real crest = amrex::Real(0.0);        //!< crest elevation, m (in the datum of the bed)
+    amrex::Real coefficient = amrex::Real(0.0);  //!< discharge coefficient, -, above 0, at most weir_coefficient_max
+};
+
+//! Largest flume.weirs.<name>.discharge_coefficient. 1 is critical flow over
+//! the crest without loss of head.
+inline constexpr double weir_coefficient_max = 1.5;
+
+/**
  * The run's inputs, all in the "flume" namespace of the inputs file.
  *
  * Every key has a range check that aborts with a message naming the key. A key
@@ -303,6 +321,19 @@ struct Inputs
     //! ends are different cells, and neither is a building cell (checked
     //! when the culverts are placed, FLUME_Culverts.H).
     std::vector<CulvertSpec> culverts;
+
+    //! Weirs (flume.weirs.names, each with flume.weirs.<name>.*; default
+    //! none), in the order listed: each has two points inside the domain
+    //! (.start and .end = x y, m) that share x or y and differ in the other,
+    //! a crest elevation (.crest, m, finite) and a discharge coefficient
+    //! (.discharge_coefficient, above 0, at most weir_coefficient_max). No
+    //! key has a default. The weir takes the cell faces of the grid line
+    //! nearest to the two points, beside the cells whose centre lies between
+    //! them; the line is inside the domain, holds a face, shares none with
+    //! another weir, has no building cell beside it and a crest at or above
+    //! the bed on both sides (checked when the weirs are placed,
+    //! FLUME_Weirs.H).
+    std::vector<WeirSpec> weirs;
 
     //! Time at which the run stops, s (flume.stop_time; no default; finite, >= 0).
     //! In double precision in every build, as the time is.

@@ -1,0 +1,25 @@
+# A weir between two streams (Tests/Weirs/README.md): 32 x 8 cells of 1 m in
+# 4 boxes, periodic in x and y, flat bed at 0 m. Water 1 m deep moving at
+# 1 m/s in x and 0.5 m/s in y for x < 16 m, and water 2 m deep moving at
+# -0.5 m/s in x and 0.25 m/s in y beyond; one step of it at first order.
+# The weir, given on the command line by Tests/Weirs/WeirsTests.cmake, is on
+# the grid line x = 16 m, where the two streams meet. In one step at first
+# order the cells of columns 15 and 16 see their own stream and the weir
+# only, so the plotfile at step 1 shows what the weir did to them.
+flume.n_cell        = 32 8
+flume.prob_hi       = 32.0 8.0
+flume.periodic      = 1 1
+flume.max_grid_size = 8
+flume.plot_file     = stream
+flume.plot_int      = 1
+flume.log_int       = 1
+flume.max_step      = 1
+flume.cfl           = 0.5
+flume.order         = 1
+
+flume.bed.elevation              = 0.0
+flume.init.surface_elevation     = 1.0
+flume.init.velocity              = 1.0 0.5
+flume.init.dam_position          = 16.0
+flume.init.dam_surface_elevation = 2.0
+flume.init.dam_velocity          = -0.5 0.25

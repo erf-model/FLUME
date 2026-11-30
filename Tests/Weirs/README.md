@@ -1,0 +1,153 @@
+# Weirs: a crest on a line of cell faces
+
+## Purpose
+
+Check the weirs of `flume.weirs.*`: a line of cell faces along x or along
+y where water crosses only over a crest, at the discharge of the weir law
+`q = C y sqrt(2 g (H - y))`, `y = max(T, 2 H / 3)`. Two basins on the two
+sides of a weir, each with still water at its own level, check one step in
+each case of the law (free, drowned, both directions, onto a dry bed, on a
+bed that steps at the weir), the limit of a stage, water at rest on a rough
+bed, the level of a basin that drains over the weir against its closed
+form, and two basins that come level. One step between two streams checks
+what the weir does to the discharges of the cells on its two sides. Further
+tests pin restarts on the same and another rank count while the weir flows,
+and that every malformed input stops the run with a message naming the key.
+The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
+`Docs/sphinx_doc/Inputs.rst`.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `inputs_basins` | 16 x 8 cells of 1 m in 8 boxes, walls on every side, still water at one level for x < 8 m (`flume.init.surface_elevation`) and another beyond (`flume.init.dam_surface_elevation`), second order, to 200 s. Gauges `low` and `high`. The bed, the two levels and the weirs are given on the command line. |
+| `inputs_stream` | 32 x 8 cells of 1 m in 4 boxes, periodic, flat bed, first order, one step. Water 1 m deep moving at (1, 0.5) m/s for x < 16 m and water 2 m deep moving at (-0.5, 0.25) m/s beyond. |
+| `bed_step.asc` | A bed at 0 m for x < 8 m and at 0.5 m beyond. |
+| `bed_rough.asc` | A bed of `0.2 + 0.2 sin(1.7 i + 0.3) cos(2.3 j + 1.1)` m in cell (i, j): 0 to 0.4 m. |
+| `buildings_block.asc` | A building of 3 m on cell (8, 3), for the abort tests of a weir beside a building cell. |
+| `pressure_flat.txt`, `pressure_flat.asc` | A uniform air pressure of 101325 Pa over the basins (`flume.surge.pressure_grids`, #45), for the abort test of a weir with pressure grids. |
+| `make_bed.py` | Writes the three rasters. |
+| `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
+| `WeirsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
+
+The water balance of every run is checked by `Tests/check_balance.py`, the
+restarts by `Tests/Restart/check_restart.py` and the runs with and without
+`flume.skip_dry_cells` by `Tests/DryCells/check_same.py`.
+
+## Data and acknowledgements
+
+No data are downloaded, and nothing needs to be. The decks and the beds are
+synthetic, written for these tests. The closed forms follow from the
+discharge law of the docs and the areas of the basins; no reference is
+used.
+
+## How to run
+
+From the build directory:
+
+```bash
+ctest -R weirs --output-on-failure
+```
+
+By hand, from an empty directory:
+
+```bash
+mpiexec -n 3 <build>/flume <repo>/Tests/Weirs/inputs_basins flume.bed.elevation=0 "flume.weirs.names=s w n" "flume.weirs.s.start=8 0" "flume.weirs.s.end=8 3" flume.weirs.s.crest=10 flume.weirs.s.discharge_coefficient=1 "flume.weirs.w.start=8 3" "flume.weirs.w.end=8 5" flume.weirs.w.crest=1.5 flume.weirs.w.discharge_coefficient=0.5 "flume.weirs.n.start=8 5" "flume.weirs.n.end=8 8" flume.weirs.n.crest=10 flume.weirs.n.discharge_coefficient=1 flume.init.surface_elevation=1.7 flume.init.dam_surface_elevation=0.5 flume.plot_int=400
+```
+
+```bash
+python3 <repo>/Tests/Weirs/check_weirs.py basins drain --name w --crest 1.5 --coefficient 0.5 --rows 3 4 --rtol 0.002
+```
+
+```bash
+mpiexec -n 2 <build>/flume <repo>/Tests/Weirs/inputs_stream flume.weirs.names=w "flume.weirs.w.start=16 0" "flume.weirs.w.end=16 8" flume.weirs.w.crest=0.5 flume.weirs.w.discharge_coefficient=0.8
+```
+
+```bash
+python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficient 0.8
+```
+
+## Expected Results
+
+| Test | Result |
+| --- | --- |
+| `weirs_step_free_np1`, `_np2` | crest 1.5 m, levels 1 and 2 m, C = 0.8: q = 0.482217 m2/s from the high side to the low side; the cells beside the weir and the columns to 1e-12, the other cells unchanged |
+| `weirs_step_drowned_`, `_up_`, `_drowned_up_`, `_dry_` | the drowned form (H = 0.1 m, T = 0.08 m: 0.040091 m2/s), the flow towards higher x, and the flow onto a dry bed: the same checks |
+| `weirs_step_step_`, `_step_drowned_` | a bed that steps by 0.5 m at the weir: 0.345046 and 0.040091 m2/s |
+| `weirs_step_quarter_np1`, `_np2` | H = 1 m, T = 0.9 m, step 0.05644 s: the law gives 1.0085 m2/s and the limit of a stage 0.4429 m2/s; a quarter of the difference moves, and the cells hold 1.975 and 1.925 m |
+| `weirs_step_quarter_corner_np1`, `_np2` | the same with a second weir v along y = 4 m from x = 8 m, crest 10 m: the cells (8, 3) and (8, 4) have two weir faces, and their faces of w move 0.2215 m2/s, half of the others; the column reads 0.175 m3 |
+| `weirs_step_under_np1`, `weirs_step_level_np1` (equal levels over the bed step), `weirs_step_film_np1` | nothing moves; the columns read 0 |
+| `weirs_step_y_np1`, `_np3` | a weir across y from x = 4 to 12 m between two weirs with a crest at 10 m: 0.482217 m2/s on its 8 faces, nothing on the others |
+| `weirs_step_centre_np1` | the same weir given from x = 11.5 to 4.5 m, the centres of its end cells: the same 8 faces and the same result |
+| `weirs_step_inside_np1`, `_np2` | a weir on x = 10 m, inside the boxes: 0.482217 m2/s |
+| `weirs_step_near_9_7_np1`, `weirs_step_near_10_3_np1` | the two points at x = 9.7 m, or at 10.3 m: the weir lies on the nearest grid line, x = 10 m, and the run prints so |
+| `weirs_stream_np1`, `_np3` | q = 2.505674 m2/s, step 0.052035 s: the deep side 1.921652 m with its velocity (-0.5, 0.25) m/s unchanged, the other side 1.182418 m with discharges 0.986844 and 0.558613 m2/s |
+| `weirs_rest_under_order1_np1` ... `weirs_rest_wall_order2_np3` (8 tests) | largest change of depth 4e-16 m, largest discharge 3.4e-15 m2/s in 20 s |
+| `weirs_rest_cross_order1_np1` ... `_order2_np3` (4 tests) | two crossing weirs, both under water, 120 s: largest change of depth 3e-16 m, largest discharge 4e-15 m2/s |
+| `weirs_rest_stair_order1_np1` ... `_order2_np3` (4 tests) | nine weirs in a staircase from (6, 0) to (10, 8) m, all under water, 120 s: largest change of depth 3e-16 m, largest discharge 3e-15 m2/s |
+| `weirs_rest_cross_cfl1_np2`, `weirs_rest_stair_cfl1_np2` | the two at first order with `flume.cfl = 1`: the same |
+| `weirs_drain_np1`, `_np2`, `_np3` | head from 0.2 m to 0.04176 m at 200 s; the closed form gives 0.04165 m; largest departure 1.2e-3 of 0.2 m (bound 0.002) |
+| `weirs_drain_order1_np2` | the same at first order: largest departure 3.4e-3 (bound 0.005) |
+| `weirs_drain_dry_np3`, `weirs_drain_dry_np3_all` | the same onto a dry bed: largest departure 1.2e-3; the files of the run with `flume.skip_dry_cells` and of the run without are the same byte for byte |
+| `weirs_level_np2` | at 2000 s each basin holds 96 m3 and the column `weir_w_hi` reads 32 m3 |
+| `weirs_culvert_level_np2` | the same with a culvert of `flume.culverts.*` between the cells (7, 3) and (8, 3), on the two sides of the weir: each basin holds 96 m3; 30.309 m3 over the crest and 1.691 m3 through the barrel, 32 m3 together |
+| `weirs_restart_np1`, `_np2` | a restart at step 500: plotfiles to the last bit, log and gauges byte for byte |
+| `weirs_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
+| `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
+| `abort_weirs_*` (36 tests) | each malformed input stops the run with a message naming the key |
+
+The drain results are not to round-off because a weir reads the level of
+the cells beside it, where its own water holds a drawdown, and leaves out
+the velocity of the water that approaches it
+(`Docs/sphinx_doc/theory/Weirs.rst`, Limitations). The departure depends on
+the weir, the grid and the order of the scheme, so the bounds hold for the
+decks as they are. The one-step tests pin the law itself to 1e-12. The
+numbers are what the runs give in double precision, not the bounds the
+checks use (`WeirsTests.cmake`).
+
+`weirs_step_film_np1` is defined in double precision only: its 5e-7 m of
+water over a bed at 0.5 m is not a single-precision number.
+
+## CTest
+
+`weirs_step_free_np1`, `weirs_step_free_np2`, `weirs_step_drowned_np1`,
+`weirs_step_drowned_np2`, `weirs_step_up_np1`, `weirs_step_up_np2`,
+`weirs_step_drowned_up_np1`, `weirs_step_drowned_up_np2`,
+`weirs_step_dry_np1`, `weirs_step_dry_np2`, `weirs_step_quarter_np1`,
+`weirs_step_quarter_np2`, `weirs_step_quarter_corner_np1`,
+`weirs_step_quarter_corner_np2`, `weirs_step_under_np1`, `weirs_step_level_np1`,
+`weirs_step_step_np1`, `weirs_step_step_np2`,
+`weirs_step_step_drowned_np1`, `weirs_step_step_drowned_np2`,
+`weirs_step_film_np1`, `weirs_step_y_np1`, `weirs_step_y_np3`,
+`weirs_step_centre_np1`, `weirs_step_inside_np1`, `weirs_step_inside_np2`, `weirs_step_near_9_7_np1`,
+`weirs_step_near_10_3_np1`,
+`weirs_stream_np1`,
+`weirs_stream_np3`, `weirs_rest_under_order1_np1`,
+`weirs_rest_under_order1_np3`, `weirs_rest_under_order2_np1`,
+`weirs_rest_under_order2_np3`, `weirs_rest_wall_order1_np1`,
+`weirs_rest_wall_order1_np3`, `weirs_rest_wall_order2_np1`,
+`weirs_rest_wall_order2_np3`, `weirs_rest_cross_order1_np1`,
+`weirs_rest_cross_order1_np3`, `weirs_rest_cross_order2_np1`,
+`weirs_rest_cross_order2_np3`, `weirs_rest_cross_cfl1_np2`,
+`weirs_rest_stair_order1_np1`, `weirs_rest_stair_order1_np3`,
+`weirs_rest_stair_order2_np1`, `weirs_rest_stair_order2_np3`,
+`weirs_rest_stair_cfl1_np2`, `weirs_drain_np1`, `weirs_drain_np2`,
+`weirs_drain_np3`, `weirs_drain_order1_np2`, `weirs_drain_dry_np3`,
+`weirs_drain_dry_np3_all`, `weirs_level_np2`, `weirs_culvert_level_np2`,
+`weirs_restart_np1`,
+`weirs_restart_np2`, `weirs_restart_np2_np3`, `abort_weirs_restart_moved`,
+`abort_weirs_restart_none`, `abort_weirs_name`, `abort_weirs_name_twice`,
+`abort_weirs_name_lo`, `abort_weirs_name_hi`, `abort_weirs_missing_start`,
+`abort_weirs_missing_end`, `abort_weirs_missing_crest`,
+`abort_weirs_missing_coefficient`, `abort_weirs_start_count`,
+`abort_weirs_end_count`, `abort_weirs_start_not_finite`,
+`abort_weirs_end_not_finite`, `abort_weirs_start_outside`,
+`abort_weirs_end_outside`, `abort_weirs_same_point`, `abort_weirs_oblique`,
+`abort_weirs_crest_not_finite`, `abort_weirs_crest_count`,
+`abort_weirs_coefficient_zero`, `abort_weirs_coefficient_negative`,
+`abort_weirs_coefficient_above`, `abort_weirs_coefficient_not_finite`,
+`abort_weirs_edge_low`, `abort_weirs_edge_high`, `abort_weirs_midway`, `abort_weirs_no_face`,
+`abort_weirs_shared_face`, `abort_weirs_beside`, `abort_weirs_building_high`,
+`abort_weirs_building_low`, `abort_weirs_crest_below_bed`,
+`abort_weirs_pressure_gradient`, `abort_weirs_pressure_grids`, `abort_weirs_unlisted`,
+`abort_weirs_unknown_key`, `abort_weirs_no_names`.

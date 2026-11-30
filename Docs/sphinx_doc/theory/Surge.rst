@@ -241,6 +241,8 @@ Limitations
   the boundary cell, :math:`s \Delta x / 2` from the level at the face. With a pressure gradient along a stage side the one level of the
   segment does not fit the tilted surface, and water moves; split the side
   into segments.
+* A pressure gradient cannot be used with weirs (``flume.weirs.names``,
+  :ref:`sec:Weirs`): the run stops. The wind stress can.
 * Still water under a pressure gradient is exact where the surface can
   tilt. A basin that is periodic along a uniform gradient has no such
   state.

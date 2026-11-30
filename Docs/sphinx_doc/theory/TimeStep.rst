@@ -91,6 +91,11 @@ raise the lower cell above the higher one, whatever the step. It acts after
 the stages of the step, and the next step is computed from the state it
 leaves.
 
+A weir (:ref:`sec:Weirs`) adds nothing to the bound: its discharge in a
+stage is limited to a quarter of the level difference of its two cells,
+over the number of weir faces of the cell, and the
+outflow limit of the scheme acts on it as on every flux.
+
 With rain from ERF's microphysics (``flume.rain.type = microphysics``,
 :ref:`sec:InsideERF`), the precipitation :math:`D` of an ERF step from
 :math:`T_0` to :math:`T_1` is a depth on each cell, held at the constant

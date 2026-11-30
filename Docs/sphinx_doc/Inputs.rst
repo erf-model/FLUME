@@ -572,7 +572,8 @@ grids and the pressure may change at a restart and are not checked.
      - Gradient of the air pressure at the surface in x and in y, Pa/m (1
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
        to 100. Not with ``flume.surge.file`` or
-       ``flume.surge.pressure_grids``. The head
+       ``flume.surge.pressure_grids``, and not with weirs
+       (``flume.weirs.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.file``
@@ -583,7 +584,8 @@ grids and the pressure may change at a restart and are not checked.
        (:ref:`sec:SurgeFiles`). The first line acts before the first time
        and the last line after the last. Not with ``flume.surge.wind``,
        ``.pressure_gradient``, ``.wind_grids`` or ``.pressure_grids``;
-       needs ``flume.surge.drag_coefficient``.
+       needs ``flume.surge.drag_coefficient``. A table that holds a
+       pressure gradient cannot be used with weirs (``flume.weirs.names``).
    * - ``flume.surge.wind_grids``
      - string
      - none
@@ -598,7 +600,8 @@ grids and the pressure may change at a restart and are not checked.
      - An index of times (s) and one ESRI ASCII grid each, of the air
        pressure (Pa, not hPa) (:ref:`sec:SurgeGrids`). Every value of the part of a
        grid that is kept is from 80000 to 110000; each grid holds the domain. Not with
-       ``flume.surge.pressure_gradient`` or ``flume.surge.file``. The
+       ``flume.surge.pressure_gradient`` or ``flume.surge.file``, and not
+       with weirs (``flume.weirs.names``). The
        largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
        to the next must be 100 times the rounding of the largest bed
        elevation or more (:ref:`sec:Surge`).
@@ -906,6 +909,65 @@ a default.
 
 The keys of a culvert are required for each name in
 ``flume.culverts.names``; a key for a name not listed is unknown.
+
+Weirs
+-----
+
+The model is in :ref:`sec:Weirs`. Each weir is a line of cell faces along
+x or along y, between two cells of the domain (not on a side, also a
+periodic one). Water crosses it only over
+its crest, at the discharge of the weir law. The run stops when a weir lies
+on the edge of the domain, holds no cell face, shares a face with another
+weir, lies on the grid line next to that of another weir across the same
+direction with a cell between the two, has a building cell (``flume.buildings.file``) beside it or has its
+crest below the bed of a cell beside it, and when weirs are given with a
+gradient of the air pressure (``flume.surge.*``). Two weirs may cross or
+meet at a corner.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.weirs.names``
+     - strings
+     - none
+     - Names of the weirs, each of letters, digits and ``_``, none twice
+       and none that ends in ``_lo`` or ``_hi``. The water-balance columns
+       of each are ``weir_<name>_lo`` and ``weir_<name>_hi``.
+   * - ``flume.weirs.<name>.start``
+     - 2 reals
+     - required
+     - x and y of one end of the weir, m, finite, inside the domain or on
+       its edge. It shares x or y with ``end``, and is not the same point.
+       The weir lies on the grid line nearest to the shared coordinate, on
+       the faces of the cells whose centre is between the two ends or at
+       one of them. The shared coordinate must not be midway between two
+       grid lines (within 1e-6 of a cell): the run stops. Two weirs across
+       the same direction are not on neighbouring grid lines with a cell
+       between them: the run stops. The run prints the faces of each weir
+       at the start.
+   * - ``flume.weirs.<name>.end``
+     - 2 reals
+     - required
+     - x and y of the other end, m, finite, inside the domain or on its
+       edge.
+   * - ``flume.weirs.<name>.crest``
+     - real
+     - required
+     - Elevation of the crest, m, finite, at or above the bed of every
+       cell beside the weir.
+   * - ``flume.weirs.<name>.discharge_coefficient``
+     - real
+     - required
+     - Discharge coefficient :math:`C` of the weir law, above 0 and at
+       most 1.5. 1 is the broad crest without losses.
+
+The keys of a weir are required for each name in ``flume.weirs.names``; a
+key for a name not listed is unknown.
 
 Initial state
 -------------

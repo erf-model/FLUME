@@ -1141,6 +1141,70 @@ from :eq:`eq:culvert` and the areas of the basins.
   with that velocity and the lower cell with its discharges of 1 and
   0.5 m\ :sup:`2`/s, each to 1e-12.
 
+.. _sec:VerifyWeirs:
+
+Weirs
+-----
+
+Weirs (:ref:`sec:Weirs`, ``Tests/Weirs``) between two basins of 64
+m\ :sup:`2` each in cells of 1 m, in double precision. The numbers the
+runs are compared with follow from the law and the areas of the basins.
+
+* **One step of the law.** Still water at two levels, first order. The
+  cells on the higher side of the weir lose :math:`q\, \Delta t / \Delta x`
+  and the others gain it, to 1e-12 m; every other cell is unchanged and no
+  cell holds a discharge. With :math:`C` = 0.8: :math:`H` = 0.5 m over a
+  tail water under the crest gives 0.482217102 m\ :sup:`2`/s; :math:`H` =
+  0.1 m and :math:`T` = 0.08 m give 0.040090777 m\ :sup:`2`/s; a bed that
+  steps by 0.5 m at the weir, :math:`H` = 0.4 m, gives 0.345046470
+  m\ :sup:`2`/s. The same holds in both directions, onto a dry bed, for a
+  weir across y on part of a grid line, and for a weir inside a box.
+  :math:`H` = 1 m and :math:`T` = 0.9 m, where the law gives 1.0085
+  m\ :sup:`2`/s, move the 0.443 m\ :sup:`2`/s of the limit: a quarter
+  of the level difference. Where a second weir meets the cell at a corner
+  the faces of that cell move half of it, 0.221 m\ :sup:`2`/s. Levels under the crest, equal levels and water under the dry
+  depth move nothing.
+* **One step in moving water.** Water 2 m deep moving at (-0.5, 0.25) m/s
+  beside water 1 m deep moving at (1, 0.5) m/s, crest at 0.5 m: 2.505673562
+  m\ :sup:`2`/s. After one step of 0.052035 s the cells of the deep side
+  hold 1.921652 m with their velocity unchanged, and the cells of the
+  other side 1.182418 m with the discharges 0.986844 and 0.558613
+  m\ :sup:`2`/s: the water over the weir brings the velocity of the side
+  it left, and no pressure crosses the weir. Each value agrees to 6e-12.
+* **Water at rest.** On a rough bed with two weirs that cross, with one
+  level over a crest under water and with two levels on the two sides of
+  a crest above both, the depths change by at most 4e-16 m in 20 s and
+  the discharges stay below 4e-15 m\ :sup:`2`/s, at both orders, on 1 and
+  3 ranks. With both crossing weirs under water, where the four cells at
+  the crossing have two weir faces each, and with nine weirs in a
+  staircase from (6, 0) to (10, 8) m, the depths change by at most 3e-16 m
+  and the discharges stay below 3e-15 m\ :sup:`2`/s over 120 s, at both
+  orders and at first order with ``flume.cfl = 1``
+  (``weirs_rest_cross_*``, ``weirs_rest_stair_*``): the limit of a stage is
+  a quarter of the level difference over the number of weir faces of the
+  cell (:ref:`sec:Weirs`). These runs show that round-off does not grow;
+  they do not test a level difference.
+* **A basin that drains.** Over a weir 2 m long with :math:`C` = 0.5, the
+  head :math:`H_0` = 0.2 m falls as
+  :math:`H(t) = (H_0^{-1/2} + k t / 2)^{-2}`, with
+  :math:`k = C\, b\, (2/3)^{3/2} \sqrt{g} / A`, :math:`b` the length of the
+  weir and :math:`A` the area of the basin. At 200 s the closed form gives
+  0.04165 m and the run 0.04176 m. The largest departure is 1.2e-3 of
+  :math:`H_0` at second order and 3.4e-3 at first order, and the same
+  onto a dry bed. With ``flume.cfl`` of 0.25 and 0.125 it is 1.2e-3 as
+  well: the weir reads the level of the cells beside it, which its own
+  water draws down (:ref:`sec:Weirs`). The weir columns equal the loss of
+  the basin within 2e-13 m\ :sup:`3` of 10.127.
+* **Two basins that come level.** From 2 m and 1 m over a crest at 1.2 m,
+  with Manning friction: at 2000 s each basin holds 96 m\ :sup:`3` within
+  3e-13, and the column reads 32 m\ :sup:`3`. On the way the mean levels
+  pass each other by 3.4e-6 m at the plotfiles, from the water in motion.
+* **A weir with a culvert through it.** The same run with a culvert
+  (:ref:`sec:Culverts`) 0.5 m wide and 0.2 m high between two cells on the
+  two sides of the weir: each basin ends with 96 m\ :sup:`3` within 2e-14,
+  30.309 m\ :sup:`3` have crossed the crest and 1.691 m\ :sup:`3` have
+  passed through the barrel, 32 m\ :sup:`3` together within 2e-14.
+
 Rasters
 -------
 

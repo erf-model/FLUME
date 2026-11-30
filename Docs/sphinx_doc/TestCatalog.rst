@@ -1013,6 +1013,76 @@ forms.
      - A restart with an end in another cell, or without the culvert,
        stops.
 
+Weirs
+-----
+
+Decks in ``Tests/Weirs``. ``inputs_basins`` is two basins of 64
+m\ :sup:`2` with still water at two levels and a weir on the grid line
+between them; ``inputs_stream`` is one step of two streams that meet at a
+weir. ``check_weirs.py`` checks the cells beside the weir, the volumes of
+the basins and the weir columns of the balance against the law and its
+closed forms.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``weirs_step_free_np1``, ``_np2``, ``weirs_step_drowned_``,
+       ``_up_``, ``_drowned_up_``, ``_dry_``, ``_step_``,
+       ``_step_drowned_``
+     - One step at first order against the law, to 1e-12, with the
+       discharge pinned to a number worked out by hand: free and drowned,
+       in both directions, onto a dry bed, on a bed that steps at the
+       weir.
+   * - ``weirs_step_quarter_np1``, ``_np2``, ``weirs_step_quarter_corner_np1``, ``_np2``
+     - A drowned weir where the law asks for more than the limit of a
+       stage: a quarter of the level difference moves, and an eighth in
+       the two cells that meet a second weir at a corner.
+   * - ``weirs_step_under_np1``, ``weirs_step_level_np1``,
+       ``weirs_step_film_np1``
+     - Both levels under the crest, equal levels over the bed step, water
+       under the dry depth on a crest at the bed (double precision): nothing moves.
+   * - ``weirs_step_y_np1``, ``_np3``, ``weirs_step_inside_np1``, ``_np2``,
+       ``weirs_step_near_9_7_np1``, ``weirs_step_near_10_3_np1``,
+       ``weirs_step_centre_np1``
+     - A weir across y on part of a grid line, between two weirs with a
+       high crest; a weir on a grid line inside the boxes; two points off
+       the grid lines, which give the nearest line.
+   * - ``weirs_stream_np1``, ``_np3``
+     - One step between two streams: the water brings the velocity of the
+       side it leaves, and the pressure of one side does not reach the
+       other.
+   * - ``weirs_rest_under_order1_np1`` ... ``weirs_rest_wall_order2_np3``
+     - Still water on a rough bed with two weirs that cross, with a crest
+       under water and with two levels a crest keeps apart: at rest to
+       round-off at both orders.
+   * - ``weirs_rest_cross_order1_np1`` ... ``_order2_np3``,
+       ``weirs_rest_stair_order1_np1`` ... ``_order2_np3``,
+       ``weirs_rest_cross_cfl1_np2``, ``weirs_rest_stair_cfl1_np2``
+     - Cells with two weir faces, all under water, for 120 s: two weirs
+       that cross, and nine weirs in a staircase oblique to the grid, at
+       both orders and at first order with ``flume.cfl = 1``. At rest
+       within 1e-12.
+   * - ``weirs_drain_np1``, ``_np2``, ``_np3``, ``weirs_drain_order1_np2``
+     - A basin that drains over a weir against the closed form, within
+       0.002 of the first head at second order and 0.005 at first order.
+   * - ``weirs_drain_dry_np3``, ``_np3_all``
+     - The same onto a dry bed, with and without
+       ``flume.skip_dry_cells``: the same files byte for byte.
+   * - ``weirs_level_np2``
+     - Two basins come level: the volumes of the basins and the column of
+       the weir.
+   * - ``weirs_culvert_level_np2``
+     - The same with a culvert between the cells on the two sides of the
+       weir: the volumes of the basins, and the columns of the weir and of
+       the culvert, each and together.
+   * - ``weirs_restart_np1``, ``_np2``, ``_np2_np3``
+     - A restart while the weir flows gives the plotfiles to the last bit.
+   * - ``abort_weirs_restart_moved``, ``_none``
+     - A restart with a weir on other faces, or without the weirs, stops.
+
 Water balance, flood maps and gauges
 ------------------------------------
 
@@ -1185,6 +1255,18 @@ Input checks
        an end in a building cell, an invert below the bed of either end
        cell, an unknown key, a key of a name not listed and a culvert key
        without ``flume.culverts.names``.
+   * - ``abort_weirs_*``
+     - Each weir key: names (also one that ends in ``_lo`` or ``_hi``), a
+       missing start, end, crest or coefficient, the count of values,
+       values not finite or outside the domain, the two ends at one point
+       or sharing neither x nor y, a coefficient of 0, below 0 or above
+       1.5; a weir on the edge of the domain, one midway between two
+       grid lines, one that holds no cell face, two weirs on one face, two
+       weirs with one cell between them, a building cell on either side, a
+       crest below the bed, weirs with a gradient of the air pressure or
+       with air-pressure grids; an
+       unknown key, a key of a name not listed and a weir key without
+       ``flume.weirs.names``.
    * - ``abort_inflow_source_*``
      - Each inflow key: names (also two that differ only in case), missing
        keys, the count of values, a point and a line together,
