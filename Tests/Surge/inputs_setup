@@ -1,0 +1,20 @@
+# Wind setup in a closed basin: 64 x 4 cells, 1600 m long, walls on every
+# side, a flat bed, water 2 m deep, Manning n = 0.03. The wind of
+# wind_ramp.txt (flume.surge.file, which the tests give) blows along x: its
+# stress rises over 3612 s to that of 20 m/s and then holds. That is five
+# times the 722.5 s the longest wave of the basin takes to cross it and come
+# back, so the rise leaves almost no wave between the walls. The tests give the order.
+flume.n_cell        = 64 4
+flume.prob_hi       = 1600.0 100.0
+flume.max_grid_size = 16
+flume.plot_file     = setup
+flume.plot_int      = 100000
+flume.log_int       = 100
+flume.stop_time     = 12000.0
+flume.max_step      = 1000000
+
+flume.bed.elevation = 0.0
+flume.init.surface_elevation = 2.0
+flume.friction.manning = 0.03
+
+flume.surge.drag_coefficient = 0.002

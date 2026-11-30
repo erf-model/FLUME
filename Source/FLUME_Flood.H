@@ -11,6 +11,7 @@
 #include "FLUME_Source.H"
 #include "FLUME_RatingCurve.H"
 #include "FLUME_Stage.H"
+#include "FLUME_Surge.H"
 #include "FLUME_WaterBalance.H"
 
 #include <AMReX_Array.H>
@@ -213,6 +214,20 @@ private:
     //! What drives the flood from outside (flume.rain.*), or null; declared
     //! before m_sources, which may hold a reference to it
     std::unique_ptr<Forcing> m_forcing;
+    //! The wind and the air pressure of a surge (flume.surge.*), or null;
+    //! declared before m_sources, which may hold a reference to it
+    std::unique_ptr<Surge> m_surge;
+    //! The bed plus the height of water the air pressure equals
+    //! (add_pressure_head), with the ghost layers of the bed: what the
+    //! explicit stage takes as the bed under a pressure gradient. Not
+    //! defined without one.
+    amrex::MultiFab m_bed_pressure;
+    //! The slope of the pressure head that m_bed_pressure holds, once set
+    amrex::Array<amrex::Real, 2> m_bed_pressure_slope{{amrex::Real(0.0), amrex::Real(0.0)}};
+    bool m_bed_pressure_set = false;
+    //! The slope the bed continues with beyond a periodic side
+    //! (flume.bed.continue_slope), in x and in y
+    amrex::Array<amrex::Real, 2> m_continued_slope{{amrex::Real(0.0), amrex::Real(0.0)}};
     //! The source terms, applied in order at the end of each step
     std::vector<std::unique_ptr<Source>> m_sources;
     //! The inflow hydrographs of the discharge segments (flume.bc.*)

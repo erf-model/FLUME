@@ -77,6 +77,29 @@ void read_table (const std::string& key, const std::string& path, const std::str
                  const std::string& unit, std::vector<double>& x, std::vector<double>& y,
                  bool any_sign = false);
 
+//! One value column of read_time_columns: its name, its unit and the
+//! largest size allowed, in the unit.
+struct TableColumn
+{
+    std::string quantity;
+    std::string unit;
+    double limit;
+};
+
+/**
+ * As read_time_table, for a table of several quantities: lines of a time in
+ * s, strictly increasing, and then one value of either sign for each entry
+ * of `columns` (for example {"wind in x", "m/s", 200}), in that order. Every
+ * rank aborts with the same message, naming the input, the file and the
+ * line, as read_time_table does, when a line does not hold exactly
+ * 1 + columns.size() finite numbers, or when a value is above the `limit`
+ * of its column in size. Returns the times and, in value[q], the values of
+ * column q (as written). Collective.
+ */
+void read_time_columns (const std::string& key, const std::string& path,
+                        const std::vector<TableColumn>& columns, std::vector<double>& time,
+                        std::vector<std::vector<double>>& value);
+
 } // namespace flume
 
 #endif

@@ -260,7 +260,8 @@ A ``stage`` segment holds the water surface at its faces at the elevation
 (``flume.bc.<name>.file``, :ref:`sec:LevelFiles`). Water leaves or enters as
 the level and the flow inside decide: a tide or a river level at an outlet,
 or a level downstream that backs water up into the domain. It needs no wind
-and no pressure field.
+and no pressure field; with them (:ref:`sec:Surge`) it is the sea side of a
+coastal surge.
 
 **The state outside.** Let :math:`z` be the bed of a boundary cell,
 :math:`h` its depth, :math:`u_n` its velocity along the normal that points

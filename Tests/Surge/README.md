@@ -1,0 +1,96 @@
+# Surge tests: wind and air pressure
+
+## Purpose
+
+Check the wind stress and the pressure gradient of `flume.surge.*`: the two
+terms a storm adds to the momentum of the water, the same in every cell,
+constant or from a table in time. Each term is checked against a closed
+form: still water whose surface tilts under a pressure gradient (with
+walls, a periodic direction, a stage segment and a shore), the steady
+discharge where wind or pressure balance Manning friction, the discharge
+that a table of wind and pressure adds without friction, and the wind setup
+of a closed basin. Further tests check that a dry bed stays dry and still,
+that a restart gives the run without a break, and that every malformed
+input or file stops the run with a message naming the key and the file. The
+model is in `Docs/sphinx_doc/theory/Surge.rst` and the inputs in
+`Docs/sphinx_doc/Inputs.rst`.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `check_surge.py` | Reads the last plotfile of a run and compares it with a closed form computed from the inputs (`--wind`, `--gradient`, or `--table` with `--interpolation`): `--mode rest` (the tilted surface, no discharge; `--segment` adds the water through a stage segment), `--mode uniform` (one discharge in every cell: the balance with friction, `--manning`, or the integral of the forcing) and `--mode setup` (the surface of a closed basin under wind). |
+| `inputs_rest` | 50 x 30 cells of 2 m in 8 boxes, a rough sloping bed that is partly dry, walls; a pressure gradient of (49.05, -19.62) Pa/m and the surface that it holds at rest. |
+| `inputs_channel` | 16 x 8 cells of 10 m, periodic in x and y, flat, 2 m of still water, Manning n = 0.03, to 20000 s. The tests add the wind or the pressure. |
+| `inputs_setup` | 64 x 4 cells, 1600 m between walls, flat, 2 m of water, Manning n = 0.03, to 12000 s. The tests give the wind file. |
+| `wind_ramp.txt` | A wind along x whose stress rises over 3612 s to that of 20 m/s. |
+| `wind_turn.txt` | A wind that rises, turns and dies between 50 s and 400 s; no pressure gradient. |
+| `storm.txt` | The same wind with a pressure gradient that changes sign. |
+| `gusts.txt` | A minute of wind and pressure, for the restart tests. |
+| `bad/` | Nine malformed tables, one per check of the reader; the folder itself is the path that is not a file. |
+| `SurgeTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
+
+The restart tests take `Tests/Restart/inputs_first_order` and
+`Tests/Restart/check_restart.py`; `check_surge.py` reads plotfiles with
+`Tests/check_dam_break.py` and the log with `Tests/check_balance.py`.
+
+## Data and acknowledgements
+
+No data are downloaded, and nothing needs to be. The decks and tables are
+synthetic, written for these tests. The winds, pressure gradients and drag
+coefficients are round numbers chosen so that the closed forms are short;
+they are not measured or taken from a publication.
+
+## How to run
+
+From the build directory:
+
+```bash
+ctest -R surge --output-on-failure
+```
+
+By hand, from an empty directory:
+
+```bash
+mpiexec -n 2 <build>/flume <repo>/Tests/Surge/inputs_channel \
+    "flume.surge.wind=12 -16" flume.surge.drag_coefficient=0.002
+python3 <repo>/Tests/Surge/check_surge.py channel --mode uniform \
+    --depth 2 --manning 0.03 --wind 12 -16 --drag 0.002 --rtol 1e-11
+```
+
+## Expected Results
+
+| Case | Closed form | Largest difference |
+| --- | --- | --- |
+| Still water under a pressure gradient, 661 of 1500 cells wet | surface slope -G / (rho_w g): 0.5 m across the domain | depth 2.3e-16 m, discharge below 4e-15 m2/s, both orders |
+| The same with a stage segment | no water through the segment | 2.9e-13 m3 of 848 m3 |
+| Wind of 20 m/s against friction | \|q\| = sqrt(tau h^(7/3) / (g n^2)) = 0.748 m2/s | 1.4e-13 of it, both orders |
+| Pressure falling by 1 Pa/m against friction | \|q\| = h^(5/3) sqrt(S) / n = 1.068 m2/s | 9.6e-5 at first order, 6.7e-14 at second |
+| Wind from a table, no friction | q = integral of the stress | below 1e-15, held and linear |
+| Wind and pressure from a table, held and linear | q = integral of both | 3e-6 at first order, 5e-14 at second |
+| Wind setup, 1600 m, 20 m/s | h^2 = C + 2 tau x / g, a rise of 7.99 cm | 0.09 % of the rise at first order, 0.08 % at second |
+
+In the setup case the stress rises over five periods of the longest wave
+between the walls (722.5 s). A rise over 5.5 periods leaves a wave of 2 % of
+the rise, which the friction damps slowly at second order.
+
+In single precision the two tests on 1 rank hold to 1e-3 (the balance) and
+1e-5 (the integral).
+
+Each check was shown to fail on a changed solver: the pressure head with the
+other sign, a periodic side that does not continue the pressure plane, the
+ghost cells of the pressure bed not filled, the pressure taken at the start
+of the step in place of its mean, a pressure bed that is not rebuilt when
+the gradient changes, a stage segment that sees the pressure bed, the
+stress from the wind component in place of the wind speed, the stress times
+the step in place of its integral, the stress on dry cells, the stress
+after the friction, and each density left at its default.
+
+## CTest
+
+`ctest -R surge` runs 30 regression tests (`surge_rest_*`, `surge_dry`,
+`surge_limits_*`, `surge_zero`, `surge_wind_friction_*`,
+`surge_pressure_friction_*`, `surge_wind_pressure_friction`,
+`surge_table_*`, `surge_setup_*`, `surge_restart_*`) and 46 abort tests
+(`abort_surge_*`). The largest runs on 3 ranks. A build without MPI runs
+the tests on 1 rank.

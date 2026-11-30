@@ -6,6 +6,7 @@
 #include "FLUME_Init.H"
 #include "FLUME_Raster.H"
 #include "FLUME_State.H"
+#include "FLUME_Surge.H"
 #include "FLUME_TimeStep.H"
 
 #include <AMReX.H>
@@ -127,9 +128,9 @@ Flood::build ()
     }
     // The bed does not change: its ghost cells are filled once.
     const amrex::Real zero = amrex::Real(0.0);
-    const amrex::Array<amrex::Real, 2> continued_slope =
+    m_continued_slope =
         (in.bed_continue_slope == 1) ? in.bed_slope : amrex::Array<amrex::Real, 2>{{zero, zero}};
-    m_boundary.fill_bed(m_bed, continued_slope);
+    m_boundary.fill_bed(m_bed, m_continued_slope);
 
     if (in.init_dam_position.has_value()) {
         fill_state_dam(m_state, m_bed, m_geom, in.init_dam_direction, *in.init_dam_position,
@@ -170,8 +171,35 @@ Flood::build ()
                    << m_ba.size() << " box(es)\n";
 
     m_forcing = make_forcing(in, m_geom, m_ba, m_dm);
+    if (in.surge) {
+        m_surge = std::make_unique<Surge>(in);
+        if (m_surge->has_pressure()) {
+            m_bed_pressure.define(m_ba, m_dm, 1, m_bed.nGrowVect());
+            // The head is added to the bed elevation, so the rise of the head
+            // from cell to cell must be well above the rounding of the bed:
+            // a high datum in single precision does not hold a small rise.
+            const double z_max = static_cast<double>(m_bed.norminf(0, 0));
+            const double eps = static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
+            const auto s_max = m_surge->max_pressure_slope();
+            for (int d = 0; d < 2; ++d) {
+                const double rise = s_max[d] * static_cast<double>(m_geom.CellSize(d));
+                if (rise > 0.0 && rise < 100.0 * eps * z_max) {
+                    std::ostringstream msg;
+                    msg << std::setprecision(10)
+                        << "flume.surge.pressure_gradient (or the table of flume.surge.file):"
+                           " the pressure head rises by at most " << rise << " m per cell in "
+                        << (d == 0 ? "x" : "y") << "; it must rise by " << 100.0 * eps * z_max
+                        << " m or more, 100 times the rounding of the bed elevation, which is"
+                           " up to " << z_max << " m in size: lower the datum of the bed and of"
+                           " the levels"
+                        << (sizeof(amrex::Real) < sizeof(double) ? ", or use a double-precision build" : "");
+                    amrex::Abort(msg.str());
+                }
+            }
+        }
+    }
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
-                             m_buildings.ok() ? &m_buildings : nullptr);
+                             m_buildings.ok() ? &m_buildings : nullptr, m_surge.get());
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
@@ -218,11 +246,28 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     m_boundary.fill_state(m_state);
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, time_bc); }
     if (!m_rating->empty()) { m_rating->fill(m_state, m_bed); }
+    // Under a pressure gradient the fluxes and the bed-slope term take the
+    // bed plus the pressure head of the mean gradient of the step, the same
+    // in each stage. The stage and rating segments above keep the bed itself.
+    const amrex::MultiFab* bed_stage = &m_bed;
+    if (m_bed_pressure.ok()) {
+        const auto slope = m_surge->pressure_slope(m_time, time_end);
+        // A constant gradient gives the same bed in every stage.
+        if (!m_bed_pressure_set || slope != m_bed_pressure_slope) {
+            add_pressure_head(m_bed_pressure, m_bed, m_geom, slope);
+            m_boundary.fill_bed(m_bed_pressure, {{m_continued_slope[0] + slope[0],
+                                                  m_continued_slope[1] + slope[1]}});
+            m_bed_pressure_slope = slope;
+            m_bed_pressure_set = true;
+        }
+        bed_stage = &m_bed_pressure;
+    }
+    const amrex::MultiFab& bed = *bed_stage;
     const bool skip = m_in.skip_dry_cells != 0;
     if (m_in.order == 2) {
-        compute_fluxes_second_order(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_fluxes_second_order(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
     } else {
-        compute_fluxes(m_flux, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
     }
     if (!m_rating->empty()) { m_rating->close_inflow(m_flux); }
     // Before the outflow limit, which leaves water that enters as it is.
@@ -232,10 +277,10 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip);
     m_balance->add_outflow(m_flux, dt_weight);
     if (m_in.order == 2) {
-        compute_bed_source_second_order(m_bed_source, m_state, m_bed, m_in.gravity,
+        compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
                                         m_in.dry_depth, skip);
     } else {
-        compute_bed_source(m_bed_source, m_state, m_bed, m_in.gravity, m_in.dry_depth, skip);
+        compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip);
     }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip);
 }

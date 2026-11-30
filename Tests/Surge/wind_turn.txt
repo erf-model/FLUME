@@ -1,0 +1,6 @@
+# A wind that rises, turns and dies; no pressure gradient.
+# time (s)  wind x, y (m/s)  pressure gradient x, y (Pa/m)
+ 50     5.0   0.0   0.0 0.0
+150    10.0  -5.0   0.0 0.0
+250    -8.0  12.0   0.0 0.0
+400     0.0   3.0   0.0 0.0

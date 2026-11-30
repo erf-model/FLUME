@@ -1,0 +1,16 @@
+# A channel that is periodic in x and in y: 16 x 8 cells of 10 m, a flat bed,
+# water 2 m deep at rest at the start, Manning n = 0.03. The tests add the
+# wind or the pressure gradient and give the order.
+flume.n_cell        = 16 8
+flume.prob_hi       = 160.0 80.0
+flume.max_grid_size = 8
+flume.periodic      = 1 1
+flume.plot_file     = channel
+flume.plot_int      = 100000
+flume.log_int       = 100
+flume.stop_time     = 20000.0
+flume.max_step      = 1000000
+
+flume.bed.elevation = 0.0
+flume.init.surface_elevation = 2.0
+flume.friction.manning = 0.03

@@ -125,6 +125,33 @@ for a first time after 0. Before the first time the level is the first one,
 after the last the last. The run prints the number of entries, the
 interpolation, the lowest and the highest level and the side.
 
+.. _sec:SurgeFiles:
+
+Wind and pressure files
+-----------------------
+
+``flume.surge.file`` holds lines of five numbers: a time in s, the wind in
+x and in y in m/s, and the gradient of the air pressure in x and in y in
+Pa/m (:ref:`sec:Surge`):
+
+.. code-block:: text
+
+   # time (s)  wind x, y (m/s)  pressure gradient x, y (Pa/m)
+   0        0.0   0.0    0.000  0.000
+   3600    18.0  -6.0    0.004  0.000   # the storm arrives
+   7200    25.0   4.0    0.010 -0.002
+   14400    5.0   0.0    0.000  0.000
+
+Comments, blank lines and the times are as in the hyetograph files above.
+Every value must be finite, each wind component from -200 to 200 m/s and
+each gradient component from -100 to 100 Pa/m; a line with another number of items stops the run with
+the key, the file and the line. Before the first time the first line holds,
+after the last the last, and no note is printed for a first time after 0.
+The run prints the interpolation, the largest wind speed and the largest
+size of the pressure gradient. With ``linear`` the wind stress, which goes
+with the square of the speed, runs linearly between the lines, not the
+wind: give lines close in time while the wind changes fast.
+
 .. _sec:RatingFiles:
 
 Rating-curve files

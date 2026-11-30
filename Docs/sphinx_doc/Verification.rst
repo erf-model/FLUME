@@ -489,6 +489,57 @@ the interception map with 20 mm/h of evaporation the evaporated volume is
 first order in the step. A restart gives every plotfile of the run without
 a break to the last bit.
 
+.. _sec:VerifySurge:
+
+Wind and air pressure
+---------------------
+
+The wind stress and the pressure gradient of :ref:`sec:Surge` against closed
+forms (``Tests/Surge``). The drag coefficients of these tests are round
+numbers, not taken from a publication.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 64 36
+
+   * - Case
+     - Largest difference
+   * - Still water with a shore under a pressure gradient in x and y, the
+       surface 0.5 m higher at one side than at the other, 200 steps; also
+       with a stage segment and with a periodic direction
+     - Depth :math:`2.3 \times 10^{-16}` m, discharge below
+       :math:`4 \times 10^{-15}` m\ :sup:`2`/s, both orders; the stage
+       segment passes :math:`2.9 \times 10^{-13}` of 848 m\ :sup:`3`
+   * - Wind of 20 m/s against Manning friction, periodic channel 2 m deep:
+       the discharge of the balance, 0.748 m\ :sup:`2`/s
+     - :math:`1.4 \times 10^{-13}` of it, both orders
+   * - A pressure that falls by 1 Pa/m against friction: the Manning
+       discharge on the slope :math:`1/(\rho_w g)`
+     - :math:`9.6 \times 10^{-5}` at first order,
+       :math:`6.7 \times 10^{-14}` at second
+   * - Wind and pressure against friction, :math:`g = 3.7`
+       m/s\ :sup:`2`, air of 1.3 and water of 1025 kg/m\ :sup:`3`
+     - :math:`1.3 \times 10^{-12}`
+   * - A wind that turns, from a table, no friction: the discharge is the
+       integral of the stress
+     - Below :math:`10^{-15}`, held and linear
+   * - Wind and a pressure gradient that changes sign, from a table, held
+       and linear
+     - :math:`3 \times 10^{-6}` at first order,
+       :math:`5 \times 10^{-14}` at second
+   * - Wind setup between walls, 1600 m of water 2 m deep, 20 m/s: the
+       surface :math:`h^2 = C + 2 \tau x / g`, a rise of 7.99 cm
+     - 0.09 % of the rise at first order, 0.08 % at second
+
+The first-order difference of the pressure case is that of the bed-slope
+term of the first-order scheme on a plane; a bed of the same slope gives the
+same; the first-order difference of the table case is the same term. In
+the setup case the stress rises over 3612 s, five periods of the longest
+wave between the walls (722.5 s). A rise over 5.5 periods leaves a wave of
+2 % of the rise, which the friction damps slowly at second order. A restart from
+a checkpoint gives every plotfile of a run with wind and pressure from a
+table to the last bit.
+
 .. _sec:VerifyDrains:
 
 Storm-drain inlets

@@ -40,6 +40,9 @@ where its rain can be the surface precipitation of ERF's microphysics
        inlets (weir and orifice capacity, or capacity from the approach
        flow), one by one or from a list file; canopy interception (a storage
        capacity, one value or a map); evaporation at a prescribed rate
+   * - Surge
+     - Wind stress and a gradient of the air pressure, the same in every
+       cell, constant or from a table in time
    * - Grid
      - One uniform grid; the full shallow-water equations on every cell
    * - Output
@@ -73,6 +76,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/WettingDrying
    theory/SourceTerms
    theory/Boundaries
+   theory/Surge
    theory/WaterBalance
    theory/TimeStep
 

@@ -1,0 +1,3 @@
+# gradient inf
+0 0 0 0 0
+60 1 2 inf 0

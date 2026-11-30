@@ -7,6 +7,7 @@
 #include "FLUME_Interception.H"
 #include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
+#include "FLUME_Surge.H"
 
 #include <AMReX.H>
 #include <AMReX_Print.H>
@@ -18,7 +19,7 @@ namespace flume {
 std::vector<std::unique_ptr<Source>>
 make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
               const amrex::DistributionMapping& dm, const Forcing* forcing,
-              const amrex::MultiFab* buildings)
+              const amrex::MultiFab* buildings, const Surge* surge)
 {
     std::vector<std::unique_ptr<Source>> sources;
     const Rain* rain = nullptr;
@@ -52,6 +53,14 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (in.evaporation) {
         sources.push_back(std::make_unique<Evaporation>(in, geom, ba, dm));
+    }
+    if (surge != nullptr && surge->has_wind()) {
+        sources.push_back(std::make_unique<WindStress>(*surge, in.dry_depth));
+        if (in.friction_manning_file.empty() && !(in.friction_manning > amrex::Real(0.0))) {
+            amrex::Print() << "FLUME: surge: note: wind without friction"
+                              " (flume.friction.manning = 0): nothing limits the speed of thin"
+                              " water at a shore, and the time step falls with it\n";
+        }
     }
     if (!in.friction_manning_file.empty()) {
         sources.push_back(std::make_unique<Friction>(ba, dm, geom, in.friction_manning_file,

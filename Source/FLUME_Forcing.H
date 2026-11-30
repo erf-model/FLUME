@@ -28,8 +28,9 @@ namespace flume {
  * Rain the same in every cell (UniformRain), rain from a time series of
  * grids and a moving rain cell (FLUME_RainField.H) are providers, and so is
  * the rain a host model hands over step by step (HostRain: ERF's
- * microphysics). The wind and pressure that a storm surge needs are added
- * behind this interface later.
+ * microphysics). The wind and the air pressure of a storm surge, the same in
+ * every cell, are in FLUME_Surge.H; fields of both from a host model are
+ * added behind this interface later.
  */
 class Forcing
 {
