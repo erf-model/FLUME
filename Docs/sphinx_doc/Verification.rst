@@ -968,6 +968,46 @@ precision.
   the first step of 1 m of still water in cells of 1 m by 4 m is
   0.10642514 s, that of the critical point outside.
 
+Pumps
+-----
+
+Pumps (:ref:`sec:Pumps`, ``Tests/Pumps``) between two basins of 72 and
+40 m\ :sup:`2` in cells of 1 m, with beds at 0 and 1 m and still water at
+2 m, in double precision.
+
+* **A fixed rate.** 0.05 m\ :sup:`3`/s for 200 s moves 10 m\ :sup:`3`: the
+  two columns and the two basins agree with that within 9e-14
+  m\ :sup:`3` of 184, on 1 and 3 ranks and in either direction.
+* **A curve.** With :math:`Q = Q_0 (1 - H / H_s)`, :math:`Q_0` = 0.05
+  m\ :sup:`3`/s and :math:`H_s` = 1 m, the level difference of the two
+  basins follows :math:`H(t) = H_s (1 - e^{-Q_0 k t / H_s})`, with
+  :math:`k = 1/72 + 1/40` m\ :sup:`-2`. At five times to 1000 s the run
+  is within 8.1e-4 m of that. With a curve that ends at 0.02 m\ :sup:`3`/s at 0.5 m
+  the pump reaches the end of the curve at 392.7 s and has moved
+  24.982 m\ :sup:`3` at 1000 s; the closed form is 25.003 m\ :sup:`3`.
+* **On and off levels.** The low basin is fed at 0.004 m\ :sup:`3`/s and
+  pumped at 0.01 m\ :sup:`3`/s between 2.0 and 2.05 m. The closed form has
+  the pump on at 900 and 2400 s and off at 1500 and 3000 s; the run has
+  900.1, 2395.4, 1498.3 and 2993.6 s.
+* **The pump's own cells.** The departures of the last two items have one
+  cause: the pump reads the levels of its two cells, where its own water
+  holds a drawdown and a mound (:ref:`sec:Pumps`). A pump from a bed at
+  1 m, on at 1.5 m and off at 1.2 m, stops after 31.79 m\ :sup:`3`, where
+  the basin as a whole would give 32. The departure does not go to 0 with
+  the step: with ``flume.cfl`` of 0.25 and 0.125 the pump stops after 31.77
+  and 31.76 m\ :sup:`3`. At the stop the intake cell is 6 mm below the
+  mean level of its basin, 0.17 of :math:`Q / (\sqrt{g h}\, \Delta x)`.
+* **An intake that runs dry.** 0.5 m\ :sup:`3`/s from the low basin, which
+  holds 144 m\ :sup:`3`: the column grows at 0.5 m\ :sup:`3`/s to round-off
+  while the basin is deep, and holds 143.849 m\ :sup:`3` at 600 s. No
+  depth is below 0, and the balance closes to round-off.
+* **One step in a stream.** In water 1 m deep that moves at 1 m/s, one
+  step of 0.5 m\ :sup:`3`/s leaves the intake cell with the velocity
+  1 m/s and the outlet cell with the discharge 1 m\ :sup:`2`/s, each to
+  the last digit, and the other cells unchanged. The step, 0.05989311 s,
+  is the root of the cubic of :ref:`sec:RainStep` with the rate of the
+  outlet, to 13 digits.
+
 Rasters
 -------
 

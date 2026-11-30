@@ -1,0 +1,2 @@
+# Level difference, m, and discharge, m3/s: one entry, a constant discharge.
+0 0.05

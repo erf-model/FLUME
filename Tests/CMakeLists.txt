@@ -33,7 +33,8 @@ endfunction()
 #                   CHECK <command and arguments, run in the test directory>)
 # Without MPI only the NPROCS 1 tests are registered.
 function(flume_add_regtest name)
-    cmake_parse_arguments(T "" "NPROCS;INPUTS;OUTPUT;NO_OUTPUT" "ARGS;CHECK" ${ARGN})
+    # PARSE_ARGV keeps a ";" inside an argument (a regular expression).
+    cmake_parse_arguments(PARSE_ARGV 1 T "" "NPROCS;INPUTS;OUTPUT;NO_OUTPUT" "ARGS;CHECK")
     if(NOT T_NPROCS OR NOT T_INPUTS OR NOT T_CHECK)
         message(FATAL_ERROR "flume_add_regtest(${name}): NPROCS, INPUTS and CHECK are required")
     endif()
@@ -43,10 +44,12 @@ function(flume_add_regtest name)
     flume_launcher(launcher ${T_NPROCS})
     set(output "")
     if(T_OUTPUT)
-        set(output --expect-output ${T_OUTPUT})
+        string(REPLACE ";" "\\;" T_OUTPUT "${T_OUTPUT}")
+        set(output --expect-output "${T_OUTPUT}")
     endif()
     if(T_NO_OUTPUT)
-        list(APPEND output --reject-output ${T_NO_OUTPUT})
+        string(REPLACE ";" "\\;" T_NO_OUTPUT "${T_NO_OUTPUT}")
+        list(APPEND output --reject-output "${T_NO_OUTPUT}")
     endif()
     add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${FLUME_RUN_CASE}
@@ -60,9 +63,10 @@ endfunction()
 # The run must end with a non-zero exit code and print the expression. The
 # keys come from the command line only, so each test states its whole deck.
 # The backtrace is not resolved to source lines (amrex.call_addr2line=0),
-# which takes seconds per abort.
+# which takes seconds per abort. PARSE_ARGV keeps a ";" inside the
+# expression, which a plain ${ARGN} cuts at.
 function(flume_add_abort_test name)
-    cmake_parse_arguments(T "" "EXPECT" "ARGS" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 T "" "EXPECT" "ARGS")
     if(NOT T_EXPECT OR NOT T_ARGS)
         message(FATAL_ERROR "flume_add_abort_test(${name}): EXPECT and ARGS are required")
     endif()
@@ -70,7 +74,7 @@ function(flume_add_abort_test name)
     add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${FLUME_RUN_CASE}
                 --dir ${FLUME_TEST_RUN_DIR}/${name}
-                --expect-abort ${T_EXPECT}
+                --expect-abort "${T_EXPECT}"
                 --run ${launcher} $<TARGET_FILE:flume> ${T_ARGS} ${FLUME_TEST_ARGS}
                       amrex.call_addr2line=0)
     set_tests_properties(${name} PROPERTIES LABELS "abort" TIMEOUT 120)
@@ -1852,6 +1856,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/RatingCurveTests.cmake)
 # After the restart tests, whose function it uses.
 include(${CMAKE_CURRENT_SOURCE_DIR}/Drains/DrainsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/InflowSource/InflowSourceTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/Pumps/PumpsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Interception/InterceptionTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Evaporation/EvaporationTests.cmake)
 

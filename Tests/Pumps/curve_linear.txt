@@ -1,0 +1,5 @@
+# A pump curve: level difference in m, discharge in m3/s. A straight line
+# from 0.05 m3/s at no lift to 0 at 1 m (the shut-off head), in two pieces.
+0.0 0.05
+0.5 0.025
+1.0 0.0
