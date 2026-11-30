@@ -1,4 +1,4 @@
 [codespell]
 skip = ./.git,./Submodules,./build-*,./Docs/sphinx_doc/_build,./LICENSE.md,./copyright.txt
 check-hidden = true
-ignore-words-list = pervious,gage
+ignore-words-list = pervious,gage,hart

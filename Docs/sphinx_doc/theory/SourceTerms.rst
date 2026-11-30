@@ -695,7 +695,9 @@ network and the surface:
   invert of such an outfall must not lie below the bed of its cell (within
   10\ :sup:`-6` m, as SWMM keeps elevations in feet); the run stops if it
   does, since a dry cell would then give the outfall a stage above its
-  water.
+  water. Such an outfall couples the network to the surface by itself:
+  with ``head`` the network may have no inlets, as long as the nodes file
+  lists an outfall (:doc:`../ManholeExample`).
 * After the step, the cell gains the net flow of the outfall's links,
 
   .. math::
@@ -754,7 +756,11 @@ slopes of lines fitted with an intercept, and the ratio of flow to
 :math:`A_M \sqrt{2g\Delta H}` in their data is 0.05 to 0.10. Rubinato et al.
 (2022) give 0.062 to 0.074 point by point for the same manhole under five
 street layouts. The coefficient belongs to the ``.inp``, and FLUME has no
-coefficient of its own. The test case uses 0.167.
+coefficient of its own. The test case uses 0.167. Fitted with FLUME's
+surface depth to the measurements of Brazier, Shucksmith and Nichols on
+the rig of Rubinato et al. (2017) with no grate, it is 0.0725
+(:doc:`../ManholeExample`) on cells of 0.2 m: the outflow enters one
+cell, and the coefficient fitted depends on the depth there.
 
 **Step size.** The exchange is explicit over a SWMM step :math:`\Delta T`.
 With :math:`k = dQ/d\Delta H` the slope of the orifice law and

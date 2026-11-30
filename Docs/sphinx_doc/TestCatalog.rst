@@ -1856,6 +1856,27 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
        rate-limited cubic with the outfall flow of the cell of J1 and J1T,
        0.2332 s (0.3570 s without it), to 1e-12. Fails when the outfall
        flows are left out of the limit or counted only when above 0.
+   * - ``sewer_manhole_NG_2_SF``, ``_NG_3_SF``, ``_NG_6_SF``,
+       ``_NG_42_NSF``
+     - Tests of the CO-UDlabs manhole rig (``Tests/Manhole``,
+       :doc:`ManholeExample`): a surcharged pipe in SWMM, a bottom orifice
+       from the manhole to an outfall at the rim and the floodplain in
+       FLUME, with no inlets. The orifice coefficient 0.0725 and the entry
+       loss 0.25 are fitted on the tests with no surface inflow; the three
+       ``SF`` tests, with surface inflow, are predictions. The mean flow out
+       of the manhole over the last 30 s is within 0.35 l/s of the measured
+       Q3 - Q4 (the flow meters' 2.5 %) and within 1 % of the value of the
+       README. Fail with ``Qcoeff`` 0.095 (off both) or 0.055 (off the
+       README value only), and when the network is not created without
+       inlets.
+   * - ``sewer_manhole_NG_3_SF_boxes_8_np3``
+     - ``NG_3_SF`` on 3 ranks in 18 boxes of at most 8 cells: the surface
+       inflow, the manhole cell and the open side are on different boxes.
+       Same checks.
+   * - ``sewer_manhole_inputs_current``
+     - The networks of ``Tests/Manhole/ctest`` are those
+       ``prepare_manhole.py`` writes from ``manhole_ng.csv`` with the
+       fitted coefficients, byte for byte. Fails when either changes.
    * - ``abort_restart_sewer_exchange_head``, ``_overflow``
      - A restart with another ``flume.sewer.exchange`` than the run that
        wrote the checkpoint stops, in both directions.
@@ -1873,7 +1894,9 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
        no ``inp_file``; an empty ``node``; ``flume.sewer.exchange`` not
        ``overflow`` or ``head``, ``head`` with kinematic wave, ``head`` with
        an inlet into an outfall, ``head`` with an outfall on the surface
-       below the bed of its cell, and ``exchange`` with no ``inp_file``.
+       below the bed of its cell, ``head`` with no inlet naming a node and
+       no outfall in the nodes file, and ``exchange`` with no
+       ``inp_file``.
    * - ``abort_restart_sewer_inp``, ``_node_moved``,
        ``_inlet_node_changed``, ``_stop_time``
      - A restart with another ``.inp``, a node in another cell or inlets

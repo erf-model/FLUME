@@ -49,21 +49,24 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         AMREX_ALWAYS_ASSERT(rain != nullptr);
         sources.push_back(std::make_unique<CurveNumber>(in, geom, ba, dm, buildings, *rain));
     }
+    Drains* drains = nullptr;
     if (!in.drains.empty()) {
         auto d = std::make_unique<Drains>(in, geom, ba, dm, buildings);
-        Drains& drains = *d;
+        drains = d.get();
         sources.push_back(std::move(d));
-#ifdef FLUME_WITH_SWMM
-        // The drainage network, after the inlets that feed it.
-        if (!in.sewer_inp_file.empty()) {
-            sources.push_back(std::make_unique<Sewer>(in, geom, ba, dm, drains, buildings));
-        }
-#else
-        // read_inputs stops on flume.sewer.inp_file in a build without SWMM.
-        AMREX_ALWAYS_ASSERT(in.sewer_inp_file.empty());
-        amrex::ignore_unused(drains);
-#endif
     }
+#ifdef FLUME_WITH_SWMM
+    // The drainage network, after the inlets that feed it. With
+    // flume.sewer.exchange = head it may have no inlets: an outfall of the
+    // nodes file couples it (read_inputs requires an inlet otherwise).
+    if (!in.sewer_inp_file.empty()) {
+        sources.push_back(std::make_unique<Sewer>(in, geom, ba, dm, drains, buildings));
+    }
+#else
+    // read_inputs stops on flume.sewer.inp_file in a build without SWMM.
+    AMREX_ALWAYS_ASSERT(in.sewer_inp_file.empty());
+    amrex::ignore_unused(drains);
+#endif
     for (const auto& spec : in.pumps) {
         auto p = std::make_unique<Pump>(spec, geom, buildings, in.dry_depth);
         const Pump& pump = *p;

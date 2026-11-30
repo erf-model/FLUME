@@ -94,10 +94,13 @@ public:
     //! above 0; may be null), two nodes share a cell, or an inlet names a
     //! node the nodes file does not list. With flume.sewer.exchange = head
     //! any nodes may share a cell, and it stops when
-    //! the .inp does not route by dynamic wave or an inlet names an outfall;
-    //! the limit of the inlets is set in `drains`.
+    //! the .inp does not route by dynamic wave, an inlet names an outfall,
+    //! or no inlet names a node and no node of the nodes file is an outfall;
+    //! the limit of the inlets is set in `drains`. `drains` is null when the
+    //! run has no inlets, which only head allows (an outfall then couples
+    //! the network).
     Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-           const amrex::DistributionMapping& dm, Drains& drains,
+           const amrex::DistributionMapping& dm, Drains* drains,
            const amrex::MultiFab* buildings);
     ~Sewer () override;
     Sewer (const Sewer&) = delete;
@@ -152,9 +155,9 @@ private:
     //! on the I/O rank (0 elsewhere). Collective.
     [[nodiscard]] std::vector<double> captured () const;
 
-    const amrex::MultiFab* m_drained = nullptr;        //!< Drains::drained()
-    const amrex::MultiFab* m_drained_carry = nullptr;  //!< Drains::drained_carry()
-    Drains* m_drains = nullptr;  //!< for Drains::head_limit, with head only
+    const amrex::MultiFab* m_drained = nullptr;        //!< Drains::drained(); null without inlets
+    const amrex::MultiFab* m_drained_carry = nullptr;  //!< Drains::drained_carry(); null without inlets
+    Drains* m_drains = nullptr;  //!< for Drains::head_limit, with head and inlets only
     std::string m_inp;
     std::optional<double> m_stop_time;
     double m_area = 0.0;  //!< cell area, m2
