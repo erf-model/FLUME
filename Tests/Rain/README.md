@@ -8,7 +8,9 @@ or linear between entries): that a closed domain receives exactly the rain
 that falls, at every plotfile time; that a dry domain under rain gets a
 finite time step; that rain on an impermeable plane follows the
 kinematic-wave solution; and that every malformed input or file stops the
-run with a message naming the key, the file and the line. The model is in
+run with a message naming the key, the file and the line; and that the
+rain source holds a step amount below 0 (ERF's precipitation corrected down)
+in its carry, and takes it at the next step of 0 or more. The model is in
 `Docs/sphinx_doc/theory` (Source terms, Time step) and the inputs in
 `Docs/sphinx_doc/InputFiles.rst` (Hyetograph files).
 
@@ -26,7 +28,8 @@ run with a message naming the key, the file and the line. The model is in
 | `hyetograph_triangle.txt` | 0, 72 and 0 mm/h at 0, 600 and 1200 s; has a blank line. |
 | `hyetograph_late.txt` | 36 mm/h from 600 s, 0 from 1200 s, with no line at 0 s. |
 | `hyetograph_burst.txt` | 0 mm/h, 3600 mm/h from 100 s to 101 s, then 0. |
-| `bad/*.txt` | One malformed hyetograph per check of the reader. |
+| `bad/*.txt` | One malformed hyetograph per check of the reader, including a time and a rate in hexadecimal and a 200-character word. |
+| `rain_carry_unit.cpp` | A driver linked to `flume_lib` that calls `add_rain_depth` (`Source/FLUME_Rain.H`) on four cells for three steps with amounts below 0, and checks the depth, the carry and the discharges exactly. |
 | `RainTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The closed-basin test uses `Tests/Basin/inputs`, and the tests without a stop
@@ -79,6 +82,8 @@ python3 <repo>/Tests/Rain/check_rain.py plane --rate 50 \
 | `rain_basin_volume` | added depth sum 6.4e-3, difference 8.9e-13 |
 | `rain_plane_kinematic_wave` | depth L1 5.5 %, outlet 5.7 % of i L; equilibrium outflow i L to 1.2e-13 |
 | `rain_plane_kinematic_wave_order2` | at cfl 0.125: depth L1 0.22 %, outlet 1.3 % of i L |
+| `rain_carry_unit` | a step amount of -0.25 m leaves the depth and goes into the carry; the next step of 0 or more adds the amount plus the carry when the cell holds enough (0.5 m to 0.375 m), and holds the sum otherwise; discharges unchanged; every value exact in both precisions |
+| `abort_rain_file_*` | stops with the key, the file, the line and the token, cut after 40 characters |
 
 The numbers are what the runs give in double precision, not the bounds the
 checks use (`RainTests.cmake`, `Docs/sphinx_doc/Verification.rst`).
@@ -91,6 +96,6 @@ checks use (`RainTests.cmake`, `Docs/sphinx_doc/Verification.rst`).
 `rain_flat_deep_water`, `rain_flat_no_stop_time`,
 `rain_dry_burst_no_stop_time`, `rain_dry_start_discharge`,
 `rain_dry_tiny_rate`, `rain_basin_volume`,
-`rain_plane_kinematic_wave`, `rain_plane_kinematic_wave_order2`, and the
-`abort_rain_*` tests. They run on 1 or 2 ranks. See
+`rain_plane_kinematic_wave`, `rain_plane_kinematic_wave_order2`,
+`rain_carry_unit`, and the `abort_rain_*` tests. They run on 1 or 2 ranks. See
 `Docs/sphinx_doc/Verification.rst`.

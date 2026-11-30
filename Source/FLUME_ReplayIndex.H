@@ -20,7 +20,8 @@ namespace flume {
  * WindReplay). A replay is read back with step interpolation.
  *
  * Each host step from t0 to t1 that the replay writes adds the line of grid
- * n, "t0 <names of n>", n counting from 1, and the index always ends with
+ * n, "t0 <names of n>", n counting from 1 (after a line "0 <zero names>"
+ * when the run starts at t > 0), and the index always ends with
  * the closing line "t <zero names>", the grids of zero at the end of the
  * last step written (or at the start of the run). A step that starts where
  * the last one written ended writes its line over the closing line; a step
@@ -64,8 +65,9 @@ public:
     //! A run that starts at time `t`, s: make the directory, call
     //! `write_zero` (collective) to write the grid of zero, then write an
     //! index of the one closing line at `t` (an existing index is
-    //! replaced), so the index never names a grid not yet written.
-    //! Collective.
+    //! replaced), so the index never names a grid not yet written. With
+    //! t > 0 a line of the grids of zero at 0 s comes first, so that a
+    //! replay from 0 s has none of the host's data before t. Collective.
     void start (double t, const std::function<void()>& write_zero);
 
     //! A run that continues from the checkpoint `chk`: cut the index back to

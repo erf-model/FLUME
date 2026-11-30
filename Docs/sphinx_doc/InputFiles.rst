@@ -76,8 +76,12 @@ Hyetograph files
 Rules:
 
 * ``#`` starts a comment. Blank lines are skipped.
-* Each line holds two finite numbers; the rate is at least 0; the times
-  increase strictly. At least one line. Times may be negative.
+* Each line holds two finite decimal numbers (a hexadecimal number such as
+  ``0x10`` stops the run); the rate is at least 0; the times increase
+  strictly. At least one line. Times may be negative: an entry before the
+  run starts sets its first rate (with ``linear``, the rate interpolated
+  between it and the next entry). A token that is not a number is
+  named in the message, cut after 40 characters.
 * Before the first time the rate is the first one, and after the last time
   the last one. A storm that starts after the run starts needs a first line
   of rate 0; a storm that ends needs a last line of rate 0. The run prints a
@@ -143,7 +147,7 @@ Pa/m (:ref:`sec:Surge`):
    14400    5.0   0.0    0.000  0.000
 
 Comments, blank lines and the times are as in the hyetograph files above.
-Every value must be finite, each wind component from -200 to 200 m/s and
+Every value must be a finite decimal number, each wind component from -200 to 200 m/s and
 each gradient component from -100 to 100 Pa/m; a line with another number of items stops the run with
 the key, the file and the line. Before the first time the first line holds,
 after the last the last, and no note is printed for a first time after 0.

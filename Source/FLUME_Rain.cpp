@@ -74,8 +74,11 @@ add_rain_depth (amrex::MultiFab& state, const amrex::MultiFab& depth, amrex::Mul
             // another source emptied stays at 0 instead of below it. A
             // negative amount of a step (ERF's precipitation corrected down,
             // flume.rain.type = microphysics) waits whole in the carry, to be
-            // taken from the next rain: the depth is not lowered under its
-            // discharge, so the velocity cannot grow.
+            // taken at the next step whose amount is 0 or more (with its
+            // rain, or from the water of the cell when the rain is less):
+            // the step with the negative amount does not lower the depth
+            // under its discharge. The later step does, and keeps the
+            // discharge, so the velocity of that cell grows then.
             if (dr < amrex::Real(0.0) || !(h + y >= amrex::Real(0.0))) {
                 c[box_no](i, j, k) = y;
                 return;

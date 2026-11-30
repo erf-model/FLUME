@@ -5,13 +5,27 @@
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_MFParallelFor.H>
 #include <AMReX_Math.H>
+#include <AMReX_Print.H>
 
 #include <cmath>
+#include <iomanip>
+#include <limits>
+#include <sstream>
+#include <string>
 
 namespace flume {
 
 namespace {
 enum : int { max_depth = 0, max_speed, max_depth_speed, arrival_time, n_maps };
+
+//! A real as text with every digit it holds.
+std::string
+all_digits (amrex::Real v)
+{
+    std::ostringstream s;
+    s << std::setprecision(std::numeric_limits<amrex::Real>::max_digits10) << v;
+    return s.str();
+}
 } // namespace
 
 FloodMaps::FloodMaps (const Inputs& in, const amrex::BoxArray& ba,
@@ -38,6 +52,10 @@ void
 FloodMaps::write_checkpoint (CheckpointWriter& chk) const
 {
     chk.put_multifab("flood_maps", m_maps);
+    // The depths the maps were made with; amrex::Real goes through double
+    // and back without change.
+    chk.put("flood_maps/depths", {static_cast<double>(m_dry_depth),
+                                  static_cast<double>(m_arrival_depth)});
 }
 
 void
@@ -45,6 +63,31 @@ FloodMaps::read_checkpoint (const CheckpointReader& chk)
 {
     if (!chk.has("multifab/flood_maps")) {
         chk.fail("written with flume.flood_maps = 0: it holds no maps to continue");
+    }
+    // The maxima and arrival times already in the maps were set with the
+    // depths of the checkpoint run; other depths would mix two definitions
+    // of wet and of arrival in one map.
+    // A checkpoint written before the depths were kept cannot be checked:
+    // the maps go on with the depths of the inputs.
+    if (!chk.has("flood_maps/depths")) {
+        amrex::Print() << "FLUME: flood maps: note: the checkpoint does not hold the depths"
+                       << " its maps were made with (it was written before they were kept);"
+                       << " they are taken to be flume.dry_depth and"
+                       << " flume.flood_maps.arrival_depth of the inputs\n";
+        chk.get_multifab("flood_maps", m_maps);
+        return;
+    }
+    const std::vector<double> d = chk.get("flood_maps/depths", 2);
+    const auto was_dry = static_cast<amrex::Real>(d[0]);
+    const auto was_arrival = static_cast<amrex::Real>(d[1]);
+    if (was_dry != m_dry_depth) {
+        chk.fail("its flood maps were made with flume.dry_depth = " + all_digits(was_dry)
+                 + ", not the " + all_digits(m_dry_depth) + " of the inputs");
+    }
+    if (was_arrival != m_arrival_depth) {
+        chk.fail("its flood maps were made with flume.flood_maps.arrival_depth = "
+                 + all_digits(was_arrival) + ", not the " + all_digits(m_arrival_depth)
+                 + " of the inputs");
     }
     // In place: m_alias stays a view of m_maps.
     chk.get_multifab("flood_maps", m_maps);

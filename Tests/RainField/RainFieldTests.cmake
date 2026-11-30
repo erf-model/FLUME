@@ -134,9 +134,11 @@ foreach(case
         "time_infinite|, line 2: the time must be a finite number; it is \"inf\""
         "not_increasing|, line 3: the time must be above the time of the entry before \\(600 s\\); it is 300"
         "empty|: the file holds no entry: it needs at least one line with a time in s and the path of an ESRI ASCII grid of the rain rate in mm/h")
-    string(REPLACE "|" ";" pair "${case}")
-    list(GET pair 0 file)
-    list(GET pair 1 expect)
+    # The file, then the message, which may hold a ";" (a list split would
+    # drop what follows it).
+    string(REGEX MATCH "^([^|]*)[|](.*)$" pair "${case}")
+    set(file "${CMAKE_MATCH_1}")
+    set(expect "${CMAKE_MATCH_2}")
     flume_add_abort_test(abort_rain_gridded_index_${file} EXPECT "${gbad}${expect}"
         ARGS ${ok} flume.rain.type=gridded flume.rain.file=${rf_bad}/index_${file}.txt)
 endforeach()

@@ -3,16 +3,28 @@
 
 Usage (in the directory of the coupled run, as the check of Tests/run_case.py):
 
-    check_replay.py <index> <dt> <step> --replay <command...>
-                    --restart <checkpoint> <command...>
+    check_replay.py <index> <dt> <step> [--late <start step> <command...>]
+                    --replay <command...> [--restart <checkpoint> <command...>]
 
 The coupled run here took the rain of ERF's microphysics for <step> ERF
 steps of <dt> s, one FLUME step each, and wrote it to the index <index>
 (flume.rain.replay_file). The checks:
 
+late: with --late, the run here wrote an ERF checkpoint at <start step>
+without the flood (erf.flood.enable = false), and the command, run here,
+continues from it with the flood and the writer on: the flood starts at
+T = <start step> * <dt> with ERF. Below, the index then starts with the grid of no rain at 0 s and goes on
+at T, the
+rain of the grids is that of water_balance.txt at <step> * <dt>, the flood
+is compared at the step halfway from <start step> to <step> and at <step>,
+and there is no recession (the rain of a short late flood may leave too
+thin a film to move) and no restart. The flood must start dry, so that the replay from
+0 s (dry until T, as Docs/sphinx_doc/Running.rst says) is the same flood.
+
 index: every line is a time and a grid in the index's directory; the times
 are multiples of <dt> and increase; the first line is the grid of no rain
-(<stem>_zero.asc, all 0) at time 0 and the last the same grid at <step> * <dt>
+(<stem>_zero.asc, all 0) at time 0 (with --late, then any line at T: the
+rain may already fall in the first step of the flood) and the last the same grid at <step> * <dt>
 (the end of the coupled rain); a grid of rain is followed by a line one step
 later, a grid of no rain only by a grid of rain (dry steps add no line); no
 grid of rain is all 0. The rain of the grids, rate * 1/3.6e6 * the time to the
@@ -114,6 +126,16 @@ def rain_at(where, step):
     fail(f"{where}/water_balance.txt has no line at step {step}")
 
 
+def rain_at_time(where, t):
+    """The rain of water_balance.txt at time t: FLUME's steps of a flood that
+    started with ERF at T > 0 are not ERF's."""
+    _, names, rows = read_log(Path(where) / "water_balance.txt")
+    for r in rows:
+        if r[names.index("time")] == t:
+            return r[names.index("rain")]
+    fail(f"{where}/water_balance.txt has no line at {t!r} s")
+
+
 def run(command, where, expect_abort=None):
     where.mkdir(exist_ok=True)
     print(f"in {where.name}/: {' '.join(command)}", flush=True)
@@ -134,15 +156,28 @@ def run(command, where, expect_abort=None):
     return r.stdout
 
 
-def check_index(index, dt, nstep):
+def check_index(index, dt, nstep, start=0):
     lines = read_index(index)
     stem = index.stem
     zero = f"{stem}_zero.asc"
     t_end = nstep * dt
-    if lines[0] != (0.0, zero) or lines[-1] != (t_end, zero):
-        fail(f"{index}: the first line must be '0 {zero}' and the last '{t_end:g} {zero}'; "
-             f"they are {lines[0]} and {lines[-1]}")
-    for (t, g), (t2, g2) in zip(lines, lines[1:]):
+    t_start = start * dt
+    # A run that starts at T > 0 writes the grid of no rain at 0 s first, so
+    # that a replay from 0 s gets no rain before T; then its first line is
+    # at T: the grid of no rain, or the grid of the first step if that step
+    # has rain (its line is written over the closing line).
+    if start > 0:
+        if len(lines) < 3 or lines[0] != (0.0, zero) or lines[1][0] != t_start:
+            fail(f"{index}: the first line must be '0 {zero}' and the second at {t_start:g} s; "
+                 f"they are {lines[:2]}")
+        body = lines[1:]
+    else:
+        if lines[0] != (0.0, zero):
+            fail(f"{index}: the first line must be '0 {zero}'; it is {lines[0]}")
+        body = lines
+    if lines[-1] != (t_end, zero):
+        fail(f"{index}: the last line must be '{t_end:g} {zero}'; it is {lines[-1]}")
+    for (t, g), (t2, g2) in zip(body, body[1:]):
         if not t2 > t:
             fail(f"{index}: the time {t2} does not follow {t}")
         if g != zero and t2 != t + dt:
@@ -170,7 +205,7 @@ def check_index(index, dt, nstep):
                 parts.append(d * area)
                 largest[(i, j)] = largest.get((i, j), 0.0) + d
     total = math.fsum(parts)
-    rain, _ = rain_at(".", nstep)
+    rain = rain_at_time(".", t_end)
     _, cells = flood(".", nstep)
     carry = len(cells) * EPS * max(v[0] for v in cells.values()) * area
     bound = 1e-12 * rain + carry
@@ -178,16 +213,17 @@ def check_index(index, dt, nstep):
     if abs(total - rain) > bound:
         fail(f"the rain of the grids of {index}, {total!r} m3, is not the rain of "
              f"water_balance.txt, {rain!r} m3, to {bound!r} m3")
-    print(f"PASS: {index}: {len(lines)} lines, {ngrid} grids of rain, closed at {t_end:g} s; "
+    print(f"PASS: {index}: {len(lines)} lines from {t_start:g} s, {ngrid} grids of rain, "
+          f"closed at {t_end:g} s; "
           f"their rain {total!r} m3 is that of water_balance.txt, {rain!r} m3 "
           f"(difference {abs(total - rain):.2e} m3, bound {bound:.2e} m3)")
     return max(largest.values())
 
 
-def check_replay(index, nstep, command, r_max):
+def check_replay(index, dt, nstep, command, r_max, start=0):
     here = Path(".").resolve()
     run(command + [f"flume.rain.file={index.resolve()}"], here / "replay")
-    for step in (nstep // 2, nstep):
+    for step in (start + (nstep - start) // 2, nstep):
         ha, a = flood(".", step)
         hb, b = flood("replay", step)
         if ha["time"] != hb["time"]:
@@ -207,8 +243,8 @@ def check_replay(index, nstep, command, r_max):
             fail(f"flood{step:05d}: a depth differs by {worst:.3g} times the bound 64 eps (h + R)")
         print(f"PASS: flood{step:05d} of the replay is the coupled flood: the largest "
               f"difference of depth is {worst:.2e} of the bound 64 eps (h + R), R = {r_max!r} m")
-    ra, _ = rain_at(".", nstep)
-    rb, _ = rain_at("replay", nstep)
+    ra = rain_at_time(".", nstep * dt)
+    rb = rain_at_time("replay", nstep * dt)
     if abs(ra - rb) > 64 * EPS * ra:
         fail(f"the rain of the replay, {rb!r} m3, differs from the coupled {ra!r} m3")
     print(f"PASS: the rain of the replay, {rb!r} m3, is the coupled {ra!r} m3 "
@@ -308,30 +344,50 @@ def check_restart(index, chk, command):
           f"those of the first run, to the byte")
 
 
+USAGE = ("usage: check_replay.py <index> <dt> <step> [--late <start step> <command...>] "
+         "--replay <command...> [--restart <checkpoint> <command...>]")
+
+
 def main():
     args = sys.argv[1:]
-    if "--replay" not in args or "--restart" not in args:
-        fail("usage: check_replay.py <index> <dt> <step> --replay <command...> "
-             "--restart <checkpoint> <command...>")
+    if "--replay" not in args:
+        fail(USAGE)
     i = args.index("--replay")
-    j = args.index("--restart")
-    if not (i == 3 and j > i + 1 and len(args) > j + 2):
-        fail("usage: check_replay.py <index> <dt> <step> --replay <command...> "
-             "--restart <checkpoint> <command...>")
+    j = args.index("--restart") if "--restart" in args else len(args)
+    late = args.index("--late") if "--late" in args else None
+    if late is not None and (late != 3 or i < late + 3):
+        fail(USAGE)
+    if not ((i == 3 or late is not None) and j > i + 1 and (j == len(args) or len(args) > j + 2)):
+        fail(USAGE)
     index = Path(args[0])
     dt = float(args[1])
     nstep = int(args[2])
     replay = args[i + 1:j]
-    chk = args[j + 1]
-    restart = args[j + 2:]
+    start = 0
+    if late is not None:
+        try:
+            start = int(args[late + 1])
+        except ValueError:
+            fail("--late takes the start step, then the command")
+        if j != len(args):
+            fail("--late goes without --restart")
+        if not 0 < start < nstep or (nstep - start) % 2:
+            fail("the start step of --late must be above 0, below <step>, and <step> - it even")
+        command = args[late + 2:i]
+        out = run(command, Path(".").resolve())
+        if not re.search(r"FLUME: \d+ step\(s\), time ", out):
+            fail("the run with the flood did not print FLUME's summary")
+    elif j == len(args):
+        fail("--restart is needed without --late")
     if not index.is_file():
         fail(f"the coupled run wrote no {index}")
     if not math.isfinite(dt) or dt <= 0 or nstep < 2 or nstep % 2:
         fail("<dt> must be > 0 and <step> even")
-    r_max = check_index(index, dt, nstep)
-    check_replay(index, nstep, replay, r_max)
-    check_recession(index, dt, nstep, replay)
-    check_restart(index, chk, restart)
+    r_max = check_index(index, dt, nstep, start)
+    check_replay(index, dt, nstep, replay, r_max, start)
+    if late is None:
+        check_recession(index, dt, nstep, replay)
+        check_restart(index, args[j + 1], args[j + 2:])
 
 
 if __name__ == "__main__":

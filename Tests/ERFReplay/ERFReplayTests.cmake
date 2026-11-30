@@ -30,6 +30,26 @@ erf_flume_add_regtest(erf_flume_rain_replay NPROCS 4
           --restart chk00060 ${launcher_np4} $<TARGET_FILE:erf_exec> ${erf_rain_dir}/inputs_kessler
                     ${erf_replay_args} erf.restart=chk00060 ${FLUME_TEST_ARGS})
 
+# erf_flume_rain_replay_late: a flood that starts with ERF at T = 15 s. ERF
+# runs 60 steps without the flood and writes chk00060; the check continues
+# from it with the flood, which starts dry (flume.init.surface_elevation = 0),
+# and writes the rain to 30 s. The index must start with the grid of no rain
+# at 0 s, then 15 s, and the stand-alone replay from 0 s, dry until 15 s, must
+# give the coupled flood
+# at 22.5 s and 30 s to round-off.
+set(erf_replay_late_args ${erf_replay_args} flume.init.surface_elevation=0)
+erf_flume_add_regtest(erf_flume_rain_replay_late NPROCS 4
+    INPUTS ${erf_rain_dir}/inputs_kessler
+    ARGS FILE=${erf_rain_dir}/flume_basin ${erf_rain_sounding} amr.max_grid_size=8\ 8\ 32
+         erf.fixed_dt=0.25 erf.flood.enable=false max_step=60
+    CHECK ${check_erf_replay} rain/replay.txt 0.25 120
+          --late 60 ${launcher_np4} $<TARGET_FILE:erf_exec> ${erf_rain_dir}/inputs_kessler
+                 ${erf_replay_late_args} erf.restart=chk00060 erf.check_int=-1
+                 erf.flood.plot_int=30 ${FLUME_TEST_ARGS}
+          --replay ${launcher_np4} $<TARGET_FILE:flume> ${erf_replay_dir}/inputs_replay
+                   FILE=${erf_rain_dir}/flume_basin flume.rain.type=gridded
+                   flume.init.surface_elevation=0 flume.plot_int=30 ${FLUME_TEST_ARGS})
+
 # flume.rain.replay_file must name a file (the grids are named after it)
 # whose name a line of the index can hold (no blank, no '#'). One rank, one
 # step of the cell-by-cell deck of Tests/ERFRain.

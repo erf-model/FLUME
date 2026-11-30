@@ -212,13 +212,18 @@ foreach(case
         "time_not_a_number|, line 2: the time must be a finite number; it is \"sixty\""
         "time_beyond_double|, line 2: the time must be a finite number; it is \"1e400\""
         "rate_inf|, line 2: the rain rate must be a finite number; it is \"inf\""
+        "time_hex|, line 3: the time must be a finite number; it is \"0x3c\""
+        "rate_hex|, line 3: the rain rate must be a finite number; it is \"0x1p3\""
+        "rate_long_word|, line 3: the rain rate must be a finite number; it is \"ten_millimetres_per_hour_ten_millimetres\\.\\.\\.\" \\(200 characters\\)"
         "negative|, line 2: the rain rate must be >= 0 mm/h; it is -1"
         "not_increasing|, line 3: the time must be above the time of the entry before \\(60 s\\); it is 30"
         "equal_times|, line 3: the time must be above the time of the entry before \\(60 s\\); it is 60"
         "empty|: the file holds no entry: it needs at least one line with a time in s and a rain rate in mm/h")
-    string(REPLACE "|" ";" pair "${case}")
-    list(GET pair 0 file)
-    list(GET pair 1 expect)
+    # The file, then the message, which may hold a ";" (a list split would
+    # drop what follows it).
+    string(REGEX MATCH "^([^|]*)[|](.*)$" pair "${case}")
+    set(file "${CMAKE_MATCH_1}")
+    set(expect "${CMAKE_MATCH_2}")
     flume_add_abort_test(abort_rain_file_${file} EXPECT "${rbad}${expect}"
         ARGS ${ok} flume.rain.type=hyetograph flume.rain.file=${rain_bad}/${file}.txt)
 endforeach()
@@ -232,3 +237,26 @@ flume_add_abort_test(abort_rain_key_misspelled
 flume_add_abort_test(abort_rain_zero_dry_without_stop_time
     EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time or flume\\.max_dt"
     ARGS ${ok} flume.rain.type=constant flume.rain.rate=0 flume.max_step=1)
+
+# rain_carry_unit: the rain source's addition (add_rain_depth) with step
+# amounts below 0, as ERF's precipitation corrected down can give them. A
+# small driver linked to flume_lib checks the depth, the carry and the
+# discharges of four cells after each of three steps, exactly (every value
+# is a sum of powers of 2). Two ranks with MPI. See Tests/Rain/README.md.
+add_executable(rain_carry_unit ${CMAKE_CURRENT_SOURCE_DIR}/Rain/rain_carry_unit.cpp)
+target_link_libraries(rain_carry_unit PRIVATE flume_lib)
+if(FLUME_GPU_BACKEND STREQUAL "CUDA")
+    include(AMReXTargetHelpers)
+    setup_target_for_cuda_compilation(rain_carry_unit)
+endif()
+if(FLUME_MPI)
+    set(rain_carry_np 2)
+else()
+    set(rain_carry_np 1)
+endif()
+flume_launcher(rain_carry_launcher ${rain_carry_np})
+add_test(NAME rain_carry_unit COMMAND ${rain_carry_launcher} $<TARGET_FILE:rain_carry_unit>)
+set_tests_properties(rain_carry_unit PROPERTIES LABELS "regression"
+                     PROCESSORS ${rain_carry_np} TIMEOUT 120
+                     PASS_REGULAR_EXPRESSION "PASS: 3 steps of 4 cells"
+                     FAIL_REGULAR_EXPRESSION "FAIL:")

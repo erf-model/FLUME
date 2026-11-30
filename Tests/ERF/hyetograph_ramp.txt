@@ -1,0 +1,8 @@
+# The rain of erf_flume_plane_ramp (flume.rain.interpolation = linear): from
+# 0 to 50 mm/h over 40 s, held, and back to 0 between 75.1 s and 75.2 s,
+# inside the ERF step from 74 s to 76 s and the FLUME step from 75 s to
+# 75.25 s. No rain after 75.2 s. Time in s, rain rate in mm/h.
+0      0
+40     50
+75.1   50
+75.2   0

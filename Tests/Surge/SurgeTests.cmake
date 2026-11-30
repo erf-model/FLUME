@@ -378,6 +378,12 @@ foreach(o 1 2)
         CHECK ${check_sg} channel --mode field --depth 2 --gradient 0 98.1 --manning 0.03
               --drag 0.002 --fields ${sgg}/wind_along_x_fields.txt --rtol ${sg_rtol_balance})
 endforeach()
+# Order 2 runs about 9 to 15 s in the Release jobs of the CI and 96 s to
+# beyond 120 s in the Debug job (two timeouts on Nov 30; order 1 takes 28 to
+# 48 s there), against the 120 s that flume_add_regtest allows. It gets 300 s.
+if(TEST surge_grid_both_order2)
+    set_tests_properties(surge_grid_both_order2 PROPERTIES TIMEOUT 300)
+endif()
 # Restart under wind and pressure grids that vary in x, y and time
 # (restart_wind, restart_pressure) on Tests/Restart/inputs_first_order: the
 # restart from step 300 gives every plotfile of the run without a break to
@@ -495,14 +501,17 @@ foreach(case
         "six_items|, line 3: a line holds 5 numbers, ${slayout}; it holds 6 item\\(s\\)"
         "time_not_a_number|, line 3: the time must be a finite number; it is \"sixty\""
         "wind_nan|, line 3: the wind in y must be a finite number; it is \"nan\""
+        "wind_hex|, line 3: the wind in y must be a finite number; it is \"0x2\""
         "wind_large|, line 3: the wind in y must be >= -200 and <= 200 m/s; it is -250"
         "gradient_large|, line 3: the pressure gradient in y must be >= -100 and <= 100 Pa/m; it is 101"
         "gradient_inf|, line 3: the pressure gradient in x must be a finite number; it is \"inf\""
         "not_increasing|, line 4: the time must be above the time of the entry before \\(60 s\\); it is 30"
         "empty|: the file holds no entry: it needs at least one line with ${slayout}")
-    string(REPLACE "|" ";" pair "${case}")
-    list(GET pair 0 file)
-    list(GET pair 1 expect)
+    # The file, then the message, which may hold a ";" (a list split would
+    # drop what follows it).
+    string(REGEX MATCH "^([^|]*)[|](.*)$" pair "${case}")
+    set(file "${CMAKE_MATCH_1}")
+    set(expect "${CMAKE_MATCH_2}")
     flume_add_abort_test(abort_surge_file_${file} EXPECT "${sbad}${expect}"
         ARGS ${ok} flume.surge.file=${sg_dir}/bad/${file}.txt flume.surge.drag_coefficient=0.002)
 endforeach()
@@ -585,10 +594,11 @@ foreach(case
         "pressure|pressure_hpa|, entry 1 at 0 s: grid of the air pressure \\([^)]*pressure_hpa\\.asc\\): the air pressure must be >= 80000 and <= 110000 Pa; it is 1013\\.25 in the cell whose west edge is at x = -4 and south edge at y = -4"
         "pressure|pressure_nodata|, entry 1 at 0 s: grid of the air pressure \\([^)]*pressure_nodata\\.asc\\).*NODATA"
         "pressure|pressure_small|, entry 1 at 0 s: grid of the air pressure \\([^)]*pressure_small\\.asc\\).*does not hold the domain")
-    string(REPLACE "|" ";" triple "${case}")
-    list(GET triple 0 kind)
-    list(GET triple 1 file)
-    list(GET triple 2 expect)
+    # As for the table files: the message may hold a ";".
+    string(REGEX MATCH "^([^|]*)[|]([^|]*)[|](.*)$" triple "${case}")
+    set(kind "${CMAKE_MATCH_1}")
+    set(file "${CMAKE_MATCH_2}")
+    set(expect "${CMAKE_MATCH_3}")
     set(args flume.surge.${kind}_grids=${sgbad}/${file}.txt)
     if(kind STREQUAL "wind")
         list(APPEND args flume.surge.drag_coefficient=0.002)
