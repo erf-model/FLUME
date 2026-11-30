@@ -41,14 +41,16 @@ network comes later, and river inflow from GEOGLOWS in a PR of its own.
 | `prepare_rasters.py` | The command. Run it with `--help` to see every option. |
 | `flume_prep/grid.py` | The grid of the run, the ESRI ASCII writer and the CSV tables. |
 | `flume_prep/fetch.py` | The downloads: USGS 3DEP, MRLC NLCD and NRCS Soil Data Access. Standard library only. |
-| `flume_prep/terrain.py` | The bed from a GeoTIFF. |
+| `flume_prep/terrain.py` | The bed from a GeoTIFF, any raster GDAL reads, or a NetCDF file. |
+| `flume_prep/netcdf.py` | A CF NetCDF file read with netCDF4 (not GDAL) and handed on as an in-memory GeoTIFF. |
 | `flume_prep/buildings.py` | Heights or a mask from footprint polygons; closing small gaps between buildings. |
 | `flume_prep/landcover.py` | Land-cover classes on the grid, and Manning's n from a table. |
 | `flume_prep/soil.py` | Soil keys from SSURGO map units, and conductivity from a table. |
 | `prepare_rain.py` | The rain command. Its options are in the table below. |
 | `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights. |
 | `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
-| `tests/test_prepare_rain.py` | 23 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
+| `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
@@ -57,7 +59,8 @@ network comes later, and river inflow from GEOGLOWS in a PR of its own.
 | `tests/test_prepare_gauges.py` | 78 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
-later), pyproj, shapely 2, geopandas and pandas. The tests also need pytest.
+later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
+cover also needs netCDF4. The tests also need pytest.
 
 ### What each step does
 
@@ -69,6 +72,24 @@ later), pyproj, shapely 2, geopandas and pandas. The tests also need pytest.
 | `--manning-table CSV` | `manning.asc` (s/m^(1/3)) | The `manning` value of its class. |
 | `--soil ssurgo` or `--soil FILE` | `soil.asc`, `soil_keys.txt` | The key of the polygon that holds its centre (GDAL's rasterize; it decides a centre on an edge between two polygons). A polygon with no key stops the script, and so does a grid with no cell in any polygon. |
 | `--conductivity-table CSV` | `conductivity.asc` (mm/h) | The `conductivity` value of its key. |
+
+**NetCDF files.** A bed or land-cover FILE may be a CF NetCDF file
+(NetCDF-3, or NetCDF-4 with the suffix `.nc`, `.nc4`, `.cdf` or
+`.netcdf`). It is read with the netCDF4 library, not GDAL's netCDF driver,
+and only the part over the grid is read. The script finds:
+
+| What | How |
+| --- | --- |
+| The variable | `--bed-var` or `--landcover-var`; without it, the only variable with two dimensions of more than one value, leaving out coordinates, `bounds` and the variables named in a `coordinates` attribute (2-D latitude and longitude). Dimensions of one value (a single time) are dropped; a dimension with no value stops the script. |
+| x and y | The coordinate variable of each dimension, by its `axis`, `standard_name` or `units`, else its name (`x`, `lon`, `longitude`; `y`, `lat`, `latitude`). Both must be 1-D and evenly spaced. Rows and columns may run in either direction and in either order. The step and the first centre are fitted to all values by least squares. Coordinates stored with a resolution coarser than 1% of the cell (float32 at large values, such as UTM northings) stop the script; write them as float64. |
+| The coordinate system | The `grid_mapping` variable, read with `pyproj.CRS.from_cf` (its `crs_wkt` when there is one). Without `grid_mapping`, longitude and latitude (marked by `standard_name` `longitude` and `latitude`, or units `degrees_east` and `degrees_north`) are taken on WGS 84 and `rasters.txt` says so; other coordinates stop the script. Longitudes from 0 to 360 are taken; a grid across the file's own longitude seam, or across 180 degrees, stops the script. |
+| Coordinate units | Projected: m, km, ft or US survey feet, the same for x and y, converted to the units of the coordinate system; none means those units. Without `crs_wkt`, `false_easting` and `false_northing` are read in the units of the coordinates, as CF says. Geographic: degrees. |
+| Values | `scale_factor` and `add_offset` applied; `_FillValue`, `missing_value`, `valid_min`, `valid_max` and `valid_range` are missing data. netCDF4 also takes netCDF's default fill as missing when there is no `_FillValue` (for example 255 in unsigned bytes), so a class of that value needs a `_FillValue`. The variable's `units` is the band unit for the feet check of `--bed-z-scale`. Classes must be integers, not packed, within the 32-bit signed integers. |
+
+Curvilinear grids (2-D latitude and longitude), groups, and a choice of
+time are not read; give a file of one time, or convert it first. A
+NetCDF file always goes through netCDF4, not GDAL; without netCDF4 the
+script stops and says so. A NetCDF-4 file with another suffix goes to GDAL.
 
 **SSURGO soil keys.** For each map unit the key is the surface texture of
 its dominant component. The dominant component has the largest percentage;
@@ -161,6 +182,7 @@ as one value each in the deck; `rasters.inputs` says so in a comment.
 | `--download` | off | With `--data`: fetch `dem_3dep.tif`, `nlcd_<year>.tif` and `ssurgo.geojson` into `--data` before reading them, each with a `.request.json` record of the grid and the request. Without it, they must already be there, downloaded for the same grid, DEM cell and year; otherwise the script stops. |
 | `--dem-cell` | `1` | With `--bed 3dep`: the cell (m) asked of 3DEP. Above 0; the grid cell must be a whole multiple of it. |
 | `--bed-z-scale` | none | With `--bed FILE`: multiplies the elevations, for example `0.3048` for feet. Finite, above 0. Required when the DEM's coordinate system or band unit is not in metres. |
+| `--bed-var` | none | With `--bed FILE`, a NetCDF file: the variable that holds the elevations. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `3dep` or a file that is not NetCDF. |
 | `--height-field` | none | With `--buildings`: the field of the roof height. Without it, a mask is written. |
 | `--height-scale` | `1` | With `--height-field`: multiplies the field, for example `0.3048` for feet. Finite, above 0. |
 | `--min-height` | `0` | With `--height-field`: the least height (m), also given to a footprint with no height. Finite, at least 0. Must be above 0 when some footprint has no height. |
@@ -168,6 +190,7 @@ as one value each in the deck; `rasters.inputs` says so in a comment.
 | `--gap-close-at-edge` | off | With `--gap-cells`: close the groups at the domain edge too, the rule of `prepare_gowanus.py`. |
 | `--nlcd-year` | `2021` | With `--landcover nlcd`: 2001, 2004, 2006, 2008, 2011, 2013, 2016, 2019 or 2021. |
 | `--manning-table` | none | With `--landcover`: a CSV with the header `class,manning`. Values finite, at least 0. Every class on the grid must have a row. |
+| `--landcover-var` | none | With `--landcover FILE`, a NetCDF file: the variable that holds the classes. Same rules as `--bed-var`. Not allowed with `nlcd`. |
 | `--soil-field` | `key` for `ssurgo` | With `--soil FILE`: the field that holds the key. Required there; not allowed with `ssurgo`. |
 | `--soil-missing-key` | none | With `--soil`: the key of grid cells inside no polygon. Without it, such a cell stops the script. |
 | `--conductivity-table` | none | With `--soil`: a CSV with the header `texture,conductivity` (mm/h). Values finite, at least 0. Keys are matched in lower case. Every key on the grid must have a row. |
@@ -500,6 +523,25 @@ centre rules, the gap size and edge rule, the class sampling, the no-data
 guards, the table check, the tie of components, the download record, the
 units check, the header and the tile split) were each caught by at least
 one test.
+
+The NetCDF tests write each GeoTIFF of the bed and class tests as a NetCDF
+file as well, in every order of rows and columns, packed with
+`scale_factor` and `add_offset`, in km, in feet, with a single time, in
+longitude and latitude (with and without `grid_mapping`, and from 0 to
+360), on a rotated pole, and as written by GDAL's own netCDF driver; each
+gives the same grid as the GeoTIFF. Further tests cover a false easting in
+km and in US survey feet without `crs_wkt`, float32 coordinates that are
+too coarse or have a gap, the fitted step and origin, bounds and 2-D
+auxiliary coordinates, an empty dimension, the longitude seam and the
+180 degree meridian, and netCDF4 missing. 24 one-line changes to the
+reader (the row flip, the column flip, the transpose, the unpacking, the
+longitude shift and its undoing, the km and foot factors, the degree
+check, the packed-class check, the half-cell origin, the false-easting
+scaling, the float32 resolution check, the fitted step and origin, the
+skipped bounds and auxiliary coordinates, the empty-dimension check, the
+180 degree check, the netCDF4 import message, the class range, the
+geographic unit check and the x and y unit check) were each caught by at
+least one test.
 
 The rain tests write MRMS-like GRIB2 files with GDAL, with the MRMS table
 entries of the real files, so each reads back with the element, unit and

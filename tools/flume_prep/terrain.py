@@ -66,7 +66,7 @@ def source_cell_on_grid(r, grid):
     return math.sqrt((b[2] - b[0]) / r.width * (b[3] - b[1]) / r.height)
 
 
-def bed_from_raster(grid, path, z_scale=None):
+def bed_from_raster(grid, path, z_scale=None, var=None):
     """The bed on each grid cell (rows, columns; north first) and how it was made.
 
     When the raster is on the run's coordinate system and its cells tile the
@@ -78,19 +78,17 @@ def bed_from_raster(grid, path, z_scale=None):
 
     The elevations are multiplied by `z_scale`. Without it they must be in
     metres: a raster whose coordinate system or band unit is in feet stops.
+    A NetCDF file is read without GDAL (netcdf.open_raster); `var` names its
+    variable (--bed-var) and how it was read is added to the method.
     A grid cell that touches a raster cell with no data, or an elevation
     outside -500 to 9000 m, stops.
     """
-    import rasterio
     from rasterio.warp import Resampling, reproject
     from rasterio.windows import transform as window_transform
+    from .netcdf import open_raster
     if z_scale is not None and (not math.isfinite(z_scale) or z_scale <= 0.0):
         raise PrepError(f"--bed-z-scale must be a finite number above 0 (got {z_scale!r})")
-    try:
-        r = rasterio.open(path)
-    except rasterio.errors.RasterioIOError as e:
-        raise PrepError(f"bed {path}: not a raster ({e})")
-    with r:
+    with open_raster(path, "bed", grid, var, "--bed-var") as (r, note):
         if r.crs is None:
             raise PrepError(f"bed {path}: no coordinate system")
         why = _feet_like(r)
@@ -133,7 +131,7 @@ def bed_from_raster(grid, path, z_scale=None):
         raise PrepError(f"bed {path}: {int(bad.sum())} grid cells have no elevation or touch "
                         f"missing data (first at row {j} from the north, column {i}); "
                         f"does the raster hold the whole grid?")
-    return bed, how
+    return bed, how + (f"; {note}" if note else "")
 
 
 def check_dem_cell(dem_cell):

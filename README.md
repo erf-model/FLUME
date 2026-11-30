@@ -67,7 +67,8 @@ flow with friction and the kinematic wave of rain on a plane.
 - A water-balance log, flood outputs (maximum depth, speed, arrival time),
   checkpoint and restart.
 
-Not yet available: rasters other than ESRI ASCII grids.
+FLUME itself reads ESRI ASCII grids. `tools/prepare_rasters.py` writes them
+from GeoTIFF, any other raster GDAL reads, or CF NetCDF files.
 
 ## Layout
 
