@@ -1,0 +1,2 @@
+# Wind of 5 m/s in x and y
+0 ok_wind.asc ok_wind.asc

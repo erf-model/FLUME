@@ -32,6 +32,30 @@ std::vector<std::pair<int, double>> entry_weights (const std::vector<double>& ti
                                                    RainInterpolation mode, double t0, double t1);
 
 /**
+ * The first and the last entries of the table whose weight in entry_weights
+ * over [t0, t1] can be above 0. With t0 = t1 = t the first is the first
+ * entry an interval from t on can use.
+ */
+std::pair<int, int> entry_span (const std::vector<double>& time, RainInterpolation mode,
+                                double t0, double t1);
+
+/**
+ * Read an index file of grids in time: lines of a time in s and `n_grid`
+ * paths of ESRI ASCII grids, with the times strictly increasing; `#` starts
+ * a comment that runs to the end of the line, and blank lines are skipped. A
+ * relative path is taken from the directory that holds the index file. The
+ * I/O rank reads the file and sends the table to every rank. Every rank
+ * aborts with the same message, naming `key`, the file and the line, when
+ * the file cannot be opened or is not a regular file, a line does not hold
+ * exactly 1 + n_grid items, a time is not a finite number or not above the
+ * one before, or the file holds no entry. `layout` says what a line holds,
+ * for the messages. `grid` holds the n_grid paths of entry k at
+ * n_grid k ... n_grid k + n_grid - 1. The grids themselves are not opened.
+ */
+void read_grid_index (const std::string& key, const std::string& path, const std::string& layout,
+                      int n_grid, std::vector<double>& time, std::vector<std::string>& grid);
+
+/**
  * Read an index file of gridded rain (flume.rain.file): lines of a time in s
  * and the path of an ESRI ASCII grid of the rain rate in mm/h, with the
  * times strictly increasing; `#` starts a comment that runs to the end of

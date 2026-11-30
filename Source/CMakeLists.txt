@@ -31,6 +31,7 @@ add_library(flume_lib STATIC
     FLUME_Source.cpp
     FLUME_Stage.cpp
     FLUME_Surge.cpp
+    FLUME_SurgeField.cpp
     FLUME_TimeStep.cpp
     FLUME_TimeTable.cpp
     FLUME_WaterBalance.cpp)

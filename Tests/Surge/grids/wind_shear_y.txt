@@ -1,0 +1,2 @@
+# W_y = 4 + 0.1 x, no W_x; time (s), grid of W_x, grid of W_y (m/s)
+0.0 wind_shear_y_0_x.asc wind_shear_y_0_y.asc

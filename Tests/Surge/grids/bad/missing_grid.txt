@@ -1,0 +1,2 @@
+# A grid that is not there
+0 no_such_grid.asc
