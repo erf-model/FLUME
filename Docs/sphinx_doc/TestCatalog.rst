@@ -1750,21 +1750,21 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        ``flood_*`` fields of ERF's plotfile are the means of FLUME's cells
        over each column, within 4 machine epsilons.
    * - ``erf_flume_plane_substeps``
-     - The same flood with ``erf.fixed_dt = 2`` and no cap on FLUME's step:
+     - The same flood with ``erf.fixed_dt = 3`` and no cap on FLUME's step:
        FLUME takes its CFL steps (more than one in each ERF step), lands on
        the end of each ERF step, and the water balance closes to round-off.
    * - ``erf_flume_plane_short_steps``
      - No cap on FLUME's step and ``erf.fixed_dt = 0.25``, shorter than
-       FLUME's own step (about 1 s): each ERF step is one FLUME step, and the
+       FLUME's own step (1.4 s or more): each ERF step is one FLUME step, and the
        plotfiles, water balance and gauges are those of ``max_dt_plane``, to
        the last bit. 2 ranks.
-   * - ``erf_flume_plane_step_1.5``, ``_2.0``, ``_3.75``, ``_15``
-     - No cap on FLUME's step, ERF's step 1.5, 2, 3.75 and 15 s to 150 s, 4
+   * - ``erf_flume_plane_step_2.5``, ``_3.0``, ``_3.75``, ``_15``
+     - No cap on FLUME's step, ERF's step 2.5, 3, 3.75 and 15 s to 150 s, 4
        ranks: each flood plotfile is at ERF's time, after more FLUME steps
        than ERF steps, and the water balance closes to round-off.
    * - ``flood_plane_dt_05``, ``flood_plane_dt_0125``, ``flood_plane_own_steps``
      - The stand-alone plane with every step 0.5 s, every step 0.125 s, and
-       FLUME's own steps (99 to 150 s), 4 ranks: references of
+       FLUME's own steps (74 to 150 s), 4 ranks: references of
        ``erf_flume_plane_step_lengths``.
    * - ``erf_flume_plane_step_lengths``
      - At 150 s, the depth and discharge of each ``erf_flume_plane_step_*``
@@ -1772,32 +1772,32 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        (Richardson extrapolation of ``flood_plane_dt_0125`` and
        ``max_dt_plane``). The time error is first order:
        :math:`|F_{0.5} - F_{0.25}| / |F_{0.25} - F_{0.125}|` is 2
-       :math:`\pm` 0.1 (L1; measured 2.0003 for depth, 2.0088 for
+       :math:`\pm` 0.1 (L1; measured 1.9981 for depth, 2.0087 for
        discharge). No run inside ERF is further from the time-converged
        flood than the run with FLUME's own steps, within 2 %, and each
        differs from that run by at most half of its time error (L1 and
-       largest value). The 2 % margin is observed, not proven: the
-       stand-alone run with every step capped at 2 s is 1.0103 times
-       further than FLUME's own steps in the largest depth difference.
-       Measured, depth L1 relative
-       to the largest depth: own steps 7.9 :math:`\times` 10\ :sup:`-4`; ERF
-       steps of 1.5, 2, 3.75 and 15 s 6.1, 6.7, 7.2 and 7.8 :math:`\times`
-       10\ :sup:`-4`.
+       largest value). The 2 % margin is observed, not proven: before
+       ``flume.bc.extrapolate_bed``, the stand-alone run with every step
+       capped at 2 s was 1.0103 times further than FLUME's own steps in the
+       largest depth difference (0.889 times now). Measured, depth L1 as
+       ``check_step_lengths.py`` scales it: own steps 1.93 :math:`\times`
+       10\ :sup:`-3`; ERF steps of 2.5, 3, 3.75 and 15 s 1.63, 1.71, 1.73
+       and 1.89 :math:`\times` 10\ :sup:`-3`.
    * - ``erf_flume_plane_substeps_restart``
-     - ``erf_flume_plane_step_2.0`` with a checkpoint at ERF step 37, after
-       51 FLUME steps (the step in the checkpoint, and the step FLUME reports
+     - ``erf_flume_plane_step_3.0`` with a checkpoint at ERF step 17, after
+       25 FLUME steps (the step in the checkpoint, and the step FLUME reports
        on restart): the plotfiles and logs are those of the
        run without it, to the last bit, and so are they after ``erf.restart``
-       from ``chk00037``. 4 ranks.
+       from ``chk00017``. 4 ranks.
    * - ``erf_flume_plane_ranks_restart``
      - ``erf_flume_plane_substeps_restart``, but ``erf.restart`` from
-       ``chk00037`` on 3 ranks instead of 4 (the same 4 boxes, one rank
+       ``chk00017`` on 3 ranks instead of 4 (the same 4 boxes, one rank
        with two). The flood plotfiles and gauge files are those of
-       ``erf_flume_plane_step_2.0`` to the last bit. The sums of
+       ``erf_flume_plane_step_3.0`` to the last bit. The sums of
        ``water_balance.txt`` are taken over the ranks in another order
        after the restart: the same steps and times, each value within
        10\ :sup:`-14` of its column's largest, the residual within
-       10\ :sup:`-14` of the largest volume (measured 2.3 :math:`\times`
+       10\ :sup:`-14` of the largest volume (measured 2.2 :math:`\times`
        10\ :sup:`-16`). The restart's output must report 3 MPI processes.
    * - ``erf_flume_start_without_flood``
      - ERF runs 37 steps of 2 s with ``erf.flood.enable = false`` and
@@ -1815,10 +1815,10 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        and FLUME stops with the message that names the header.
    * - ``abort_erf_flume_checkpoint_step``
      - ERF reads the component counts of its ``Header`` with ``>>``, which
-       skips blank lines. A copy of the ``chk00037`` of
+       skips blank lines. A copy of the ``chk00017`` of
        ``erf_flume_plane_substeps_restart``, which holds the flood state,
        with a blank line after the second line (``erf_flume_blank_line_checkpoint``) restarts in ERF
-       at step 37, while FLUME reads another number as the step: FLUME stops
+       at step 17, while FLUME reads another number as the step: FLUME stops
        with the message that names both steps.
    * - ``flood_plane_ramp``, ``erf_flume_plane_ramp``
      - Rain from a hyetograph, linear between its entries, that falls from

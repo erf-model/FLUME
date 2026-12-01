@@ -547,7 +547,7 @@ step, which is shortened to end on it. An ERF step shorter than FLUME's own
 step is one FLUME step. So no FLUME step is longer than those limits allow
 (the step that lands can pass them by under 10\ :sup:`-6` of itself, as in a
 stand-alone run on ``flume.stop_time``). In ``erf_flume_plane_step_lengths``
-(ERF steps from 1.5 to 15 s) no run inside ERF is further from the
+(ERF steps from 2.5 to 15 s) no run inside ERF is further from the
 time-converged flood than the stand-alone run with FLUME's own steps, within
 2 %, and each differs from that run by at most half of its time error. ERF
 does not shorten its step for its plotfiles or checkpoints, so the flood

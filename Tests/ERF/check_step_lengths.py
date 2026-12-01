@@ -33,9 +33,11 @@ Checked:
      than in that run. A step that went past FLUME's own limit, rain counted
      twice or left out in a step, or a step of ERF missed or repeated, would
      leave a run further away. This is observed, not a theorem: shorter steps
-     need not give a smaller error everywhere. The stand-alone run with every
-     step capped at 2 s is 1.0103 times further than FLUME's own steps in the
-     largest depth difference. The margin covers that.
+     need not give a smaller error everywhere. Before flume.bc.extrapolate_bed
+     (default 1 since 2b6857d), the stand-alone run with every step capped at
+     2 s was 1.0103 times further than FLUME's own steps in the largest depth
+     difference; the margin covers that. With the ghost bed extrapolated it
+     is 0.889 times as far.
   3. Each run inside ERF differs from the run with FLUME's own steps by at
      most half of that run's time error (L1 and largest value), so the flood
      inside ERF is the stand-alone flood within FLUME's time error.
