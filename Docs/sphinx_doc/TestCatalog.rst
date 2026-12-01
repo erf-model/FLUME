@@ -1447,6 +1447,59 @@ registered in Debug builds.
      - The compound area is larger than the tide-only and rain-only areas
        together, and the no-gates area larger than the compound one.
 
+A substation on a river floodplain: wall, pump and gated outfall
+----------------------------------------------------------------
+
+Files in ``Tests/Substation`` (:ref:`sec:SubstationExample`), checked by
+``check_substation.py``. A synthetic substation yard sits on a floodplain
+beside a river given as a ``stage`` boundary. A flood wall (four weirs), a
+sump pump and a culvert with a flap gate protect three transformer pads,
+two breaker pads and a control house door, each with a gauge. An asset is
+flooded when its gauge reads 0.01 m or more above its critical level. Each
+run lasts 10800 s at 75 x 50 cells of 4 m in 6 boxes on 4 ranks, 32000 to
+50000 steps (11 to 17 s each in Release). Every run checks the rain column
+against the hyetograph integrated by hand, to 10\ :sup:`-6` of the total.
+The tests need MPI and are not registered in Debug builds.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``substation_setup``
+     - ``prepare_substation.py`` writes the bed, buildings, river levels,
+       rain, pump curve and the decks of the wall, the pump and the outfall
+       (gate shut and gate open).
+   * - ``substation_baseline``
+     - No works: from 5000 to 5400 s, with the river held at 1.7 m, every
+       yard gauge reads 1.7 m to 5 mm; every asset is flooded by 0.1 m or
+       more.
+   * - ``substation_walled``
+     - Wall, pump and gated outfall under the design flood. The weir
+       columns are exactly 0 and the outside gauges stay below the crest.
+       At every plotfile the water in the yard equals its share of the
+       rain, less the pumped water, plus the outfall end in the yard, to
+       10\ :sup:`-9` of the rain on the yard. The outfall never lets water
+       in; it is shut for part of the run and open for part. The pump
+       moves between 0 and 0.05 m\ :sup:`3`/s in each log interval, runs at
+       the full rate for 50 intervals or more and moves 100 m\ :sup:`3` or
+       more, at lifts below 1.5 m. No asset is flooded.
+   * - ``substation_no_pump``
+     - As walled without the pump: the same wall, volume and gate checks;
+       no asset is flooded.
+   * - ``substation_gate_open``
+     - As walled with ``flap_gate = 0``: 50 m\ :sup:`3` or more comes in
+       through the outfall while the ditch stands above the sump; the
+       lowest pad (breaker_1) is flooded by 0.05 m or more.
+   * - ``substation_overtopped``
+     - The extreme flood, 0.3 m over the wall. The yard volume closes with
+       the weir columns added. In each log interval the water over the wall
+       is at most the free weir law (C = 1, 400 m of crest, head from the
+       highest outside gauge plus 0.02 m); none crosses while every gauge,
+       inside and outside, is 0.05 m or more below the crest. Every asset is flooded by
+       0.5 m or more.
+
 Water balance, flood maps and gauges
 ------------------------------------
 

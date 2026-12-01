@@ -79,6 +79,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    EATest4Example
    UrbanRainLabExample
    TideRainExample
+   SubstationExample
    Inputs
    InputFiles
    Preprocessing
