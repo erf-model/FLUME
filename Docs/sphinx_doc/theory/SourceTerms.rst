@@ -1048,6 +1048,14 @@ is at or above the bed; it is kept as a guard against round-off. The
 upstream cell keeps its velocity and the downstream
 cell gets no momentum, as the two cells of a pump (:ref:`sec:Pumps`).
 
+.. figure:: ../figures/culvert_flap_gate.png
+   :width: 100%
+
+   The basins of the flap-gate tests (``Tests/Culverts``): the culvert from
+   ``end1`` in the low basin to ``end2`` in the high one, with its gate at
+   ``end2`` (red). With the high basin above, the gate is shut; with the
+   low basin above, the water passes as without the gate.
+
 **Flap gate.** With ``flume.culverts.<name>.flap_gate = 1`` the culvert
 has a flap gate at its second end (``end2``), as on an outfall into the
 sea or a river: the water leaves the barrel there, and the gate shuts when
