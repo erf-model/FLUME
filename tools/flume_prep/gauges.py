@@ -12,6 +12,9 @@ writes a FLUME gauge (flume.gauges) and the observed water-surface
 elevation; the gauge is at the site's own position unless `at X Y` is
 given. `datum=M` gives the gauge datum (m, on the datum of the bed) of a
 stage site in place of the USGS altitude.
+
+A site GEOGLOWS-<river id> (9 digits) is a reach of the GEOGLOWS model, for
+a river with no gauge; it is an inflow only (flume_prep/geoglows.py).
 """
 import csv
 import math
@@ -19,6 +22,7 @@ import re
 
 import numpy as np
 
+from .geoglows import is_geoglows, river_id
 from .grid import PrepError
 from .usgs import check_site_id
 
@@ -63,7 +67,12 @@ def read_sites(path, grid):
             raise PrepError(f"{what}: {use} name '{name}' also on line {seen[key]} "
                             f"(names may not differ only in case)")
         seen[key] = n
-        check_site_id(site, what)
+        if is_geoglows(site):
+            river_id(site, what)
+            if use != "inflow":
+                raise PrepError(f"{what}: a GEOGLOWS reach gives a discharge only: use inflow")
+        else:
+            check_site_id(site, what)
         s = {"name": name, "site": site, "use": use, "where": None, "at": None, "datum": None,
              "line": n}
         if use == "inflow":
