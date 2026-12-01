@@ -310,6 +310,14 @@ Bed and buildings
      - none
      - ESRI ASCII grid of the bed elevation (:ref:`sec:RasterFiles`),
        interpolated bilinearly. Not with any other ``flume.bed`` key.
+   * - ``flume.bed.erf_terrain``
+     - integer
+     - ``0``
+     - ``1`` takes the bed from :ref:`ERF's terrain <sec:ERFTerrainBed>`.
+       ``0`` or ``1``. ``1`` only inside ERF, with ``erf.terrain_type =
+       None`` or ``StaticFittedMesh``, and not with ``flume.bed.file``,
+       ``.elevation``, ``.slope``, ``.continue_slope``, ``.bowl_depth``,
+       ``.bowl_radius`` or ``.noise``.
    * - ``flume.buildings.file``
      - string
      - none

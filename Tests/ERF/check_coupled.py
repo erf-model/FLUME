@@ -4,6 +4,7 @@
 Usage (in the directory of the run, as the check of Tests/run_case.py):
 
     check_coupled.py <prefix> --dt <s> [--substeps]
+                     [--column-mean <ERF plotfile> <flood plotfile> <ratio>]
     check_coupled.py <prefix> --dt <s> [--substeps] --reference <dir> [--reference-every <k>]
                      --log <file>...
                      [--column-mean <ERF plotfile> <flood plotfile> <ratio>]
@@ -285,13 +286,13 @@ def main():
     prefix, dt = args[0], float(args[2])
 
     check_steps(prefix, dt, substeps)
+    if column:
+        check_column_mean(*column)
     if ref is None:
         return
     if not ref.is_dir() or ref.resolve() == Path(".").resolve():
         fail(f"no reference directory {ref}, or it is this directory")
     check_reference(prefix, ref, logs, every=every)
-    if column:
-        check_column_mean(*column)
     if not restart:
         return
 

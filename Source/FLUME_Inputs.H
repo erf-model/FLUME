@@ -590,6 +590,14 @@ struct Inputs
     //! each cell centre; the raster must hold the domain.
     std::string bed_file;
 
+    //! Whether the bed is ERF's terrain (flume.bed.erf_terrain; default 0;
+    //! 0 or 1; 1 only inside ERF, with erf.terrain_type = None or
+    //! StaticFittedMesh; not with flume.bed.file, .elevation, .slope,
+    //! .continue_slope, .bowl_depth, .bowl_radius or .noise). Each cell takes
+    //! the bilinear surface through the four ground nodes of the ERF column
+    //! it lies under, at its centre (FLUME_ERFFloodEngine.cpp).
+    bool bed_erf_terrain = false;
+
     //! ESRI ASCII grid of building heights above the bed, m
     //! (flume.buildings.file; default none: no buildings; not empty). Each
     //! cell takes the raster cell that holds its centre; a value > 0 raises

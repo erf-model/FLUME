@@ -1698,6 +1698,33 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // bed.erf_terrain: optional, one integer, 0 or 1; 1 only inside ERF. It
+    // is the whole bed, as bed.file is.
+    {
+        int erf_terrain = 0;
+        query_int(pp, "bed.erf_terrain", 0, 1, erf_terrain);
+        in.bed_erf_terrain = erf_terrain == 1;
+        if (in.bed_erf_terrain && host_grid == nullptr) {
+            amrex::Abort("flume.bed.erf_terrain = 1 takes the bed from ERF's terrain and needs"
+                         " FLUME inside ERF (erf.flood.engine = flume); a stand-alone run takes"
+                         " flume.bed.file or the plane of flume.bed.elevation and"
+                         " flume.bed.slope");
+        }
+        if (in.bed_erf_terrain) {
+            const std::pair<bool, const char*> others[] = {
+                {!in.bed_file.empty(), "bed.file"}, {bed_elevation, "bed.elevation"},
+                {bed_slope, "bed.slope"}, {continue_slope, "bed.continue_slope"},
+                {bowl_depth, "bed.bowl_depth"}, {bowl_radius, "bed.bowl_radius"},
+                {bed_noise, "bed.noise"}};
+            for (const auto& [given, name] : others) {
+                if (given) {
+                    defer(std::string("flume.bed.erf_terrain = 1 cannot be used with flume.")
+                          + name + ": ERF's terrain gives the bed of every cell");
+                }
+            }
+        }
+    }
+
     // buildings.file: optional, one file name, not empty; buildings.height:
     // optional, finite, > 0, needs buildings.file
     const bool buildings = query_file(pp, "buildings.file", in.buildings_file);

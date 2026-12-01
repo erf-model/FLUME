@@ -1730,7 +1730,7 @@ ERF built with FLUME
 
 Registered only with ``FLUME_WITH_ERF=ON`` (``Tests/ERF``, ``Tests/ERFRain``,
 ``Tests/ERFReplay``, ``Tests/ERFSurge``, ``Tests/ERFStorm``,
-``Tests/ERFStormTown``). FLUME runs as
+``Tests/ERFStormTown``, ``Tests/ERFTerrain``). FLUME runs as
 ERF's flood engine (:ref:`sec:InsideERF`).
 
 .. list-table::
@@ -1985,6 +1985,36 @@ ERF's flood engine (:ref:`sec:InsideERF`).
        balance and floods differently. Water balances with factor 1024
        (equal rain on 100 x 100 flood cells per storm cell). The setup
        picks the square from ``erf_flume_storm``'s rain (a fixture).
+   * - ``erf_flume_terrain_twist``, ``erf_flume_terrain_patch``
+     - The bed from ERF's terrain (``flume.bed.erf_terrain = 1``,
+       ``Tests/ERFTerrain``) over the bilinear table
+       z = 1 - 0.01 x + 0.005 y + 0.0005 xy: every flood cell's bed is the
+       surface at its centre moved 1e-3 m in x and y (ERF reads the table
+       that far past each node), to 10\ :sup:`-12` m (3.3e-16 m in one
+       run). On level 0 refined by 2, 2 ranks, with the column means of
+       ERF's plotfile; and on a level-1 patch from (8, 2) m refined by 3,
+       4 ranks.
+   * - ``erf_flume_terrain_flat``
+     - ``erf.terrain_type = None``: the bed is 0 exactly, and FLUME
+       reports taking it from ERF.
+   * - ``erf_terrain_plane_standalone``, ``erf_flume_terrain_plane``
+     - The rain on the plane of ``erf_flume_plane``, the bed from ERF's
+       terrain-fitted mesh over the plane's table: bed, depth and
+       discharges of every flood plotfile those of the stand-alone run with
+       the plane 1e-5 m lower, to 10\ :sup:`-12` m and 10\ :sup:`-14`
+       (1e-16 in one run); column means; ``erf.restart`` from step 300
+       gives the first run's files to the bit (the fixture is the
+       stand-alone run).
+   * - ``erf_terrain_tables``
+     - The tables in ``Tests/ERFTerrain`` are those ``make_tables.py``
+       writes.
+   * - ``abort_bed_erf_terrain_standalone``,
+       ``abort_erf_flume_bed_erf_terrain_*``
+     - ``flume.bed.erf_terrain`` other than 0 or 1; ``1`` in a stand-alone run, with
+       ``flume.bed.elevation``, ``.slope``, ``.continue_slope``,
+       ``.bowl_depth``, ``.file`` or ``.noise``, or with
+       ``erf.terrain_type = MovingFittedMesh`` or ``ImmersedForcing``: each stops with the message
+       that names the key.
 
 EPA SWMM built with FLUME
 -------------------------

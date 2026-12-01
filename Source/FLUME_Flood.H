@@ -73,8 +73,12 @@ public:
      * FLUME_ERFFloodEngine.cpp) instead of chopping the domain by
      * flume.max_grid_size. The boxes must cover the domain of `in` once, one
      * cell thick (aborts otherwise). No restart: the host calls restart().
+     * With flume.bed.erf_terrain = 1, `host_bed` is the bed the host gives,
+     * on `ba` and `dm`, no ghost cells needed (aborts if it is missing or on
+     * other boxes); flume.buildings.* then raise it as they raise any bed.
      */
-    Flood (const Inputs& in, const amrex::BoxArray& ba, const amrex::DistributionMapping& dm);
+    Flood (const Inputs& in, const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
+           const amrex::MultiFab* host_bed = nullptr);
 
     //! Write the initial plotfile (not on a restart), run the time loop,
     //! write the last plotfile, and the checkpoints with flume.check_int.
@@ -216,9 +220,10 @@ private:
     //! The water-balance line and the gauge lines of the current step.
     void write_logs ();
 
-    //! Allocate the fields, fill the bed and the initial state, and set up
-    //! the forcing, sources, inflow, balance, maps and gauges on m_ba, m_dm.
-    void build ();
+    //! Allocate the fields, fill the bed (from `host_bed` with
+    //! flume.bed.erf_terrain = 1) and the initial state, and set up the
+    //! forcing, sources, inflow, balance, maps and gauges on m_ba, m_dm.
+    void build (const amrex::MultiFab* host_bed = nullptr);
 
     Inputs m_in;
     amrex::Geometry m_geom;

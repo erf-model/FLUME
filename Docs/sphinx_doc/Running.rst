@@ -515,8 +515,29 @@ with ``flume.rain.type = microphysics``, ERF's:
   the flood, the reference is the accumulation ERF restores with its
   microphysics, so the rain also continues from there.
 
-The bed is FLUME's own (``flume.bed.*``),
-not ERF's terrain, so ``flood_bed_elevation`` can differ from it.
+.. _sec:ERFTerrainBed:
+
+The bed is FLUME's own (``flume.bed.*``) by default, not ERF's terrain, so
+``flood_bed_elevation`` can differ from it. With ``flume.bed.erf_terrain =
+1`` the bed is ERF's terrain instead. Each flood cell lies under one
+atmospheric column. Its bed is the bilinear surface through the four
+ground nodes of that column (``z_phys_nd`` at the lowest node level),
+taken at the cell's centre. The mean of the cells over a column is then
+the mean of its four ground nodes. A bilinear terrain is reproduced
+exactly, at any ``erf.flood.grid_ratio`` and on any level. The flood grid
+adds no terrain detail finer than ERF's cells, even from a finer terrain
+table; a lake at rest on this bed stays at rest. ERF's terrain
+must stand still under the mesh: ``erf.terrain_type = None`` (a flat bed
+at height 0) or ``StaticFittedMesh``; ``MovingFittedMesh``, ``EB`` and
+``ImmersedForcing`` stop the run. No other ``flume.bed`` key may be given;
+``flume.buildings.*`` are added on top as in a stand-alone run; ERF's own
+buildings (``erf.buildings_type``) are not taken into the bed. A restart
+rebuilds the bed from the terrain ERF restores from its checkpoint, so a
+changed ``erf.terrain_file_name`` has no effect on it; the run stops if the
+rebuilt bed, with the buildings, differs from the checkpoint's bed. ERF reads a terrain table
+(``erf.terrain_file_name``) 1e-3 m past each node in x and y, so its
+nodes, and the flood bed, lie that far along the table
+(``Tests/ERFTerrain``).
 
 ERF writes the flood plotfiles: FLUME's plotfile (:ref:`sec:Output`), named
 ``<erf.flood.plot_file><ERF step>`` (``plt_flood_`` by default), with
