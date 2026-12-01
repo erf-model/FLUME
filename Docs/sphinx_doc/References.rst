@@ -34,6 +34,16 @@ References
   J. C. Warner (2009). *Urban Drainage Design Manual*. Hydraulic Engineering
   Circular No. 22 (HEC-22), third edition, FHWA-NHI-10-009. United States
   Department of Transportation, Federal Highway Administration.
+* S. Néelz and G. Pender (2013). *Benchmarking the latest generation of 2D
+  hydraulic modelling packages*. Report SC120002, Environment Agency,
+  Bristol. https://www.gov.uk/government/publications/benchmarking-the-latest-generation-of-2d-hydraulic-flood-modelling-packages
+* J. Shaw, G. Kesserwani, J. Neal, P. Bates and M. K. Sharifian (2021).
+  LISFLOOD-FP 8.0: the new discontinuous Galerkin shallow-water solver for
+  multi-core CPUs and GPUs. *Geoscientific Model Development* 14,
+  3577-3602. https://doi.org/10.5194/gmd-14-3577-2021
+* J. Shaw, G. Kesserwani, J. Neal, P. Bates and M. K. Sharifian (2021).
+  LISFLOOD-FP 8.0 results of Environment Agency and Storm Desmond
+  simulations. Zenodo, CC BY 4.0. https://doi.org/10.5281/zenodo.4661888
 * J. Xia, B. Dong, M. Zhou, R. Ahmadian, R. A. Falconer, Q. Li and X. Zhang
   (2022). A unified formula for discharge capacity of street inlets for
   urban flood management. *Journal of Hydrology* 609, 127667.

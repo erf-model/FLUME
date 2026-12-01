@@ -71,6 +71,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    GowanusExample
    BrooklynExample
    ManholeExample
+   EATest4Example
    Inputs
    InputFiles
    Preprocessing

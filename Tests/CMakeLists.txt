@@ -1864,6 +1864,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Bridges/BridgesTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Interception/InterceptionTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Evaporation/EvaporationTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Surge/SurgeTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/EATest4/EATest4Tests.cmake)
 
 # --- flume.max_dt: the longest step, s (finite, > 0) ------------------------
 # max_dt_plane: rain of 50 mm/h on a sloping plane of 64 x 8 cells of 1 m,
