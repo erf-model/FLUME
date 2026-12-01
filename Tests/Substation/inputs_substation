@@ -1,0 +1,42 @@
+# The substation of prepare_substation.py on cells of 4 m, over 3 h. The
+# bed, the buildings, the river level, the rain and the works (wall, pump,
+# outfall) are given on the command line from the files the script writes
+# (README.md, How to run).
+flume.n_cell        = 75 50
+flume.prob_hi       = 300.0 200.0
+flume.max_grid_size = 25
+flume.stop_time     = 10800.0
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 50
+flume.flood_maps    = 1
+
+flume.buildings.height = 4.0
+flume.friction.manning = 0.035
+
+# The river level on the side y = 0; the other sides are walls. The domain
+# starts dry.
+flume.bc.segments   = river
+flume.bc.river.side = ylo
+flume.bc.river.type = stage
+
+# A gauge on each piece of equipment (at the points prepare_substation.py
+# prints), in the sump, in the ditch, on the pump outlet, and outside each
+# side of the wall.
+flume.gauges.names = transformer_1 transformer_2 transformer_3 breaker_1 breaker_2 door \
+    sump ditch outlet out_south out_north out_west out_east
+flume.gauges.transformer_1.location = 118.0 94.0
+flume.gauges.transformer_2.location = 146.0 94.0
+flume.gauges.transformer_3.location = 174.0 94.0
+flume.gauges.breaker_1.location     = 118.0 110.0
+flume.gauges.breaker_2.location     = 174.0 110.0
+flume.gauges.door.location          = 146.0 110.0
+flume.gauges.sump.location          = 90.0 62.0
+flume.gauges.ditch.location         = 90.0 54.0
+flume.gauges.outlet.location        = 82.0 62.0
+flume.gauges.out_south.location     = 146.0 54.0
+flume.gauges.out_north.location     = 146.0 146.0
+flume.gauges.out_west.location      = 82.0 102.0
+flume.gauges.out_east.location      = 214.0 102.0

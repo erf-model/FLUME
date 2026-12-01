@@ -34,6 +34,10 @@ References
   J. C. Warner (2009). *Urban Drainage Design Manual*. Hydraulic Engineering
   Circular No. 22 (HEC-22), third edition, FHWA-NHI-10-009. United States
   Department of Transportation, Federal Highway Administration.
+* G. Krishnamoorthy, R. Matsuda-Dunn, W. Zhang, A. Latif, A. Poudyal and
+  V. Westfallen (2026). *Strategies for Flood Resilience and Grid Investment
+  Among Iowa's Electric Distribution Utilities*. National Laboratory of the
+  Rockies, NLR/TP-6A40-97408. https://www.nlr.gov/docs/fy26osti/97408.pdf
 * J. Neal, G. Schumann and P. Bates (2012). A subgrid channel model for
   simulating river hydraulics and floodplain inundation over large and data
   sparse areas. *Water Resources Research* 48, W11506.
