@@ -72,6 +72,39 @@ cu_step(empty       1   5   500 0   1.05 - 1 2)
 cu_step(under_floor 3.5 1   0.2 2   3    - 1)
 cu_step(level       1   1   0.2 2   2    - 1)
 
+# --- A flap gate at end 2: one step each way ---------------------------------
+# flume.culverts.c.flap_gate = 1. End 1 is in the low basin, end 2 in the
+# high one. gate_shut: the levels of drowned (the high basin above), so the
+# gate shuts and no cell changes. gate_open: the levels of up (the low basin
+# above), so water passes from end 1 to end 2 at the discharge of up,
+# 0.751702069 m3/s, as without the gate: the open tests pin that the gate
+# does not block the forward direction, the shut tests that it blocks the
+# other. Proved 2026-11-30 against mutants
+# of Culvert::apply: with the gate test removed, gate_shut fails; with the
+# gate on the first end (from == 0), gate_shut and gate_open fail; with the
+# gate on in every culvert, 35 of the other culvert tests fail.
+function(cu_gate name z d b low high q)
+    set(expect)
+    if(NOT q STREQUAL "-")
+        set(expect --expect-q ${q})
+    endif()
+    foreach(np ${ARGN})
+        flume_add_regtest(culverts_${name}_np${np} NPROCS ${np}
+            INPUTS ${cu_deck}
+            ARGS ${cu_bed} ${cu_ends} flume.culverts.c.width=${b} flume.culverts.c.height=${d}
+                 flume.culverts.c.invert=${z} flume.culverts.c.discharge_coefficient=0.8
+                 flume.culverts.c.flap_gate=1
+                 flume.init.surface_elevation=${low} flume.init.dam_surface_elevation=${high}
+                 flume.max_step=1 flume.plot_int=1 flume.log_int=1
+            OUTPUT "\\(13\\.5, 5\\.5\\) m, flap gate at the second end: from the first to the second only\n"
+            CHECK ${check_cu} step --name c --width ${b} --height ${d} --coefficient 0.8
+                  --invert ${z} --low-level ${low} --high-level ${high} --end1 2 3 --end2 13 5
+                  --flap-gate ${expect})
+    endforeach()
+endfunction()
+cu_gate(gate_shut 1 5 0.2 2.8 3   - 1 2)
+cu_gate(gate_open 1 5 0.2 3   2.5 0.751702069 1 2)
+
 # --- One step in moving water: the momentum of the two cells -----------------
 # inputs_stream: water 2 m deep beside water 1 m deep, all of it moving at
 # 1 m/s in x and 0.5 m/s in y. A culvert 0.5 m wide and 5 m high with its
@@ -179,6 +212,44 @@ flume_add_regtest(culverts_shared_np3 NPROCS 3
     CHECK ${check_cu} orifice --width 0.2 --height 0.1 --coefficient 0.8 --low-level 2
           --high-level 3 --count 2 --rtol 0.004)
 
+# --- A flap gate over a whole run --------------------------------------------
+# The orifice runs with flume.culverts.c.flap_gate = 1. With the high basin
+# (end 2) above, the gate stays shut: after 800 s the basins hold what they
+# held at the start, 72 x 2 = 144 m3 and 40 x 2 = 80 m3, and the column of
+# end 1 is 0, to round-off. With the low basin (end 1) above, the gate is
+# open and the levels follow the orifice closed form of orifice_up; once
+# they meet, at 513.1 s, nothing moves back; the gate then opens and shuts
+# with the small seiches of the basins, and small volumes still pass forward
+# (2.4e-6 m3 to 800 s, inside the bound). At 800 s the basins are level
+# at 316 / 112 m: 203.142857 m3 and 72.857143 m3, end 1 has lost 12.857143 m3.
+# Proved 2026-11-30: with the gate test removed from Culvert::apply the
+# shut runs fail; with the gate on the first end the open runs fail.
+foreach(np 1 2)
+    flume_add_regtest(culverts_gate_shut_run_np${np} NPROCS ${np}
+        INPUTS ${cu_deck}
+        ARGS ${cu_small} flume.culverts.c.flap_gate=1 flume.init.dam_surface_elevation=3.0
+             flume.stop_time=800 flume.plot_int=2000
+        CHECK ${check_cu} volumes --low 144 --high 80 --end1 c=0)
+endforeach()
+flume_add_regtest(culverts_gate_open_run_np2 NPROCS 2
+    INPUTS ${cu_deck}
+    ARGS ${cu_small} flume.culverts.c.flap_gate=1 flume.init.surface_elevation=3.0
+         flume.init.dam_surface_elevation=2.5 flume.stop_time=600 flume.plot_int=2000
+    CHECK ${check_cu} orifice --width 0.2 --height 0.1 --coefficient 0.8 --low-level 3
+          --high-level 2.5 --rtol 0.002)
+set(cu_gate_open ${cu_small} flume.culverts.c.flap_gate=1 flume.init.surface_elevation=3.0
+                 flume.init.dam_surface_elevation=2.5 flume.stop_time=800
+                 flume.plot_int=2000 flume.check_int=5000 flume.plot_file=plt)
+flume_add_regtest(culverts_gate_open_end_np3 NPROCS 3
+    INPUTS ${cu_deck}
+    ARGS ${cu_gate_open}
+    CHECK ${check_cu_plt} volumes --low 203.1428571 --high 72.8571429 --end1 c=-12.8571429
+          --rtol 1e-6)
+if(TEST culverts_gate_open_end_np3)
+    set_tests_properties(culverts_gate_open_end_np3 PROPERTIES
+                         FIXTURES_SETUP culverts_gate_open_end_np3)
+endif()
+
 # --- A discharge below the last digit of the depth ---------------------------
 # A barrel 1e-14 m wide passes 3.5436e-15 m3/s under 1 m of level
 # difference: 1.8e-16 m of depth in a step of 0.05 s, less than half the
@@ -257,6 +328,16 @@ flume_add_restart_test(culverts_restart_np2_np3 REFERENCE culverts_orifice_np2
     FIRST_ARGS ${cu_orifice} flume.max_step=5500
     RESTART_ARGS ${cu_orifice} flume.restart=chk05000
     CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
+# The same from the checkpoint at step 15000 (707 s) of the gated run of
+# culverts_gate_open_end_np3, after the levels have met: the gate is shut
+# in each of the 1952 steps to the end (counted 2026-11-30). The gate has
+# no state of its own, so the restart gives the same bits.
+flume_add_restart_test(culverts_gate_restart_np3 REFERENCE culverts_gate_open_end_np3
+    INPUTS ${cu_deck}
+    FIRST_NPROCS 3 RESTART_NPROCS 3
+    FIRST_ARGS ${cu_gate_open} flume.max_step=15500
+    RESTART_ARGS ${cu_gate_open} flume.restart=chk15000
+    CHECK_ARGS --gauges 2 --rewound)
 # A restart with an end in another cell stops: the totals belong to the
 # cells of the culvert. Without the culvert the list of sources differs.
 set(cu_chk flume.restart=${FLUME_TEST_RUN_DIR}/culverts_orifice_np2/chk05000)
@@ -326,6 +407,12 @@ flume_add_abort_test(abort_culverts_end2_outside
 flume_add_abort_test(abort_culverts_end2_not_finite
     EXPECT "flume\\.culverts\\.c\\.end2 must be finite in x and y"
     ARGS ${cu_none} ${cu_e1} "flume.culverts.c.end2=13.5 inf" ${cu_barrel})
+flume_add_abort_test(abort_culverts_flap_gate_range
+    EXPECT "flume\\.culverts\\.c\\.flap_gate must be >= 0 and <= 1; it is 2"
+    ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.c.flap_gate=2)
+flume_add_abort_test(abort_culverts_flap_gate_unlisted
+    EXPECT "Unknown key\\(s\\) in the flume namespace:\n  flume\\.culverts\\.d\\.flap_gate = 1"
+    ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.d.flap_gate=1)
 flume_add_abort_test(abort_culverts_width_zero
     EXPECT "flume\\.culverts\\.c\\.width must be > 0 \\(m\\); it is 0"
     ARGS ${cu_none} ${cu_e1} ${cu_e2} flume.culverts.c.width=0 ${cu_h} ${cu_z} ${cu_cd})

@@ -1173,7 +1173,7 @@ read_inputs (const amrex::Geometry* host_grid)
 
     // culverts.names and culverts.<name>.*: two ends inside the domain (on
     // its edge too), a barrel (width and height), the elevation of its floor
-    // and a discharge coefficient. Every key is required.
+    // and a discharge coefficient, all required; a flap gate, optional.
     if (pp.contains("culverts.names")) {
         std::vector<std::string> names;
         pp.getarr("culverts.names", names);
@@ -1253,6 +1253,8 @@ read_inputs (const amrex::Geometry* host_grid)
                 amrex::Abort("flume." + key + "discharge_coefficient must be > 0 and <= 1; it is "
                              + all_digits(c.coefficient));
             }
+            // flap_gate: 0 (both ways, the default) or 1 (end1 to end2 only).
+            query_int(pp, key + "flap_gate", 0, 1, c.flap_gate);
             if (complete) { in.culverts.push_back(c); }
         }
     }

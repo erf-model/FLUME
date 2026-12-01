@@ -33,7 +33,7 @@ Culvert::Culvert (const CulvertSpec& spec, const amrex::Geometry& geom,
     : m_name(spec.name), m_cell{gauge_cell(spec.end1, geom), gauge_cell(spec.end2, geom)},
       m_width(static_cast<double>(spec.width)), m_height(static_cast<double>(spec.height)),
       m_invert(static_cast<double>(spec.invert)),
-      m_coefficient(static_cast<double>(spec.coefficient)),
+      m_coefficient(static_cast<double>(spec.coefficient)), m_flap_gate(spec.flap_gate == 1),
       m_gravity(static_cast<double>(gravity)), m_dry_depth(dry_depth),
       m_cell_area(cell_area(geom))
 {
@@ -69,6 +69,7 @@ Culvert::Culvert (const CulvertSpec& spec, const amrex::Geometry& geom,
         << ", between cell (" << m_cell[0][0] << ", " << m_cell[0][1] << "), at ("
         << spec.end1[0] << ", " << spec.end1[1] << ") m, and cell (" << m_cell[1][0] << ", "
         << m_cell[1][1] << "), at (" << spec.end2[0] << ", " << spec.end2[1] << ") m";
+    if (m_flap_gate) { msg << ", flap gate at the second end: from the first to the second only"; }
     amrex::Print() << msg.str() << "\n";
 }
 
@@ -112,6 +113,9 @@ Culvert::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*
     // What a flow the other way left to take is not owed.
     if (from != m_from) { m_carry_take = 0.0; }
     m_from = from;
+    // A flap gate at the second end shuts when that side is the higher
+    // (the line above has cleared what a flow from the first end left).
+    if (m_flap_gate && from == 1) { return; }
     const double head = level[from] - m_invert;
     const double q = culvert_discharge(head, level[to] - m_invert, m_width, m_height,
                                        m_coefficient, m_gravity);

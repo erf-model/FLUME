@@ -1059,8 +1059,8 @@ The model is in :ref:`sec:Culverts`. Each culvert joins the cells of its two
 ends, and the water goes from the higher surface to the lower at the
 discharge of a rectangular barrel. Neither cell may be a building cell
 (``flume.buildings.file``), and the two may not be one cell: the run stops.
-Two culverts may share a cell. Every key of a culvert is required: none has
-a default.
+Two culverts may share a cell. Every key of a culvert is required except
+``flap_gate``, which is 0 when not given.
 
 .. list-table::
    :header-rows: 1
@@ -1112,8 +1112,16 @@ a default.
      - Discharge coefficient :math:`C` of :ref:`sec:Culverts`, finite,
        above 0 and at most 1. It holds the entrance, barrel and exit
        losses, and is set from the culvert at hand.
+   * - ``flume.culverts.<name>.flap_gate``
+     - integer
+     - 0
+     - 0 or 1. 0: the water goes either way. 1: a flap gate at the second
+       end (``end2``) lets the water out of the barrel there and shuts against water
+       from that side, so the water goes only from ``end1`` to ``end2``.
+       In a step in which the second cell is the higher, nothing moves.
+       The gate adds no loss of its own and does not leak.
 
-The keys of a culvert are required for each name in
+The keys of a culvert other than ``flap_gate`` are required for each name in
 ``flume.culverts.names``; a key for a name not listed is unknown.
 
 Weirs

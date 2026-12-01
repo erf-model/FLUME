@@ -12,7 +12,10 @@ and the levels of the basins in time against the closed forms of the
 orifice and of the weir. One step in moving water checks what the culvert
 does to the discharge of its two cells. Further tests pin restarts on the
 same and another rank count while the culvert flows, and that every
-malformed input stops the run with a message naming the key. The model is
+malformed input stops the run with a message naming the key. A flap gate
+at the second end (`flume.culverts.<name>.flap_gate = 1`) is checked to
+shut in one step and over a whole run when the second basin is the higher,
+and to pass the water as without the gate when the first is. The model is
 in `Docs/sphinx_doc/theory/SourceTerms.rst` (Culverts) and the inputs in
 `Docs/sphinx_doc/Inputs.rst`.
 
@@ -25,7 +28,7 @@ in `Docs/sphinx_doc/theory/SourceTerms.rst` (Culverts) and the inputs in
 | `buildings_block.asc` | Buildings of 3 m on cells (4, 4), (5, 4), (4, 5), (5, 5) and (13, 2), for the abort tests of a culvert end in a building cell. |
 | `make_bed.py` | Writes `bed_basins.asc` and `buildings_block.asc`. |
 | `inputs_stream` | 32 x 8 cells of 1 m in 8 boxes, periodic, flat bed, water 1 m deep for x < 16 m and 2 m deep beyond, moving at 1 m/s in x and 0.5 m/s in y, one step. |
-| `check_culverts.py` | `column`: the last value of the column `culvert_<name>_end1` against a value, relative to that value. `step`: the plotfile at step 1 against the discharge law, evaluated in the script from the two starting levels; with `--expect-q` the discharge of the script is also compared with a number worked out by hand. `stream`: the depth and the two discharges of the two cells after one step of `inputs_stream`. `orifice`: the level difference of the basins at every plotfile against `(sqrt(dE0) - K t / 2)^2`. `weir`: the head of the high basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `culvert_<name>_end1` against given volumes, and no depth below 0 in any plotfile. Every mode checks that the two columns of each culvert sum to 0 on every line, and that the embankment is dry. |
+| `check_culverts.py` | `column`: the last value of the column `culvert_<name>_end1` against a value, relative to that value. `step`: the plotfile at step 1 against the discharge law, evaluated in the script from the two starting levels; with `--expect-q` the discharge of the script is also compared with a number worked out by hand; with `--flap-gate` nothing moves when the cell of end 2 is the higher. `stream`: the depth and the two discharges of the two cells after one step of `inputs_stream`. `orifice`: the level difference of the basins at every plotfile against `(sqrt(dE0) - K t / 2)^2`. `weir`: the head of the high basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `culvert_<name>_end1` against given volumes, and no depth below 0 in any plotfile. Every mode checks that the two columns of each culvert sum to 0 on every line, and that the embankment is dry. |
 | `CulvertsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The water balance of every run is checked by `Tests/check_balance.py` and
@@ -83,11 +86,17 @@ python3 <repo>/Tests/Culverts/check_culverts.py stream stream --width 0.5 --heig
 | `culverts_small_np2` | a barrel 1e-14 m wide: the column of end 1 reads 7.0877e-13 m3 at 200 s; Q t is 7.0872e-13 m3 |
 | `culverts_weir_np1`, `_np2` | head from 0.2 m to 0.09427 m at 600 s; the closed form gives 0.09415 m; largest departure 5.7e-4 of 0.2 m (bound 0.002) |
 | `culverts_weir_dry_np1`, `_np3` | the same onto a dry bed: 0.09426 m at 600 s; largest departure 5.6e-4 of 0.2 m |
+| `culverts_gate_shut_np1`, `_np2` | a flap gate at end 2, in the high basin, with levels 2.8 and 3 m: the gate shuts, no cell changes, the columns read 0 |
+| `culverts_gate_open_np1`, `_np2` | the same gate with levels 3 and 2.5 m: Q = 0.751702069 m3/s from end 1 to end 2, as without the gate; both cells and the column to 1e-12 |
+| `culverts_gate_shut_run_np1`, `_np2` | the orifice with the gate, the high basin above: at 800 s the basins still hold 144 and 80 m3 and the column of end 1 reads 0 |
+| `culverts_gate_open_run_np2` | the gate with the low basin above (levels 3 and 2.5 m): the level difference against the orifice closed form, largest departure within the bound 0.002 of 0.5 m |
+| `culverts_gate_open_end_np3` | the same to 800 s: the basins level, 203.142855 and 72.857145 m3 against 203.142857 and 72.857143 m3, the column of end 1 at -12.857145 m3 (bound 1e-6) |
 | `culverts_large_np2` | a barrel 5 m wide and 2 m high: no depth below 0; at 400 s the basins hold 169.714286 and 54.285714 m3 |
 | `culverts_restart_np1`, `_np2` | a restart at step 5000 (265 s): plotfiles to the last bit, log and gauges byte for byte |
 | `culverts_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
+| `culverts_gate_restart_np3` | the gated run of `culverts_gate_open_end_np3` restarted at step 15000 (707 s), after the levels meet: plotfiles to the last bit, log and gauges byte for byte |
 | `abort_culverts_restart_moved`, `_end2_moved`, `_none` | a restart with an end in another cell, or without the culvert, stops |
-| `abort_culverts_*` (34 tests) | each malformed input stops the run with a message naming the key |
+| `abort_culverts_*` (36 tests) | each malformed input stops the run with a message naming the key |
 
 The orifice and weir results are not to round-off because a culvert reads
 the levels of its own two cells, where its own water holds a drawdown and
@@ -124,8 +133,12 @@ of the basin (25.7206 against 25.7146 m3 at 1000 s).
 `culverts_orifice_up_np2`, `culverts_pair_np1`, `culverts_pair_np2`,
 `culverts_shared_np3`, `culverts_small_np2`, `culverts_weir_np1`,
 `culverts_weir_np2`, `culverts_weir_dry_np1`, `culverts_weir_dry_np3`,
-`culverts_large_np2`, `culverts_restart_np1`, `culverts_restart_np2`,
-`culverts_restart_np2_np3`, `abort_culverts_restart_moved`,
+`culverts_large_np2`, `culverts_gate_shut_np1`, `culverts_gate_shut_np2`,
+`culverts_gate_open_np1`, `culverts_gate_open_np2`,
+`culverts_gate_shut_run_np1`, `culverts_gate_shut_run_np2`,
+`culverts_gate_open_run_np2`, `culverts_gate_open_end_np3`,
+`culverts_restart_np1`, `culverts_restart_np2`,
+`culverts_restart_np2_np3`, `culverts_gate_restart_np3`, `abort_culverts_restart_moved`,
 `abort_culverts_restart_end2_moved`, `abort_culverts_restart_none`,
 `abort_culverts_name`, `abort_culverts_name_twice`,
 `abort_culverts_name_end2`, `abort_culverts_name_end1`, `abort_culverts_missing_end1`,
@@ -143,4 +156,5 @@ of the basin (25.7206 against 25.7146 m3 at 1000 s).
 `abort_culverts_end1_in_building`, `abort_culverts_end2_in_building`,
 `abort_culverts_invert_below_bed`, `abort_culverts_invert_below_bed_end1`,
 `abort_culverts_unlisted`, `abort_culverts_unknown_key`,
-`abort_culverts_no_names`.
+`abort_culverts_no_names`, `abort_culverts_flap_gate_range`,
+`abort_culverts_flap_gate_unlisted`.
