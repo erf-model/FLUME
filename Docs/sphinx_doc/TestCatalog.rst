@@ -1299,6 +1299,49 @@ the volumes of the basins and the bridge columns of the balance.
      - A restart with a bridge on other faces, or without the bridges,
        stops.
 
+Sub-grid channels
+-----------------
+
+Files in ``Tests/Channels``, one folder per case with a README.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``channels_pseudo2d_<case>_b<beta>[_order1]_np<n>``
+     - The four SWASHES pseudo-2D channels (subcritical, supercritical,
+       transition, jump) at 20 and 200 cells and at both orders: relative
+       L1 error of the depth, largest relative error of the discharge, and
+       a steady state, against the exact solution (``check_pseudo2d.py``).
+   * - ``channels_normal_<case>_np<n>``
+     - Manning normal depth in bank (along x, along y, 500 m cells) to
+       round-off, over the bank with the floodplain, and with a ``free``
+       outlet at first order (``_inbank_x_free_order1``)
+       (``check_normal.py``).
+   * - ``channels_contraction_order<order>_np<n>``
+     - A channel that narrows from 9 m to 0.5 m in one cell: steady
+       discharge and surface and a wet narrow cell at the largest CFL
+       number of each order (``contraction.py --check``).
+   * - ``channels_still_<level>_order<order>_np<n>``
+     - Still water at 3, 4 and 6 m over a channel that turns twice stays
+       still (``still.py --check``).
+   * - ``channels_neal_fine_np1``, ``channels_neal_subgrid_np1``, ``_np2``,
+       ``channels_neal_nochannel_np1``
+     - Neal et al. (2012) test 2, rebuilt: the normal depth after the
+       flood, and the sub-grid peak levels, peak times and largest level
+       difference against the fine grid, bounded at each control point
+       (``check_neal.py``); ``channels_neal_nochannel_np1``: the same
+       coarse grid without the channel misses the fine levels by at least
+       3 m at each point.
+   * - ``channels_restart_np2``, ``_np2_np3``
+     - A restart of the sub-grid run over the bank gives the plotfiles and
+       gauge files to the last bit, on 2 and on 3 ranks.
+   * - ``channels_neal_skip_dry_all``, ``channels_neal_skip_dry``
+     - ``flume.skip_dry_cells`` changes no byte of the plotfiles or the
+       water balance log, with dry and wet floodplain cells.
+
 Environment Agency Test 4
 -------------------------
 
@@ -1570,6 +1613,23 @@ Input checks
        pressure, a surge file whose pressure varies or air-pressure grids;
        an unknown key, a key of a name
        not listed and a bridge key without ``flume.bridges.names``.
+   * - ``abort_channels_*``
+     - Each channel key: names (also one given twice and one that ends in
+       ``_inflow``, ``_outflow`` or ``_storage``), the file, Manning
+       coefficient and outlet missing, a Manning coefficient of 0 or above
+       1, an inflow below 0 or above 1e6 m\ :sup:`3`/s (also in a file),
+       both inflow keys, an interpolation other than ``step`` or
+       ``linear`` or without a file, an inflow depth of 0, above 1e3 m or
+       without an inflow, an unknown outlet, an outlet level without
+       ``level``, missing with it or beyond 1e5 m, channels with a dam
+       break, a wave, a sloping or curved initial surface or an initial
+       velocity, cells that are not square; a file of one row, a row outside
+       the domain or on a cell edge, a width of the cell size, rows not
+       beside each other, a cell used twice, a channel bed above the bank,
+       two channels in one cell, a building cell, a weir or a bridge across
+       the channel, channels with an air pressure that varies, and a
+       restart with the channel on other cells (``_restart_moved``) or with a
+       row of another width or bed (``_restart_widened``, ``_lowered``).
    * - ``abort_inflow_source_*``
      - Each inflow key: names (also two that differ only in case), missing
        keys, the count of values, a point and a line together,

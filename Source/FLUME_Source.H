@@ -36,6 +36,7 @@ struct SourceContext
 class Surge;
 class Weirs;
 class Bridges;
+class Channels;
 
 /**
  * Where a source acts in a second-order step (Flood::step_to,
@@ -109,6 +110,17 @@ public:
     //! for water removed. Called on every rank; the caller sums the ranks.
     [[nodiscard]] virtual double balance_volume () const { return 0.0; }
 
+    //! Whether the column follows water held outside the state (the water
+    //! of a sub-grid channel below its bank): the column is the rise of that
+    //! water since step 0, and balance_held_at_start() the water at step 0.
+    //! The log lists both in its header ("# held at step 0:") so that the
+    //! round-off bound of Tests/check_balance.py counts that water.
+    [[nodiscard]] virtual bool balance_holds () const { return false; }
+
+    //! The water held outside the state at step 0, m3 (balance_holds());
+    //! the same on every rank.
+    [[nodiscard]] virtual double balance_held_at_start () const { return 0.0; }
+
     //! The fastest this source can raise the depth of one cell from time t0
     //! to t1 (t1 may be infinite), m/s, for the time step (Flood::compute_dt
     //! adds it to the largest rain rate); 0 by default, for a source that
@@ -173,12 +185,15 @@ public:
  * (FLUME_Weirs.H),
  * then the two columns of each bridge of `bridges` (flume.bridges.names), in
  * that order, which change nothing either (FLUME_Bridges.H),
+ * then the three columns of each channel of `channels` (flume.channels.names:
+ * _inflow, _outflow, _storage), in that order, which change nothing: a
+ * channel acts in the stages of the step (FLUME_Channels.H),
  * then evaporation (flume.evaporation.rate or .file), which takes from what
  * they left, then the wind stress when `surge` is not null and holds a wind
  * (flume.surge.*), then Manning friction (flume.friction.manning > 0 or
  * flume.friction.manning_file), which sees the depth after all of them and
  * the discharge with the stress added.
- * `forcing`, `surge`, `weirs` and `bridges` (may be null) must outlive the sources. `buildings` (may be null) is the
+ * `forcing`, `surge`, `weirs`, `bridges` and `channels` (may be null) must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
  * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert. Prints the names, or "none", at start-up.
  */
@@ -189,7 +204,8 @@ std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex
                                                    const amrex::MultiFab* buildings,
                                                    const Surge* surge = nullptr,
                                                    Weirs* weirs = nullptr,
-                                                   Bridges* bridges = nullptr);
+                                                   Bridges* bridges = nullptr,
+                                                   Channels* channels = nullptr);
 
 } // namespace flume
 

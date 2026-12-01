@@ -1,0 +1,6 @@
+# The inflow of the test, m3/s, linear between the points: written by neal.py
+0.0 100.0
+20000.0 100.0
+40000.0 1600.0
+80000.0 100.0
+120000.0 100.0

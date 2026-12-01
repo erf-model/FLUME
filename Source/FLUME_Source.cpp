@@ -13,6 +13,7 @@
 #endif
 #include "FLUME_Surge.H"
 #include "FLUME_Bridges.H"
+#include "FLUME_Channels.H"
 #include "FLUME_Weirs.H"
 
 #include <AMReX.H>
@@ -26,7 +27,7 @@ std::vector<std::unique_ptr<Source>>
 make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
               const amrex::DistributionMapping& dm, const Forcing* forcing,
               const amrex::MultiFab* buildings, const Surge* surge, Weirs* weirs,
-              Bridges* bridges)
+              Bridges* bridges, Channels* channels)
 {
     std::vector<std::unique_ptr<Source>> sources;
     const Rain* rain = nullptr;
@@ -89,6 +90,13 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         for (int b = 0; b < bridges->size(); ++b) {
             sources.push_back(std::make_unique<BridgeSide>(*bridges, b, false));
             sources.push_back(std::make_unique<BridgeSide>(*bridges, b, true));
+        }
+    }
+    if (channels != nullptr) {
+        for (int r = 0; r < channels->size(); ++r) {
+            sources.push_back(std::make_unique<ChannelColumn>(*channels, r, ChannelColumnKind::inflow));
+            sources.push_back(std::make_unique<ChannelColumn>(*channels, r, ChannelColumnKind::outflow));
+            sources.push_back(std::make_unique<ChannelColumn>(*channels, r, ChannelColumnKind::storage));
         }
     }
     if (in.evaporation) {

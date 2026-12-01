@@ -208,6 +208,36 @@ struct WeirSpec
     amrex::Real coefficient = amrex::Real(0.0);  //!< discharge coefficient, -, above 0, at most weir_coefficient_max
 };
 
+//! How the downstream end of a sub-grid channel lets water out
+//! (flume.channels.<name>.outlet).
+enum class ChannelOutlet
+{
+    free,   //!< the water leaves as the last cell carries it (zero gradient)
+    level,  //!< a water level outside the end (flume.channels.<name>.outlet_level)
+    wall    //!< no water leaves
+};
+
+/**
+ * A sub-grid channel (flume.channels.<name>.*, FLUME_Channels.H): a
+ * rectangular channel narrower than a cell along a path of cells, each row
+ * of `file` one cell (x y width bed_elevation, upstream first), with the
+ * Manning coefficient `manning`, a discharge entering at the upstream end
+ * (`inflow` or the hydrograph `inflow_file`; none: the end is closed) and
+ * the downstream end `outlet`.
+ */
+struct ChannelSpec
+{
+    std::string name;
+    std::string file;                         //!< rows x y width bed_elevation, m
+    amrex::Real manning = amrex::Real(0.0);   //!< s/m^(1/3), above 0, at most 1
+    std::optional<double> inflow;             //!< m3/s, >= 0
+    std::string inflow_file;                  //!< lines of a time in s and a discharge in m3/s
+    RainInterpolation interpolation = RainInterpolation::linear;  //!< of inflow_file
+    std::optional<amrex::Real> inflow_depth;  //!< m, above 0
+    ChannelOutlet outlet = ChannelOutlet::free;
+    amrex::Real outlet_level = amrex::Real(0.0);  //!< m, with ChannelOutlet::level
+};
+
 //! Largest flume.weirs.<name>.discharge_coefficient. 1 is critical flow over
 //! the crest without loss of head.
 inline constexpr double weir_coefficient_max = 1.5;
@@ -395,6 +425,20 @@ struct Inputs
     //! or a weir, has no building cell beside it and its low chord above the
     //! bed on both sides (checked when the bridges are placed, FLUME_Bridges.H).
     std::vector<BridgeSpec> bridges;
+
+    //! Sub-grid channels (flume.channels.names, each with
+    //! flume.channels.<name>.*; default none), in the order listed. Each has
+    //! a file of rows (.file: x y width bed_elevation, m, one row per cell,
+    //! upstream first, each row in the cell beside the one before), a
+    //! Manning coefficient (.manning, above 0, at most 1), at most one of a
+    //! constant discharge entering at the upstream end (.inflow, m3/s, >= 0)
+    //! and a hydrograph (.inflow_file, with .interpolation = step or linear,
+    //! default linear), an optional depth of the water entering
+    //! (.inflow_depth, m, above 0, read only with an inflow) and the
+    //! downstream end (.outlet = free, level or wall, required; with level
+    //! .outlet_level, m, finite). The rows are checked when the channels are
+    //! placed (FLUME_Channels.H).
+    std::vector<ChannelSpec> channels;
 
     //! Time at which the run stops, s (flume.stop_time; no default; finite, >= 0).
     //! In double precision in every build, as the time is.

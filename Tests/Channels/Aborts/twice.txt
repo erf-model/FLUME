@@ -1,0 +1,5 @@
+# Abort test (twice): the third row is the cell of the first
+# x (m), y (m), width (m), bed elevation (m)
+5 35 3 1
+15 35 3 1
+5 35 3 1

@@ -124,6 +124,15 @@ last state. An existing plotfile of the same name is first renamed to
      - Depth of water each cell has lost to evaporation since the start
        (:ref:`sec:Evaporation`). Written only with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``.
+   * - ``channel_depth``
+     - m
+     - Flow depth of the sub-grid channel of each channel cell over its bed,
+       :math:`H = D + h` (:ref:`sec:Channels`); 0 in a cell without a
+       channel. Written only with ``flume.channels.names``.
+   * - ``channel_discharge``
+     - m\ :sup:`3`/s
+     - Discharge of the channel along its path, above 0 downstream; 0 in a
+       cell without a channel. Written only with ``flume.channels.names``.
    * - ``max_depth``, ``max_speed``, ``max_depth_speed``, ``arrival_time``
      - m, m/s, m\ :sup:`2`/s, s
      - The flood maps, written only with ``flume.flood_maps = 1``
@@ -255,6 +264,16 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
        ``<name>``, and those of the other side, have gained through the
        bridge, below 0 for a loss (``flume.bridges.names``). The two sum to
        0 to round-off.
+   * - ``channel_<name>_inflow``
+     - Water that has entered sub-grid channel ``<name>`` at its upstream
+       end (``flume.channels.names``): the integral of its inflow from the
+       start, to round-off.
+   * - ``channel_<name>_outflow``
+     - Water that has left channel ``<name>`` at its downstream end, below 0
+       where a ``level`` outlet has let more in than out.
+   * - ``channel_<name>_storage``
+     - Water channel ``<name>`` holds below its bank, less that at step 0.
+       The water over the bank is part of ``stored``.
    * - ``evaporated``
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
@@ -277,7 +296,7 @@ enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
 residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
 A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets, pumps,
-culverts, weirs, bridges or evaporation has only ``stored`` and ``residual``. The segment columns come
+culverts, weirs, bridges, channels or evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
@@ -304,7 +323,12 @@ between two cells, within 4 machine epsilons of the largest coordinate
 (and at most :math:`10^{-3}` of a cell), reads the cell above it in that
 direction, and a point on the high edge of the domain
 the last cell. The start-up log names the cell of each gauge. The velocity
-is 0 in a dry cell. The values are printed with the digits that give back
+is 0 in a dry cell. A gauge in a cell of a sub-grid channel
+(``flume.channels.*``) adds two columns, ``channel_depth`` and
+``channel_surface_elevation``: the flow depth of the channel over its bed and
+its water level, which is that of the floodplain once the water is over the
+bank. ``depth`` and ``surface_elevation`` stay those of the floodplain: 0 and
+the bed while the water is below the bank. The values are printed with the digits that give back
 the stored number.
 
 .. _sec:Restart:
@@ -355,7 +379,7 @@ The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
 columns (rain, interception, inflows, infiltration, drain inlets, pumps,
-culverts, weirs, bridges, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
+culverts, weirs, bridges, channels, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
 discharge segments), such segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
@@ -369,7 +393,9 @@ switched pump), a culvert (``flume.culverts.*``) with an end in another
 cell (its width, height, invert and coefficient may change), a weir
 (``flume.weirs.*``) on other faces (its crest and its coefficient may
 change), a bridge (``flume.bridges.*``) on other faces (its chords and its
-coefficients may change), a build of the other precision, a checkpoint
+coefficients may change), a channel (``flume.channels.*``) whose rows are
+in other cells or have other widths or beds (its Manning coefficient,
+inflow and outlet may change), a build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
 without maps when ``flume.flood_maps = 1``, or one whose maps were made
 with another ``flume.dry_depth`` or ``flume.flood_maps.arrival_depth``

@@ -25,7 +25,6 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TESTS))
 import check_plotfile as cp  # noqa: E402
-from check_dam_break import read  # noqa: E402
 from compare_plotfiles import plotfiles  # noqa: E402
 
 
@@ -54,8 +53,14 @@ def main():
         print(f"PASS: {log} is identical to its copy ({len(log.read_text().splitlines())} lines)")
 
     last = plotfiles(".", a.prefix)[-1]
-    _, cells, _ = read(Path(last))
-    i_h = cp.VARS.index("depth")
+    # The variables of the plotfile, which may add those of sub-grid channels
+    # (channel_depth, channel_discharge) to cp.VARS.
+    h = cp.read_header(Path(last) / "Header")
+    if h["vars"][:len(cp.VARS)] != cp.VARS:
+        sys.exit(f"FAIL: {last}: variables {h['vars']}")
+    _, fab_on_disk = cp.read_cell_h(Path(last) / "Level_0" / "Cell_H")
+    cells, _ = cp.read_cell_data(Path(last) / "Level_0", fab_on_disk)
+    i_h = h["vars"].index("depth")
     depths = [v[i_h] for v in cells.values()]
     dry = sum(1 for h in depths if h <= a.dry_depth)
     film = sum(1 for h in depths if 0.0 < h <= a.dry_depth)

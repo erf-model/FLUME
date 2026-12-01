@@ -1287,6 +1287,79 @@ of the basins.
   against a drift of 0.012 to 0.017 m\ :sup:`3`. It is not a strict
   bound, since every cell of a basin rounds.
 
+Sub-grid channels
+-----------------
+
+Sub-grid channels (:ref:`sec:Channels`, ``Tests/Channels``), each case in
+its own folder with a README. The channel is narrower than a cell in every
+case.
+
+* **SWASHES pseudo-2D channels** (``Pseudo2D``). The four MacDonald
+  solutions of Delestre et al. (2013, section 3.5): 20 m\ :sup:`3`/s in a
+  channel that narrows from 10 m to 5 m and widens again, with Manning
+  friction, subcritical, supercritical, subcritical to supercritical, and
+  through a hydraulic jump. Relative L1 error of the depth at second
+  order:
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 28 24 24 24
+
+     * - Case
+       - 20 cells
+       - 200 cells
+       - 200 cells, order 1
+     * - subcritical
+       - 5.53e-3
+       - **1.90e-4**
+       - 3.81e-3
+     * - supercritical
+       - 4.81e-3
+       - **9.38e-5**
+       - 8.30e-3
+     * - transition
+       - 5.84e-3
+       - **5.87e-5**
+       - 5.97e-3
+     * - jump
+       - 4.79e-3
+       - **1.86e-4**
+       - 5.07e-3
+
+  For the jump the 15 m around it are left out. Away from the jump every
+  run settles to about 1e-13 m.
+* **Manning normal depth** (``NormalDepth``). Uniform flow on a constant
+  slope. In bank, along x and along y on 10 m cells and on 500 m cells
+  where the bed falls by a third of the depth per cell, the depth and
+  discharge are the normal depth of :math:`R = wH/(w + 2H)` to 4e-15 and
+  6e-14, with a dry floodplain. Over the bank the channel and the
+  floodplain carry the split of Neal et al. (2012, Eqs. 12 to 14) to
+  5.3e-4 (channel depth) and 1.8e-3 (floodplain unit discharge). A
+  ``free`` outlet at first order holds the normal depth to 1.9e-3.
+* **One-cell contraction** (``Contraction``). 1 m\ :sup:`3`/s through a
+  9 m channel that narrows to 0.5 m in one cell. At CFL 0.9 (order 1) and
+  0.5 (order 2) the run is steady, the narrow cell stays wet and the
+  surface is within 1.2e-2 m of the outlet level. Without the width ratio
+  of the time-step bound (:ref:`sec:Channels`) the narrow cell emptied.
+* **Still water** (``StillWater``). A level surface over a channel that
+  turns twice, with widths from 2 to 6 m and banks from 1 to 3 m, on a
+  sloping floodplain: in the channel only, partly over the bank, and over
+  the whole floodplain. After 200 steps every depth is level to 1.3e-15 m
+  and every discharge below 9e-14, at both orders.
+* **Neal et al. (2012) test 2, rebuilt** (``Neal``). A 100 m channel down
+  a 10 km valley; a flood of 100 to 1600 m\ :sup:`3`/s over the bank and
+  back. The sub-grid channel on 500 m cells against a fine grid of 100 m
+  cells that resolves the channel: the peak levels at three control
+  points agree within 0.09 m and 360 s, the levels within 0.06 to 0.22 m
+  RMS, and the water balance closes to 2.6e-7 m\ :sup:`3` of
+  5.7e7 m\ :sup:`3`. The same coarse grid without the channel misses the
+  levels by 3.6 to 3.8 m. The full flood of the paper's supplement
+  (5.4e6 s, not in CTest) gives the same agreement (README).
+* **Restart and dry cells.** A restart of the Neal run over the bank gives
+  every plotfile and gauge file to the last bit, also on another number
+  of ranks. Leaving the dry cells out of the step
+  (``flume.skip_dry_cells``) changes no byte.
+
 SWASHES steady states
 ---------------------
 

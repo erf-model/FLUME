@@ -179,6 +179,8 @@ Flood::restart (const std::string& dir)
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, m_time); }
     if (!m_rating->empty()) { m_rating->fill(m_state, m_bed); }
     for (auto& s : m_sources) { s->read_checkpoint(chk); }
+    // The channels take the floodplain depth of the restored state.
+    if (m_channels) { m_channels->exchange(m_state); }
     // The run without a break has a log line at this step only when it is a
     // multiple of flume.log_int; the first part also wrote one at its last
     // step, which may not be.

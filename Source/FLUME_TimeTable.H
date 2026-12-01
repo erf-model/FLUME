@@ -104,6 +104,16 @@ void read_time_columns (const std::string& key, const std::string& path,
                         const std::vector<TableColumn>& columns, std::vector<double>& time,
                         std::vector<std::vector<double>>& value);
 
+/**
+ * As read_time_columns, for a table without a time column: lines of one
+ * value of either sign for each entry of `columns`, in that order, each no
+ * larger in size than the `limit` of its column. The rows of a channel
+ * (flume.channels.<name>.file, FLUME_Channels.H) are such a table. Returns,
+ * in value[q], the values of column q in the order of the lines. Collective.
+ */
+void read_columns (const std::string& key, const std::string& path,
+                   const std::vector<TableColumn>& columns, std::vector<std::vector<double>>& value);
+
 } // namespace flume
 
 #endif

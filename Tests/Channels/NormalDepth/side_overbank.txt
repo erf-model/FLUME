@@ -1,0 +1,3 @@
+# The inflow of one side row of case overbank, m3/s: written by normal.py
+0 1.4848311969005656
+1e9 1.4848311969005656

@@ -1,0 +1,4 @@
+# Abort test (outside): the second point is outside the domain
+# x (m), y (m), width (m), bed elevation (m)
+5 35 3 1
+-5 35 3 1

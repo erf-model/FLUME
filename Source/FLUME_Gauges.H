@@ -14,6 +14,8 @@
 
 namespace flume {
 
+class Channels;
+
 /**
  * Time series at gauge points (flume.gauges.*), one file per gauge,
  * gauge_<name>.txt (Docs/sphinx_doc/Running.rst).
@@ -26,13 +28,17 @@ namespace flume {
  * line holds the step, the time (s), the depth (m), the surface elevation
  * (m), and the velocity in x and y (m/s; 0 in a dry cell, depth at or below
  * flume.dry_depth). The lines are written with those of the water-balance
- * log (flume.log_int).
+ * log (flume.log_int). The depth and surface are those of the floodplain;
+ * when a sub-grid channel (flume.channels.*) runs through the cell, two
+ * more columns hold the depth over the channel bed and the surface of the
+ * channel, m, which below the bank is the water level of the cell.
  */
 class Gauges
 {
 public:
-    //! Find the cell of each gauge of `in`.
-    Gauges (const Inputs& in, const amrex::Geometry& geom);
+    //! Find the cell of each gauge of `in`, and its channel cell in
+    //! `channels` (may be null), which must outlive the gauges.
+    Gauges (const Inputs& in, const amrex::Geometry& geom, const Channels* channels);
 
     //! Open the files on the I/O rank, each new with its header.
     void start ();
@@ -61,6 +67,8 @@ private:
     std::vector<std::string> m_names;
     std::vector<amrex::Array<amrex::Real, 2>> m_locations;
     std::vector<amrex::IntVect> m_cells;
+    const Channels* m_channels = nullptr;
+    std::vector<int> m_channel_cell;  //!< per gauge: Channels::cell_index, or -1
     amrex::Real m_dry_depth = amrex::Real(0.0);
     std::vector<std::unique_ptr<std::ofstream>> m_files;  //!< open on the I/O rank only
 };

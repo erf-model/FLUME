@@ -34,6 +34,10 @@ References
   J. C. Warner (2009). *Urban Drainage Design Manual*. Hydraulic Engineering
   Circular No. 22 (HEC-22), third edition, FHWA-NHI-10-009. United States
   Department of Transportation, Federal Highway Administration.
+* J. Neal, G. Schumann and P. Bates (2012). A subgrid channel model for
+  simulating river hydraulics and floodplain inundation over large and data
+  sparse areas. *Water Resources Research* 48, W11506.
+  https://doi.org/10.1029/2012WR012514
 * S. Néelz and G. Pender (2013). *Benchmarking the latest generation of 2D
   hydraulic modelling packages*. Report SC120002, Environment Agency,
   Bristol. https://www.gov.uk/government/publications/benchmarking-the-latest-generation-of-2d-hydraulic-flood-modelling-packages

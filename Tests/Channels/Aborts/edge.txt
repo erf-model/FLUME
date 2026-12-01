@@ -1,0 +1,4 @@
+# Abort test (edge): the second point is on a cell edge in x
+# x (m), y (m), width (m), bed elevation (m)
+5 35 3 1
+10 35 3 1

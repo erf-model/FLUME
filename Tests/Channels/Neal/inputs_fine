@@ -1,0 +1,30 @@
+# Neal, Schumann and Bates (2012) test 2, rebuilt (neal.py,
+# Tests/Channels/Neal/README.md): the fine grid. 100 m cells; the channel is
+# the row of cells at y = 200 to 300 m, cut 4.35 m into the bed. The inflow
+# enters across the channel row at x = 0; the water leaves at x = 10 km as
+# uniform flow on the slope of the bed. Dry start.
+flume.n_cell        = 100 5
+flume.prob_hi       = 10000.0 500.0
+flume.max_grid_size = 32
+flume.bed.file      = bed_fine.asc
+flume.plot_file     = fine
+flume.plot_int      = 100000
+flume.stop_time     = 120000
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 20
+flume.friction.manning = 0.035
+
+flume.bc.segments    = in out
+flume.bc.in.side     = xlo
+flume.bc.in.type     = discharge
+flume.bc.in.range    = 200 300
+flume.bc.in.file     = inflow_test.txt
+flume.bc.out.side    = xhi
+flume.bc.out.type    = normal_depth
+flume.bc.out.slope   = 8e-4
+
+flume.gauges.names         = cp1 cp2 cp3
+flume.gauges.cp1.location  = 250 250
+flume.gauges.cp2.location  = 4750 250
+flume.gauges.cp3.location  = 9750 250

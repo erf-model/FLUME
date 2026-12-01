@@ -1249,6 +1249,96 @@ when bridges are given with an air pressure that varies
 The keys of a bridge are required for each name in
 ``flume.bridges.names``; a key for a name not listed is unknown.
 
+Sub-grid channels
+-----------------
+
+The model is in :ref:`sec:Channels`. Each channel is a path of cells,
+upstream first, each holding a rectangular channel narrower than the cell
+with its bed below the bed of the cell. The run stops when the cells are
+not square, a row of the channel file is outside the domain or on a cell
+edge, two rows in a row are not in cells that share a face, a cell is used
+twice (in one channel or in two), a channel has fewer than 2 rows, a width
+is not above 0 and below the cell size, a channel bed is not below the bed
+of its cell, a cell is a building cell (``flume.buildings.file``), or a
+face between two cells of a channel is the face of a weir or a bridge. It
+also stops when channels are given with ``flume.init.dam_position``,
+``flume.init.wave_amplitude``, ``flume.init.surface_slope`` or
+``flume.init.surface_curvature``: a channel starts from the level surface
+of ``flume.init.surface_elevation``, or dry, with no discharge. Channels
+cannot be used with an air pressure that varies (``flume.surge.*``): the
+channels do not take the pressure head.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.channels.names``
+     - strings
+     - none
+     - Names of the channels, each of letters, digits and ``_``, none twice
+       and none that ends in ``_inflow``, ``_outflow`` or ``_storage``. The
+       water-balance columns of each are ``channel_<name>_inflow``,
+       ``channel_<name>_outflow`` and ``channel_<name>_storage``.
+   * - ``flume.channels.<name>.file``
+     - string
+     - required
+     - Text file of one row per cell, upstream first:
+       ``x y width bed_elevation``, m. Lines starting with ``#`` are
+       comments. The point ``x y`` is inside the cell, not on its edge (the
+       centre is safest). The width is above 0 and below the cell size; the
+       bed elevation is below the bed of the cell, which is the bank. At
+       least 2 rows.
+   * - ``flume.channels.<name>.manning``
+     - real
+     - required
+     - Manning coefficient of the channel, s/m\ :sup:`1/3`, above 0 and at
+       most 1. The floodplain over the channel keeps
+       ``flume.friction.manning`` or ``.manning_file``.
+   * - ``flume.channels.<name>.inflow``
+     - real
+     - none
+     - Constant discharge into the upstream end, m\ :sup:`3`/s, from 0 to
+       1e6. Not with ``.inflow_file``. Without either the upstream end is a
+       wall.
+   * - ``flume.channels.<name>.inflow_file``
+     - string
+     - none
+     - Hydrograph into the upstream end: a time in s and a discharge in
+       m\ :sup:`3`/s per line, as for a discharge segment
+       (``flume.bc.<name>.file``); each discharge from 0 to 1e6. Not with
+       ``.inflow``.
+   * - ``flume.channels.<name>.interpolation``
+     - string
+     - ``linear``
+     - ``linear`` or ``step``: how the discharge of ``.inflow_file``
+       varies between two lines, as for ``flume.bc.<name>.interpolation``.
+       Read only with ``.inflow_file``.
+   * - ``flume.channels.<name>.inflow_depth``
+     - real
+     - none
+     - Depth at the upstream face, m, above 0 and at most 1e3. Read only with ``.inflow``
+       or ``.inflow_file``. Without it the inflow enters at the larger of
+       the depth of the first cell and the critical depth of the inflow.
+   * - ``flume.channels.<name>.outlet``
+     - string
+     - required
+     - ``free`` (the water leaves as it arrives: the first cell beyond the
+       end has the depth and discharge of the last cell), ``level`` (a
+       water level outside the end, ``.outlet_level``) or ``wall`` (no
+       water leaves).
+   * - ``flume.channels.<name>.outlet_level``
+     - real
+     - none
+     - Water level outside the downstream end, m, from -1e5 to 1e5.
+       Required with ``.outlet = level``, read only then.
+
+The keys of a channel are required for each name in
+``flume.channels.names``; a key for a name not listed is unknown.
+
 Initial state
 -------------
 
@@ -1272,7 +1362,8 @@ Without ``flume.init.surface_elevation`` the domain starts dry
      - 2 reals
      - ``0 0``
      - Initial velocity where there is water, m/s. Finite. Needs
-       ``flume.init.surface_elevation``.
+       ``flume.init.surface_elevation``. Only ``0 0`` with
+       ``flume.channels.names``.
    * - ``flume.init.dam_position``
      - real
      - none

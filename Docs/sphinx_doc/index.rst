@@ -51,6 +51,11 @@ where its rain can be the surface precipitation of ERF's microphysics
        elevation and a discharge coefficient, free and drowned flow;
        bridges along cell faces, with an opening under a deck and flow over
        the deck
+   * - Rivers
+     - Sub-grid channels: rivers narrower than a cell, a rectangular
+       channel in each cell of a path, with its own inflow, outlet and
+       Manning coefficient, exchanging water with the floodplain over its
+       bank
    * - Grid
      - One uniform grid; the full shallow-water equations on every cell
    * - Output
@@ -91,6 +96,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/Surge
    theory/Weirs
    theory/Bridges
+   theory/Channels
    theory/WaterBalance
    theory/TimeStep
 

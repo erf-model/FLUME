@@ -65,6 +65,8 @@ flow with friction and the kinematic wave of rain on a plane.
 - Rain as a constant, a hyetograph, a gridded time-varying field, or the surface
   precipitation of ERF's microphysics.
 - Terrain, roughness and building footprints from rasters.
+- Sub-grid channels for rivers narrower than a cell (Neal, Schumann and Bates
+  2012).
 - A water-balance log, flood outputs (maximum depth, speed, arrival time),
   checkpoint and restart.
 
