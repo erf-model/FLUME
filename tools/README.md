@@ -47,8 +47,9 @@ them by the rational method and Manning's formula, and writes the EPA SWMM
 5 input file, the nodes file and the inlet keys of FLUME's sewer coupling
 (`flume.sewer.*`, `flume.drains.*`).
 
-These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from
-GEOGLOWS comes in a PR of its own.
+These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
+GEOGLOWS model, for rivers with no gauge, was added after them to the
+gauges command.
 
 ## Files
 
@@ -75,9 +76,11 @@ GEOGLOWS comes in a PR of its own.
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
+| `flume_prep/geoglows.py` | GEOGLOWS v2 river discharge: the requests, the record of each download, the time intervals of each product and the step table. |
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
 | `tests/test_prepare_gauges.py` | 78 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
+| `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
 | `flume_prep/osm.py` | OpenStreetMap streets through the Overpass API, and the record of each download. |
@@ -461,16 +464,17 @@ without the MRMS step.
 USGS stream gauges give the discharge (parameter `00060`, ft^3/s) and the
 gage height (`00065`, ft) every 5 to 15 minutes. `prepare_gauges.py` reads
 the instantaneous values (statistic `00011`) of [`--start`, `--end`] from
-the USGS Water Data API, <https://api.waterdata.usgs.gov/ogcapi/v1>, and
-writes:
+the USGS Water Data API, <https://api.waterdata.usgs.gov/ogcapi/v1>. A river
+with no gauge can take its discharge from the GEOGLOWS Hydrological Model
+Version 2 instead (see *GEOGLOWS reaches* below). The script writes:
 
 | File | Holds |
 | --- | --- |
-| `inflow_<name>.txt` | time (s from `--start`) and discharge (m^3/s), for `flume.inflows` |
+| `inflow_<name>.txt` | time (s from `--start`) and discharge (m^3/s), for `flume.inflows`; the header names the source |
 | `stage_<name>.txt` | time (s) and the observed water-surface elevation (m) |
 | `marks.txt` | with `--marks`: each mark in the domain, its x, y, elevation (m) and cell (i, j) |
-| `gauges.inputs` | the FLUME keys: `flume.inflows.*` with `interpolation = linear`, and `flume.gauges.*` |
-| `gauges.txt` | the grid, the period, the source, and for each site the number of values, the span, the largest gap, the values not yet approved, the qualifiers, the peak and the volume (inflow) or the datum and the cell (stage) |
+| `gauges.inputs` | the FLUME keys: `flume.inflows.*`, with `interpolation = linear` for a USGS gauge and `step` for a GEOGLOWS reach, and `flume.gauges.*` |
+| `gauges.txt` | the grid, the period, the source, the credit of GEOGLOWS when used, and for each site the number of values, the span, the largest gap, the values not yet approved, the qualifiers, the peak and the volume (inflow) or the datum and the cell (stage) |
 
 **Sites file.** One site a line; `#` starts a comment.
 
@@ -479,12 +483,13 @@ writes:
 bronx_q    USGS-01302020   inflow  point 594800 4524500
 bronx      USGS-01302020   stage
 bronx_up   USGS-01302025   stage   at 594900 4524300 datum=12.5
+trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 ```
 
 | Field | Allowed values and effect |
 | --- | --- |
 | name | Letters, digits and `_`. Names of the same use may not differ only in case. It names the files and the FLUME inflow or gauge. |
-| site | A USGS monitoring location id, `USGS-` and the site number, such as `USGS-01302020`. |
+| site | A USGS monitoring location id, `USGS-` and the site number, such as `USGS-01302020`; or a GEOGLOWS reach, `GEOGLOWS-` and its 9-digit river id (first digit not 0), such as `GEOGLOWS-760021611`, inflow only. |
 | use | `inflow` writes the discharge as an inflow; `stage` writes a gauge and the observed stage. |
 | `point X Y` or `line X0 Y0 X1 Y1` | Inflow only, one of them required: where FLUME adds the water. Inside the domain or on its edge; the two ends of a line must differ. |
 | `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
@@ -507,6 +512,57 @@ discharges of at least 0. A record that does not span [`--start`,
 `--end`] is noted in `gauges.txt`; FLUME holds the end values beyond it.
 Values not yet approved (provisional) and qualifiers (such as ice) are
 counted, not left out.
+
+**GEOGLOWS reaches.** GEOGLOWS (Hales et al. 2025, see *Data and
+acknowledgements*) routes ECMWF runoff down a global river network of
+millions of reaches (a modified TDX-Hydro) with RAPID. Its discharge is a model, not a
+measurement, for rivers with no gauge. The river id of a reach is on the
+GEOGLOWS map, <https://hydroviewer.geoglows.org>, or in the TDX-Hydro
+streams files (`LINKNO`). The script reads two products as CSV through the
+REST API, <https://geoglows.ecmwf.int/api/v2>, with no key:
+
+| `--geoglows` | Product | Values |
+| --- | --- | --- |
+| `retrospective` | `retrospectivehourly` | The hourly mean discharge from ERA5 runoff, from 1940 to about a week before today. A time marks the start of its hour. |
+| `forecast` | `forecastensemble` of `--forecast-date`, issued at 00 UTC | Members 1 to 51 every 3 h for 15 days; member 52, at a higher resolution, every hour for 10 days. A time marks the start of its step, as in the retrospective, so the first line, at the issue time, is the first step and the last values (21:00 of day 15, 23:00 of day 10) end the 15 and 10 days. |
+
+The forecast page of training.geoglows.org speaks of the flow "during the
+previous 3 hours". The answers read the other way: each 3-h value of
+members 1 to 51 equals, to 0.25 m^3/s over the first day, the mean of member 52 over the three
+hours that *start* at its time (the forecasts issued on 28 and
+29 November 2026, river 760021611), and is 38 m^3/s off the three hours
+that end there. The script follows the answers.
+
+Each value is thus the mean discharge of an interval (`t0`, `t1`). The
+table holds it at `t0` and `gauges.inputs` sets `interpolation = step`, so
+FLUME adds exactly the volume GEOGLOWS gives over each interval. The first
+time is cut to 0 when its interval begins before `--start`. A record that
+does not cover all of [`--start`, `--end`] stops the script, since FLUME
+would hold its first or last value over what is missing; so `gauges.txt`
+gives the volume FLUME adds inside the period. For a statistic of the
+ensemble (`mean`, `median`, `min`, `max`), it is taken over members 1 to 51
+at each 3-h step; the median of 51 values is the 26th. Only the `mean`
+keeps the volume of the members (its volume is the mean of theirs). The
+others are not forecasts of their own: the median, min or max at each step
+is not the discharge of any one member; the volume of the max is no smaller
+than any member's, and that of the min no larger.
+
+The checks are those of the USGS records, plus: the header must be that of
+the product and reach; the hourly times must be whole hours, one hour
+apart; the forecast must start at its issue time, its values must be 3 h
+apart (1 h for member 52), and at each line members 1 to 51 must be all
+given or all empty. A gap in the period stops the script. The record of
+each request is kept in `DIR/geoglows/`, named after the reach, the product
+and its dates. The API answers with what it holds, so a retrospective asked
+for before its last days are published (about a week) is short: the script
+stops and names the file, which you delete to fetch it again later.
+
+**What the model does not do.** The paper describing the service notes
+that the model is not fully calibrated, that its bias in size varies with
+the season and the place, and that the peaks of short storms are missed or
+smoothed by the 3-h steps and coarse runoff. The script makes no bias
+correction, and the reaches are larger than most urban streams: check a
+reach against a gauge nearby before trusting its peak.
 
 **High-water marks** come from your own CSV with a header row.
 `--mark-columns` names the x, y and elevation columns and, if you like, an
@@ -557,13 +613,16 @@ that of a double-precision run.
 | `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. |
 | `--end` | required | The end of the records, as `--start`. After `--start`. |
 | `--sites FILE` | required | The sites file above. |
-| `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period. A record written for another request stops the script. |
-| `--download` | off | Fetch each record not yet in `DIR/usgs/`. An API key in the environment variable `API_USGS_PAT` is sent with each request; without one, the API allows fewer requests an hour. |
+| `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period, and from `DIR/geoglows/`, one a reach and request. A record written for another request stops the script. |
+| `--download` | off | Fetch each record not yet in `DIR/usgs/` or `DIR/geoglows/`. An API key in the environment variable `API_USGS_PAT` is sent with each USGS request; without one, the API allows fewer requests an hour. GEOGLOWS needs no key; an error answer of its API (HTTP 400, for an unknown river id or a forecast date it does not hold) stops the script with the API's reason and writes no record. |
 | `--out DIR` | required | Where the files above go. The old `gauges.inputs`, `gauges.txt`, `marks.txt`, `inflow_*.txt` and `stage_*.txt` are removed first, once every check has passed. A path with a double quote stops the script, since it cannot go in a FLUME deck. The deck holds absolute paths: write it again if the directory moves. |
 | `--marks CSV` | none | The high-water marks. |
 | `--mark-columns X Y Z [ID]` | none | With `--marks`, and required there: 3 or 4 different column names. This and the two options below stop the script without `--marks`. |
 | `--mark-crs` | `EPSG:4326` | With `--marks`: the coordinate system of X and Y (longitude and latitude for `EPSG:4326`). |
 | `--mark-z-scale` | `1` | With `--marks`: multiplies the elevations, for example `0.3048` for feet. Finite, above 0. The elevations must be on the datum of the bed. |
+| `--geoglows` | `retrospective` | `retrospective` or `forecast`: the product of every GEOGLOWS reach. This and the two options below stop the script when `--sites` has no `GEOGLOWS-` site. |
+| `--forecast-date` | none | With `--geoglows forecast`, and required there: the issue day, `YYYYMMDD`, a real date. The forecast is issued at 00 UTC of that day. |
+| `--member` | `mean` | With `--geoglows forecast`: a member from 1 to 52 (no leading 0), or `mean`, `median`, `min` or `max` of members 1 to 51. |
 
 ### Options of compare_gauges.py
 
@@ -740,6 +799,7 @@ differ; `rasters.txt`, `rain.txt`, `gauges.txt` and `sewer.txt` record the date 
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous` | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
+| River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
 | Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
@@ -754,7 +814,9 @@ Thanks to the U.S. Geological Survey and its Water Resources Mission Area
 for the stream gauges and the Water Data APIs, and to the people who keep
 the gauges running through floods. Thanks to the OpenStreetMap
 contributors for the streets, and to the operators of the Overpass API for
-serving them. The sewer coupling runs EPA SWMM 5.2 of the U.S.
+serving them. Thanks to the GEOGLOWS team at Brigham Young University and
+its partners, and to ECMWF, for the GEOGLOWS Hydrological Model and its
+open data service, and to Amazon Web Services for hosting it. The sewer coupling runs EPA SWMM 5.2 of the U.S.
 Environmental Protection Agency.
 
 The four-PR plan for preprocessing follows the data sources named in the

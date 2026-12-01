@@ -245,6 +245,29 @@ values not yet approved and the cell of each gauge. Every record is checked
 for its unit, its times and finite values before any file is written; a
 negative discharge, as at a tidal site, stops the script.
 
+A river with no gauge can take its discharge from the GEOGLOWS
+Hydrological Model Version 2 (GEOGLOWS and ECMWF; Hales et al., *J. Flood
+Risk Manag.* 18(1) e12859, https://doi.org/10.1111/jfr3.12859): a sites line
+``trib GEOGLOWS-760021611 inflow point X Y`` names the 9-digit river id of a
+reach. ``--geoglows retrospective`` (the default) reads its hourly mean
+discharge from 1940 to about a week ago; ``--geoglows forecast`` with
+``--forecast-date YYYYMMDD`` reads the 15-day ensemble issued at 00 UTC that
+day, one member (``--member 1`` to ``52``) or the ``mean``, ``median``,
+``min`` or ``max`` of members 1 to 51 (default ``mean``).
+
+**Why step:** each GEOGLOWS value is the mean discharge of an interval
+that starts at its time, in both products (for the forecast, as its
+answers show; ``tools/README.md`` gives the check). The table holds each
+mean at the start of its interval and ``gauges.inputs`` sets
+``interpolation = step``: FLUME then adds exactly the volume GEOGLOWS
+gives. A record that does not cover the whole period stops the script,
+since FLUME would hold its end values over the rest. **What it is not:** a model, not a measurement.
+The paper notes that the model is not fully calibrated, that its bias
+varies with the season and the place, and that the peaks of short storms
+are missed or smoothed; no bias correction is made. The data are under
+CC BY 4.0, and ``gauges.txt`` carries the citation GEOGLOWS asks for;
+nothing is redistributed in the repository.
+
 High-water marks come from the user's own CSV. The USGS Short-Term Network,
 which holds the marks of past floods, refused every request on
 30 November 2026, so the script does not download them.
