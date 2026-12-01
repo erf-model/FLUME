@@ -8,7 +8,7 @@
                       --high-level E2 [--rtol R]
     check_culverts.py <prefix> step --name NAME --width B --height D --coefficient C
                       --invert Z --low-level E1 --high-level E2 --end1 I J --end2 I J
-                      [--expect-q Q]
+                      [--expect-q Q] [--flap-gate]
     check_culverts.py <prefix> stream --width B --height D --coefficient C --invert Z
                       --velocity U V --up I J --down I J
     check_culverts.py <prefix> column --name NAME --value V --rtol R
@@ -60,7 +60,9 @@ The cell of the higher end has lost dh, the cell of the lower end has gained
 it, every other cell is as it was, no cell holds a discharge, and the
 columns of the culvert hold -+ dh A. dt is the time of the plotfile. With
 --expect-q (also in stream) Q must be the value given, within 1e-6 of it: a
-number worked out by hand from the formula of the one case.
+number worked out by hand from the formula of the one case. With
+--flap-gate the culvert has a flap gate at end 2: when the level of end 2
+is the higher, dh is 0 and nothing moves.
 
 stream: the plotfile at step 1 of inputs_stream (water 2 m deep for
 x > 16 m and 1 m deep before, moving at U V everywhere) with a culvert from
@@ -270,8 +272,6 @@ def check_step(a):
         # table of the docs), not from law() above.
         ok &= close("discharge of the law, m3/s", q, a.expect_q, 1e-6 * abs(a.expect_q))
     dh = max(min(q * dt, head, 0.5 * (up - down)), 0.0)
-    print(f"step {dt!r} s, discharge {q!r} m3/s, depth moved {dh!r} m"
-          f" (Q dt / A = {q * dt!r}, head {head!r}, half the difference {0.5 * (up - down)!r})")
     end1, end2 = tuple(a.end1), tuple(a.end2)
 
     def level0(i):
@@ -281,6 +281,12 @@ def check_step(a):
         return Z_LOW if i <= 8 else Z_HIGH
 
     from1 = level0(end1[0]) >= level0(end2[0])
+    if a.flap_gate and not from1:
+        # The gate at end 2 shuts against the higher water on its side.
+        dh = 0.0
+    print(f"step {dt!r} s, discharge {q!r} m3/s, depth moved {dh!r} m"
+          f" (Q dt / A = {q * dt!r}, head {head!r}, half the difference {0.5 * (up - down)!r}"
+          f"{', flap gate shut' if a.flap_gate and not from1 else ''})")
     change = {end1: -dh if from1 else dh, end2: dh if from1 else -dh}
     worst = [0.0, 0.0]
     for (i, j), v in sorted(cells.items()):
@@ -394,6 +400,8 @@ def main():
     s.add_argument("--end1", type=int, nargs=2, required=True)
     s.add_argument("--end2", type=int, nargs=2, required=True)
     s.add_argument("--expect-q", type=float)
+    s.add_argument("--flap-gate", action="store_true",
+                   help="the culvert has a flap gate at end 2: nothing moves from end 2")
     s = sub.add_parser("stream")
     s.add_argument("--width", type=float, required=True)
     s.add_argument("--height", type=float, required=True)

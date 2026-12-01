@@ -65,6 +65,11 @@ double culvert_discharge (double head, double tail, double width, double height,
  * gained (below 0: lost); the source CulvertEnd2 adds the column
  * culvert_<name>_end2. The two sum to 0 to round-off.
  *
+ * With flume.culverts.<name>.flap_gate = 1 a flap gate at the second end
+ * lets water out of the barrel there and shuts against water from that
+ * side: in a step whose second cell is the higher, nothing moves. The gate
+ * has no head loss of its own (the coefficient holds it) and no leak.
+ *
  * The levels are those of the two cells, not of the water bodies around
  * them: a flowing culvert holds a drawdown in the cell it takes from and a
  * mound in the cell it fills, so it reads a smaller level difference than
@@ -112,6 +117,7 @@ private:
     double m_height = 0.0;       //!< m
     double m_invert = 0.0;       //!< m
     double m_coefficient = 0.0;
+    bool m_flap_gate = false;    //!< water passes only from end 1 to end 2
     double m_gravity = 0.0;      //!< m/s2
     amrex::Real m_dry_depth = amrex::Real(0.0);
     double m_cell_area = 0.0;  //!< m2

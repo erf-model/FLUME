@@ -1153,9 +1153,21 @@ forms.
    * - ``culverts_large_np2``
      - A barrel far larger than its cells can feed: no depth below 0, the
        water kept, the basins level at the end.
-   * - ``culverts_restart_np1``, ``_np2``, ``_np2_np3``
-     - A restart while the culvert flows: every plotfile to the last bit;
-       the log byte for byte on the same ranks, to 1e-14 on others.
+   * - ``culverts_gate_shut_np1``, ``_np2``, ``culverts_gate_open_np1``,
+       ``_np2``
+     - A flap gate at the second end, one step: shut when the second cell
+       is the higher (no cell changes), open the other way at the discharge
+       of the law, to 1e-12.
+   * - ``culverts_gate_shut_run_np1``, ``_np2``,
+       ``culverts_gate_open_run_np2``, ``culverts_gate_open_end_np3``
+     - The flap gate over a whole run: shut, the basins keep their water;
+       open, the orifice closed form and the volumes when the basins are
+       level.
+   * - ``culverts_restart_np1``, ``_np2``, ``_np2_np3``,
+       ``culverts_gate_restart_np3``
+     - A restart while the culvert flows, and one of the gated run after
+       the levels meet: every plotfile to the last bit; the log byte for
+       byte on the same ranks, to 1e-14 on others.
    * - ``abort_culverts_restart_moved``, ``_end2_moved``, ``_none``
      - A restart with an end in another cell, or without the culvert,
        stops.

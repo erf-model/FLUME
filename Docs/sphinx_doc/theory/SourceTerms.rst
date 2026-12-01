@@ -944,9 +944,9 @@ as that of an inflow inside the domain (:ref:`sec:InflowSource`).
 * A pump has no pipe: the water arrives in the step in which it is taken.
   There is no start-up or run-down time, no minimum run time, and no limit
   on the number of starts.
-* Gates and breaches are not pumps and are not available; a culvert
-  (:ref:`sec:Culverts`), a weir (:ref:`sec:Weirs`) and a bridge
-  (:ref:`sec:Bridges`) are.
+* Gates and breaches are not pumps. Breaches and gates set by an
+  operator (sluice gates) are not available; a culvert with a flap gate (:ref:`sec:Culverts`), a weir
+  (:ref:`sec:Weirs`) and a bridge (:ref:`sec:Bridges`) are.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 
@@ -1048,6 +1048,33 @@ is at or above the bed; it is kept as a guard against round-off. The
 upstream cell keeps its velocity and the downstream
 cell gets no momentum, as the two cells of a pump (:ref:`sec:Pumps`).
 
+.. figure:: ../figures/culvert_flap_gate.png
+   :width: 100%
+
+   The basins of the flap-gate tests (``Tests/Culverts``): the culvert from
+   ``end1`` in the low basin to ``end2`` in the high one, with its gate at
+   ``end2`` (red). With the high basin above, the gate is shut; with the
+   low basin above, the water passes as without the gate.
+
+**Flap gate.** With ``flume.culverts.<name>.flap_gate = 1`` the culvert
+has a flap gate at its second end (``end2``), as on an outfall into the
+sea or a river: the water leaves the barrel there, and the gate shuts when
+the water outside stands higher. In a step in which
+:math:`\eta_2 > \eta_1`, with :math:`\eta_1` and :math:`\eta_2` the
+surfaces of the cells of ``end1`` and ``end2``, the gate is shut and
+:math:`\Delta h = 0`; otherwise the step is the one above. At equal levels
+nothing moves with or without the gate. The gate opens and shuts at once,
+adds no head loss of its own (the coefficient :math:`C` holds the losses
+of the culvert with its gate) and does not leak. It has no state of its
+own: a restart needs nothing more, and a ``flap_gate`` changed at a
+restart acts from the restart on, as a changed width or coefficient does
+(a depth of round-off size owed to the first end from before the restart
+is then not delivered).
+The gate reads the levels of the two
+cells, not of the water bodies around them, so near equal levels it can
+open and shut from step to step; small volumes then still pass from the
+first end to the second, and none comes back.
+
 **Properties.**
 
 * The volume the downstream cell gains is the volume the upstream cell
@@ -1106,9 +1133,11 @@ cell gets no momentum, as the two cells of a pump (:ref:`sec:Pumps`).
   that volume, 4.8e-7 m\ :sup:`3` per step in that test, while the levels
   no longer change. The two columns still sum to 0. Double precision does
   not show this.
-* No momentum at the outlet, no travel time in the barrel, and no flap
-  gate: the water arrives in the step in which it is taken, and goes
-  either way.
+* No momentum at the outlet and no travel time in the barrel: the water
+  arrives in the step in which it is taken. Without a flap gate it goes
+  either way. A flap gate has no head loss of its own, no leak, no weight
+  to open against and no time to shut; a gate on the first end, or a
+  sluice gate set by an operator, is not available.
 * Each culvert costs one reduction over the ranks and two passes over the
   boxes per step, and two columns of the water-balance log.
 * A culvert has no deck to overtop. A weir on cell faces is in

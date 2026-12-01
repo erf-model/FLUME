@@ -174,7 +174,7 @@ struct PumpSpec
  * A culvert (flume.culverts.<name>.*, FLUME_Culverts.H): a rectangular
  * barrel between the cell that holds `end1` and the cell that holds `end2`.
  * Water passes from the end with the higher surface to the other, at the
- * discharge the two levels give.
+ * discharge the two levels give; with `flap_gate`, only from end1 to end2.
  */
 struct CulvertSpec
 {
@@ -188,6 +188,10 @@ struct CulvertSpec
     amrex::Real invert = amrex::Real(0.0);
     //! > 0 and <= 1 (flume.culverts.<name>.discharge_coefficient; no default)
     amrex::Real coefficient = amrex::Real(0.0);
+    //! 0 or 1 (flume.culverts.<name>.flap_gate): 1 passes water only from
+    //! end1 to end2, a flap gate at end2 that shuts against water from that
+    //! side
+    int flap_gate = 0;
 };
 
 /**
