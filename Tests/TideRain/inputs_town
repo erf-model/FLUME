@@ -1,0 +1,60 @@
+# The tide-and-rain town of prepare_tide_rain.py on cells of 10 m, over half
+# a tide (22356 s). The bed, the buildings, the outfalls, the sea level and
+# the rain are given on the command line from the files the script writes
+# (README.md, How to run).
+flume.n_cell        = 100 80
+flume.prob_hi       = 1000.0 800.0
+flume.max_grid_size = 50
+flume.stop_time     = 22356.0
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 50
+flume.flood_maps    = 1
+
+# The sea and the creek start still at mean sea level, as the tide files do;
+# the town above it starts dry.
+flume.init.surface_elevation = 0.35
+
+flume.buildings.height = 8.0
+flume.friction.manning = 0.03
+
+# Sea at x = 0 (the stage of the tide file); the creek's inflow at x = 1000 m.
+flume.bc.segments    = sea creek
+flume.bc.sea.side    = xlo
+flume.bc.sea.type    = stage
+flume.bc.creek.side  = xhi
+flume.bc.creek.type  = discharge
+flume.bc.creek.range = 390.0 410.0
+
+# The gauges of the town and the creek, then the two ends of each outfall:
+# pit_<name> on its inlet pit (end1) and creek_<name> on its creek cell
+# (end2), at the points of outfalls.inputs.
+flume.gauges.names                = lowland lowland_up creek_mouth creek_low creek_up upland \
+    pit_o1s creek_o1s pit_o1n creek_o1n \
+    pit_o2s creek_o2s pit_o2n creek_o2n \
+    pit_o3s creek_o3s pit_o3n creek_o3n \
+    pit_o4s creek_o4s pit_o4n creek_o4n
+flume.gauges.lowland.location     = 275.0 365.0
+flume.gauges.lowland_up.location  = 355.0 445.0
+flume.gauges.creek_mouth.location = 55.0 405.0
+flume.gauges.creek_low.location   = 255.0 405.0
+flume.gauges.creek_up.location    = 705.0 405.0
+flume.gauges.upland.location      = 595.0 245.0
+flume.gauges.pit_o1s.location = 145.0 375.0
+flume.gauges.creek_o1s.location = 145.0 395.0
+flume.gauges.pit_o1n.location = 145.0 425.0
+flume.gauges.creek_o1n.location = 145.0 405.0
+flume.gauges.pit_o2s.location = 225.0 375.0
+flume.gauges.creek_o2s.location = 225.0 395.0
+flume.gauges.pit_o2n.location = 225.0 425.0
+flume.gauges.creek_o2n.location = 225.0 405.0
+flume.gauges.pit_o3s.location = 305.0 375.0
+flume.gauges.creek_o3s.location = 305.0 395.0
+flume.gauges.pit_o3n.location = 305.0 425.0
+flume.gauges.creek_o3n.location = 305.0 405.0
+flume.gauges.pit_o4s.location = 385.0 375.0
+flume.gauges.creek_o4s.location = 385.0 395.0
+flume.gauges.pit_o4n.location = 385.0 425.0
+flume.gauges.creek_o4n.location = 385.0 405.0

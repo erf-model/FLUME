@@ -1361,6 +1361,49 @@ registered in Debug builds.
      - ``prepare_urban_rain.py --check``: the two masks are those the
        script writes.
 
+A town on a tidal creek: king tide and rain
+-------------------------------------------
+
+Files in ``Tests/TideRain`` (:ref:`sec:TideRainExample`), checked by
+``check_tide_rain.py``. A synthetic town drains through eight outfalls with
+flap gates into a tidal creek. Each run lasts half a tide, 22356 s, at
+100 x 80 cells of 10 m in 4 boxes on 3 ranks, 38000 to 46000 steps (30 to
+90 s each in Release). The flooded area is the open lowland whose largest
+depth is 0.15 m or more. The zero results are exact; the area and depth
+bounds are regression bounds with a margin. The tests need MPI and are not
+registered in Debug builds.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``tide_rain_setup``
+     - ``prepare_tide_rain.py`` writes the bed, buildings, tides, rain,
+       inflow and the two outfall decks.
+   * - ``tide_rain_tide_only``
+     - The king tide alone, with the gates: the creek reaches 1.55 m or
+       more; no lowland cell is wet; no water passes an outfall on any log
+       line.
+   * - ``tide_rain_rain_only``
+     - The rain at mean sea level: at most 5000 m\ :sup:`2` flooded; the
+       outfalls take water from the town.
+   * - ``tide_rain_compound``
+     - The rain at the king tide. For each outfall, from gauges on its pit
+       and its creek cell: between log lines at both of which the creek
+       stands 0.01 m above the pit, no water passes it; at both of which the
+       pit stands 0.01 m above the creek with water in it, water leaves the
+       town; no water ever comes in. At least 60000 m\ :sup:`2` flooded;
+       the lowland gauge at 0.4 m or more.
+   * - ``tide_rain_no_gates``
+     - As compound with the gates open: each outfall brings water into the
+       town while the creek is above its pit; at least 90000 m\ :sup:`2`
+       flooded.
+   * - ``tide_rain_compare``
+     - The compound area is larger than the tide-only and rain-only areas
+       together, and the no-gates area larger than the compound one.
+
 Water balance, flood maps and gauges
 ------------------------------------
 
