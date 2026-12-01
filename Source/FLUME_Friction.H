@@ -56,6 +56,9 @@ public:
     //! One implicit friction step of `dt` on the valid cells of `state`.
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
 
+    //! At second order friction acts within the stages (Flood::step_to).
+    [[nodiscard]] StageRole stage_role () const override { return StageRole::implicit_in_stages; }
+
     //! The coefficient field, s/m^(1/3): one component, no ghost cells.
     [[nodiscard]] const amrex::MultiFab& manning () const { return m_manning; }
 

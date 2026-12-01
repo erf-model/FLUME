@@ -1,4 +1,5 @@
 #include "FLUME_Boundary.H"
+#include "FLUME_Reconstruct.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -14,6 +15,7 @@
 #include <AMReX_REAL.H>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace flume {
 
@@ -156,6 +158,95 @@ continue_slope (amrex::MultiFab& bed, const amrex::Geometry& geom, int d, amrex:
     amrex::Gpu::streamSynchronize();
 }
 
+/**
+ * The strips of ghost cells of `mf` outside the pieces of `pieces` that are
+ * not walls, layer by layer: calls `f(mfi, strip, to_face, inward)` with the
+ * ghost strip (in the valid range of the box along the side), the shift
+ * from a ghost cell to its boundary cell, the unit vector from the
+ * boundary cell into the domain and the type of the piece. Only directions that are not periodic and
+ * at least three cells long.
+ */
+template <typename F>
+void
+for_open_ghosts (const amrex::MultiFab& mf, const amrex::Geometry& geom, const Pieces& pieces,
+                 F&& f)
+{
+    const amrex::Box& domain = geom.Domain();
+    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
+        const amrex::Box& valid = mfi.validbox();
+        for (int d = 0; d < 2; ++d) {
+            if (geom.isPeriodic(d) || domain.length(d) < 3) { continue; }
+            const int t = 1 - d;
+            const int n_grow = mf.nGrowVect()[d];
+            const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
+            for (int side = 0; side < 2; ++side) {
+                const int face = (side == 0) ? domain.smallEnd(d) : domain.bigEnd(d);
+                const amrex::IntVect inward = (side == 0) ? e : -e;
+                for (int layer = 1; layer <= n_grow; ++layer) {
+                    const int ghost = (side == 0) ? face - layer : face + layer;
+                    const bool held = (side == 0) ? ghost >= valid.smallEnd(d) - n_grow
+                                                  : ghost <= valid.bigEnd(d) + n_grow;
+                    if (!held) { continue; }
+                    const amrex::IntVect to_face = e * (face - ghost);
+                    for (const auto& piece : pieces[d][side]) {
+                        if (piece.type == BoundaryType::wall) { continue; }
+                        amrex::Box strip = valid;
+                        strip.setSmall(d, ghost);
+                        strip.setBig(d, ghost);
+                        strip.setSmall(t, std::max(valid.smallEnd(t), piece.lo));
+                        strip.setBig(t, std::min(valid.bigEnd(t), piece.hi));
+                        if (!strip.ok()) { continue; }
+                        f(mfi, strip, to_face, inward, piece.type);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Write z_b + m s into ghost layer m outside every piece that is neither a
+ * wall nor zero_gradient,
+ * z_b the bed of the boundary cell and s the minmod of z_b - z_1 and
+ * z_1 - z_2, z_1 and z_2 the beds of the next two cells inward (Boundary.H).
+ * The beds are read from a copy of the valid cells with two more ghost
+ * layers, so that the three cells are at hand in every box, however thin.
+ */
+void
+extrapolate_sides (amrex::MultiFab& bed, const amrex::Geometry& geom, const Pieces& pieces)
+{
+    amrex::IntVect grow = bed.nGrowVect();
+    grow[0] += 2;
+    grow[1] += 2;
+    amrex::MultiFab wide(bed.boxArray(), bed.DistributionMap(), 1, grow);
+    wide.setVal(amrex::Real(0.0));
+    amrex::MultiFab::Copy(wide, bed, 0, 0, 1, 0);
+    wide.FillBoundary(geom.periodicity());
+    for_open_ghosts(bed, geom, pieces,
+        [&] (const amrex::MFIter& mfi, const amrex::Box& strip, const amrex::IntVect& to_face,
+             const amrex::IntVect& inward, BoundaryType type)
+        {
+            // zero_gradient is the plain copy of the boundary cell, bed
+            // included: over a continued bed a copy of water that runs into
+            // the domain feeds itself without bound.
+            if (type == BoundaryType::zero_gradient) { return; }
+            const auto& z = bed.array(mfi);
+            const auto& w = wide.const_array(mfi);
+            // The number of the layer: the distance to the boundary cell.
+            const auto m = static_cast<amrex::Real>(std::abs(to_face[0] + to_face[1]));
+            amrex::ParallelFor(strip,
+                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    const amrex::IntVect b = amrex::IntVect(i, j, k) + to_face;
+                    const amrex::Real zb = w(b);
+                    const amrex::Real z1 = w(b + inward);
+                    const amrex::Real z2 = w(b + inward + inward);
+                    z(i, j, k) = zb + m * minmod(zb - z1, z1 - z2);
+                });
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
 const char*
 type_name (BoundaryType t)
 {
@@ -170,7 +261,8 @@ type_name (BoundaryType t)
 
 } // namespace
 
-Boundary::Boundary (const Inputs& in, const amrex::Geometry& geom) : m_geom(geom)
+Boundary::Boundary (const Inputs& in, const amrex::Geometry& geom)
+    : m_geom(geom), m_extrapolate_bed(in.bc_extrapolate_bed == 1)
 {
     const char* const side_name[2][2] = {{"xlo", "xhi"}, {"ylo", "yhi"}};
     const char* const dir_name[2] = {"x", "y"};
@@ -231,6 +323,122 @@ Boundary::fill_bed (amrex::MultiFab& bed, const amrex::Array<amrex::Real, 2>& co
     const amrex::Real p = amrex::Real(1.0);
     const WallSigns sign{{{p, p, p}, {p, p, p}}};
     fill_sides(bed, m_geom, m_pieces, sign, false);
+    if (m_extrapolate_bed) { extrapolate_sides(bed, m_geom, m_pieces); }
+}
+
+void
+Boundary::keep_surface (amrex::MultiFab& state, const amrex::MultiFab& bed,
+                        amrex::Real gravity, amrex::Real dry_depth) const
+{
+    if (!m_extrapolate_bed) { return; }
+    AMREX_ALWAYS_ASSERT(bed.nGrowVect().allGE(state.nGrowVect()));
+    // The depth and the bed of the valid cells with two more ghost layers,
+    // so that the boundary cell and the next two cells inward are at hand in
+    // every box, however thin: the slope of the surface outside an outflow
+    // piece comes from them.
+    bool any_outflow = false;
+    for (const auto& by_dir : m_pieces) {
+        for (const auto& by_side : by_dir) {
+            for (const auto& piece : by_side) {
+                any_outflow = any_outflow || piece.type == BoundaryType::outflow;
+            }
+        }
+    }
+    amrex::MultiFab wide;
+    if (any_outflow) {
+        amrex::IntVect grow = state.nGrowVect();
+        grow[0] += 2;
+        grow[1] += 2;
+        wide.define(state.boxArray(), state.DistributionMap(), 2, grow);
+        wide.setVal(amrex::Real(0.0));
+        amrex::MultiFab::Copy(wide, state, State::h, 0, 1, 0);
+        amrex::MultiFab::Copy(wide, bed, 0, 1, 1, 0);
+        wide.FillBoundary(m_geom.periodicity());
+    }
+    for_open_ghosts(state, m_geom, m_pieces,
+        [&] (const amrex::MFIter& mfi, const amrex::Box& strip, const amrex::IntVect& to_face,
+             const amrex::IntVect& inward, BoundaryType type)
+        {
+            // A copy of the boundary cell keeps its depth: the flow goes on
+            // along the continued bed.
+            if (type == BoundaryType::zero_gradient || type == BoundaryType::discharge) { return; }
+            const bool outflow = type == BoundaryType::outflow;
+            const auto& a = state.array(mfi);
+            const auto& z = bed.const_array(mfi);
+            const amrex::Array4<const amrex::Real> w =
+                outflow ? wide.const_array(mfi) : amrex::Array4<const amrex::Real>{};
+            const int d = (to_face[0] != 0) ? 0 : 1;
+            const int normal = State::hu + d;
+            // The sign of the normal into the domain, the number of the
+            // layer and the shift from a ghost cell to the cell it mirrors.
+            const amrex::Real into = static_cast<amrex::Real>(inward[d]);
+            const int layer = std::abs(to_face[d]);
+            const auto m = static_cast<amrex::Real>(layer);
+            const amrex::IntVect to_mirror = to_face + inward * (layer - 1);
+            amrex::ParallelFor(strip,
+                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    const amrex::IntVect c(i, j, k);
+                    const amrex::IntVect b = c + to_face;
+                    const amrex::Real h = a(c, State::h);
+                    const amrex::Real hb = a(b, State::h);
+                    if (!(h > dry_depth && hb > dry_depth)) { return; }
+                    // Where the water of the boundary cell leaves faster
+                    // than a wave, no wave comes back in: the ghost cell
+                    // stays as the side filled it (a copy of an outflow
+                    // cell, the critical state of a stage or a law).
+                    const amrex::Real qn = into * a(b, normal);
+                    if (qn < amrex::Real(0.0) && qn * qn >= gravity * hb * hb * hb) { return; }
+                    // Differences of the bed and the depth only, so no
+                    // digits are lost.
+                    amrex::Real hn = h;
+                    if (!outflow) {
+                        // A stage or a law: its level over the continued
+                        // bed, with its discharge.
+                        hn = h + (z(b) - z(c));
+                    } else if (qn > amrex::Real(0.0)) {
+                        // An outflow cell is a mirror where the water would
+                        // enter (fill_sides): the surface of the cell it
+                        // mirrors.
+                        hn = h + (z(c + to_mirror) - z(c));
+                    } else {
+                        // A copy where the water leaves: the surface goes on
+                        // with the minmod slope of the surface inside,
+                        // bounded by the slope of the continued bed, s_z.
+                        // The depth then lies between that of the level
+                        // (still water stays still) and that of the copy
+                        // (uniform flow on a plane stays uniform, and on a
+                        // level bed the ghost cell is the copy). The surface
+                        // never rises outward, so still or leaving water is
+                        // not pushed back in where the bed rises outward
+                        // (no uniform flow climbs a bed). Next to a dry
+                        // cell, level.
+                        const amrex::IntVect p1 = b + inward;
+                        const amrex::IntVect p2 = p1 + inward;
+                        const amrex::Real s_z = (z(c) - z(b)) / m;
+                        amrex::Real s_eta = amrex::Real(0.0);
+                        if (w(p1, 0) > dry_depth && w(p2, 0) > dry_depth) {
+                            s_eta = minmod((w(b, 0) - w(p1, 0)) + (w(b, 1) - w(p1, 1)),
+                                           (w(p1, 0) - w(p2, 0)) + (w(p1, 1) - w(p2, 1)));
+                        }
+                        hn = h + m * (amrex::min(minmod(s_eta, s_z), amrex::Real(0.0)) - s_z);
+                    }
+                    hn = amrex::max(hn, amrex::Real(0.0));
+                    // An outflow cell keeps the velocity. A stage or a law
+                    // keeps its discharge where the ghost cell is deeper
+                    // (a bed that falls outward), and its velocity where the
+                    // ghost cell is shallower (a bed that rises outward), so
+                    // that a thin ghost layer over a rising bed carries no
+                    // more than the velocity of the side. A dry ghost cell
+                    // carries nothing.
+                    amrex::Real r = outflow ? hn / h : amrex::min(hn / h, amrex::Real(1.0));
+                    if (hn <= dry_depth) { r = amrex::Real(0.0); }
+                    a(c, State::h) = hn;
+                    a(c, State::hu) *= r;
+                    a(c, State::hv) *= r;
+                });
+        });
+    amrex::Gpu::streamSynchronize();
 }
 
 } // namespace flume

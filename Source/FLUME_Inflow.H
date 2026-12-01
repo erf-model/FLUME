@@ -107,12 +107,17 @@ public:
      * Replace the fluxes of `flux` on the boundary faces of each discharge
      * segment: the mean discharge of the step from `t0` to `t1` (s, t1 > t0)
      * over the step `dt` (s, the step of the update), (I(t1) - I(t0)) / dt,
-     * per unit width, and its momentum flux from `state` (valid cells read
-     * only). Both stages of the two-stage step take the same discharge, so
-     * the step adds the integral of the hydrograph.
+     * per unit width, and its momentum flux from `state` and `bed` (those
+     * the fluxes took, with their filled ghost cells). The depth of the cell
+     * that inflow_depth takes is the depth the cell presents to the face
+     * (scheme_face_depths, as the bed-slope term counts it), so that still
+     * water stays still over a bed that the ghost cells continue
+     * (Boundary.H); the velocity is that of the cell. Both stages of the
+     * two-stage step take the same discharge, so the step adds the integral
+     * of the hydrograph.
      */
     void set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
-                     double t0, double t1, double dt) const;
+                     const amrex::MultiFab& bed, double t0, double t1, double dt) const;
 
     /**
      * The largest wave rate, 1/s, of the face states of the discharge
@@ -139,6 +144,8 @@ private:
     amrex::Geometry m_geom;
     amrex::Real m_gravity = amrex::Real(9.81);
     amrex::Real m_dry_depth = amrex::Real(0.0);
+    int m_order = 1;              //!< flume.order
+    bool m_wet_bed_slope = true;  //!< flume.wet_bed_slope
     std::vector<Segment> m_segments;
 };
 

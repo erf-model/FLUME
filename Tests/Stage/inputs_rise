@@ -1,0 +1,24 @@
+# A basin whose bed rises toward a stage segment: 50 x 2 cells of 1 m, a
+# smooth bed that rises by 2 cm per metre in x from 10 m, no friction,
+# periodic in y. Segment out holds 11.03 m on side xhi, 4 cm above the bed
+# of the boundary cell (10.99 m) and level with the continued bed of the
+# second ghost layer (11.03 m). The water starts at rest at 10.9 m, enters,
+# and by 3000 s the surface is at 11.03 m wherever the bed is below it. The
+# tests give the order.
+flume.n_cell        = 50 2
+flume.prob_hi       = 50.0 2.0
+flume.periodic      = 0 1
+flume.max_grid_size = 16
+flume.plot_file     = rise
+flume.plot_int      = 1000000
+flume.log_int       = 1000
+flume.stop_time     = 3000.0
+
+flume.bed.elevation          = 10.0
+flume.bed.slope              = 0.02 0.0
+flume.init.surface_elevation = 10.9
+
+flume.bc.segments  = out
+flume.bc.out.side  = xhi
+flume.bc.out.type  = stage
+flume.bc.out.level = 11.03

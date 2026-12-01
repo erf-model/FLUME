@@ -29,10 +29,10 @@ endif()
 # Tests/RatingCurve/inputs_channel: 1 m2/s on a slope of 0.001 with n = 0.03,
 # started as uniform flow, 0.968886 m deep, to 600 s. With the slope of the
 # segment equal to that of the bed the flow stays uniform up to the side. The
-# law holds its depth on the bed of the boundary cell, half a cell up the
-# slope from the face, so the level at the side is 0.5 mm (5e-4 of the depth)
-# too high and backs the channel up: within 5.1e-4 in depth and 1.5e-3 in
-# discharge at first order, 8.1e-4 and 1.9e-3 at second. On 3 ranks and 4 boxes of
+# law holds the level of the boundary cell, half a cell up the slope from
+# the face, so the level at the side is 0.5 mm (5e-4 of the depth) too high
+# and backs the channel up: within 8.9e-4 in depth and 1.0e-3 in discharge at
+# first order, 7.7e-4 and 7.2e-4 at second. On 3 ranks and 4 boxes of
 # uneven size (64, 64, 64 and 8 cells along the channel).
 set(rc_hn 0.9688861611972635)
 set(rc_un 1.03211299742819)
@@ -82,8 +82,10 @@ flume_add_regtest(normal_depth_dry_start NPROCS 3
 # (the discharge segment lets the water in at the critical depth, and it
 # speeds up over the first metres). At first order the cells are 0.39745 m
 # deep up to the side (the bed step is 5 % of the depth); at second order
-# the last cell is 3.3 % deeper, as beside a stage segment in the same flow
-# (3.1 % beside an outflow or a zero_gradient segment).
+# the depth departs by up to 2.3 %. Over the copied bed
+# (flume.bc.extrapolate_bed = 0) the last cell is 3.3 % deeper at second
+# order, as beside a stage segment in the same flow (3.1 % beside an outflow
+# or a zero_gradient segment).
 set(rc_fast flume.bc.in.file=${rc_dir}/inflow_2.txt flume.bed.slope=-0.02\ 0
             flume.init.surface_slope=-0.02\ 0 flume.init.surface_elevation=8.3944243823605448
             flume.init.velocity=2.5353402191193553\ 0 flume.bc.out.slope=0.02 flume.stop_time=200)

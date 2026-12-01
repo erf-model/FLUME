@@ -28,7 +28,8 @@ void
 set_weir_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
                  const amrex::MultiFab& bed, const amrex::iMultiFab& count,
                  const amrex::Box& faces, int d, amrex::Real crest, amrex::Real coefficient,
-                 amrex::Real cap, amrex::Real gravity, amrex::Real dry_depth, int order)
+                 amrex::Real cap, amrex::Real gravity, amrex::Real dry_depth, int order,
+                 bool wet_bed_slope)
 {
     const int i_norm = State::hu + d;
     const int i_tang = State::hu + 1 - d;
@@ -78,7 +79,7 @@ set_weir_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
                 // The pressure of the high side; the low side takes its
                 // own in fix_bed_source.
                 const FaceDepths hs =
-                    scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order);
+                    scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order, wet_bed_slope);
                 f(i, j, k, State::h) = mass;
                 f(i, j, k, i_norm) = mass * un + half * gravity * hs.hi * hs.hi;
                 f(i, j, k, i_tang) = mass * ut;
@@ -127,7 +128,7 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
 void
 Weirs::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                    const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                   amrex::Real dt, int order) const
+                   amrex::Real dt, int order, bool wet_bed_slope) const
 {
     for (const auto& w : m_weirs) {
         // The depth a flux of 1 m2/s takes from a cell in the stage, inverted.
@@ -135,7 +136,7 @@ Weirs::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab
         const amrex::Real cap = (dt > amrex::Real(0.0)) ? m_geom.CellSize(d) / dt
                                                         : std::numeric_limits<amrex::Real>::max();
         set_weir_fluxes(flux[d], state, bed, m_count, w.line.faces, d, w.crest, w.coefficient,
-                        cap, gravity, dry_depth, order);
+                        cap, gravity, dry_depth, order, wet_bed_slope);
     }
     amrex::Gpu::streamSynchronize();
 }
@@ -143,10 +144,11 @@ Weirs::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab
 void
 Weirs::fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                        const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                       int order) const
+                       int order, bool wet_bed_slope) const
 {
     for (const auto& w : m_weirs) {
         fix_low_bed_source(source, state, bed, w.line.low, w.line.d, gravity, dry_depth, order,
+            wet_bed_slope,
             [=] AMREX_GPU_DEVICE (const amrex::Array4<const amrex::Real>&,
                                   const amrex::Array4<const amrex::Real>&, const amrex::IntVect&,
                                   const amrex::IntVect&) noexcept { return amrex::Real(1.0); });

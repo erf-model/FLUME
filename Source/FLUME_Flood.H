@@ -227,6 +227,8 @@ private:
     amrex::MultiFab m_bed;   //!< bed elevation, m, ghost layers in x and y
     //! The state before the step (flume.order = 2 only), no ghost cells
     amrex::MultiFab m_state_old;
+    //! At second order, the state before a StageRole::first_stage source.
+    amrex::MultiFab m_state_before;
     //! Fluxes on the faces across x and across y, State::ncomp components
     amrex::Array<amrex::MultiFab, 2> m_flux;
     //! Work space of limit_outflow: one component, one ghost layer in x and y

@@ -12,6 +12,7 @@
 #include <AMReX_REAL.H>
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -73,8 +74,14 @@ stage_ghost (amrex::Real d, amrex::Real h, amrex::Real un, amrex::Real g,
     const amrex::Real ug = un + amrex::Real(2.0) * (c - cg);
     // Water that leaves faster than the waves passes any level below its
     // conjugate depth: a jump to that level would move out of the domain.
+    // The compiler may evaluate the division below before the return above
+    // (h = 0 in a dry cell would then give 0/0 and trip
+    // amrex.fpe_trap_invalid), and it may drop a test of h made only for
+    // that. The floor below holds on every path and leaves g * h unchanged
+    // for any depth above the smallest normal number.
+    const amrex::Real gh = amrex::max(g * h, std::numeric_limits<amrex::Real>::min());
     const bool passes = un >= c
-        && amrex::Real(2.0) * hg < h * (std::sqrt(amrex::Real(1.0) + amrex::Real(8.0) * un * un / (g * h)) - amrex::Real(1.0));
+        && amrex::Real(2.0) * hg < h * (std::sqrt(amrex::Real(1.0) + amrex::Real(8.0) * un * un / gh) - amrex::Real(1.0));
     if (ug > cg || passes) {
         const amrex::Real cs = (un + amrex::Real(2.0) * c) / amrex::Real(3.0);
         return {cs * cs / g, cs};
@@ -91,8 +98,12 @@ stage_ghost (amrex::Real d, amrex::Real h, amrex::Real un, amrex::Real g,
  * backs water up into the domain.
  *
  * The ghost cells of the segment take the state of stage_ghost for the
- * depth eta(t) - z, z the bed of the boundary cell; the ghost bed is that
- * of the boundary cell (Boundary::fill_bed). The momentum along the side is
+ * depth eta(t) - z, z the bed of the boundary cell. The ghost bed continues
+ * the slope of the bed (Boundary::fill_bed), and Boundary::keep_surface then
+ * holds the level over it, with the discharge where the ghost cell is deeper
+ * than filled and the velocity where it is shallower (with
+ * flume.bc.extrapolate_bed = 0 the ghost bed is that of the boundary cell
+ * and the state stays as filled). The momentum along the side is
  * that of the boundary cell where the water leaves and zero where it enters.
  * The fluxes of the faces then come from the solver as for any face, so the
  * hydrostatic reconstruction and the outflow limit act as inside, and the

@@ -1,5 +1,6 @@
 #include "FLUME_Inflow.H"
 #include "FLUME_DryBoxes.H"
+#include "FLUME_FaceLine.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -62,17 +63,19 @@ segment_faces (const amrex::Box& domain, int d, int high, int lo, int hi)
  * along the side. The cell inside a face is in the same box (the face is on
  * the edge of the domain).
  *
- * The face takes the cell average h, not a reconstructed depth. That keeps
- * still water at rest over any bed only because the ghost cells copy the
- * depth and the bed: the reconstruction then has no slope in the boundary
- * cell, and with q = 0 the pressure flux g h^2 / 2 cancels the bed source
- * of the cell. A ghost bed that continues a slope would need the face depth
- * to change with it.
+ * The face takes the depth that the reconstruction of the cell gives at
+ * the face (scheme_face_depths), the depth that the bed-slope term of the
+ * cell counts: with q = 0 the pressure flux g h^2 / 2 then cancels the bed
+ * source of the cell, so still water stays at rest over the continued
+ * ghost bed too. face_rate takes the cell average, as the time step of
+ * every other face does.
  */
 void
-set_face_fluxes (amrex::MultiFab& flux, const amrex::MultiFab& state, const amrex::Box& faces,
-                 int d, int high, amrex::Real q, amrex::Real g, amrex::Real dry)
+set_face_fluxes (amrex::MultiFab& flux, const amrex::MultiFab& state, const amrex::MultiFab& bed,
+                 const amrex::Box& faces, int d, int high, amrex::Real q, amrex::Real g,
+                 amrex::Real dry, int order, bool wet_bed_slope)
 {
+    const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
     // From a face to the cell inside it, and the sign of the normal into the
     // domain along +d.
     const amrex::IntVect to_cell = (high == 1) ? -amrex::IntVect::TheDimensionVector(d)
@@ -86,14 +89,21 @@ set_face_fluxes (amrex::MultiFab& flux, const amrex::MultiFab& state, const amre
         if (!b.ok()) { continue; }
         const auto& f = flux.array(mfi);
         const auto& s = state.const_array(mfi);
+        const auto& z = bed.const_array(mfi);
         amrex::ParallelFor(b,
             [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
                 const amrex::IntVect c = amrex::IntVect(i, j, k) + to_cell;
+                const amrex::IntVect R(i, j, k);
                 amrex::Real h = s(c, State::h);
                 amrex::Real un = amrex::Real(0.0);
                 if (h > dry) {
                     un = into * s(c, normal) / h;
+                    // The depth the cell presents to the face, as the
+                    // bed-slope term of the cell counts it.
+                    const FaceDepths hs = scheme_face_depths(s, z, R - e, R, e, normal, along, dry,
+                                                             order, wet_bed_slope);
+                    h = (high == 1) ? hs.lo : hs.hi;
                 } else {
                     h = amrex::Real(0.0);
                 }
@@ -156,7 +166,8 @@ side_name (int d, int high)
 } // namespace
 
 Inflow::Inflow (const Inputs& in, const amrex::Geometry& geom)
-    : m_geom(geom), m_gravity(in.gravity), m_dry_depth(in.dry_depth)
+    : m_geom(geom), m_gravity(in.gravity), m_dry_depth(in.dry_depth), m_order(in.order),
+      m_wet_bed_slope(in.wet_bed_slope == 1)
 {
     for (const auto& s : in.bc_segments) {
         if (s.type != BoundaryType::discharge) { continue; }
@@ -185,15 +196,16 @@ Inflow::Inflow (const Inputs& in, const amrex::Geometry& geom)
 
 void
 Inflow::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
-                    double t0, double t1, double dt) const
+                    const amrex::MultiFab& bed, double t0, double t1, double dt) const
 {
     for (const auto& s : m_segments) {
         // Never below 0: the integral can only grow, but its two values carry
         // their own rounding.
         const double volume = std::max(s.q.integral(t1) - s.q.integral(t0), 0.0);
         const auto q = static_cast<amrex::Real>(volume / (dt * s.width));
-        set_face_fluxes(flux[s.d], state, segment_faces(m_geom.Domain(), s.d, s.high, s.lo, s.hi),
-                        s.d, s.high, q, m_gravity, m_dry_depth);
+        set_face_fluxes(flux[s.d], state, bed,
+                        segment_faces(m_geom.Domain(), s.d, s.high, s.lo, s.hi), s.d, s.high, q,
+                        m_gravity, m_dry_depth, m_order, m_wet_bed_slope);
     }
 }
 

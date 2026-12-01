@@ -14,6 +14,13 @@ weir itself acts on the fluxes of each stage. A bridge (:ref:`sec:Bridges`)
 is listed the same way, as ``bridge_<name>_lo`` and ``bridge_<name>_hi``,
 after the weirs.
 
+At second order three of them act inside the stages instead
+(``flume.sources_in_stages = 1``, the default): the rain and the wind stress
+on the first stage, and Manning friction in both (:ref:`sec:Friction`, at
+second order). The others act after the step as above. With
+``flume.sources_in_stages = 0`` all of them act after the step, as before
+this option.
+
 The bed-slope term is not one of these sources: it is part of each explicit
 stage (:ref:`sec:HydrostaticReconstruction`).
 
@@ -63,7 +70,10 @@ rain brings no horizontal momentum. Rain falls on every cell, wet or dry.
   A negative carry (rain rounded up) waits while the cell holds less than
   it, so rain never takes the depth below 0, also in a cell that another
   source (infiltration) has just emptied.
-* Rain is first order in time at both orders of the scheme.
+* Rain is first order in time at both orders of the scheme. At second
+  order it is added on the first stage (``flume.sources_in_stages = 1``),
+  with the whole step, and the same depth is added to the state the mean
+  is taken with, so it is counted once.
 
 The solver asks a forcing provider (``Source/FLUME_Forcing.H``) for the depth
 of rain over an interval and for the largest rate over an interval
@@ -1204,16 +1214,35 @@ limit on the time step. For uniform flow on a plane the steady state of the
 update is Manning's balance for any :math:`\Delta t`. A cell at or below
 :math:`h_{\mathrm{dry}}` is not touched.
 
-**At second order** friction acts once, on the mean of the two explicit
-stages:
+**At second order** (``flume.sources_in_stages = 1``, the default)
+friction acts in both stages. Let :math:`E` be the explicit stage (fluxes
+and bed slope), :math:`R` the change that the rain and the wind stress give
+over the step (they do not depend on the state), and :math:`F_\tau` the
+friction step above with step :math:`\tau`:
 
 .. math::
 
-   U^* = U^n + \Delta t\, L(U^n), \quad
-   M = \tfrac{1}{2}\left(U^n + U^* + \Delta t\, L(U^*)\right), \quad
-   U^{n+1} = F(M) ,
+   U^* = F_{\Delta t}\!\left(E(U^n) + R\right), \quad
+   M = \tfrac{1}{2}\left(U^n + R + E(U^*)\right), \quad
+   U^{n+1} = F_{\Delta t/2}(M) .
 
-with :math:`L` the explicit terms and :math:`F` the friction step.
+The other sources then act after the step.
+
+**Why.** A state :math:`U` that the explicit terms, the rain and friction
+hold in balance, :math:`F_{\Delta t}(E(U) + R) = U`, gives
+:math:`U^* = U`, then :math:`E(U^*) + R = E(U) + R`, whose friction step is
+:math:`U` again. The steady state of the scheme then does not depend on the
+step, and the second-order scheme keeps its order where the steady flow is
+not uniform. The half step on the mean takes most of the excess discharge
+of a stiff film, which the second stage starts from undamped.
+
+**What it costs.** Friction is computed three times per step instead of
+once. With ``flume.sources_in_stages = 0`` friction acts once, on the mean
+of the two explicit stages,
+:math:`U^{n+1} = F_{\Delta t}\!\left(\tfrac{1}{2}(U^n + E(E(U^n))) + R\right)`
+(with the other sources between the rain and friction); the steady state then depends on the
+step by an amount of the order of the cell size, and the second-order
+scheme converges at first order in the MacDonald channels of SWASHES.
 
 **Limitations.**
 

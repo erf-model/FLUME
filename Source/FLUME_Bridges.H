@@ -127,13 +127,13 @@ public:
     //! of the stage.
     void set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                      const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                     amrex::Real dt, int order) const;
+                     amrex::Real dt, int order, bool wet_bed_slope) const;
 
     //! Correct the bed-slope term of the cells on the low side of the faces,
     //! after compute_bed_source of the same `order`, by the weight of the law.
     void fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                          const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                         int order) const;
+                         int order, bool wet_bed_slope) const;
 
     //! Add the volume that crosses each bridge in a stage of weight
     //! `dt_weight`, s, from the limited fluxes.

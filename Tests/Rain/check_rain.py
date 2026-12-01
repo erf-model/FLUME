@@ -4,6 +4,7 @@
     check_rain.py <prefix> (--rate R | --hyetograph FILE [--linear])
         (--uniform | --added-volume | --kinematic-wave N S0 L)
         [--tol-eps K] [--depth-l1-max E] [--q-out-max E] [--equilibrium-rtol E]
+        [--depth-l1-min E]
         [--n-plotfiles N] [--initial-depth H0] [--skip-initial]
 
 The rain is R mm/h from t = 0 on, or the table of FILE (lines of a time in s
@@ -41,7 +42,10 @@ state may hold what the first step changes).
                  discharge at x = L by at most E times i L (--q-out-max).
                  With --equilibrium-rtol the last plotfile must hold that
                  discharge within E times i L: at equilibrium the outlet
-                 passes all the rain on the plane. Constant rain only.
+                 passes all the rain on the plane. With --depth-l1-min E the
+                 largest depth L1 error over the plotfiles must be at least
+                 E, to pin a scheme whose error is known to be larger.
+                 Constant rain only.
 """
 import argparse
 import math
@@ -104,6 +108,7 @@ def main():
     p.add_argument("--tol-eps", type=float, default=4.0)
     p.add_argument("--depth-l1-max", type=float)
     p.add_argument("--q-out-max", type=float)
+    p.add_argument("--depth-l1-min", type=float)
     p.add_argument("--equilibrium-rtol", type=float)
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--initial-depth", type=float)
@@ -202,6 +207,8 @@ def main():
             if dq > a.q_out_max:
                 errors.append(f"{f.name}: outlet discharge error {dq:.4f} of i L above {a.q_out_max}")
         print(f"largest depth L1 error {l1_worst:.4f}, largest outlet error {q_worst:.4f} of i L")
+        if a.depth_l1_min is not None and l1_worst < a.depth_l1_min:
+            errors.append(f"largest depth L1 error {l1_worst:.4f} below {a.depth_l1_min}")
         if a.equilibrium_rtol is not None:
             rel = abs(q_last - q_eq) / q_eq
             print(f"last outlet discharge {q_last!r}, i L = {q_eq!r}, relative difference {rel:.3g}")

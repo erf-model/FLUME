@@ -10,6 +10,8 @@
 #include <AMReX_Math.H>
 #include <AMReX_REAL.H>
 
+#include <cmath>
+
 namespace flume {
 
 /**
@@ -45,13 +47,20 @@ struct CellSides
  * `i_norm` and `i_tang` are the components of the discharge along and across
  * the direction. Reads the cells c - e, c and c + e.
  *
- * The depth, the surface elevation and the two velocities each get a minmod
- * difference from the two one-sided differences. The depth on a side is the
- * depth of the cell plus or minus half its difference, and is >= 0 when the
- * three depths are. The bed on a side follows from the surface and the depth,
- * so under a level surface the surface on both sides is level whatever the
- * bed does. Only differences of bed elevations enter, so no digits are lost
- * when the elevations are large.
+ * The surface elevation and the two velocities each get a minmod difference
+ * from the two one-sided differences. With `wet_bed_slope`
+ * (flume.wet_bed_slope = 1) and both neighbours wet, the bed gets the minmod
+ * difference of the bed alone and the depth the rest of the surface,
+ * d_h = d_eta - d_z, as long as |d_h| <= h: the bed on the sides then does
+ * not change with the state, and a steady flow over a sloping bed is not
+ * disturbed by a bed that follows the depth from step to step. Otherwise
+ * (a dry neighbour, a step of the bed larger than the depth, or
+ * wet_bed_slope false) the depth gets its own minmod difference and the bed
+ * follows from the surface and the depth. The depth on a side is the depth
+ * of the cell plus or minus half its difference, and is >= 0. In both forms
+ * a level surface stays level on both sides whatever the bed does. Only
+ * differences of bed elevations enter, so no digits are lost when the
+ * elevations are large.
  *
  * The velocity on a side is weighted with the depth on the other side, so
  * that the mean of depth times velocity over the two sides is the discharge
@@ -64,7 +73,7 @@ struct CellSides
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE CellSides
 reconstruct (const amrex::Array4<const amrex::Real>& a, const amrex::Array4<const amrex::Real>& z,
              const amrex::IntVect& c, const amrex::IntVect& e, int i_norm, int i_tang,
-             amrex::Real dry_depth) noexcept
+             amrex::Real dry_depth, bool wet_bed_slope) noexcept
 {
     const amrex::Real zero = amrex::Real(0.0);
     const amrex::Real half = amrex::Real(0.5);
@@ -77,8 +86,19 @@ reconstruct (const amrex::Array4<const amrex::Real>& a, const amrex::Array4<cons
     const amrex::Real hp = a(p, State::h);
     const amrex::Real dh_m = h0 - hm;
     const amrex::Real dh_p = hp - h0;
-    const amrex::Real dh = minmod(dh_m, dh_p);
-    const amrex::Real d_eta = minmod(dh_m + (z(c) - z(m)), dh_p + (z(p) - z(c)));
+    const amrex::Real dz_m = z(c) - z(m);
+    const amrex::Real dz_p = z(p) - z(c);
+    const amrex::Real d_eta = minmod(dh_m + dz_m, dh_p + dz_p);
+    // Where the three cells are wet the bed gets its own minmod difference,
+    // from the bed alone, and the depth takes the rest of the surface: the
+    // bed on the sides does not change with the state. Where that depth
+    // difference exceeds the depth of the cell (a step of the bed), next to
+    // a dry cell, or with wet_bed_slope false, the depth gets its own minmod
+    // difference instead.
+    const amrex::Real dz_bed = minmod(dz_m, dz_p);
+    const bool wet = wet_bed_slope && hm > dry_depth && hp > dry_depth;
+    const amrex::Real dh = (wet && amrex::Math::abs(d_eta - dz_bed) <= h0) ? d_eta - dz_bed
+                                                                   : minmod(dh_m, dh_p);
     const amrex::Real dz = d_eta - dh;
 
     const amrex::Real un0 = a(c, i_norm) / h0;

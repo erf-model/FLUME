@@ -50,14 +50,14 @@ function(flume_add_restart_test name)
 endfunction()
 
 # --- References and the independence of the decomposition ------------------
-# Tests/Restart/inputs: 856 steps to 240 s, checkpoints at steps 400, 800
-# and 856 (the last). The same run on 2 ranks, and on 1 rank in boxes of 8
+# Tests/Restart/inputs: 795 steps to 240 s, checkpoints at step 400 and
+# at 795 (the last). The same run on 2 ranks, and on 1 rank in boxes of 8
 # cells (24 boxes in place of 6), gives every value of every plotfile to the
 # last bit (one reduction, a maximum, sets the step).
 flume_add_regtest(restart_reference_np1 NPROCS 1
     INPUTS ${rs_main}
     ARGS flume.check_int=400
-    CHECK ${check_rs} --expect chk00400 chk00800 chk00856)
+    CHECK ${check_rs} --expect chk00400 chk00795)
 set_tests_properties(restart_reference_np1 PROPERTIES FIXTURES_SETUP restart_reference_np1)
 flume_add_regtest(restart_reference_np2 NPROCS 2
     INPUTS ${rs_main}

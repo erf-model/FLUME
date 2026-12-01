@@ -51,6 +51,10 @@ public:
 
     [[nodiscard]] std::string balance_name () const override { return "rain"; }
 
+    //! At second order the rain of the step is added to the first stage
+    //! (Flood::step_to).
+    [[nodiscard]] StageRole stage_role () const override { return StageRole::first_stage; }
+
     //! The rain fallen on this rank's cells since the start, m3 (with a
     //! canopy that includes what the store took, which is the canopy's own
     //! column): the cell area times the sum, over the steps, of the rain

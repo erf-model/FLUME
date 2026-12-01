@@ -81,7 +81,8 @@ python3 <repo>/Tests/Rain/check_rain.py plane --rate 50 \
 | `rain_dry_tiny_rate` | two steps at 1e-300 mm/h; the step iteration converges |
 | `rain_basin_volume` | added depth sum 6.4e-3, difference 8.9e-13 |
 | `rain_plane_kinematic_wave` | depth L1 5.5 %, outlet 5.7 % of i L; equilibrium outflow i L to 1.2e-13 |
-| `rain_plane_kinematic_wave_order2` | at cfl 0.125: depth L1 0.22 %, outlet 1.3 % of i L |
+| `rain_plane_kinematic_wave_order2` | depth L1 0.52 %, outlet 0.61 % of i L (the same depth error on 500 to 2000 cells and at cfl 0.125 to 0.5: the kinematic wave differs from the shallow-water equations by that much) |
+| `rain_plane_kinematic_wave_order2_split` | `flume.sources_in_stages=0`, cfl 0.5: depth L1 1.19 %, outlet 3.04 % of i L (bounds 1.3 % and 3.2 %, and at least 1.0 % so that the old splitting is seen) |
 | `rain_carry_unit` | a step amount of -0.25 m leaves the depth and goes into the carry; the next step of 0 or more adds the amount plus the carry when the cell holds enough (0.5 m to 0.375 m), and holds the sum otherwise; discharges unchanged; every value exact in both precisions |
 | `abort_rain_file_*` | stops with the key, the file, the line and the token, cut after 40 characters |
 
@@ -97,5 +98,6 @@ checks use (`RainTests.cmake`, `Docs/sphinx_doc/Verification.rst`).
 `rain_dry_burst_no_stop_time`, `rain_dry_start_discharge`,
 `rain_dry_tiny_rate`, `rain_basin_volume`,
 `rain_plane_kinematic_wave`, `rain_plane_kinematic_wave_order2`,
+`rain_plane_kinematic_wave_order2_split`,
 `rain_carry_unit`, and the `abort_rain_*` tests. They run on 1 or 2 ranks. See
 `Docs/sphinx_doc/Verification.rst`.

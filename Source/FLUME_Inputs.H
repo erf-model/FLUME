@@ -415,6 +415,20 @@ struct Inputs
     //! reconstruction with the minmod limiter, two-stage step.
     int order = 1;
 
+    //! Whether, at second order, the bed of a cell whose two neighbours along
+    //! a direction hold water takes the minmod difference of the bed alone,
+    //! the depth then following from the surface (flume.wet_bed_slope;
+    //! default 1; 0 or 1). 0: the depth and the surface each take a minmod
+    //! difference and the bed follows from them, as before this key.
+    //! Docs/sphinx_doc/theory/Discretization.rst.
+    int wet_bed_slope = 1;
+
+    //! Whether, at second order, the Manning friction acts in each of the two
+    //! stages and the rain in the first (flume.sources_in_stages; default 1;
+    //! 0 or 1). 0: both act once, after the two stages, as before this key.
+    //! Docs/sphinx_doc/theory/SourceTerms.rst.
+    int sources_in_stages = 1;
+
     //! Acceleration of gravity, m/s2 (flume.gravity; default 9.81; finite, > 0)
     amrex::Real gravity = amrex::Real(9.81);
 
@@ -496,6 +510,15 @@ struct Inputs
     //! ghost cells beyond the side take the bed of the cell they cover plus
     //! slope x the distance between the two, an endless inclined channel.
     int bed_continue_slope = 0;
+
+    //! Whether the ghost cells outside a side that is neither a wall nor
+    //! periodic continue the slope of the bed (flume.bc.extrapolate_bed;
+    //! default 1; 0 or 1). 1: layer m takes the bed of the boundary cell plus
+    //! m times the minmod of the two differences of the bed next to the side,
+    //! and the depth outside keeps the surface of the state the side gives
+    //! (Docs/sphinx_doc/theory/Boundaries.rst). 0: the ghost cells take the
+    //! bed of the boundary cell, as before this key.
+    int bc_extrapolate_bed = 1;
 
     //! Depth of a paraboloid bowl added to the bed, m (flume.bed.bowl_depth;
     //! default 0: no bowl; finite; needs flume.bed.bowl_radius): the bed moves

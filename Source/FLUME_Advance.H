@@ -57,10 +57,12 @@ void compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiF
  * (FLUME_Reconstruct.H): depth, bed and velocities on the side of the face.
  * The hydrostatic reconstruction then acts on these in place of the cell
  * values. `state` and `bed` need two layers of filled ghost cells.
+ * `wet_bed_slope` is flume.wet_bed_slope (reconstruct).
  */
 void compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux,
                                   const amrex::MultiFab& state, const amrex::MultiFab& bed,
-                                  amrex::Real gravity, amrex::Real dry_depth, bool skip_dry, const int* boxes = nullptr);
+                                  amrex::Real gravity, amrex::Real dry_depth, bool wet_bed_slope,
+                                  bool skip_dry, const int* boxes = nullptr);
 
 /**
  * Scale the fluxes so that no cell gives away more water in the step `dt`
@@ -110,7 +112,8 @@ void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
  */
 void compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed, amrex::Real gravity,
-                                      amrex::Real dry_depth, bool skip_dry, const int* boxes = nullptr);
+                                      amrex::Real dry_depth, bool wet_bed_slope, bool skip_dry,
+                                      const int* boxes = nullptr);
 
 /**
  * One forward-Euler step of the valid cells:
@@ -136,6 +139,15 @@ void update_state (amrex::MultiFab& state, const amrex::Array<amrex::MultiFab, 2
  * momentum. The mean of two depths >= 0 is >= 0.
  */
 void average_with (amrex::MultiFab& state, const amrex::MultiFab& old, amrex::Real dry_depth);
+
+/**
+ * Add to `old` the change from `before` to `after` in every component of
+ * the valid cells: old += after - before. The three have the same boxes;
+ * the ghost cells are not read. Used to give the state the second-order mean
+ * is taken with what a StageRole::first_stage source added to the first
+ * stage (Flood::step_to).
+ */
+void add_change (amrex::MultiFab& old, const amrex::MultiFab& after, const amrex::MultiFab& before);
 
 } // namespace flume
 

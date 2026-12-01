@@ -1,0 +1,2 @@
+# SWASHES bump_shock: q = 0.18 m2/s over the 2.0 m of the inflow side
+0 0.36

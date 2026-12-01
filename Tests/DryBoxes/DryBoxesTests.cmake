@@ -106,7 +106,7 @@ db_pair(dry_boxes_town_order1 NPROCS 5
     ARGS ${dc_town} flume.order=1 flume.max_grid_size=4
     REFERENCE_CHECK ${check_dc_balance} --expect-final in_north=40)
 db_pair(dry_boxes_town_order2 NPROCS 3
-    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DryCells/inputs_town PREFIX town LEFT_OUT "12860 of 33000"
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DryCells/inputs_town PREFIX town LEFT_OUT "12998 of 33000"
     ARGS ${dc_town} flume.order=2 flume.max_grid_size=4
     REFERENCE_CHECK ${check_dc_balance} --expect-final in_north=40)
 
@@ -115,7 +115,7 @@ db_pair(dry_boxes_town_order2 NPROCS 3
 # segment on the side x = 0 and a normal_depth segment on the side x = 200 m,
 # at second order, to 300 s. The boxes on both sides are always computed.
 db_pair(dry_boxes_channel NPROCS 3
-    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inputs_channel_dry PREFIX chan LEFT_OUT "14983 of 117962"
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inputs_channel_dry PREFIX chan LEFT_OUT "15015 of 117936"
     ARGS flume.bc.in.file=${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inflow_2.txt
          flume.max_grid_size=16 flume.stop_time=300 flume.plot_int=500 flume.log_int=50
     REFERENCE_CHECK ${check_dc_balance} --expect-columns stored in_in out_out)

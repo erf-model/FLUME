@@ -89,6 +89,22 @@ Time loop and scheme
      - Order of the scheme in space and time, 1 or 2
        (:doc:`theory/Discretization`). Order 2 costs about twice the work
        per step.
+   * - ``flume.wet_bed_slope``
+     - integer
+     - ``1``
+     - Order 2 only. 1 gives the bed its own minmod slope in a cell whose
+       two neighbours are wet, with the depth from the surface
+       (:doc:`theory/Discretization`); 0 limits the depth and the surface
+       as before this key. 0 or 1; set with ``flume.order = 1`` it stops
+       the run.
+   * - ``flume.sources_in_stages``
+     - integer
+     - ``1``
+     - Order 2 only. 1 adds the rain and the wind stress on the first
+       stage and applies Manning friction in both stages, so a steady
+       balance does not depend on the step (:ref:`sec:Friction`); 0 applies
+       every source once after the two stages, as before this key. 0 or 1;
+       set with ``flume.order = 1`` it stops the run.
    * - ``flume.gravity``
      - real
      - ``9.81``
@@ -199,6 +215,15 @@ gives it another type (:doc:`theory/Boundaries`).
      - strings
      - none
      - Names of the segments, each once; letters, digits and ``_``.
+   * - ``flume.bc.extrapolate_bed``
+     - integer
+     - ``1``
+     - 1 continues the slope of the bed outside every segment but a wall
+       or a ``zero_gradient`` segment (the plain copy, bed included); the
+       state over it follows the type of the segment
+       (:ref:`sec:GhostBed`); no effect with no open side or under 3
+       cells across; 0 gives the ghost cells the bed of the
+       boundary cell, as before this key. 0 or 1.
    * - ``flume.bc.<name>.side``
      - string
      - required

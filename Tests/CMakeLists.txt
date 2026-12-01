@@ -942,7 +942,9 @@ flume_add_regtest(friction_channel_second_order_slowing NPROCS 1
 # friction term, at dt g n^2 |u| / h^(4/3) = 31, would reverse and grow it.
 # At first order the bed-slope term on cells of 1 m (S dx = 100 h) drives
 # this film with g h^2 / (2 dx), 0.5 % of g h S: the test is second order
-# only.
+# only. In single precision the surface (9.6 m) carries a rounding of
+# 1e-6 m, 1e-3 of the depth of the film: the discharge is off by 9.3e-4
+# (3.9e-4 with flume.sources_in_stages = 0), hence 16384 epsilons.
 flume_add_regtest(friction_thin_film_second_order NPROCS 1
     INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/Friction/inputs
     ARGS flume.order=2 flume.stop_time=10 flume.friction.manning=0.05
@@ -950,7 +952,7 @@ flume_add_regtest(friction_thin_film_second_order NPROCS 1
          flume.init.surface_elevation=9.601
     OUTPUT "FLUME: 5 step\\(s\\)"
     CHECK ${check_friction} fric --time 10 --depth 0.001 --slope -0.1 0 --manning 0.05
-          --q-rtol 1e-8 --q-rtol-eps 4096)
+          --q-rtol 1e-8 --q-rtol-eps 16384)
 # A film of uneven depth (1.05 to 1.75 mm; the surface falls by 0.0999 per
 # metre over a bed falling by 0.1) on the same slope at second order: the
 # second stage starts from a discharge friction has not damped yet. The run
@@ -1521,6 +1523,26 @@ flume_add_abort_test(abort_order_three      EXPECT "flume\\.order must be >= 1 a
     ARGS ${ok} flume.order=3)
 flume_add_abort_test(abort_order_two_values EXPECT "flume\\.order needs exactly 1 value. it has 2"
     ARGS ${ok} flume.order=1\ 2)
+# The switches of the second-order scheme and of the bed outside the sides:
+# 0 or 1, and the first two only with flume.order = 2.
+flume_add_abort_test(abort_wet_bed_slope_two
+    EXPECT "flume\\.wet_bed_slope must be >= 0 and <= 1. it is 2"
+    ARGS ${ok} flume.order=2 flume.cfl=0.5 flume.wet_bed_slope=2)
+flume_add_abort_test(abort_wet_bed_slope_order1
+    EXPECT "flume\\.wet_bed_slope acts at second order only"
+    ARGS ${ok} flume.order=1 flume.wet_bed_slope=1)
+flume_add_abort_test(abort_sources_in_stages_two
+    EXPECT "flume\\.sources_in_stages must be >= 0 and <= 1. it is 2"
+    ARGS ${ok} flume.order=2 flume.cfl=0.5 flume.sources_in_stages=2)
+flume_add_abort_test(abort_sources_in_stages_order1
+    EXPECT "flume\\.sources_in_stages acts at second order only"
+    ARGS ${ok} flume.order=1 flume.sources_in_stages=0)
+flume_add_abort_test(abort_extrapolate_bed_two
+    EXPECT "flume\\.bc\\.extrapolate_bed must be >= 0 and <= 1. it is 2"
+    ARGS ${ok} flume.bc.extrapolate_bed=2)
+flume_add_abort_test(abort_extrapolate_bed_negative
+    EXPECT "flume\\.bc\\.extrapolate_bed must be >= 0 and <= 1. it is -1"
+    ARGS ${ok} flume.bc.extrapolate_bed=-1)
 set(wave_ok ${ok} flume.periodic=1\ 1 flume.init.surface_elevation=1)
 flume_add_abort_test(abort_wave_amplitude_nan
     EXPECT "flume\\.init\\.wave_amplitude must be finite"
@@ -1854,6 +1876,12 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Stage/StageTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/DryCells/DryCellsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/DryBoxes/DryBoxesTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/RatingCurveTests.cmake)
+# Steady states of SWASHES on sloping beds, with friction and rain
+# (Tests/SWASHES/README.md).
+include(${CMAKE_CURRENT_SOURCE_DIR}/SWASHES/SWASHESTests.cmake)
+# The second-order reconstruction of one cell, with and without the wet bed
+# slope (Tests/Reconstruct/README.md).
+include(${CMAKE_CURRENT_SOURCE_DIR}/Reconstruct/ReconstructTests.cmake)
 # After the restart tests, whose function it uses.
 include(${CMAKE_CURRENT_SOURCE_DIR}/Drains/DrainsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/InflowSource/InflowSourceTests.cmake)

@@ -305,20 +305,30 @@ Froude number of 1.3.
      - **5.5 %**
      - **5.7 %**
    * - 2, 0.2 m, 0.5
-     - 2.8 %
-     - 3.6 %
-   * - 2, 0.1 m, 0.5
-     - 1.2 %
-     - 2.6 %
-   * - **2, 0.1 m, 0.125 (test)**
-     - **0.22 %**
-     - **1.3 %**
+     - 0.52 %
+     - 1.8 %
+   * - **2, 0.1 m, 0.5 (test)**
+     - **0.52 %**
+     - **0.61 %**
+   * - 2, 0.1 m, 0.125
+     - 0.52 %
+     - 0.61 %
+   * - 2, 0.05 m, 0.5
+     - 0.52 % (at 900 s)
+     -
 
 At order 1 the error falls with the cell size and is largest at the upstream
 end, where the film is thinner than the bed step of a cell
-(:ref:`sec:HydrostaticReconstruction`). At order 2 and CFL 0.5 the error is
-mostly that of friction acting once per step, which halves with the step. At
-order 1 the outlet discharge at equilibrium equals :math:`i L` to round-off.
+(:ref:`sec:HydrostaticReconstruction`). At order 2 the depth error is the
+same on all three cell sizes and at every CFL number: it is the difference
+between the shallow-water equations and the kinematic wave, which leaves out
+the pressure and the inertia of the film, not an error of the scheme. With
+friction and rain split from the stages (``flume.sources_in_stages = 0``)
+the order-2 errors were 1.2 % and 3.0 % at CFL 0.5 and 0.22 % and 1.3 % at
+CFL 0.125: a friction error that halves with the step offset part of that
+difference. The test ``rain_plane_kinematic_wave_order2_split`` pins the
+split scheme at CFL 0.5. At order 1 the outlet discharge at equilibrium equals
+:math:`i L` to round-off.
 
 A coarser set-up (1 m cells, :math:`n` = 0.03) is outside what the scheme
 resolves: the bed falls by more than the film depth per cell (depth error
@@ -986,8 +996,8 @@ precision.
   per metre, :math:`n` = 0.03 s/m\ :sup:`1/3`, fed with 1 m\ :sup:`2`/s.
   The depth of uniform flow is :math:`(q n / \sqrt{S})^{3/5}` = 0.968886 m.
   With a ``normal_depth`` segment of slope 0.001 at the lower end, the
-  depth of every cell is within 5.1e-4 of it and the discharge within
-  1.5e-3 at first order, 8.1e-4 and 1.9e-3 at second order and on each of
+  depth of every cell is within 8.9e-4 of it and the discharge within
+  1.0e-3 at first order, 7.7e-4 and 7.2e-4 at second order and on each of
   the four sides, and the segment passes 2 m\ :sup:`3`/s. The offset is
   that of the side, which holds the depth of the law half a cell up the
   slope, and halves with the cell size (:ref:`sec:RatingCurve`). The same
@@ -1276,6 +1286,177 @@ of the basins.
   times the cell area, one ulp per step: 0.059 m\ :sup:`3` in 30700 steps,
   against a drift of 0.012 to 0.017 m\ :sup:`3`. It is not a strict
   bound, since every cell of a basin rounds.
+
+SWASHES steady states
+---------------------
+
+Eight steady states of SWASHES (Delestre et al. 2013; ``Tests/SWASHES``), in
+a channel two cells across with periodic sides, compared cell by cell with
+the exact solution. Over a bump without friction (paper section 3.1;
+:math:`z = 0.2 - 0.05 (x - 10)^2` on :math:`8 < x < 12` m, 25 m long) the
+depth solves the Bernoulli relation
+
+.. math::
+
+   \frac{q^2}{2 g h^2} + h + z(x) = H ,
+
+where :math:`q` is the discharge per unit width, :math:`h` the depth,
+:math:`z` the bed and :math:`H` the head: subcritical (:math:`q` = 4.42
+m\ :sup:`2`/s, 2 m downstream), transcritical (1.53 m\ :sup:`2`/s, critical
+at the top) and with a jump (0.18 m\ :sup:`2`/s, 0.33 m downstream; the jump
+is at 11.6656 m by the Rankine-Hugoniot relation). In the MacDonald channels
+(sections 3.2 and 3.3) the depth :math:`h(x)` is chosen and the bed follows
+from the steady momentum balance with Manning friction and rain :math:`R`,
+
+.. math::
+
+   \frac{dz}{dx} = \left(\frac{q^2}{g h^3} - 1\right) \frac{dh}{dx}
+   - \frac{2 q R}{g h^2} - \frac{n^2 q |q|}{h^{10/3}} ,
+   \qquad q(x) = q_0 + R x ,
+
+integrated from :math:`z(L) = 0` by Gauss-Legendre quadrature: long channels
+(1000 m) subcritical, subcritical to supercritical, and subcritical under
+rain of 0.001 m/s; short channels (100 m) with a jump at 200/3 m and
+subcritical to supercritical. Water enters at a ``discharge`` side; a
+``stage`` side holds the level where the flow leaves subcritical and an
+``outflow`` side takes it where it leaves supercritical.
+
+.. list-table:: SWASHES steady states: relative L1 error of the depth, with
+   the observed order between refinements
+   :header-rows: 1
+   :widths: 40 14 14 14 18
+
+   * - Case
+     - 200 cells
+     - 400
+     - 800
+     - Order
+   * - **``bump_subcritical``, order 2**
+     - 6.35e-05
+     - 1.64e-05
+     - 4.29e-06
+     - 1.96, 1.93
+   * - ``bump_subcritical``, order 1
+     - 7.38e-04
+     - 3.71e-04
+     - 1.86e-04
+     - 0.99, 1.00
+   * - **``bump_transcritical``, order 2**
+     - 6.15e-04
+     - 1.79e-04
+     - 5.10e-05
+     - 1.78, 1.81
+   * - ``bump_transcritical``, order 1
+     - 3.83e-03
+     - 1.93e-03
+     - 9.67e-04
+     - 0.99, 1.00
+   * - ``bump_shock``, order 2
+     - 1.56e-03
+     - 9.65e-04
+     - 3.84e-04
+     - 0.70, 1.33
+   * - ``bump_shock``, order 1
+     - 4.77e-03
+     - 2.63e-03
+     - 1.35e-03
+     - 0.86, 0.97
+   * - **``long_subcritical``, order 2**
+     - 4.00e-05
+     - 1.22e-05
+     - 3.41e-06
+     - 1.71, 1.84
+   * - ``long_subcritical``, order 1
+     - 4.36e-03
+     - 2.19e-03
+     - 1.10e-03
+     - 0.99, 1.00
+   * - **``long_transcritical``, order 2**
+     - 1.46e-05
+     - 3.65e-06
+     - 9.13e-07
+     - 2.00, 2.00
+   * - ``long_transcritical``, order 1
+     - 5.84e-03
+     - 2.92e-03
+     - 1.46e-03
+     - 1.00, 1.00
+   * - ``short_shock``, order 2
+     - 9.35e-04
+     - 5.07e-04
+     - 2.23e-04
+     - 0.88, 1.19
+   * - ``short_shock``, order 1
+     - 3.21e-03
+     - 1.66e-03
+     - 8.23e-04
+     - 0.96, 1.01
+   * - **``short_transcritical``, order 2**
+     - 1.29e-05
+     - 3.23e-06
+     - 8.11e-07
+     - 1.99, 2.00
+   * - ``short_transcritical``, order 1
+     - 2.29e-03
+     - 1.14e-03
+     - 5.72e-04
+     - 1.00, 1.00
+   * - **``rain_subcritical``, order 2**
+     - 3.10e-05
+     - 1.11e-05
+     - 2.90e-06
+     - 1.48, 1.94
+   * - ``rain_subcritical``, order 1
+     - 3.40e-03
+     - 1.70e-03
+     - 8.51e-04
+     - 1.00, 1.00
+
+The tests run on 200 cells (``Tests/SWASHES/README.md`` gives every bound).
+What the table shows:
+
+* **The scheme is second order where the flow is smooth.** The error
+  falls by about four at each refinement over the bump and in the
+  MacDonald channels with friction and rain (orders 1.5 to 2.0). The
+  largest error is at the edge of the bump (subcritical, 1.5e-3 of the
+  depth) or at the sonic point (transcritical, 1.5e-2 at x = 10.06 m). With
+  a jump the scheme is first order.
+* **Friction and rain act inside the stages** (``flume.sources_in_stages =
+  1``, :ref:`sec:Friction`), so the steady state does not depend on the
+  step. Split from the stages, as before that option, the second-order
+  scheme converged at first order in the MacDonald channels: the L1 error
+  of ``long_subcritical`` was 4.63e-3, 2.81e-3 and 2.04e-3 on 200, 400 and
+  800 cells. The test ``swashes_long_subcritical_order2_old`` pins the old
+  scheme (all three options at 0) to 4.63e-3.
+* **The end cells.** The ghost cells continue the slope of the bed
+  (:ref:`sec:GhostBed`), so the first and last faces of a sloping channel
+  carry the bed-slope term. In ``long_subcritical`` at second order the
+  first cell is 9.5e-4, 3.9e-4 and 1.4e-4 too deep on 200, 400 and 800
+  cells (11 %, 8.4 % and 6.3 % with the old scheme). The
+  depth of the last cell, beside the ``stage`` side, is 8.8e-4, 9.0e-4 and
+  8.3e-4 off and does not fall with the cell; its discharge is 1.8 %,
+  0.74 % and 0.27 % off (7.7 %, 5.5 % and 3.9 % too deep with the old
+  scheme). Under rain the last cell is 1.7e-3, 2.0e-3 and
+  1.2e-3 off.
+* **The wet bed slope** (``flume.wet_bed_slope = 1``,
+  :doc:`theory/Discretization`) costs at the sonic point of
+  ``bump_transcritical``: 6.15e-4 on 200 cells against 4.29e-4 without it
+  (``swashes_bump_transcritical_order2_old``).
+* **The runs settle.** Every case but the two with a jump stops changing to
+  1e-10 or better between the last two plotfiles on 200 cells (the bumps
+  without friction to 1e-6 by 200 s). The jump of ``bump_shock`` moves back
+  and forth within a cell (4e-4 of the depth), and that of ``short_shock``
+  at second order by 7e-6. Before ``flume.sources_in_stages`` a wiggle two
+  cells long stayed in the second-order friction cases: the depth of
+  ``long_subcritical`` changed by 1.0e-3 of itself between plotfiles.
+  On 400 and 800 cells at the CFL number 0.5 of the deck, the three
+  second-order cases with a ``stage`` outlet keep a smaller oscillation:
+  the depth changes by 4e-6 to 4e-5 of itself between plotfiles, with or
+  without the three options, so the scheme had it before them. At 0.25
+  they settle (to 1e-12, ``short_shock`` to 1e-6), and the table gives
+  those runs for ``long_subcritical``, ``rain_subcritical`` and
+  ``short_shock`` on 400 and 800 cells (at 0.5 their L1 errors differ by
+  up to 6 %).
 
 Rasters
 -------

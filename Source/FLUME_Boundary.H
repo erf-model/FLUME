@@ -55,6 +55,33 @@ namespace flume {
  *             depth-discharge law over the ghost cells of the state
  *             (FLUME_RatingCurve.H).
  *
+ * The bed outside every piece but a wall or a zero_gradient piece (the
+ * plain copy, bed included) continues the slope of the bed
+ * next to the side (flume.bc.extrapolate_bed = 1, the default): ghost layer
+ * m takes z_b + m s, z_b the bed of the boundary cell and s the minmod of
+ * the two differences of the bed between the boundary cell and the two
+ * cells inside it (outward: z_b - z_1 and z_1 - z_2). A plane bed goes on as
+ * a plane, and a step or a spike of the bed at the side gives s = 0, the
+ * copy. The ghost cells of the state of a zero_gradient or a discharge
+ * piece stay a copy of the boundary cell: the flow goes on with its depth
+ * (along the continued bed for a discharge piece). So do those of every other piece where the
+ * water of the boundary cell leaves faster than a wave (q_n^2 >= g h^3): no
+ * wave comes back in, and they stay as the side filled them. Elsewhere,
+ * where a ghost cell and the boundary cell hold water (keep_surface), the
+ * ghost cells of a stage, a normal_depth or a rating_curve piece keep the
+ * level and the discharge of the side over the continued bed. Those of an
+ * outflow piece keep the velocity, and the surface of the cell they mirror
+ * where the water would enter; where it leaves or is still, the surface goes
+ * on with the minmod slope of the surface of the boundary cell and the two
+ * cells inside it, bounded by that of the continued bed and never rising
+ * outward. Still water stays still, uniform flow down a plane stays uniform,
+ * and on a level bed the ghost cell is the copy.
+ * Without the slope the first and last faces of a sloping
+ * channel see a level bed, and the cells next to them half the slope of the
+ * bed (Docs/sphinx_doc/theory/Boundaries.rst). A domain fewer than three
+ * cells long across the side keeps the copy. With
+ * flume.bc.extrapolate_bed = 0 the bed is copied, as written above.
+ *
  * No kernel reads a corner ghost cell (one that is outside the box in both x
  * and y). Those outside a side that is not periodic are not filled.
  */
@@ -84,9 +111,34 @@ public:
      * Across a periodic side in direction d with continued_slope[d] not 0, a
      * ghost cell then adds continued_slope[d] times its distance from the cell
      * it covers (flume.bed.continue_slope): the plane of the bed goes on beyond
-     * the side. Pass 0 0 for a bed that repeats.
+     * the side. Pass 0 0 for a bed that repeats. With flume.bc.extrapolate_bed
+     * = 1 the ghost cells outside every piece but a wall or a zero_gradient
+     * piece continue the slope
+     * of the bed next to the side (above).
      */
     void fill_bed (amrex::MultiFab& bed, const amrex::Array<amrex::Real, 2>& continued_slope) const;
+
+    /**
+     * With flume.bc.extrapolate_bed = 1, where a ghost cell and its
+     * boundary cell both hold more than `dry_depth`: outside every stage,
+     * normal_depth and rating_curve piece set the depth to
+     * max(h + z_b - z_g, 0) and keep the discharge. Outside an outflow piece
+     * keep the velocity and set the depth to max(h + z_s - z_g, 0) where the
+     * water would enter (z_s the bed of the cell mirrored), and to
+     * max(h + m (min(minmod(s_eta, s_z), 0) - s_z), 0) where it leaves or is
+     * still: m the ghost layer, s_z the slope of the continued bed outward,
+     * s_eta the minmod of the two outward differences of the surface over
+     * the boundary cell and the two cells inside it (0 if one of those two
+     * is dry).
+     * Leave the ghost cells of a boundary cell whose water leaves with
+     * q_n^2 >= `gravity` h^3 as they are. z_b is the bed of the boundary
+     * cell and z_g that of the ghost cell (both of `bed`, filled by
+     * fill_bed). Call after fill_state
+     * and the fills of the stage and rating segments, with the bed the
+     * fluxes take. Does nothing with flume.bc.extrapolate_bed = 0.
+     */
+    void keep_surface (amrex::MultiFab& state, const amrex::MultiFab& bed,
+                       amrex::Real gravity, amrex::Real dry_depth) const;
 
     //! The pieces of side `side` (0 low, 1 high) across direction d, in order
     //! along the side, covering every boundary cell. Empty for a periodic
@@ -99,6 +151,8 @@ public:
 private:
     amrex::Geometry m_geom;
     amrex::Array<amrex::Array<std::vector<Piece>, 2>, 2> m_pieces;
+    //! flume.bc.extrapolate_bed
+    bool m_extrapolate_bed = true;
 };
 
 } // namespace flume

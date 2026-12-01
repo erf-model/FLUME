@@ -78,7 +78,9 @@ Flood::build ()
     const amrex::IntVect n_ghost(in.order, in.order, 0);
     m_bed.define(m_ba, m_dm, 1, n_ghost);
     m_state.define(m_ba, m_dm, State::ncomp, n_ghost);
-    if (in.order == 2) { m_state_old.define(m_ba, m_dm, State::ncomp, 0); }
+    if (in.order == 2) {
+        m_state_old.define(m_ba, m_dm, State::ncomp, 0);
+    }
     m_outflow_factor.define(m_ba, m_dm, 1, amrex::IntVect(1, 1, 0));
     m_bed_source.define(m_ba, m_dm, 2, 0);
     for (int d = 0; d < 2; ++d) {
@@ -347,7 +349,11 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         bed_stage = &m_bed_pressure;
     }
     const amrex::MultiFab& bed = *bed_stage;
+    // Over a bed that the ghost cells continue, the ghost states keep the
+    // surface the sides gave them (Boundary.H).
+    m_boundary.keep_surface(m_state, bed, m_in.gravity, m_in.dry_depth);
     const bool skip = m_in.skip_dry_cells != 0;
+    const bool wet_bed_slope = m_in.wet_bed_slope != 0;
     // The boxes left out of this stage: from the state with its ghost cells
     // filled, as the fluxes read it.
     const int* boxes = nullptr;
@@ -356,24 +362,26 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         boxes = m_dry_boxes->states();
     }
     if (m_in.order == 2) {
-        compute_fluxes_second_order(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip,
-                                    boxes);
+        compute_fluxes_second_order(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth,
+                                    wet_bed_slope, skip, boxes);
     } else {
         compute_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip, boxes);
     }
     if (!m_rating->empty()) { m_rating->close_inflow(m_flux); }
     // Before the outflow limit, which leaves water that enters as it is.
     if (!m_inflow->empty()) {
-        m_inflow->set_fluxes(m_flux, m_state, m_time, time_end, static_cast<double>(dt));
+        m_inflow->set_fluxes(m_flux, m_state, bed, m_time, time_end, static_cast<double>(dt));
     }
     // The law of a weir takes the place of the flux of its faces, before the
     // outflow limit, which acts on it as on the others.
     if (m_weirs) {
-        m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
+        m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order,
+                              wet_bed_slope);
     }
     // A bridge blends its law into the flux of the scheme, at the same place.
     if (m_bridges) {
-        m_bridges->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order);
+        m_bridges->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order,
+                              wet_bed_slope);
     }
     limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip, boxes);
     m_balance->add_outflow(m_flux, dt_weight);
@@ -381,18 +389,18 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
     if (m_bridges) { m_bridges->add_volume(m_flux, dt_weight); }
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
-                                        m_in.dry_depth, skip, boxes);
+                                        m_in.dry_depth, wet_bed_slope, skip, boxes);
     } else {
         compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip,
                            boxes);
     }
     if (m_weirs) {
         m_weirs->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
-                                m_in.order);
+                                m_in.order, wet_bed_slope);
     }
     if (m_bridges) {
         m_bridges->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
-                                  m_in.order);
+                                  m_in.order, wet_bed_slope);
     }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip, boxes);
 }
@@ -583,6 +591,8 @@ Flood::step_to (const std::optional<double>& target)
     // in single precision that differs from dt by rounding.
     const auto dt_real = static_cast<amrex::Real>(dt);
     const double time_end = lands ? *land : m_time + dt;
+    const SourceContext ctx{m_bed, m_geom, m_time, time_end};
+    const bool stages = !dry && m_in.order == 2 && m_in.sources_in_stages == 1;
     if (!dry) {
         if (m_in.order == 2) {
             // Two stages from the state, then the mean with it.
@@ -591,12 +601,41 @@ Flood::step_to (const std::optional<double>& target)
             const double half = 0.5 * static_cast<double>(dt_real);
             amrex::MultiFab::Copy(m_state_old, m_state, 0, 0, State::ncomp, 0);
             advance_stage(dt_real, half, time_end, m_time);
+            // With flume.sources_in_stages = 1, on the first stage, in the
+            // order of the sources: what the rain and the wind stress add
+            // over the whole step, also added (and not counted again) to the
+            // state the mean is taken with; then friction, implicit, with the
+            // whole step. A state that the
+            // explicit terms, the rain and friction hold in balance is then
+            // kept by both stages for any step, and on the mean the implicit
+            // half step of friction below still takes most of a stiff film's
+            // excess discharge (Docs/sphinx_doc/theory/SourceTerms.rst).
+            for (auto& s : m_sources) {
+                if (!stages) { break; }
+                if (s->stage_role() == StageRole::first_stage) {
+                    // Defined on first use: only a run with rain or wind
+                    // stress in the stages needs it.
+                    if (!m_state_before.ok()) {
+                        m_state_before.define(m_ba, m_dm, State::ncomp, 0);
+                    }
+                    amrex::MultiFab::Copy(m_state_before, m_state, 0, 0, State::ncomp, 0);
+                    s->apply(m_state, ctx, dt_real);
+                    add_change(m_state_old, m_state, m_state_before);
+                } else if (s->stage_role() == StageRole::implicit_in_stages) {
+                    s->apply(m_state, ctx, dt_real);
+                }
+            }
             // The second stage does not start from a state that a step
             // would stop on. It is at the end of the step: the stage
             // segments take their level there.
             check_state();
             advance_stage(dt_real, half, time_end, time_end);
             average_with(m_state, m_state_old, m_in.dry_depth);
+            for (auto& s : m_sources) {
+                if (stages && s->stage_role() == StageRole::implicit_in_stages) {
+                    s->apply(m_state, ctx, amrex::Real(0.5) * dt_real);
+                }
+            }
         } else {
             advance_stage(dt_real, static_cast<double>(dt_real), time_end, m_time);
         }
@@ -611,15 +650,17 @@ Flood::step_to (const std::optional<double>& target)
         }
     }
     m_was_dry = dry;
-    // The sources act once, after the explicit terms of the whole step,
-    // in order, from the start to the end of the step. Friction is
-    // implicit in the discharge, with the depth at the end of the step
-    // (FLUME_Friction.H): acting on each stage instead, and then taking
-    // the mean, would remove only half of a stiff film's excess
-    // discharge per step. They act on a dry domain too: rain falls on
-    // it, and friction leaves a dry cell as it is.
-    const SourceContext ctx{m_bed, m_geom, m_time, time_end};
-    for (auto& s : m_sources) { s->apply(m_state, ctx, dt_real); }
+    // The other sources act once, after the explicit terms of the whole
+    // step, in order, from the start to the end of the step (at first
+    // order or with flume.sources_in_stages = 0, those of the stages too:
+    // friction implicit in the discharge, with the depth at the end of the
+    // step, FLUME_Friction.H). They act on a dry domain
+    // too: rain falls on it, and friction leaves a dry cell as it is.
+    for (auto& s : m_sources) {
+        if (!stages || s->stage_role() == StageRole::after_stages) {
+            s->apply(m_state, ctx, dt_real);
+        }
+    }
 
     m_time = time_end;
     ++m_step;

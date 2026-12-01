@@ -53,6 +53,29 @@ foreach(o 1 2)
     endif()
 endforeach()
 
+# --- A bed that rises toward the stage ----------------------------------------
+# Tests/Stage/inputs_rise: the level is 4 cm above the bed of the boundary
+# cell and level with the continued bed of the second ghost layer, which is
+# then dry. The ghost cells keep the discharge of the side only where they
+# are deeper than the boundary cell and its velocity where they are
+# shallower, so the basin comes to rest at 11.03 m: every depth within 3e-13
+# m and the stored volume (53 m3) within 5e-14 of it, at both orders. With
+# the discharge kept over the thin ghost layer the boundary cell swings
+# between inflow and outflow and is 8 mm high at 3000 s. In single
+# precision the depths are within 6e-6 m and the stored volume within 1e-5
+# of it, but column out_out, summed over 3000 s of steps, is off by up to
+# 4.5e-4 of the volume (order 1), hence 1e-3.
+set(st_rise_rtol 1e-9)
+if(FLUME_PRECISION STREQUAL "SINGLE")
+    set(st_rise_rtol 1e-3)
+endif()
+foreach(o 1 2)
+    flume_add_regtest(stage_rising_bed_order${o} NPROCS 2
+        INPUTS ${st_dir}/inputs_rise
+        ARGS flume.order=${o}
+        CHECK ${check_st} rise --segment out --level 11.03 --mode fill --rtol ${st_rise_rtol})
+endforeach()
+
 # --- A level held from the start beside still water ---------------------------
 # Tests/Stage/inputs_riemann: water 1 m deep at rest, a flat bed, no friction,
 # 200 cells of 1 m, to 20 s. The closed forms are in check_stage.py
