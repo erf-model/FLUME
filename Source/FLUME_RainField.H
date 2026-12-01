@@ -82,7 +82,8 @@ void read_rain_index (const std::string& path, std::vector<double>& time,
  * round-off.
  *
  * At start-up every grid is read and mapped once: each must hold the domain,
- * hold no NODATA value that a cell reads and no value below 0, and its
+ * hold no NODATA value that a cell reads and no value below 0 in the part
+ * that is read (the domain and one ring of cells, read_raster), and its
  * largest mapped rate is kept for max_rain_rate. During the run a grid is
  * read and mapped again when a step needs it. The grids a later step can use
  * (one with step interpolation, two with linear) are kept; a grid that only

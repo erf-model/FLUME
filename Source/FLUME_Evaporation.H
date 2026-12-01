@@ -74,7 +74,8 @@ private:
 };
 
 //! The step of Evaporation::apply on the valid cells of `state`: each wet
-//! cell loses `depth` (m, >= 0) plus its `pending`, and never more than it
+//! cell loses `depth` (m; below 0 only by rounding, which then waits in
+//! `pending` like the rest) plus its `pending`, and never more than it
 //! holds; adds the depth removed to `evaporated` (rounding carried in
 //! `evaporated_carry`). `pending` keeps the demand that the subtraction from
 //! the depth rounded away (above or below 0), for the next step; a cell that

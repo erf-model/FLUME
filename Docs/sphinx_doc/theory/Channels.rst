@@ -117,7 +117,8 @@ values of its cell.
 
 **Ends.** Each end cell has a neighbour beyond the end, so the end cells
 are reconstructed as the others. Its bed continues the slope of the last two
-cells. At an inflow it holds the depth of the end cell and the inflow; at a
+cells, except at a wall (a closed upstream end or a ``wall`` outlet), where it
+is the bed of the end cell. At an inflow it holds the depth of the end cell and the inflow; at a
 ``level`` outlet the surface that meets the outlet level at the edge; at a
 ``free`` outlet the depth and discharge of the end cell; at a ``wall`` the
 depth of the end cell and the opposite discharge.

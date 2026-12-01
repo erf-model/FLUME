@@ -205,7 +205,7 @@ rating_ghost (const RatingLaw& law, amrex::Real h, amrex::Real un, amrex::Real g
  * The ghost cells of the segment take the state of rating_ghost, or the
  * mirror of the cells inside where the law lets no water out. The ghost bed
  * continues the slope of the bed (Boundary::fill_bed), and
- * Boundary::keep_surface then holds the level and the discharge over it
+ * Boundary::keep_surface then holds the level over it
  * (with flume.bc.extrapolate_bed = 0 the ghost bed is that of the boundary
  * cell and the state stays as filled). The velocity along
  * the side is that of the boundary cell. The fluxes of the faces then come

@@ -35,6 +35,8 @@ void
 set_intake_depth (amrex::MultiFab& state, const amrex::IntVect& iv, amrex::Real h_new,
                   amrex::Real dry_depth)
 {
+    // The callers take water out of the cell: 0 <= h_new <= h.
+    AMREX_ASSERT(h_new >= amrex::Real(0.0));
     for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
         if (!mfi.validbox().contains(iv)) { continue; }
         const auto& s = state.array(mfi);
@@ -59,6 +61,7 @@ set_intake_depth (amrex::MultiFab& state, const amrex::IntVect& iv, amrex::Real 
 void
 set_outlet_depth (amrex::MultiFab& state, const amrex::IntVect& iv, amrex::Real h_new)
 {
+    AMREX_ASSERT(h_new >= amrex::Real(0.0));
     for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
         if (!mfi.validbox().contains(iv)) { continue; }
         const auto& s = state.array(mfi);

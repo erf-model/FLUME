@@ -3,7 +3,8 @@ Water balance
 
 The water on the surface changes only through the sources (rain and
 inflows inside the domain in, interception, infiltration, drain inlets and
-evaporation out, and the pumps and culverts, which take water out and return it) and through the faces of the outflow,
+evaporation out, the pumps, culverts, weirs and bridges, which take water out and return it,
+the sub-grid channels and the sewer network) and through the faces of the outflow,
 zero-gradient, stage, normal-depth, rating-curve and discharge segments. The
 balance log (:ref:`sec:WaterBalanceLog`) counts each of these where it
 happens and checks that they add up.
@@ -12,7 +13,8 @@ Residual
 --------
 
 With :math:`V(t)` the volume on the surface at time :math:`t`,
-:math:`V_0 = V(0)`, :math:`S_n(t)` the volume source :math:`n` has added
+:math:`V_0` the volume at the start (:math:`t = 0`, or ERF's time when
+FLUME starts inside ERF later), :math:`S_n(t)` the volume source :math:`n` has added
 since the start (below 0 for a sink) and :math:`Q_m(t)` the volume that has
 left through outflow, zero-gradient, stage, normal-depth or rating-curve
 segment :math:`m` (below 0
@@ -55,7 +57,11 @@ which is zero in exact arithmetic.
   same way, from the blended flux (:ref:`sec:Bridges`). The drainage
   network, column ``sewer_return``, counts the depth its node cells have
   gained, with the part its compensated sum carries (:ref:`sec:Sewer`); the
-  water its inlets take is in ``drained``.
+  water its inlets take is in ``drained``. Each sub-grid channel has the
+  columns ``channel_<name>_inflow`` (added: the water entered at its
+  upstream end), ``channel_<name>_outflow`` and ``channel_<name>_storage``
+  (removed: the water left at its downstream end, and the rise of the water
+  below its bank, which the state does not hold) (:ref:`sec:Channels`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

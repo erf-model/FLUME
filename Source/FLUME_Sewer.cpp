@@ -877,6 +877,16 @@ Sewer::take_step (double time, const amrex::MultiFab& state, const amrex::MultiF
                 q_x[static_cast<std::size_t>(m_outfalls[o])] = in_flow;
                 m_outfall_net += in_flow * dt;
             }
+            // A flow that is not finite would empty or flood a cell without
+            // a trace (Sewer::apply); stop with the time instead.
+            for (std::size_t j = 0; j < nn; ++j) {
+                if (!std::isfinite(buf[j + 2]) || !std::isfinite(q_x[j])) {
+                    error = "flume.sewer.inp_file (" + m_inp + "): SWMM gave a flow that is"
+                            " not finite at node " + m_names[j] + " at time "
+                            + all_digits(time) + " s";
+                    break;
+                }
+            }
             if (m_head) {
                 for (std::size_t j = 0; j < nn; ++j) { buf[2 + nn + j] = q_x[j]; }
             }
@@ -924,7 +934,8 @@ Sewer::take_step (double time, const amrex::MultiFab& state, const amrex::MultiF
                 }
                 for (std::size_t s = 0; s < ns; ++s) { log << " " << eta_s[s]; }
                 log << "\n";
-                if (!log.good()) {
+                // An earlier error (a flow from SWMM that is not finite) is kept.
+                if (!log.good() && error.empty()) {
                     error = "FLUME: sewer_exchange.txt cannot be written at time "
                             + all_digits(time) + " s";
                 }

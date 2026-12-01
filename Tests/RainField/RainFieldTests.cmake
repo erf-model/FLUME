@@ -176,6 +176,12 @@ flume_add_abort_test(abort_rain_cell_sigma_zero
     EXPECT "flume\\.rain\\.cell\\.sigma must be > 0 \\(m\\); it is 0"
     ARGS ${ok} flume.rain.type=moving_cell flume.rain.cell.peak_rate=10 flume.rain.cell.sigma=0
          "flume.rain.cell.center=1 1")
+# A sigma so large that sigma sqrt(pi / 2) / dx overflows: inf * 0 would give
+# NaN in the rain of the cell.
+flume_add_abort_test(abort_rain_cell_sigma_overflows
+    EXPECT "flume\\.rain\\.cell\\.sigma must give 1 / \\(sqrt\\(2\\) sigma\\) and sigma sqrt\\(pi / 2\\) / \\(cell size\\) that are finite"
+    ARGS ${ok} flume.rain.type=moving_cell flume.rain.cell.peak_rate=10 flume.rain.cell.sigma=1.7e308
+         "flume.rain.cell.center=1 1")
 flume_add_abort_test(abort_rain_cell_center_one_value
     EXPECT "flume\\.rain\\.cell\\.center needs exactly 2 values \\(x and y\\); it has 1"
     ARGS ${ok} flume.rain.type=moving_cell flume.rain.cell.peak_rate=10 flume.rain.cell.sigma=5

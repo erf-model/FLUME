@@ -217,7 +217,7 @@ wind to the 10 m height for which :math:`C_d` is given. With :math:`z_1`
 above 10 m the factor is below 1.
 
 **Why a tenth.** The factor grows without bound as :math:`z_1` comes down
-to :math:`z_0` (it is 113 at :math:`z_1 = 1.1 z_0`), and the log law holds
+to :math:`z_0` (it is about 114 at :math:`z_1 = 1.1 z_0` for :math:`z_0 = 0.0002` m), and the log law holds
 only well above the roughness length. The run stops, naming
 ``flume.surge.roughness_length``, unless :math:`z_1 \ge 10 z_0` in every
 column; the factor is then at most :math:`\ln (10 / z_0) / \ln 10`.

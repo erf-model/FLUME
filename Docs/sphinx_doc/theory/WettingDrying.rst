@@ -94,7 +94,8 @@ The depth of every cell is still updated from its four faces, so a cell
 that gets wet in a step is not missed, and no list or mask of dry cells is
 kept: a restart, the rank count and the boxes play no part. A film at or
 below :math:`h_{\mathrm{dry}}` is empty by this rule; rain, inlets and the
-other sources act on it as before, since they are applied after the step. A
+other sources act on it as before, since they are applied apart from the
+fluxes (after the step, or in the stages: :doc:`SourceTerms`). A
 depth that is negative or not finite does not make a face or a bed-slope
 term skipped, and the new depth of every cell is computed in full, so the
 check of the state stops the run as before. Where invalid operations trap

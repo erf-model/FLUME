@@ -69,7 +69,8 @@ namespace flume {
  * wave comes back in, and they stay as the side filled them. Elsewhere,
  * where a ghost cell and the boundary cell hold water (keep_surface), the
  * ghost cells of a stage, a normal_depth or a rating_curve piece keep the
- * level and the discharge of the side over the continued bed. Those of an
+ * level of the side over the continued bed, with its discharge where the
+ * ghost cell is deeper and its velocity where it is shallower. Those of an
  * outflow piece keep the velocity, and the surface of the cell they mirror
  * where the water would enter; where it leaves or is still, the surface goes
  * on with the minmod slope of the surface of the boundary cell and the two
@@ -122,7 +123,8 @@ public:
      * With flume.bc.extrapolate_bed = 1, where a ghost cell and its
      * boundary cell both hold more than `dry_depth`: outside every stage,
      * normal_depth and rating_curve piece set the depth to
-     * max(h + z_b - z_g, 0) and keep the discharge. Outside an outflow piece
+     * max(h + z_b - z_g, 0) and keep the discharge where the ghost cell
+     * gets deeper, the velocity where it gets shallower. Outside an outflow piece
      * keep the velocity and set the depth to max(h + z_s - z_g, 0) where the
      * water would enter (z_s the bed of the cell mirrored), and to
      * max(h + m (min(minmod(s_eta, s_z), 0) - s_z), 0) where it leaves or is

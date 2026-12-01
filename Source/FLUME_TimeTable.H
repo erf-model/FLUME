@@ -11,14 +11,17 @@ namespace flume {
 /**
  * A value that is a function of time, given by a table: times
  * t_0 < t_1 < ... < t_N (s) and values v_0 ... v_N (>= 0, or of either sign
- * for the level of a stage segment). With
+ * for the level of a stage segment and for the wind stress and pressure
+ * slope of a storm surge). With
  * RainInterpolation::step the value is v_k from t_k to t_{k+1}; with
  * RainInterpolation::linear it is linear in time between the entries. Before
  * t_0 the value is v_0, and from t_N on it is v_N, in both modes.
  *
  * The rate of a hyetograph (FLUME_Forcing.H), the discharge of an inflow
- * hydrograph (FLUME_Inflow.H) and the water level of a stage segment
- * (FLUME_Stage.H) are such tables. The integral over an interval
+ * hydrograph (FLUME_Inflow.H, FLUME_InflowSource.H, FLUME_Channels.H), the
+ * water level of a stage segment (FLUME_Stage.H), the evaporation rate
+ * (FLUME_Evaporation.H) and the wind and pressure of a storm surge
+ * (FLUME_Surge.H) are such tables. The integral over an interval
  * is I(t1) - I(t0), with I the integral of the value from t_0, exact for the
  * piecewise-constant or piecewise-linear value.
  */

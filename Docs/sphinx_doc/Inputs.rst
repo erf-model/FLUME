@@ -188,8 +188,10 @@ Output
    * - ``flume.gauges.names``
      - strings
      - none
-     - Names of the gauges, each of letters, digits and ``_``, none twice.
-       Needs ``flume.log_int > 0`` (:ref:`sec:Gauges`).
+     - Names of the gauges, each of letters, digits and ``_``, none twice
+       and no two that differ only in case (their files
+       ``gauge_<name>.txt`` would be one file on a case-insensitive file
+       system). Needs ``flume.log_int > 0`` (:ref:`sec:Gauges`).
    * - ``flume.gauges.<name>.location``
      - 2 reals
      - none
@@ -351,8 +353,10 @@ Bed and buildings
    * - ``flume.bed.bowl_radius``
      - real
      - none
-     - Radius at which the bowl crosses the plane. Finite, greater than 0.
-       Needs a ``flume.bed.bowl_depth`` that is not 0.
+     - Radius at which the bowl crosses the plane. Finite, greater than 0,
+       with a square no smaller than the smallest normal number of the
+       build's precision. Needs a
+       ``flume.bed.bowl_depth`` that is not 0.
    * - ``flume.bed.noise``
      - real
      - ``0``
@@ -433,7 +437,10 @@ Rain
    * - ``flume.rain.cell.sigma``
      - real
      - required with ``moving_cell``
-     - Standard deviation of the Gaussian, m. Finite, above 0.
+     - Standard deviation of the Gaussian, m. Finite, above 0, and such
+       that :math:`1 / (\sqrt{2}\,\sigma)` and
+       :math:`\sigma \sqrt{\pi / 2} / \Delta x` (each direction) are finite
+       in the precision of the build.
    * - ``flume.rain.cell.center``
      - 2 reals
      - required with ``moving_cell``
@@ -877,7 +884,8 @@ full node cannot hold returns to the node's cell.
        (``flume.buildings.file``). The cell is chosen as for a gauge. Nodes
        not listed stay in the network, and their overflow leaves the model.
        With ``exchange = overflow`` an outfall listed that no inlet names
-       is not coupled, and the run names it at start-up.
+       is not coupled, and the run names it at start-up. Not the same file
+       as ``inp_file``.
    * - ``flume.sewer.exchange``
      - string
      - ``overflow``
@@ -897,12 +905,13 @@ full node cannot hold returns to the node's cell.
      - string
      - ``sewer.rpt``
      - SWMM's report, written at the end of the run. Read only with
-       ``inp_file``; not the same file as ``inp_file`` or ``output_file``.
+       ``inp_file``; not the same file as ``inp_file``, ``nodes_file`` or
+       ``output_file``.
    * - ``flume.sewer.output_file``
      - string
      - ``sewer.out``
      - SWMM's binary results. Read only with ``inp_file``; not the same
-       file as ``inp_file`` or ``report_file``.
+       file as ``inp_file``, ``nodes_file`` or ``report_file``.
 
 An example, with the inlets of the list ``street`` draining into the node
 ``J1``:
@@ -1079,7 +1088,7 @@ Two culverts may share a cell. Every key of a culvert is required except
      - Default
      - Meaning and allowed values
    * - ``flume.culverts.names``
-     - words
+     - strings
      - none
      - Names of the culverts, each of letters, digits and ``_``, none twice
        and none that ends in ``_end1`` or ``_end2``. The culverts act in this order.
@@ -1376,8 +1385,8 @@ Without ``flume.init.surface_elevation`` the domain starts dry
      - real
      - none
      - Coordinate of a dam along ``flume.init.dam_direction``. Finite, with
-       a cell centre on each side. Needs
-       ``flume.init.dam_surface_elevation``.
+       a cell centre on each side. Needs ``flume.init.surface_elevation``
+       (the low side) and ``flume.init.dam_surface_elevation``.
    * - ``flume.init.dam_surface_elevation``
      - real
      - none
@@ -1395,18 +1404,19 @@ Without ``flume.init.surface_elevation`` the domain starts dry
      - 2 reals
      - ``0 0``
      - Slope of the initial surface about the centre of the domain. Finite.
-       Not with a dam. For tests.
+       Needs ``flume.init.surface_elevation``. Not with a dam. For tests.
    * - ``flume.init.surface_curvature``
      - real
      - ``0``
-     - Curvature of the initial surface about the centre, 1/m. Finite. Not
-       with a dam. For tests.
+     - Curvature of the initial surface about the centre, 1/m. Finite.
+       Needs ``flume.init.surface_elevation``. Not with a dam. For tests.
    * - ``flume.init.wave_amplitude``
      - real
      - ``0``
-     - Amplitude of one sine wave of the depth, with the velocity of a
-       simple wave. Finite. Needs a periodic direction along the wave; not
-       with a dam, a surface slope or a curvature. For tests.
+     - Amplitude of one sine wave of the surface, with the velocity of a
+       simple wave. Finite. Needs ``flume.init.surface_elevation`` and a
+       periodic direction along the wave; not with a dam, a surface slope
+       or a curvature. For tests.
    * - ``flume.init.wave_direction``
      - ``x`` or ``y``
      - ``x``

@@ -336,7 +336,16 @@ MovingCellRain::MovingCellRain (double peak, double sigma, amrex::Array<double, 
                                 amrex::Array<double, 2> velocity, const amrex::Geometry& geom)
     : m_peak(peak), m_sigma(sigma), m_center(center), m_velocity(velocity), m_geom(geom)
 {
+    // The kernel uses 1/(sqrt(2) sigma) and sigma sqrt(pi/2)/dx in amrex::Real;
+    // inf in either gives inf * 0 = NaN (flume.rain.cell.sigma is checked the
+    // same way at input).
     AMREX_ALWAYS_ASSERT(m_peak >= 0.0 && m_sigma > 0.0);
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        std::isfinite(static_cast<amrex::Real>(1.0 / (std::sqrt(2.0) * m_sigma)))
+        && std::isfinite(static_cast<amrex::Real>(
+               m_sigma * std::sqrt(0.5 * amrex::Math::pi<double>())
+               / static_cast<double>(std::min(geom.CellSize(0), geom.CellSize(1))))),
+        "flume.rain.cell.sigma: 1/sigma or sigma/dx is beyond the range of amrex::Real");
 }
 
 void

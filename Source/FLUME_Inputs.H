@@ -89,7 +89,8 @@ struct BoundarySegment
     //! step or linear; read only with .file)
     RainInterpolation interpolation = RainInterpolation::linear;
     //! With type = stage and no file: the surface elevation at the side, m,
-    //! on the datum of the bed (flume.bc.<name>.level; this or .file; finite)
+    //! on the datum of the bed (flume.bc.<name>.level; this or .file; finite,
+    //! from -stage_level_max to stage_level_max)
     double level = 0.0;
     //! With type = normal_depth: the slope of the friction line at the side
     //! (flume.bc.<name>.slope; required; above 0, at most 1)
@@ -230,12 +231,12 @@ struct ChannelSpec
     std::string name;
     std::string file;                         //!< rows x y width bed_elevation, m
     amrex::Real manning = amrex::Real(0.0);   //!< s/m^(1/3), above 0, at most 1
-    std::optional<double> inflow;             //!< m3/s, >= 0
+    std::optional<double> inflow;             //!< m3/s, from 0 to 1e6
     std::string inflow_file;                  //!< lines of a time in s and a discharge in m3/s
     RainInterpolation interpolation = RainInterpolation::linear;  //!< of inflow_file
-    std::optional<amrex::Real> inflow_depth;  //!< m, above 0
+    std::optional<amrex::Real> inflow_depth;  //!< m, above 0, at most 1e3
     ChannelOutlet outlet = ChannelOutlet::free;
-    amrex::Real outlet_level = amrex::Real(0.0);  //!< m, with ChannelOutlet::level
+    amrex::Real outlet_level = amrex::Real(0.0);  //!< m, -1e5 to 1e5; with ChannelOutlet::level
 };
 
 //! Largest flume.weirs.<name>.discharge_coefficient. 1 is critical flow over
@@ -287,8 +288,9 @@ struct Inputs
 
     //! Segments of the sides that are not periodic (flume.bc.segments and
     //! flume.bc.<name>.side, .type, .range, with type = discharge .file and
-    //! .interpolation, and with type = stage .level, or .file and
-    //! .interpolation; default none: every such side is a wall), in the
+    //! .interpolation, with type = stage .level, or .file and
+    //! .interpolation, with type = normal_depth .slope, and with type =
+    //! rating_curve .file; default none: every such side is a wall), in the
     //! order listed.
     std::vector<BoundarySegment> bc_segments;
 
@@ -325,11 +327,12 @@ struct Inputs
 
     //! Depth above which water has arrived in a cell, m
     //! (flume.flood_maps.arrival_depth; default flume.dry_depth; finite,
-    //! >= 0; needs flume.flood_maps = 1)
+    //! >= flume.dry_depth; needs flume.flood_maps = 1)
     amrex::Real arrival_depth = amrex::Real(0.0);
 
     //! Gauge points (flume.gauges.names and flume.gauges.<name>.location;
-    //! default none), in the order listed. Each writes gauge_<name>.txt.
+    //! default none; no two names that differ only in case; needs
+    //! flume.log_int > 0), in the order listed. Each writes gauge_<name>.txt.
     std::vector<GaugePoint> gauges;
 
     //! Storm-drain inlets (flume.drains.names and flume.drains.<name>.*;
@@ -359,6 +362,7 @@ struct Inputs
     //!     of each coupled node (required with inp_file);
     //!   - report_file: the SWMM report (default sewer.rpt);
     //!   - output_file: the SWMM binary results (default sewer.out);
+    //!   no two of the four files the same file;
     //!   - exchange: overflow (default) or head (needs FLOW_ROUTING DYNWAVE).
     std::string sewer_inp_file;
     std::string sewer_nodes_file;
@@ -431,12 +435,12 @@ struct Inputs
     //! a file of rows (.file: x y width bed_elevation, m, one row per cell,
     //! upstream first, each row in the cell beside the one before), a
     //! Manning coefficient (.manning, above 0, at most 1), at most one of a
-    //! constant discharge entering at the upstream end (.inflow, m3/s, >= 0)
-    //! and a hydrograph (.inflow_file, with .interpolation = step or linear,
-    //! default linear), an optional depth of the water entering
-    //! (.inflow_depth, m, above 0, read only with an inflow) and the
-    //! downstream end (.outlet = free, level or wall, required; with level
-    //! .outlet_level, m, finite). The rows are checked when the channels are
+    //! constant discharge entering at the upstream end (.inflow, m3/s, from
+    //! 0 to 1e6) and a hydrograph (.inflow_file, with .interpolation = step
+    //! or linear, default linear), an optional depth of the water entering
+    //! (.inflow_depth, m, above 0, at most 1e3, read only with an inflow) and
+    //! the downstream end (.outlet = free, level or wall, required; with
+    //! level .outlet_level, m, from -1e5 to 1e5). The rows are checked when the channels are
     //! placed (FLUME_Channels.H).
     std::vector<ChannelSpec> channels;
 
@@ -531,8 +535,9 @@ struct Inputs
     double rain_cell_peak_rate = 0.0;
 
     //! Standard deviation of the moving cell's Gaussian rate, m
-    //! (flume.rain.cell.sigma; finite, > 0; required with flume.rain.type =
-    //! moving_cell and read only with it)
+    //! (flume.rain.cell.sigma; finite, > 0, with 1 / (sqrt(2) sigma) and
+    //! sigma sqrt(pi / 2) / (cell size) finite in amrex::Real; required with
+    //! flume.rain.type = moving_cell and read only with it)
     double rain_cell_sigma = 0.0;
 
     //! Centre of the moving cell at t = 0, m (flume.rain.cell.center; x y;
@@ -575,7 +580,8 @@ struct Inputs
     amrex::Real bed_bowl_depth = amrex::Real(0.0);
 
     //! Radius at which the bowl crosses the plane bed, m (flume.bed.bowl_radius;
-    //! finite, > 0; required with flume.bed.bowl_depth and only read with it)
+    //! finite, > 0, with a square no smaller than the smallest normal number; required with
+    //! flume.bed.bowl_depth and only read with it)
     amrex::Real bed_bowl_radius = amrex::Real(0.0);
 
     //! Amplitude of a rough bed, m (flume.bed.noise; default 0; finite, >= 0):
@@ -722,31 +728,35 @@ struct Inputs
 
     //! Wind at 10 m above the water, m/s, in x and in y, the same in every
     //! cell (flume.surge.wind; default none; two values, each finite and
-    //! from -200 to 200; not with flume.surge.file)
+    //! from -200 to 200; not with flume.surge.file, .wind_grids or
+    //! .erf_wind = 1)
     amrex::Array<double, 2> surge_wind{{0.0, 0.0}};
 
     //! Gradient of the air pressure at the surface, Pa/m, in x and in y, the
     //! same in every cell (flume.surge.pressure_gradient; default none; two
-    //! values, each finite and from -100 to 100; not with flume.surge.file)
+    //! values, each finite and from -100 to 100; not with flume.surge.file,
+    //! .pressure_grids or .erf_pressure = 1)
     amrex::Array<double, 2> surge_pressure_gradient{{0.0, 0.0}};
 
     //! A table of the wind and of the pressure gradient: lines of a time in
     //! s, the wind in x and in y in m/s, and the pressure gradient in x and
     //! in y in Pa/m (flume.surge.file; default none; not empty; not with
-    //! flume.surge.wind or flume.surge.pressure_gradient)
+    //! flume.surge.wind, .pressure_gradient, .wind_grids, .pressure_grids,
+    //! .erf_wind = 1 or .erf_pressure = 1)
     std::string surge_file;
 
     //! An index of grids of the wind that vary in space (FLUME_SurgeField.H):
     //! lines of a time in s and the paths of two ESRI ASCII grids, of the
     //! wind in x and of the wind in y in m/s (flume.surge.wind_grids;
-    //! default none; not empty; not with flume.surge.wind or
-    //! flume.surge.file)
+    //! default none; not empty; not with flume.surge.wind,
+    //! flume.surge.file or flume.surge.erf_wind = 1)
     std::string surge_wind_grids;
 
     //! An index of grids of the air pressure that vary in space: lines of a
     //! time in s and the path of an ESRI ASCII grid of the air pressure at
     //! the surface in Pa (flume.surge.pressure_grids; default none; not
-    //! empty; not with flume.surge.pressure_gradient or flume.surge.file)
+    //! empty; not with flume.surge.pressure_gradient, flume.surge.file or
+    //! flume.surge.erf_pressure = 1)
     std::string surge_pressure_grids;
 
     //! How the wind stress and the pressure run between the entries of the

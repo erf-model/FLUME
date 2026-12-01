@@ -77,12 +77,13 @@ inline void compensated_add (double& sum, double& carry, double x)
 class WaterBalance
 {
 public:
-    //! The outflow and discharge segments of `in` on the grid of `geom`.
-    //! Opens the log on the I/O rank when `in.log_int` is above 0.
+    //! The segments of `in` that are not walls, on the grid of `geom`.
+    //! The log is opened by start() or resume(), on the I/O rank, when
+    //! `in.log_int` is above 0.
     WaterBalance (const Inputs& in, const amrex::Geometry& geom);
 
     //! Add the water that the fluxes `flux` (after limit_outflow) carry out
-    //! through each outflow segment, or in through each discharge segment,
+    //! through each segment that is not a wall (in, for a discharge segment),
     //! in `dt`, s, to this rank's totals: the mass flux on each boundary face
     //! of the segment, times the face area and `dt`. A stage of the
     //! two-stage step passes half the step. No MPI.
@@ -124,8 +125,9 @@ public:
     [[nodiscard]] double residual () const { return m_residual; }
 
 private:
-    //! One outflow, zero-gradient, stage or discharge segment: the boundary faces of cells lo to
-    //! hi along the side, on the low (high = 0) or high side across
+    //! One segment that is not a wall (outflow, zero_gradient, stage,
+    //! normal_depth, rating_curve or discharge): the boundary faces of cells
+    //! lo to hi along the side, on the low (high = 0) or high side across
     //! direction d.
     struct Segment
     {
@@ -164,8 +166,8 @@ private:
     amrex::Geometry m_geom;
     double m_cell_area = 0.0;
     std::vector<Segment> m_segments;
-    //! volume out through each outflow segment, or in through each
-    //! discharge segment, this rank, m3
+    //! volume out through each segment, or in through each discharge
+    //! segment, this rank, m3
     std::vector<double> m_out;
     std::vector<double> m_out_carry;  //!< rounding carried in the sums m_out
     std::vector<std::string> m_source_names;

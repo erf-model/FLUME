@@ -198,6 +198,7 @@ void
 Inflow::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                     const amrex::MultiFab& bed, double t0, double t1, double dt) const
 {
+    AMREX_ASSERT(dt > 0.0);
     for (const auto& s : m_segments) {
         // Never below 0: the integral can only grow, but its two values carry
         // their own rounding.

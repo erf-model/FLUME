@@ -401,8 +401,8 @@ Storm-drain inlets
 ------------------
 
 An inlet (``flume.drains.*``) takes water from the surface of the cell that
-holds it. The water leaves the model: there is no pipe network and no
-surcharge back to the surface. Two capacity laws are available, chosen for
+holds it. Without a drainage network (``flume.drains.<name>.node``,
+:ref:`sec:Sewer`) the water leaves the model. Two capacity laws are available, chosen for
 each name with ``flume.drains.<name>.type``: ``weir_orifice`` (the default),
 from the depth alone, and ``approach_flow``, from the speed of the water
 over the inlet.
@@ -678,7 +678,8 @@ the run stops before the end of the SWMM run, the summary says so: SWMM's
 report and continuity error then cover only the part it ran.
 
 **Restart.** SWMM can write its state only at the end of a run. The
-checkpoint keeps the inflow of every node for every SWMM step taken; a
+checkpoint keeps the inflow of every node for every SWMM step taken (with
+``exchange = head``, also the stage of each coupled outfall); a
 restart runs SWMM again from its start with those inflows and stops unless
 it reaches the same times and overflows to the bit. The inflows are kept
 as text in the checkpoint's header, up to 17 digits a value, which every
@@ -726,7 +727,8 @@ network and the surface:
   :math:`(Q_\mathrm{ov} + Q_x) \Delta T`. The :math:`Q_x` of a SWMM step is
   applied over the surface steps of that same interval. A cell that holds
   less than it must give gives what it holds, and the rest waits for the
-  next steps.
+  next steps. Its discharges are not changed, and are set to 0 when the
+  cell is left at or below ``flume.dry_depth``.
 * An inlet drains its cell no lower than the head :math:`H` of its node at
   :math:`T`: the depth it leaves is at least :math:`H - z_s`, with
   :math:`z_s` the bed of the inlet cell, when :math:`H > z_s`. An inlet under
@@ -791,9 +793,10 @@ and at about 0.2 s for :math:`C_i` = 0.6 and :math:`D_M` = 1.0 m.
 its manhole sit in one cell. Their water is added to the cell once per
 surface step.
 
-**Log.** Per SWMM step, ``sewer_exchange.txt`` in the run directory lists,
-for each node of the nodes file, its head, the level and bed of its cell and
-:math:`Q_x` (0 for a junction), then the level of each coupled inlet cell.
+**Log.** Per SWMM step, ``sewer_exchange.txt`` in the run directory lists
+the time :math:`T` at its start; for each node of the nodes file, its head,
+the level and bed of its cell at :math:`T` and :math:`Q_x` (0 for a
+junction); then the level of each coupled inlet cell at :math:`T`.
 The run prints the net volume out of the outfalls onto their cells; it is
 part of ``sewer_return``, and SWMM books it as outfall outflow (below 0:
 inflow). It also prints the volume not yet added to the node cells at the
@@ -866,7 +869,7 @@ table of level differences :math:`H_1 < \dots < H_N` and discharges
 :math:`Q_1 \ge \dots \ge Q_N \ge 0` (:ref:`sec:PumpCurveFiles`):
 :math:`Q(H)` is linear between the entries, :math:`Q_1` below :math:`H_1`
 and :math:`Q_N` above :math:`H_N`. A curve whose last discharge is 0 has
-its shut-off head at :math:`H_N`.
+its shut-off head at the first entry of discharge 0.
 
 **On and off levels.** With ``on_level`` and ``off_level``,
 :math:`\eta_{\mathrm{off}} < \eta_{\mathrm{on}}`, the pump starts when the
@@ -1138,8 +1141,9 @@ first end to the second, and none comes back.
   either way. A flap gate has no head loss of its own, no leak, no weight
   to open against and no time to shut; a gate on the first end, or a
   sluice gate set by an operator, is not available.
-* Each culvert costs one reduction over the ranks and two passes over the
-  boxes per step, and two columns of the water-balance log.
+* Each culvert costs one reduction over the ranks and up to four passes
+  over the boxes of a rank per step (two to read the depths of its cells,
+  two to set them), and two columns of the water-balance log.
 * A culvert has no deck to overtop. A weir on cell faces is in
   :ref:`sec:Weirs`, and an opening under a deck, with flow over the deck,
   in :ref:`sec:Bridges`.
@@ -1172,8 +1176,9 @@ water it holds, whichever is less:
 
    h^{n+1} = \max\bigl(h - \Delta E,\; 0\bigr) ,
 
-with :math:`h` the depth after the rain, the inflows, the infiltration and
-the inlets of the step. The water that leaves takes its share of the
+with :math:`h` the depth after the rain, the inflows, the infiltration, the
+inlets, the drainage network, the pumps, the culverts and the structure
+columns of the step. The water that leaves takes its share of the
 discharge, as for infiltration: :math:`\mathbf{q}` is scaled by
 :math:`h^{n+1}/h`, so the velocity does not change, and a cell left at or
 below :math:`h_{\mathrm{dry}}` holds no discharge.

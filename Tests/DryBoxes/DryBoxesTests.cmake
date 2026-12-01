@@ -32,9 +32,13 @@ function(db_pair name)
         OUTPUT "FLUME: dry boxes left out of the stages: ${T_LEFT_OUT} "
         CHECK ${check_db} ${T_PREFIX} ${FLUME_TEST_RUN_DIR}/${name}_all)
     # A build without MPI registers no test on more than one rank.
+    # ${name} compares with ${name}_all; a test that compares with ${name}
+    # (a restart, REFERENCE ${name}) requires the fixture ${name}, so ${name}
+    # itself sets it up, and ${name}_all comes first through ${name}_all.
     if(TEST ${name}_all AND TEST ${name})
-        set_tests_properties(${name}_all PROPERTIES FIXTURES_SETUP ${name})
-        set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ${name})
+        set_tests_properties(${name}_all PROPERTIES FIXTURES_SETUP ${name}_all)
+        set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ${name}_all
+                                                FIXTURES_SETUP ${name})
     endif()
 endfunction()
 

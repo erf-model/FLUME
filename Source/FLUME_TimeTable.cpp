@@ -194,6 +194,12 @@ TimeTable::TimeTable (std::vector<double> time, std::vector<double> value, RainI
     : m_time(std::move(time)), m_value(std::move(value)), m_mode(mode)
 {
     AMREX_ALWAYS_ASSERT(!m_time.empty() && m_time.size() == m_value.size());
+    // The readers check these; value() and integral() divide by the gaps.
+    AMREX_ASSERT(std::adjacent_find(m_time.begin(), m_time.end(),
+                                    [] (double a, double b) { return !(b > a); })
+                 == m_time.end());
+    AMREX_ASSERT(std::all_of(m_value.begin(), m_value.end(),
+                             [] (double v) { return std::isfinite(v); }));
     m_cumulative.assign(m_time.size(), 0.0);
     for (std::size_t k = 1; k < m_time.size(); ++k) {
         const double dt = m_time[k] - m_time[k - 1];
