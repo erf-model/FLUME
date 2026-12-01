@@ -52,7 +52,8 @@ Flood::Flood (const Inputs& in) : m_in(in), m_boundary(in, make_geometry(in))
     if (!in.restart.empty()) { restart(in.restart); }
 }
 
-Flood::Flood (const Inputs& in, const amrex::BoxArray& ba, const amrex::DistributionMapping& dm)
+Flood::Flood (const Inputs& in, const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
+              const amrex::MultiFab* host_bed)
     : m_in(in), m_boundary(in, make_geometry(in))
 {
     m_geom = make_geometry(in);
@@ -66,11 +67,11 @@ Flood::Flood (const Inputs& in, const amrex::BoxArray& ba, const amrex::Distribu
     }
     m_ba = ba;
     m_dm = dm;
-    build();
+    build(host_bed);
 }
 
 void
-Flood::build ()
+Flood::build (const amrex::MultiFab* host_bed)
 {
     const Inputs& in = m_in;
     // Ghost cells in x and y, none in z: a face reads the cell on each side
@@ -90,7 +91,15 @@ Flood::build ()
 
     // The bed is checked before the state is built from it: a depth from a
     // bed that is not finite gives inf * 0 in the discharge.
-    if (!in.bed_file.empty()) {
+    if (in.bed_erf_terrain) {
+        if (host_bed == nullptr || host_bed->boxArray() != m_ba
+            || host_bed->DistributionMap() != m_dm) {
+            amrex::Abort("FLUME: flume.bed.erf_terrain = 1, but the host model gives no bed on"
+                         " the boxes of the flood grid");
+        }
+        amrex::MultiFab::Copy(m_bed, *host_bed, 0, 0, 1, 0);
+        amrex::Print() << "FLUME: bed from ERF's terrain (flume.bed.erf_terrain = 1)\n";
+    } else if (!in.bed_file.empty()) {
         const Raster dem = read_raster("bed.file", in.bed_file, m_geom);
         sample_bilinear(m_bed, 0, dem, m_geom);
         amrex::Print() << "FLUME: bed from " << in.bed_file << " (" << dem.nx << " x " << dem.ny
@@ -125,7 +134,8 @@ Flood::build ()
         msg += std::to_string(bad_bed);
         msg += " cell(s): check flume.bed.elevation, flume.bed.slope, flume.bed.bowl_depth,"
                " flume.bed.bowl_radius and flume.bed.noise against the size of the domain"
-               " (or the values of flume.bed.file and flume.buildings.file)";
+               " (or the values of flume.bed.file, ERF's terrain with"
+               " flume.bed.erf_terrain = 1, and flume.buildings.file)";
         amrex::Abort(msg);
     }
     // The bed does not change: its ghost cells are filled once.

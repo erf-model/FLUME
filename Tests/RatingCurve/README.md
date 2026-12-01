@@ -146,7 +146,7 @@ tolerance.
 | `rating_curve_rest_order{1,2}` | Still water below the first elevation over a rough bed stays at rest. |
 | `rating_curve_closed_order{1,2}` | Water that runs at 1 m/s towards a segment whose curve starts above it meets a wall: `out_out` stays at 0. |
 | `rating_curve_nearly_closed_order{1,2}` | The same water under a curve that passes 1 l/s at 3 m: `out_out`, written every step, never falls, and less than 1e-4 of the stored volume leaves. |
-| `rating_curve_still_at_first_elevation` | Still water at the first elevation of `curve_pool.txt` (0.5 m), order 2: `out_out` stays exactly 0 on every step. Exact for this surface; at others round-off lets about 1e-16 of the volume out. |
+| `rating_curve_still_at_first_elevation` | Still water at the first elevation of `curve_pool.txt` (0.5 m), order 2: `out_out` stays within 4 machine epsilons of the stored volume on every step (round-off motion lets 2.2e-16 of it out on builds without fused multiply-adds). |
 | `rating_curve_shear_reference`, `rating_curve_shear` | A shear layer leaves through the curve: `check_shift.py` against the run with 1 m/s less along y, to 4096 epsilons. |
 | `rating_curve_front_reference_order{1,2}`, `rating_curve_front_order{1,2}` | A dry-bed dam break reaches a nearly closed curve: `check_shift.py` to 1e-4 (cells at or below the dry depth hold no discharge). The first runs check their water balance. |
 | `rating_curve_falling_share` | A curve under which the discharge of a face falls as the level rises: the note at the start, with its range of levels; the section tests print none. |

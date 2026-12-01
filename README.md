@@ -26,7 +26,8 @@ hydrostatic reconstruction), writing plotfiles.
 | ---------- | ----------------------------------------------------------------- |
 | Scheme     | First and second order; wetting and drying; absolute datum.       |
 | Sides      | Walls, outflow, inflow or a water level over segments; periodic.  |
-| Bed        | Plane, bowl or raster; building footprints from a raster.         |
+| Bed        | Plane, bowl or raster; building footprints from a raster;         |
+|            | inside ERF, ERF's terrain.                                        |
 | Friction   | Manning, one coefficient or a raster map.                         |
 | Rain       | Constant, hyetograph, gridded (ESRI ASCII series), moving cell;   |
 |            | inside ERF, the surface precipitation of ERF's microphysics.      |

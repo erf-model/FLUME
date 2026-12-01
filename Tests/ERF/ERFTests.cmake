@@ -79,16 +79,17 @@ if(TEST erf_flume_plane)
     set_tests_properties(erf_flume_plane PROPERTIES FIXTURES_REQUIRED max_dt_plane)
 endif()
 
-# erf_flume_plane_substeps: the same flood with ERF's step 2 s and no cap on
-# FLUME's (flume.max_dt = 1000 s): FLUME takes its CFL steps, about 1 s, and
+# erf_flume_plane_substeps: the same flood with ERF's step 3 s and no cap on
+# FLUME's (flume.max_dt = 1000 s): FLUME takes its CFL steps, 7 s at the
+# start and about 1.4 s from 60 s on (2 s and more until about 50 s), and
 # lands on the end of every ERF step. Each flood plotfile is at ERF's time
 # after more FLUME steps than ERF steps, and the water balance closes to
 # round-off (run_case.py). The flood is not that of the stand-alone run.
 erf_flume_add_regtest(erf_flume_plane_substeps NPROCS 2
     INPUTS ${erf_case_dir}/inputs_erf
-    ARGS ${erf_flume_plane} flume.max_dt=1000 erf.fixed_dt=2.0 max_step=75
-         erf.check_int=-1 erf.plot_int_1=75 erf.flood.plot_int=25
-    CHECK ${check_coupled} flood --dt 2.0 --substeps)
+    ARGS ${erf_flume_plane} flume.max_dt=1000 erf.fixed_dt=3.0 max_step=50
+         erf.check_int=-1 erf.plot_int_1=50 erf.flood.plot_int=25
+    CHECK ${check_coupled} flood --dt 3.0 --substeps)
 
 # erf_flume_plane_ramp: rain that changes inside ERF's steps. The rain of
 # hyetograph_ramp.txt rises over 40 s and stops between 75.1 s and 75.2 s,
@@ -157,11 +158,11 @@ flume_add_regtest(flood_plane_dt_0125 NPROCS 4
 flume_add_regtest(flood_plane_own_steps NPROCS 4
     INPUTS ${erf_case_dir}/inputs_standalone
     ARGS ${erf_flume_plane} flume.max_dt=1000 flume.max_grid_size=16
-    OUTPUT "FLUME: 99 step\\(s\\), time 150 s"
+    OUTPUT "FLUME: 74 step\\(s\\), time 150 s"
     CHECK ${CMAKE_COMMAND} -E true)
 
 # erf_flume_plane_short_steps: no cap on FLUME's step, ERF's step 0.25 s, four
-# times shorter than FLUME's own (about 1 s): each ERF step is one FLUME step
+# times shorter than FLUME's own (1.4 s or more): each ERF step is one FLUME step
 # that ends on it, and the flood is that of max_dt_plane (every step capped at
 # 0.25 s) to the last bit: plotfiles, water balance and gauges. On the boxes
 # and ranks of max_dt_plane (2), so that the logs can be compared byte for byte.
@@ -174,13 +175,15 @@ if(TEST erf_flume_plane_short_steps)
     set_tests_properties(erf_flume_plane_short_steps PROPERTIES FIXTURES_REQUIRED max_dt_plane)
 endif()
 
-# erf_flume_plane_step_<dt>: ERF's steps of 1.5 s (about 1.5 FLUME steps),
-# 2 s (erf_flume_plane_substeps on 4 ranks), 3.75 s (not a multiple of
-# FLUME's) and 15 s (about 10 FLUME steps) to 150 s, FLUME landing on the end
-# of each: the runs of erf_flume_plane_step_lengths.
+# erf_flume_plane_step_<dt>: ERF's steps of 2.5 s (under two FLUME steps
+# from 60 s on), 3 s (erf_flume_plane_substeps on 4 ranks), 3.75 s (not a
+# multiple of FLUME's) and 15 s (about 10 FLUME steps) to 150 s, FLUME
+# landing on the end of each: the runs of erf_flume_plane_step_lengths.
+# FLUME's own step is 2 s and more until about 50 s, so an ERF step of 2 s
+# or less would hold one FLUME step there.
 set(step_length_runs)
 set(step_length_fixtures max_dt_plane flood_plane_dt_05 flood_plane_dt_0125 flood_plane_own_steps)
-foreach(case "1.5|100|50" "2.0|75|25" "3.75|40|20" "15|10|5")
+foreach(case "2.5|60|20" "3.0|50|25" "3.75|40|20" "15|10|5")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 dt)
     list(GET case 1 nsteps)
@@ -216,47 +219,47 @@ if(FLUME_MPI)
                          FIXTURES_REQUIRED "${step_length_fixtures}" TIMEOUT 120)
 endif()
 
-# erf_flume_plane_substeps_restart: erf_flume_plane_step_2.0 (no checkpoint)
-# with a checkpoint at ERF step 37, after 51 FLUME substeps. The flood
+# erf_flume_plane_substeps_restart: erf_flume_plane_step_3.0 (no checkpoint)
+# with a checkpoint at ERF step 17, between two flood plotfiles. The flood
 # plotfiles and logs are those of the run without a checkpoint, to the
-# last bit; then ERF continues from chk00037 and gives them again.
-set(substeps_args flume.max_dt=1000 erf.fixed_dt=2.0 max_step=75
-                  erf.plot_int_1=75 erf.flood.plot_int=25 ${erf_np4})
+# last bit; then ERF continues from chk00017 and gives them again.
+set(substeps_args flume.max_dt=1000 erf.fixed_dt=3.0 max_step=50
+                  erf.plot_int_1=50 erf.flood.plot_int=25 ${erf_np4})
 erf_flume_add_regtest(erf_flume_plane_substeps_restart NPROCS 4
     INPUTS ${erf_case_dir}/inputs_erf
-    ARGS ${erf_flume_plane} ${substeps_args} erf.check_int=37
-    CHECK ${check_coupled} flood --dt 2.0 --substeps
-          --reference ${FLUME_TEST_RUN_DIR}/erf_flume_plane_step_2.0 --log ${erf_logs}
-          --restart chk00037 ${launcher_np4} $<TARGET_FILE:erf_exec> ${erf_case_dir}/inputs_erf
-                    ${erf_flume_plane} ${substeps_args} erf.check_int=-1 erf.restart=chk00037
+    ARGS ${erf_flume_plane} ${substeps_args} erf.check_int=17
+    CHECK ${check_coupled} flood --dt 3.0 --substeps
+          --reference ${FLUME_TEST_RUN_DIR}/erf_flume_plane_step_3.0 --log ${erf_logs}
+          --restart chk00017 ${launcher_np4} $<TARGET_FILE:erf_exec> ${erf_case_dir}/inputs_erf
+                    ${erf_flume_plane} ${substeps_args} erf.check_int=-1 erf.restart=chk00017
                     ${FLUME_TEST_ARGS})
 if(TEST erf_flume_plane_substeps_restart)
     set_tests_properties(erf_flume_plane_substeps_restart PROPERTIES
-                         FIXTURES_REQUIRED erf_flume_plane_step_2.0
+                         FIXTURES_REQUIRED erf_flume_plane_step_3.0
                          FIXTURES_SETUP erf_flume_plane_substeps_chk)
 endif()
 
 # erf_flume_plane_ranks_restart: erf_flume_plane_substeps_restart, but ERF
-# continues from chk00037 on 3 ranks instead of 4: the same 4 boxes, one rank
+# continues from chk00017 on 3 ranks instead of 4: the same 4 boxes, one rank
 # with two of them. The flood plotfiles and gauge files are those of
-# erf_flume_plane_step_2.0 to the last bit. The sums of water_balance.txt are
+# erf_flume_plane_step_3.0 to the last bit. The sums of water_balance.txt are
 # taken over the ranks in another order after the restart, so they agree to
 # 1e-14 of each column's largest value, the residual to 1e-14 of the largest
-# volume (2.3e-16 in this run), not byte for byte. The restart's output must
+# volume (2.2e-16 in this run), not byte for byte. The restart's output must
 # report 3 MPI processes.
 flume_launcher(launcher_np3 3)
 erf_flume_add_regtest(erf_flume_plane_ranks_restart NPROCS 4
     INPUTS ${erf_case_dir}/inputs_erf
-    ARGS ${erf_flume_plane} ${substeps_args} erf.check_int=37
-    CHECK ${check_coupled} flood --dt 2.0 --substeps
-          --reference ${FLUME_TEST_RUN_DIR}/erf_flume_plane_step_2.0
+    ARGS ${erf_flume_plane} ${substeps_args} erf.check_int=17
+    CHECK ${check_coupled} flood --dt 3.0 --substeps
+          --reference ${FLUME_TEST_RUN_DIR}/erf_flume_plane_step_3.0
           --restart-balance-rtol 1e-14 --restart-ranks 3 --log ${erf_logs}
-          --restart chk00037 ${launcher_np3} $<TARGET_FILE:erf_exec> ${erf_case_dir}/inputs_erf
-                    ${erf_flume_plane} ${substeps_args} erf.check_int=-1 erf.restart=chk00037
+          --restart chk00017 ${launcher_np3} $<TARGET_FILE:erf_exec> ${erf_case_dir}/inputs_erf
+                    ${erf_flume_plane} ${substeps_args} erf.check_int=-1 erf.restart=chk00017
                     ${FLUME_TEST_ARGS})
 if(TEST erf_flume_plane_ranks_restart)
     set_tests_properties(erf_flume_plane_ranks_restart PROPERTIES
-                         FIXTURES_REQUIRED erf_flume_plane_step_2.0)
+                         FIXTURES_REQUIRED erf_flume_plane_step_3.0)
 endif()
 
 # erf_flume_start_without_flood: ERF runs 37 steps of 2 s without the flood
@@ -268,7 +271,8 @@ endif()
 # FLUME's summary must be written at ERF's step 75; its logs and gauges
 # start at 74 s; the arrival time of those 112 cells is 74 s and that of no
 # other cell is earlier (check_start_without_flood.py).
-set(start_args ${erf_flume_plane} ${substeps_args} erf.check_int=37)
+set(start_args ${erf_flume_plane} flume.max_dt=1000 erf.fixed_dt=2.0 max_step=75
+               erf.plot_int_1=75 erf.flood.plot_int=25 ${erf_np4} erf.check_int=37)
 erf_flume_add_regtest(erf_flume_start_without_flood NPROCS 4
     INPUTS ${erf_case_dir}/inputs_erf
     ARGS ${start_args} erf.flood.enable=false max_step=37
@@ -306,23 +310,23 @@ endif()
 
 # abort_erf_flume_checkpoint_step: ERF reads the component counts of its
 # Header with `>>`, which skips blank lines, and FLUME reads the step from the
-# seventh line. A copy of chk00037 of erf_flume_plane_substeps_restart, which
+# seventh line. A copy of chk00017 of erf_flume_plane_substeps_restart, which
 # holds the flood state, with a blank line after the second line
-# (blank_line_checkpoint.py) restarts in ERF at step 37, while FLUME reads
+# (blank_line_checkpoint.py) restarts in ERF at step 17, while FLUME reads
 # the last count line in place of the step: read_checkpoint must stop on the
 # two steps that differ rather than count FLUME's steps from the wrong one.
 if(TEST erf_flume_plane_substeps_restart)
-    set(blank_line_chk ${FLUME_TEST_RUN_DIR}/erf_flume_blank_line_chk00037)
+    set(blank_line_chk ${FLUME_TEST_RUN_DIR}/erf_flume_blank_line_chk00017)
     add_test(NAME erf_flume_blank_line_checkpoint
         COMMAND ${Python3_EXECUTABLE} ${erf_case_dir}/blank_line_checkpoint.py
-                ${FLUME_TEST_RUN_DIR}/erf_flume_plane_substeps_restart/chk00037 ${blank_line_chk})
+                ${FLUME_TEST_RUN_DIR}/erf_flume_plane_substeps_restart/chk00017 ${blank_line_chk})
     set_tests_properties(erf_flume_blank_line_checkpoint PROPERTIES LABELS "erf;abort" TIMEOUT 60
                          FIXTURES_REQUIRED erf_flume_plane_substeps_chk
                          FIXTURES_SETUP erf_flume_blank_line_chk)
     # The steps of the substeps run, although the stop comes before either matters.
     erf_flume_add_abort_test(abort_erf_flume_checkpoint_step
-        EXPECT "flume: ERF's checkpoint .*erf_flume_blank_line_chk00037/Header gives step [0-9]+ on level 0, but ERF restarts at step 37: the header is not laid out as FLUME reads it"
-        ARGS flume.max_dt=1000 erf.fixed_dt=2.0 erf.restart=${blank_line_chk})
+        EXPECT "flume: ERF's checkpoint .*erf_flume_blank_line_chk00017/Header gives step [0-9]+ on level 0, but ERF restarts at step 17: the header is not laid out as FLUME reads it"
+        ARGS flume.max_dt=1000 erf.fixed_dt=3.0 erf.restart=${blank_line_chk})
     set_tests_properties(abort_erf_flume_checkpoint_step PROPERTIES
                          FIXTURES_REQUIRED erf_flume_blank_line_chk)
 endif()

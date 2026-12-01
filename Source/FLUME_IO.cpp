@@ -154,8 +154,8 @@ Flood::restart (const std::string& dir)
         chk.get_multifab("bed", bed);
         amrex::MultiFab::Subtract(bed, m_bed, 0, 0, 1, 0);
         if (bed.norm0(0, 0) != amrex::Real(0.0)) {
-            chk.fail("its bed differs from the bed of the inputs (flume.bed.*,"
-                     " flume.buildings.*)");
+            chk.fail("its bed differs from the bed of the inputs (flume.bed.*, ERF's terrain"
+                     " with flume.bed.erf_terrain = 1, flume.buildings.*)");
         }
     }
     // A gauge file continues only at the same cell (a restart without the

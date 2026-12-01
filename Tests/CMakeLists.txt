@@ -1933,6 +1933,7 @@ if(FLUME_WITH_ERF)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERFSurge/ERFSurgeTests.cmake)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERFStorm/ERFStormTests.cmake)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERFStormTown/ERFStormTownTests.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/ERFTerrain/ERFTerrainTests.cmake)
 endif()
 
 # --- EPA SWMM built with FLUME (FLUME_WITH_SWMM) -------------------------------

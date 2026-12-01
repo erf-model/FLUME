@@ -7,7 +7,7 @@ that ERF builds, starts, advances, checkpoints, restarts and plots it, and
 that the flood it gives is the stand-alone run's, to the last bit, when each
 ERF step is one FLUME step. With FLUME taking its own steps inside longer ERF
 steps, check that the flood stays within FLUME's time error for ERF steps
-from 1.5 to 15 s, and that a checkpoint at an ERF step after several FLUME
+from 2.5 to 15 s, and that a checkpoint at an ERF step after several FLUME
 substeps changes nothing, and that rain which changes inside an ERF step
 falls in each FLUME step as in the stand-alone run. Also check that the FLUME keys ERF sets stop the
 run with a message naming ERF's key. The coupling is described in
@@ -35,8 +35,8 @@ ERF refines its 32 x 4 columns by 2 into the flood grid: 64 x 8 cells of 1 m
 on [0, 64] x [0, 8] m, in two boxes of 32 x 8 cells, which are the boxes
 `flume.max_grid_size = 32` gives the stand-alone run. FLUME's step is the
 shortest of `flume.max_dt`, the CFL step and the step with rain. On this
-plane the CFL and rain steps stay above 0.99 s to the end (0.998 s at the
-shortest, in a run with `flume.max_dt=1000`), so every step of
+plane the CFL and rain steps stay above 1.38 s to the end (the last step,
+to 150 s, is shortened to 0.38 s; in a run with `flume.max_dt=1000`), so every step of
 the stand-alone run is 0.25 s, and so is every ERF step: each ERF step is one
 FLUME step. The time sums exactly in binary (0.25 s), so FLUME lands on the
 same times in both runs, and every operation is the same.
@@ -72,13 +72,13 @@ python3 <repo>/Tests/ERF/check_coupled.py flood --dt 0.25 --reference <stand-alo
 | --- | --- |
 | `max_dt_plane` (stand-alone) | plotfiles at steps 0, 200, 400, 600, at 0, 50, 100, 150 s |
 | `erf_flume_plane` | the same four plotfiles, every cell, and the three logs, byte for byte; the flood fields of `plt00600` within 1.1e-16 of the column means; the same files again after the restart from `chk00300` |
-| `erf_flume_plane_substeps` | more FLUME steps than ERF steps (128 in 75 ERF steps of 2 s); water balance residual 8.3e-17 m3 |
-| `erf_flume_plane_short_steps` | ERF's step 0.25 s, no cap on FLUME's (about 1 s): 600 FLUME steps, plotfiles and logs those of `max_dt_plane`, byte for byte |
-| `erf_flume_plane_step_1.5`, `_2.0`, `_3.75`, `_15` | 154, 128, 118 and 103 FLUME steps to 150 s (100, 75, 40 and 10 ERF steps); each plotfile at ERF's time |
-| `flood_plane_dt_05`, `flood_plane_dt_0125`, `flood_plane_own_steps` | 300 steps of 0.5 s; 1200 steps of 0.125 s; 99 steps of FLUME's own |
-| `erf_flume_plane_step_lengths` | first-order ratio 2.0003 (depth), 2.0088 (discharge); depth L1 error relative to the largest depth 6.1, 6.7, 7.2, 7.8 x 1e-4 for ERF steps of 1.5, 2, 3.75, 15 s, against 7.9 x 1e-4 with FLUME's own steps |
-| `erf_flume_plane_substeps_restart` | with a checkpoint at ERF step 37 (FLUME step 51, read from the checkpoint), the plotfiles and logs of `erf_flume_plane_step_2.0`, byte for byte; again after the restart from `chk00037` |
-| `erf_flume_plane_ranks_restart` | as `erf_flume_plane_substeps_restart`, but the restart from `chk00037` runs on 3 ranks (4 boxes): plotfiles and gauge files byte for byte; `water_balance.txt` within 2.3e-16 of each column's largest value, the residual of the largest volume (allowed 1e-14); the restart reports 3 MPI processes |
+| `erf_flume_plane_substeps` | more FLUME steps than ERF steps (98 in 50 ERF steps of 3 s); water balance residual 1.1e-16 m3 |
+| `erf_flume_plane_short_steps` | ERF's step 0.25 s, no cap on FLUME's (1.4 s or more): 600 FLUME steps, plotfiles and logs those of `max_dt_plane`, byte for byte |
+| `erf_flume_plane_step_2.5`, `_3.0`, `_3.75`, `_15` | 102, 98, 94 and 77 FLUME steps to 150 s (60, 50, 40 and 10 ERF steps); each plotfile at ERF's time |
+| `flood_plane_dt_05`, `flood_plane_dt_0125`, `flood_plane_own_steps` | 300 steps of 0.5 s; 1200 steps of 0.125 s; 74 steps of FLUME's own |
+| `erf_flume_plane_step_lengths` | first-order ratio 1.9981 (depth), 2.0087 (discharge); depth L1 error, scaled as `check_step_lengths.py` prints it, 1.63, 1.71, 1.73, 1.89 x 1e-3 for ERF steps of 2.5, 3, 3.75, 15 s, against 1.93 x 1e-3 with FLUME's own steps |
+| `erf_flume_plane_substeps_restart` | with a checkpoint at ERF step 17 (FLUME step 25, read from the checkpoint), the plotfiles and logs of `erf_flume_plane_step_3.0`, byte for byte; again after the restart from `chk00017` |
+| `erf_flume_plane_ranks_restart` | as `erf_flume_plane_substeps_restart`, but the restart from `chk00017` runs on 3 ranks (4 boxes): plotfiles and gauge files byte for byte; `water_balance.txt` within 3.5e-16 of each column's largest value, the residual of the largest volume (allowed 1e-14); the restart reports 3 MPI processes |
 | `erf_flume_start_without_flood` | ERF writes `chk00037` at 74 s without the flood, then continues with it: `FLUME: 380 step(s), time 150 s` at ERF's step 75; logs and gauges from step 0 at 74 s; the 112 cells wet at the start arrived at 74 s; water balance residual -2.6e-15 m3 |
 | `abort_erf_flume_checkpoint_title` | a copy of that `chk00037` with another title line stops the run: FLUME reads the restart's step from ERF's `Header` |
 | `erf_flume_plane_stop_time` | `FLUME: 174 step(s), time 52.2 s`: 174 ERF steps of 0.3 s, 1.4e-13 s short of `stop_time = 52.2`, end the run; one FLUME step each with `flume.max_dt = 0.29999999` |

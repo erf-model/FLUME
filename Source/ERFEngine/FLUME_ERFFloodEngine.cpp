@@ -8,7 +8,10 @@
  * Its boxes are those of the anchor level and have the same owners, so a
  * flood box sits on the rank of the atmospheric columns above it. FLUME runs
  * on that grid with its own inputs (flume.*, as in a stand-alone run, less
- * the keys ERF sets: read_inputs, FLUME_Inputs.H).
+ * the keys ERF sets: read_inputs, FLUME_Inputs.H). The bed is FLUME's own
+ * (flume.bed.*), or with flume.bed.erf_terrain = 1 ERF's terrain: each flood
+ * cell takes the bilinear surface through the four ground nodes of its
+ * column at its centre (terrain_bed, terrain_to_flood).
  *
  * Each ERF step of the anchor level, advance() takes FLUME steps, each set by
  * FLUME's CFL number, rain and flume.max_dt, until FLUME lands on the end of
@@ -254,6 +257,80 @@ void bilinear_to_flood (amrex::MultiFab& flood, const amrex::MultiFab& p, int ra
     amrex::Gpu::streamSynchronize();
 }
 
+//! Fill the flood cells of `bed` from ERF's heights of the mesh nodes `z_nd`
+//! at node level `k_nd` (the ground): each flood cell takes the bilinear
+//! surface through the four ground nodes of the column it lies under, at its
+//! centre. The flood grid refines the columns by `ratio` in x and y, flood
+//! cell (0, 0) lies in column `atm_lo`, and box n of `bed` lies under box n
+//! of `z_nd` on the same rank. Flood cell q of a column (0 <= q < ratio) has
+//! its centre (2 q + 1) / (2 ratio) of a column width from the column's
+//! lower node. The surface is continuous from column to column, holds a
+//! plane exactly, and its mean over the ratio x ratio cells of a column is
+//! the mean of the column's four ground nodes (column_ground).
+void terrain_to_flood (amrex::MultiFab& bed, const amrex::MultiFab& z_nd, int ratio,
+                       const amrex::IntVect& atm_lo, int k_nd)
+{
+    const amrex::Real inv_two_r = amrex::Real(1.0) / static_cast<amrex::Real>(2 * ratio);
+    const amrex::Real one = amrex::Real(1.0);
+    const int ilo = atm_lo[0];
+    const int jlo = atm_lo[1];
+    for (amrex::MFIter mfi(bed); mfi.isValid(); ++mfi) {
+        const auto z = z_nd.const_array(mfi);
+        const auto f = bed.array(mfi);
+        amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            // Flood indices start at 0, so the divisions are floors.
+            const int ic = i / ratio;
+            const int jc = j / ratio;
+            const amrex::Real wx = static_cast<amrex::Real>(2 * (i - ic * ratio) + 1) * inv_two_r;
+            const amrex::Real wy = static_cast<amrex::Real>(2 * (j - jc * ratio) + 1) * inv_two_r;
+            const int i0 = ic + ilo;
+            const int j0 = jc + jlo;
+            f(i, j, k) = (one - wx) * (one - wy) * z(i0, j0, k_nd)
+                         + wx * (one - wy) * z(i0 + 1, j0, k_nd)
+                         + (one - wx) * wy * z(i0, j0 + 1, k_nd)
+                         + wx * wy * z(i0 + 1, j0 + 1, k_nd);
+        });
+    }
+    amrex::Gpu::streamSynchronize();
+}
+
+//! Abort, naming `key`, unless ERF's terrain stands still and lies under the
+//! mesh (erf.terrain_type = None or StaticFittedMesh): then the bottom nodes
+//! of the mesh are the ground and do not move. `why` ends the message.
+void require_static_terrain (const std::string& erf_prefix, const std::string& key,
+                             const std::string& why)
+{
+    std::string terrain = "None";
+    amrex::ParmParse(erf_prefix).query("terrain_type", terrain);
+    std::string t = terrain;
+    std::transform(t.begin(), t.end(), t.begin(),
+                   [] (unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (t != "none" && t != "staticfittedmesh") {
+        amrex::Abort("[FLOOD] flume: " + key + " needs " + erf_prefix
+                     + ".terrain_type = None or StaticFittedMesh (it is " + terrain + "): "
+                     + why);
+    }
+}
+
+//! The k = 0 slabs of the cells of ERF's nodal heights `z_nd`, one per box,
+//! on the same owners: the columns of the flood grid's level. A new list of
+//! boxes: BoxArray::set() would write into the boxes the copy shares with
+//! ERF's grids.
+amrex::BoxArray column_slabs (const amrex::MultiFab& z_nd)
+{
+    const amrex::BoxArray cells = amrex::convert(z_nd.boxArray(), amrex::IntVect(0));
+    const int klo = cells.minimalBox().smallEnd(2);
+    amrex::BoxList bl;
+    for (int n = 0; n < cells.size(); ++n) {
+        amrex::Box b = cells[n];
+        b.setSmall(2, klo);
+        b.setBig(2, klo);
+        bl.push_back(b);
+    }
+    return amrex::BoxArray(std::move(bl));
+}
+
 class FLUMEFloodEngine : public FloodEngine
 {
 public:
@@ -269,7 +346,9 @@ public:
         m_lev = lev;
         m_grid = fg;
         m_in = flume::read_inputs(&fg.geom);
-        m_flood = std::make_unique<flume::Flood>(m_in, fg.ba, fg.dm);
+        std::unique_ptr<amrex::MultiFab> bed;
+        if (m_in.bed_erf_terrain) { bed = terrain_bed(erf.pp_prefix, fg, z_phys_nd_atm); }
+        m_flood = std::make_unique<flume::Flood>(m_in, fg.ba, fg.dm, bed.get());
         if (m_in.surge_erf_wind || m_in.surge_erf_pressure) {
             start_columns(erf.pp_prefix, z_phys_nd_atm);
         }
@@ -452,6 +531,40 @@ private:
     }
 
     /**
+     * The bed with flume.bed.erf_terrain = 1, at start-up: ERF's terrain, on
+     * the flood grid (terrain_to_flood). The terrain must stand still and
+     * lie under the mesh (erf.terrain_type = None or StaticFittedMesh), so
+     * the bottom nodes of the mesh are the ground; with None they are flat,
+     * at the bottom of ERF's domain.
+     */
+    std::unique_ptr<amrex::MultiFab> terrain_bed (const std::string& erf_prefix,
+                                                  const FloodGrid& fg,
+                                                  const amrex::MultiFab* z_phys_nd) const
+    {
+        const std::string key = "flume.bed.erf_terrain = 1";
+        require_static_terrain(erf_prefix, key,
+                               "the bed is taken from the bottom nodes of the mesh, which must"
+                               " follow the ground and not move (EB and ImmersedForcing"
+                               " terrain lies inside the mesh, not under it)");
+        if (z_phys_nd == nullptr) {
+            amrex::Abort("[FLOOD] flume: " + key + ", but ERF handed over no heights of the"
+                         " mesh nodes");
+        }
+        auto bed = std::make_unique<amrex::MultiFab>(fg.ba, fg.dm, 1, 0);
+        // Box b of the flood grid refines box b of the columns in x and y,
+        // on the same rank (ERF's own test of the pairing).
+        const amrex::BoxArray slab = column_slabs(*z_phys_nd);
+        const amrex::MultiFab columns(slab, z_phys_nd->DistributionMap(), 1, 0,
+                                      amrex::MFInfo().SetAlloc(false));
+        if (!flood_pairs_with_atm(*bed, columns, fg)) {
+            amrex::Abort("[FLOOD] flume: the flood grid does not pair box for box with the"
+                         " columns of level " + std::to_string(m_lev));
+        }
+        terrain_to_flood(*bed, *z_phys_nd, fg.C, fg.atm_lo, slab.minimalBox().smallEnd(2));
+        return bed;
+    }
+
+    /**
      * The wind or the pressure from ERF (flume.surge.erf_wind = 1 or
      * flume.surge.erf_pressure = 1), at start-up: the terrain must stand
      * still and lie under the mesh (erf.terrain_type None or
@@ -467,35 +580,16 @@ private:
                                     ? "flume.surge.erf_wind = 1 (and flume.surge.erf_pressure = 1)"
                                 : m_in.surge_erf_wind ? "flume.surge.erf_wind = 1"
                                                       : "flume.surge.erf_pressure = 1";
-        std::string terrain = "None";
-        amrex::ParmParse(erf_prefix).query("terrain_type", terrain);
-        std::string t = terrain;
-        std::transform(t.begin(), t.end(), t.begin(),
-                       [] (unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (t != "none" && t != "staticfittedmesh") {
-            amrex::Abort("[FLOOD] flume: " + key + " needs " + erf_prefix
-                         + ".terrain_type = None or"
-                         " StaticFittedMesh (it is " + terrain + "): the wind is taken at the"
-                         " centre of the lowest cell of each column, and the pressure is"
-                         " brought to the datum from the ground of each column, which must be"
-                         " a ground that does not move");
-        }
+        require_static_terrain(erf_prefix, key,
+                               "the wind is taken at the centre of the lowest cell of each"
+                               " column, and the pressure is brought to the datum from the"
+                               " ground of each column, which must be a ground that does not"
+                               " move");
         if (z_phys_nd == nullptr) {
             amrex::Abort("[FLOOD] flume: " + key + ", but ERF handed over no"
                          " heights of the mesh nodes");
         }
-        // A new list of boxes: BoxArray::set() would write into the boxes
-        // the copy shares with ERF's grids.
-        const amrex::BoxArray cells = amrex::convert(z_phys_nd->boxArray(), amrex::IntVect(0));
-        const int klo = cells.minimalBox().smallEnd(2);
-        amrex::BoxList bl;
-        for (int n = 0; n < cells.size(); ++n) {
-            amrex::Box b = cells[n];
-            b.setSmall(2, klo);
-            b.setBig(2, klo);
-            bl.push_back(b);
-        }
-        const amrex::BoxArray slab(std::move(bl));
+        const amrex::BoxArray slab = column_slabs(*z_phys_nd);
         const amrex::DistributionMapping& dm = z_phys_nd->DistributionMap();
         m_ground = std::make_unique<amrex::MultiFab>(slab, dm, 1, 0);
         column_ground(*m_ground, *z_phys_nd);
