@@ -244,6 +244,10 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
        ``flume.drains.names``).
+   * - ``sewer_return``
+     - Water the sewer network has returned to the surface
+       (``flume.sewer.inp_file``, :ref:`sec:Sewer`). The water its inlets
+       take is in ``drained``.
    * - ``pumped_<name>``
      - Water taken at the intake of pump ``<name>``, as a positive number
        (``flume.pumps.names``).
@@ -293,10 +297,13 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
 
 The ``# added:``, ``# removed:``, ``# out:`` and ``# in:`` lines list the columns that
 enter the residual with each sign; ``# in:`` (and the ``- (in)`` of the
-residual line) appear only with a discharge segment. ``# epsilon`` is the machine epsilon of the build.
+residual line) appear only with a discharge segment. With sub-grid channels
+a ``# held at step 0:`` line gives, after each ``channel_<name>_storage``
+column, the water that channel held below its bank at step 0, m\ :sup:`3`.
+``# epsilon`` is the machine epsilon of the build.
 A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets, pumps,
-culverts, weirs, bridges, channels or evaporation has only ``stored`` and ``residual``. The segment columns come
+culverts, weirs, bridges, channels, a sewer network or evaporation has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
@@ -341,11 +348,16 @@ With ``flume.check_int > 0`` the run writes a checkpoint directory
 ``flume.check_int`` steps and at the last step. An existing directory of
 that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
-curve number, the rain fallen on each cell), the store of the canopy, the drained depth with the inlets it belongs to,
-the evaporated depth, the flood maps, and the
-water-balance totals with their compensation terms. The fields are AMReX
-``VisMF`` files of the valid cells; ``Header`` is a text file of keys and
-values, with times and volumes written to 17 digits.
+curve number, the rain fallen on each cell), the store of the canopy, the
+drained depth with the inlets it belongs to, the evaporated depth with the
+demand still pending, the depth the rain and the inflows inside the domain
+still carry in their compensated sums, the state and totals of the pumps,
+culverts, weirs, bridges, sub-grid channels and sewer network, the state of
+each replay index, the flood maps with the depths they were made with, the
+cells of the gauges, and the water-balance totals with their compensation
+terms. The fields are AMReX ``VisMF`` files of the valid cells; ``Header``
+is a text file of keys and values, with times and volumes written to 17
+digits.
 
 ``flume.restart=<dir>`` continues the run from that checkpoint:
 
@@ -728,14 +740,16 @@ The coupling as it stands, with the example of
   ``erf.regrid_int`` not above 0); ERF stops at the start otherwise.
 - **One way.** ERF gives FLUME its precipitation, its wind with
   ``flume.surge.erf_wind = 1`` and its surface pressure with
-  ``flume.surge.erf_pressure = 1``. The flood does not change
+  ``flume.surge.erf_pressure = 1``, and its terrain at the start with
+  ``flume.bed.erf_terrain = 1``. The flood does not change
   ERF's surface (moisture, roughness, fluxes); ERF's plotfile carries the
   flood fields, averaged over each column, for output only.
 - **No snowpack.** Frozen precipitation becomes water on the flood grid in
   the step it falls.
-- **FLUME's bed.** The bed is FLUME's own (``flume.bed.*``), not ERF's
-  terrain. FLUME's buildings (``flume.buildings.file``) are its own too, not
-  ERF's (``erf.buildings_file_name``); :ref:`sec:TownExample` writes both
+- **FLUME's bed.** The bed is FLUME's own (``flume.bed.*``) by default;
+  with ``flume.bed.erf_terrain = 1`` it is ERF's terrain, taken once at the
+  start (:ref:`the bed from ERF's terrain <sec:ERFTerrainBed>`). FLUME's
+  buildings (``flume.buildings.file``) are its own too, not ERF's (``erf.buildings_file_name``); :ref:`sec:TownExample` writes both
   from one description.
 - **One way between runs.** A finer run under a coarser storm, as in
   :ref:`sec:TownExample`, takes the storm's rain through the files of

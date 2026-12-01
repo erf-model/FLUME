@@ -239,6 +239,7 @@ ReplayIndex::resume (const CheckpointReader& chk)
 void
 ReplayIndex::add (double t0, double t1)
 {
+    AMREX_ASSERT(t1 > t0);
     const std::vector<std::string> names = next_names();
     ++m_grids;
     if (!amrex::ParallelDescriptor::IOProcessor()) { return; }

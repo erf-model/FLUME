@@ -52,8 +52,9 @@ change the time.
 Rain
 ----
 
-Rain adds depth after the explicit stages, so the step also covers the state
-at its end. With :math:`\hat r` the largest rain rate over the step, the
+Rain adds depth after the explicit stages, or on the first stage at second
+order with ``flume.sources_in_stages = 1`` (the default), so the step also
+covers the state at its end. With :math:`\hat r` the largest rain rate over the step, the
 step is the largest :math:`\Delta t`, no larger than the CFL step, with
 
 .. math::

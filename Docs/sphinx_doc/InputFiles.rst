@@ -10,9 +10,10 @@ the file and the position of the fault.
 Raster files
 ------------
 
-``flume.bed.file``, ``flume.buildings.file`` and
-``flume.friction.manning_file`` name ESRI ASCII grids (``.asc``), which QGIS
-and ArcGIS write:
+``flume.bed.file``, ``flume.buildings.file``,
+``flume.friction.manning_file`` and the per-cell maps
+(``flume.infiltration.*_file``, ``flume.interception.capacity_file``) name
+ESRI ASCII grids (``.asc``), which QGIS and ArcGIS write:
 
 .. code-block:: text
 
@@ -250,7 +251,9 @@ Rules:
 * A relative grid path is taken from the directory of the index file.
 * Each grid has its own cells. It must hold the whole domain, hold no
   ``NODATA_value`` in a cell that shares area with the domain, and hold no
-  rate below 0 anywhere. Every grid is read and checked at start-up; a
+  rate below 0 in the raster columns and rows that hold the domain, with one
+  more on each side where there is one (values beyond them are not read).
+  Every grid is read and checked at start-up; a
   failed check names the key, the index file, the entry and the time.
 * Before the first time the first grid holds, and after the last time the
   last one.

@@ -40,7 +40,7 @@ bridge_opening_discharge (amrex::Real head, amrex::Real tail, amrex::Real openin
                           amrex::Real coefficient, amrex::Real gravity) noexcept
 {
     const amrex::Real zero = amrex::Real(0.0);
-    if (!(head > zero)) { return zero; }
+    if (!(head > zero) || !(tail < head)) { return zero; }
     const amrex::Real critical = amrex::Real(2.0) * head / amrex::Real(3.0);
     const amrex::Real y_free = (tail > critical) ? tail : critical;
     const amrex::Real y = (y_free < opening) ? y_free : opening;

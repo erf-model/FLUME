@@ -28,7 +28,8 @@ HostWind::HostWind (const amrex::BoxArray& ba, const amrex::DistributionMapping&
 void
 HostWind::set_step (double t0, double t1, const std::string& host)
 {
-    AMREX_ALWAYS_ASSERT(t1 > t0);
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(t1 > t0,
+        "flume.surge.erf_wind: the step of the host has no length (t1 <= t0)");
     // contains_nan() is collective, so every rank stops.
     if (m_wind.contains_nan(0, 2)) {
         amrex::Abort("flume.surge.erf_wind: the wind of " + host

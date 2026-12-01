@@ -9,7 +9,6 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
-#include <filesystem>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -295,7 +294,8 @@ read_inputs (const amrex::Geometry* host_grid)
 
     // bc.segments and bc.<name>.side, .type, .range (and .file and
     // .interpolation with type = discharge; .level, or .file and
-    // .interpolation, with type = stage): segments of the sides that are
+    // .interpolation, with type = stage; .slope with type = normal_depth;
+    // .file with type = rating_curve): segments of the sides that are
     // not periodic, each with its own type. Checked here against
     // the grid: on a side that is not periodic, inside it, holding at least
     // one cell centre, not overlapping another segment.
@@ -1515,8 +1515,8 @@ read_inputs (const amrex::Geometry* host_grid)
     // rain.type: none, constant, hyetograph, gridded or moving_cell, and
     // microphysics inside ERF;
     // rain.rate (constant only), rain.file (hyetograph and gridded),
-    // rain.interpolation (hyetograph and gridded), rain.cell.* (moving_cell
-    // only)
+    // rain.interpolation (hyetograph and gridded), rain.replay_file
+    // (microphysics only), rain.cell.* (moving_cell only)
     if (pp.contains("rain.type")) {
         require_count(pp, "rain.type", 1);
         std::string v;
@@ -1610,6 +1610,26 @@ read_inputs (const amrex::Geometry* host_grid)
         if (sigma && !(in.rain_cell_sigma > 0.0)) {
             amrex::Abort("flume.rain.cell.sigma must be > 0 (m); it is "
                          + all_digits(in.rain_cell_sigma));
+        }
+        // The rain of the cell uses 1 / (sqrt(2) sigma) and
+        // sigma sqrt(pi / 2) / dx in the build's precision
+        // (FLUME_RainField.cpp): both must be finite, or a cell can take
+        // inf times 0.
+        if (sigma) {
+            const double sg = in.rain_cell_sigma;
+            bool ok = std::isfinite(static_cast<amrex::Real>(1.0 / (std::sqrt(2.0) * sg)));
+            for (int d = 0; d < 2; ++d) {
+                const double dx = (static_cast<double>(in.prob_hi[d])
+                                   - static_cast<double>(in.prob_lo[d]))
+                                  / static_cast<double>(in.n_cell[d]);
+                ok = ok && std::isfinite(static_cast<amrex::Real>(
+                               sg * std::sqrt(0.5 * 3.14159265358979323846) / dx));
+            }
+            if (!ok) {
+                amrex::Abort("flume.rain.cell.sigma must give 1 / (sqrt(2) sigma) and"
+                             " sigma sqrt(pi / 2) / (cell size) that are finite in this build's"
+                             " precision; it is " + all_digits(in.rain_cell_sigma));
+            }
         }
         const bool center = query_finite_pair(pp, "rain.cell.center", in.rain_cell_center);
         const bool velocity = query_finite_pair(pp, "rain.cell.velocity", in.rain_cell_velocity);

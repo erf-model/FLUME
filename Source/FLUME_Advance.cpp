@@ -4,6 +4,7 @@
 #include "FLUME_Riemann.H"
 #include "FLUME_State.H"
 
+#include <AMReX_BLassert.H>
 #include <AMReX_GpuDevice.H>
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_IntVect.H>
@@ -33,6 +34,11 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
                 const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
                 bool skip_dry, const int* boxes)
 {
+    // The stencil reads one ghost layer of the state and the bed.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        state.nGrowVect().allGE(amrex::IntVect(1, 1, 0))
+            && bed.nGrowVect().allGE(amrex::IntVect(1, 1, 0)),
+        "compute_fluxes: the state and the bed need 1 ghost layer");
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
     for (int d = 0; d < 2; ++d) {
@@ -92,6 +98,11 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
                              amrex::Real dry_depth, bool wet_bed_slope, bool skip_dry,
                              const int* boxes)
 {
+    // The stencil reads two ghost layers of the state and the bed.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        state.nGrowVect().allGE(amrex::IntVect(2, 2, 0))
+            && bed.nGrowVect().allGE(amrex::IntVect(2, 2, 0)),
+        "compute_fluxes_second_order: the state and the bed need 2 ghost layers");
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
     for (int d = 0; d < 2; ++d) {
@@ -147,14 +158,18 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
                const amrex::MultiFab& state, const amrex::Geometry& geom, amrex::Real dt,
                bool skip_dry, const int* boxes)
 {
+    // The low face of a box reads the factor of the ghost cell below it.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(factor.nGrowVect().allGE(amrex::IntVect(1, 1, 0)),
+                                     "limit_outflow: the factor needs one ghost layer");
     const amrex::Real dtdx = dt / geom.CellSize(0);
     const amrex::Real dtdy = dt / geom.CellSize(1);
     // Ghost cells outside the domain keep 1. Through an outflow, a
     // zero_gradient, a stage, a normal_depth or a rating_curve piece, water
     // leaving is limited by the factor of the cell inside. Water entering
-    // through a zero_gradient or a stage piece takes the ghost cell's 1 (no limit); an outflow piece lets none
-    // in (FLUME_Boundary.H). The faces of a discharge segment
-    // carry only water entering (FLUME_Inflow.cpp), so they keep their flux
+    // through a zero_gradient or a stage piece takes the ghost cell's 1 (no
+    // limit); an outflow piece lets none in (FLUME_Boundary.H). The faces of
+    // a discharge segment carry only water entering (FLUME_Inflow.cpp), so
+    // they keep their flux
     // as long as these ghost cells keep 1. The mass flux through a wall is
     // zero, or the rounding of one product where the compiler contracts the
     // flux into a fused multiply-add: mass then leaves the cell inside, and
@@ -212,6 +227,11 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                     const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
                     bool skip_dry, const int* boxes)
 {
+    // The stencil reads one ghost layer of the state and the bed.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        state.nGrowVect().allGE(amrex::IntVect(1, 1, 0))
+            && bed.nGrowVect().allGE(amrex::IntVect(1, 1, 0)),
+        "compute_bed_source: the state and the bed need 1 ghost layer");
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
     const auto& src = source.arrays();
@@ -253,6 +273,11 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
                                  amrex::Real dry_depth, bool wet_bed_slope, bool skip_dry,
                                  const int* boxes)
 {
+    // The stencil reads two ghost layers of the state and the bed.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        state.nGrowVect().allGE(amrex::IntVect(2, 2, 0))
+            && bed.nGrowVect().allGE(amrex::IntVect(2, 2, 0)),
+        "compute_bed_source_second_order: the state and the bed need 2 ghost layers");
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
     const auto& src = source.arrays();

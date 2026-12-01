@@ -52,7 +52,8 @@ struct Raster
  * regular file, a header keyword is unknown, repeated or missing, a header
  * value is out of range, a value is not a finite number, the file holds more
  * or fewer than ncols x nrows values, the raster does not hold the domain
- * (its edges may fall on the domain's, within a millionth of a raster cell),
+ * (its edges may fall on the domain's, within a millionth of a raster cell
+ * and four epsilons of amrex::Real of the largest coordinate),
  * the part kept has more than 2^31 - 1 cells, or a value kept is beyond the
  * range of amrex::Real.
  */

@@ -45,7 +45,6 @@ Flood::write_plotfile (const std::string& name) const
     amrex::MultiFab out(m_ba, m_dm, nvar, 0);
     amrex::MultiFab::Copy(out, m_state, 0, 0, State::ncomp, 0);
     amrex::MultiFab::Copy(out, m_bed, 0, i_bed, 1, 0);
-    // The plotfile holds the time in the precision of the build.
     // Water surface on the absolute datum: bed + depth. In a dry cell it is
     // the bed elevation.
     amrex::MultiFab::LinComb(out, amrex::Real(1.0), m_bed, 0, amrex::Real(1.0), m_state, State::h,
@@ -55,6 +54,7 @@ Flood::write_plotfile (const std::string& name) const
         names.push_back(extra[n].first);
     }
 
+    // The plotfile holds the time in the precision of the build.
     amrex::WriteSingleLevelPlotfile(name, out, names, m_geom, static_cast<amrex::Real>(m_time), m_step);
     amrex::Print() << "Wrote " << name << " at time " << m_time << " s\n";
 }
@@ -158,8 +158,8 @@ Flood::restart (const std::string& dir)
                      " with flume.bed.erf_terrain = 1, flume.buildings.*)");
         }
     }
-    // A gauge file continues only at the same cell (a restart without the
-    // log writes no gauge file).
+    // A gauge file continues only at the same cell. A run with no gauges
+    // writes no gauge file and is not checked.
     if (!m_gauges->empty() && chk.get_words("gauges") != m_gauges->words()) {
         chk.fail("its gauges (" + list(chk.get_words("gauges")) + ") differ from those of the"
                  " inputs (" + list(m_gauges->words()) + "): name:i:j of the cell of each,"

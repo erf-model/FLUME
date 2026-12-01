@@ -50,11 +50,13 @@ namespace flume {
  * values. With flume.order = 2 the faces take a piecewise-linear
  * reconstruction of the cells, and a step is the mean of the state and of
  * two stages from it. The step ends with the source terms
- * (FLUME_Source.H), each over the whole step, in order: rain from the
- * forcing provider (FLUME_Forcing.H, FLUME_Rain.H), then infiltration
- * (FLUME_Infiltration.H), then the storm-drain inlets (FLUME_Drains.H),
- * then Manning friction, implicit in the discharge
- * (FLUME_Friction.H).
+ * (FLUME_Source.H), each over the whole step, among them rain from the
+ * forcing provider (FLUME_Forcing.H, FLUME_Rain.H), infiltration
+ * (FLUME_Infiltration.H), the storm-drain inlets (FLUME_Drains.H) and
+ * Manning friction, implicit in the discharge (FLUME_Friction.H). They act
+ * in the order of make_sources(); at second order with
+ * flume.sources_in_stages = 1 (the default) the rain, the wind stress and
+ * friction act inside the stages instead (StageRole, FLUME_Source.H).
  *
  * After each step the flood maps take the new state (FLUME_FloodMaps.H),
  * and every flume.log_int steps, and at the last step, the water balance
@@ -146,7 +148,8 @@ public:
      * than needed). A domain with a discharge above 0 to come is not dry. A step that reaches
      * `target` (flume.stop_time in a stand-alone run, the end of the host's
      * step inside a host model), or falls short of it by round-off only (4
-     * machine epsilons of the target), is set to end on it. With no wave anywhere
+     * machine epsilons of the target, or 1e-6 of the step if larger), is set
+     * to end on it. With no wave anywhere
      * (a dry domain) `dry` is set: the step is the rain-limited one if rain
      * falls before the target (or ever, without one), and
      * otherwise goes straight to the target, or takes flume.max_dt; with

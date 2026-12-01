@@ -25,7 +25,8 @@ HostPressure::HostPressure (const amrex::BoxArray& ba, const amrex::Distribution
 void
 HostPressure::set_step (double t0, double t1, const std::string& host)
 {
-    AMREX_ALWAYS_ASSERT(t1 > t0);
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(t1 > t0,
+        "flume.surge.erf_pressure: the step of the host has no length (t1 <= t0)");
     // contains_nan() is collective, so every rank stops.
     if (m_pressure.contains_nan(0, 1)) {
         amrex::Abort("flume.surge.erf_pressure: the air pressure of " + host

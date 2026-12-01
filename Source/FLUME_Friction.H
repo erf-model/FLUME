@@ -26,9 +26,11 @@ namespace flume {
  *
  *   r = 2 / (1 + sqrt(1 + 4 dt g n^2 |q| / h^(7/3)))   in (0, 1] .
  *
- * So friction never reverses the flow and needs no limit on the step. The
- * update acts once over the whole step, after the fluxes and the bed slope
- * of all its stages (Docs/sphinx_doc/theory/SourceTerms.rst).
+ * So friction never reverses the flow and needs no limit on the step. At
+ * second order with flume.sources_in_stages = 1 (the default) the update
+ * acts in each stage; at first order, and with flume.sources_in_stages = 0,
+ * it acts once over the whole step, after the fluxes and the bed slope of
+ * all its stages (Docs/sphinx_doc/theory/SourceTerms.rst).
  *
  * The coefficient is a per-cell field (s/m^(1/3)), filled from
  * flume.friction.manning or from the map flume.friction.manning_file.

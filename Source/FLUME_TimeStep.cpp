@@ -66,6 +66,9 @@ double
 rain_limited_step (double rate, double r_max, double gravity, double dry_depth, double dxi,
                    double dyi, double cfl)
 {
+    // Called only where rain falls; with r_max = 0 the cubic has no root
+    // to start Newton above.
+    AMREX_ASSERT(r_max > 0.0 && cfl > 0.0 && dxi > 0.0 && dyi > 0.0);
     const double inv = dxi + dyi;
     const double a = std::sqrt(gravity * r_max) * inv;
     const double b = std::max(rate, std::sqrt(gravity * dry_depth) * inv);

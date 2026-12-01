@@ -108,9 +108,12 @@ the sign of the HLL mass flux, so this is the HLLC flux written without the
 speed of that wave.
 
 **Limitation.** The speed estimates are exact for two rarefactions. For a
-shock into much shallower water they are below the exact shock speed: 1.5
-times the celerity of the deep side for still water next to a very thin
-layer, where the exact front moves at about 1.7 times.
+shock into much shallower water they are below the exact shock speed. For
+still water next to a still layer the estimate is at most 1.5 times the
+celerity of the deep side. The exact front moves at 1.5 times for a layer
+of 1e-3 of the deep depth, 1.7 times for 1e-4 and 1.9 times for 1e-6. For
+a layer above about 1e-3 of the deep depth the estimate is above the exact
+speed.
 
 .. _sec:SecondOrder:
 
