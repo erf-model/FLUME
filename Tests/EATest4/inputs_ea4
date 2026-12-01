@@ -1,0 +1,44 @@
+# Environment Agency 2D benchmark Test 4 (Neelz and Pender 2013), a slow
+# wave over a flat floodplain, as set up for LISFLOOD-FP 8.0 by Shaw et al.
+# (2021) in ea4.par, ea4.bci, ea4.bdy and ea4.stage (Zenodo 4661888,
+# CC BY 4.0). See Tests/EATest4/README.md.
+#
+# 1000 x 2000 m flat dry bed at 0 m, Manning n = 0.05, 5 h. Water enters
+# through a 20 m breach in the middle of side xlo (y = 990 to 1010 m); the
+# rest of xlo is a wall, as in LISFLOOD-FP where a side not named in the
+# .bci file is closed. The other three sides are free outflow (LISFLOOD-FP
+# FREE). Cells of 5 m, the standard grid of the test; the tests set
+# flume.n_cell for 10 m.
+flume.n_cell        = 200 400
+flume.prob_hi       = 1000.0 2000.0
+flume.max_grid_size = 50
+flume.stop_time     = 18000.0
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.log_int       = 20
+flume.skip_dry_cells = 1
+
+flume.bed.elevation    = 0.0
+flume.friction.manning = 0.05
+
+flume.bc.segments    = breach east south north
+flume.bc.breach.side  = xlo
+flume.bc.breach.type  = discharge
+flume.bc.breach.range = 990.0 1010.0
+flume.bc.breach.file  = hydrograph_ea4.txt
+flume.bc.east.side    = xhi
+flume.bc.east.type    = outflow
+flume.bc.south.side   = ylo
+flume.bc.south.type   = outflow
+flume.bc.north.side   = yhi
+flume.bc.north.type   = outflow
+
+# The six points of ea4.stage (x, y in m).
+flume.gauges.names = p1 p2 p3 p4 p5 p6
+flume.gauges.p1.location = 50.0 1000.0
+flume.gauges.p2.location = 100.0 1000.0
+flume.gauges.p3.location = 200.0 1000.0
+flume.gauges.p4.location = 300.0 1000.0
+flume.gauges.p5.location = 400.0 1000.0
+flume.gauges.p6.location = 300.0 1300.0

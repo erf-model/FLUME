@@ -1216,6 +1216,33 @@ the volumes of the basins and the bridge columns of the balance.
      - A restart with a bridge on other faces, or without the bridges,
        stops.
 
+Environment Agency Test 4
+-------------------------
+
+Files in ``Tests/EATest4`` (:ref:`sec:EATest4Example`), checked by
+``compare_ea4.py`` against the LISFLOOD-FP 8.0 DG2 results at 5 m of Shaw et
+al. (2021), kept in ``Tests/EATest4/reference``. Each test fails for a run
+with n = 0.045 instead of 0.05 or with first order. Without MPI both run on
+1 rank. They are not registered in Debug builds, where they take about 9 and
+5 minutes.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``ea_test4_points_10m``
+     - 5 h at 10 m, 32 boxes on 4 ranks: at each of the six points, the RMS
+       depth difference below 3.5 mm, the peak depth within 3 mm, the
+       arrival (depth of 0.01 m, interpolated in time) within 100 s and the
+       RMS speed difference below 0.015 m/s. Fails for the same inflow
+       through a 10 m or a 40 m breach.
+   * - ``ea_test4_profile_5m``
+     - 1 h at 5 m, 32 boxes on 3 ranks: along the line through the breach,
+       the RMS depth difference below 7.5 mm, below 2 mm over x >= 50 m,
+       and the front within 5 m.
+
 Water balance, flood maps and gauges
 ------------------------------------
 

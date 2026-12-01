@@ -1,0 +1,9 @@
+# Inflow of Environment Agency Test 4 (Neelz and Pender 2013), as set up in
+# the LISFLOOD-FP 8.0 file ea4.bdy (Shaw et al. 2021, Zenodo 4661888):
+# 1 m2/s over the 20 m breach, so 20 m3/s, linear between the lines.
+# time (s)  discharge (m3/s)
+0       0
+300     0
+3600    20
+14400   20
+18000   0
