@@ -76,3 +76,7 @@ References
   and Q. D. Quan (2003). Runoff curve number method: examination of the
   initial abstraction ratio. *World Water & Environmental Resources Congress
   2003*, ASCE. https://doi.org/10.1061/40685(2003)308
+* T. Zhang, Y. Xiao, D. Liang, H. Tang, S. Yuan and B. Luan (2020). Rainfall
+  runoff and dissolved pollutant transport processes over idealized urban
+  catchments. *Frontiers in Earth Science* 8, 305. CC BY.
+  https://doi.org/10.3389/feart.2020.00305
