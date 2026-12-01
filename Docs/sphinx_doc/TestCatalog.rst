@@ -1314,6 +1314,41 @@ with n = 0.045 instead of 0.05 or with first order. Without MPI both run on
        the RMS depth difference below 7.5 mm, below 2 mm over x >= 50 m,
        and the front within 5 m.
 
+Rain on a laboratory board with cube buildings
+----------------------------------------------
+
+Files in ``Tests/UrbanRainLab`` (:ref:`sec:UrbanRainLabExample`), checked by
+``compare_urban_rain.py`` against the outlet runoff of Zhang et al. (2020)
+digitised from Fig. 2 of the paper, kept in
+``Tests/UrbanRainLab/measured_fig2.txt``. Each test runs one layout for
+500 s at 80 x 40 cells in 8 boxes on 3 ranks (1 without MPI) and checks the
+plateau, the mean outflow over 300 to 500 s, within 0.1 % of the rain
+rate times the board, the time to half the plateau within 10 s of the
+measured one, and the RMS difference of Q / plateau at the measured points
+below 0.10. They fail for n = 0.015 or 0.10 with buildings, n = 0.020 or 0.050
+without them, or rain of 70 instead of 79.56 mm/h. They do not tell the two
+layouts apart, nor the free outlet from an ``outflow`` one. They are not
+registered in Debug builds.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``urban_rain_blank``
+     - Run B-77.43, no buildings, n = 0.045; also the kinematic-wave
+       solution for the plane: t50 within 1 s, RMS of Q / Qe below 0.02.
+       Fails for n = 0.040 or 0.050, or first order.
+   * - ``urban_rain_inline``
+     - Run I-79.56, cubes in line, n = 0.050; the run must report 800
+       raised cells.
+   * - ``urban_rain_staggered``
+     - Run S-73.35, cubes staggered, n = 0.050; 800 raised cells.
+   * - ``urban_rain_masks``
+     - ``prepare_urban_rain.py --check``: the two masks are those the
+       script writes.
+
 Water balance, flood maps and gauges
 ------------------------------------
 
