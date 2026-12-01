@@ -487,9 +487,9 @@ closed forms (:doc:`Verification`), by ``check_stage.py``, by
        column, written every step, never falls.
    * - ``rating_curve_still_at_first_elevation``
      - Still water with its surface at the first elevation of the curve,
-       0.5 m, second order: the segment column stays exactly 0 on every
-       step. At other surfaces round-off motion lets about 1e-16 of the
-       stored volume out.
+       0.5 m, second order: the segment column stays within 4 machine
+       epsilons of the stored volume on every step (round-off motion lets
+       2.2e-16 of it out on builds without fused multiply-adds).
    * - ``rating_curve_shear_reference``, ``rating_curve_shear``;
        ``rating_curve_front_reference_order1``, ``_order2``,
        ``rating_curve_front_order1``, ``_order2``

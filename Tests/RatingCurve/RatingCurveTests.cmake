@@ -242,24 +242,23 @@ endforeach()
 
 # --- Still water at the first elevation of the curve --------------------------
 # The basin of inputs_pool with its surface at 0.5 m, the first elevation of
-# curve_pool.txt, which passes nothing there. rating_ghost keeps the depth of
-# water at rest as it is, so in this basin the law sees the level at 0.5 m to
-# the last bit and the segment is a wall: out_out stays exactly 0 on every
-# step (--tol-eps 0). The water moves at round-off only (below 1e-15 m/s on
-# the sloping bed), so the speed is not checked (--min-speed -1). Proven at
-# order 2: a rest depth taken from the square of half the invariant
-# (c_rest^2 / g, about one rounding off h) lets water out on 451 of 519
-# steps. Here at order 1 that depth rounds back to h and nothing leaves
-# either way, so the test runs at order 2 only. Exact closure holds for this
-# surface, not for every one: at 0.3 m or 0.7 m, or on a bed that falls
-# towards the segment, the round-off motion lifts a boundary level one
-# rounding above the first elevation, and about 1e-16 of the stored volume
-# leaves.
+# curve_pool.txt, which passes nothing there. The segment is a wall to
+# round-off: out_out stays within 4 machine epsilons of the stored volume on
+# every step (--tol-eps 4). The water moves at round-off only (below 1e-15
+# m/s on the sloping bed), so the speed is not checked (--min-speed -1).
+# Until the second-order bed sources in the stages (#70, 2b6857d) out_out
+# stayed exactly 0 here, and the test (--tol-eps 0) caught a rest depth taken
+# from the square of half the invariant (c_rest^2 / g) instead of the cell's
+# depth. Since #70 the round-off motion reaches the boundary cells of this
+# surface too: without fused multiply-adds (x86 builds, clang and gcc
+# Debug) a boundary level rises one rounding above 0.5 m after about 16 s,
+# and 2.2e-16 of the stored volume leaves; that change of rest depth lets
+# out 2.5e-16. This test no longer tells the two apart.
 flume_add_regtest(rating_curve_still_at_first_elevation NPROCS 2
     INPUTS ${rc_dir}/inputs_pool
     ARGS flume.bc.out.file=${rc_dir}/curve_pool.txt flume.init.surface_elevation=0.5
          flume.stop_time=60 flume.log_int=1
-    CHECK ${check_rc} pool --segment out --mode closed --tol-eps 0 --min-speed -1)
+    CHECK ${check_rc} pool --segment out --mode closed --tol-eps 4 --min-speed -1)
 
 # --- The velocity along the side ----------------------------------------------
 # Each pair of runs differs only in the velocity along y of its initial state,
