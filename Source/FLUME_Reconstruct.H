@@ -3,6 +3,7 @@
 
 #include "FLUME_State.H"
 
+#include <AMReX_Algorithm.H>
 #include <AMReX_Array4.H>
 #include <AMReX_Extension.H>
 #include <AMReX_GpuQualifiers.H>
@@ -11,6 +12,7 @@
 #include <AMReX_REAL.H>
 
 #include <cmath>
+#include <limits>
 
 namespace flume {
 
@@ -25,6 +27,23 @@ minmod (amrex::Real a, amrex::Real b) noexcept
     if (a > zero && b > zero) { return (a < b) ? a : b; }
     if (a < zero && b < zero) { return (a > b) ? a : b; }
     return zero;
+}
+
+/**
+ * The van Albada limiter: zero where `a` and `b` differ in sign (or one is
+ * zero), otherwise a b (a + b) / (a^2 + b^2), which lies between the smaller
+ * of the two and 1.21 times it. Unlike minmod it changes smoothly where |a|
+ * and |b| cross: the sub-grid channels use it (FLUME_Channels.cpp), whose
+ * steady transcritical flows minmod's switch there kept from settling.
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE amrex::Real
+van_albada (amrex::Real a, amrex::Real b) noexcept
+{
+    // The divisor is kept above 0 so that a vectorised loop, which computes
+    // both sides of the select, does not form 0 / 0 where a = b = 0.
+    const amrex::Real ab = a * b;
+    const amrex::Real den = amrex::max(a * a + b * b, std::numeric_limits<amrex::Real>::min());
+    return (ab > amrex::Real(0.0)) ? ab * (a + b) / den : amrex::Real(0.0);
 }
 
 //! What a cell presents on its low and on its high side along one direction.

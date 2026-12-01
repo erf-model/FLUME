@@ -1,0 +1,3 @@
+# Abort test (one_row): a single row
+# x (m), y (m), width (m), bed elevation (m)
+5 35 3 1

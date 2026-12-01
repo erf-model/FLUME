@@ -9,6 +9,7 @@ add_library(flume_lib STATIC
     FLUME_Advance.cpp
     FLUME_Boundary.cpp
     FLUME_Bridges.cpp
+    FLUME_Channels.cpp
     FLUME_Buildings.cpp
     FLUME_CellExchange.cpp
     FLUME_CellParameter.cpp

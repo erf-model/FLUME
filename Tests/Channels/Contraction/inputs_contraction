@@ -1,0 +1,22 @@
+# Steady flow through a one-cell contraction of a sub-grid channel
+# (Tests/Channels/Contraction/README.md). 1 m3/s enters a 9 m wide channel
+# that narrows to 0.5 m in cell 20 and leaves at a level outlet of 2.0 m.
+# Each test sets the order and the CFL number.
+flume.n_cell        = 40 3
+flume.prob_hi       = 400.0 30.0
+flume.max_grid_size = 16
+flume.plot_file     = contraction
+flume.plot_int      = 1000
+flume.stop_time     = 3000
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 5000
+flume.bed.file      = bed_contraction.asc
+flume.init.surface_elevation = 2.0
+
+flume.channels.names        = c
+flume.channels.c.file       = channel_contraction.txt
+flume.channels.c.manning    = 0.03
+flume.channels.c.inflow     = 1.0
+flume.channels.c.outlet     = level
+flume.channels.c.outlet_level = 2.0

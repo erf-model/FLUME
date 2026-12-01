@@ -1,0 +1,21 @@
+# Uniform flow in a sub-grid channel on a constant slope (normal.py)
+# (Tests/Channels/NormalDepth/README.md): 60 cells of 10 m along the channel,
+# 3 across, the channel along the middle row (or column). Each test sets the
+# grid, the bed and channel files of its case, the inflow, the level held at
+# the outlet and, over the bank, the floodplain friction and boundaries. The
+# run starts from the level surface of the outlet level (a start from dry
+# sends a bore down the channel that tops its bank) and reaches its steady
+# state.
+flume.n_cell        = 60 3
+flume.prob_hi       = 600.0 30.0
+flume.max_grid_size = 16
+flume.plot_file     = normal
+flume.plot_int      = 4000
+flume.stop_time     = 40000
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 5000
+
+flume.channels.names     = c
+flume.channels.c.manning = 0.03
+flume.channels.c.outlet  = level

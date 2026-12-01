@@ -242,9 +242,22 @@ Flood::build ()
                                               m_buildings.ok() ? &m_buildings : nullptr,
                                               m_weirs.get());
     }
+    if (!in.channels.empty()) {
+        // A channel reads the bed itself, not the bed with the pressure head.
+        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
+                        || m_surge->host_pressure() != nullptr)) {
+            amrex::Abort("flume.channels.names cannot be used with an air pressure that varies"
+                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
+                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
+                         " channels do not take the pressure head");
+        }
+        m_channels = std::make_unique<Channels>(in, m_geom, m_ba, m_dm, m_bed, m_state,
+                                                m_buildings.ok() ? &m_buildings : nullptr,
+                                                m_weirs.get(), m_bridges.get());
+    }
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
                              m_buildings.ok() ? &m_buildings : nullptr, m_surge.get(),
-                             m_weirs.get(), m_bridges.get());
+                             m_weirs.get(), m_bridges.get(), m_channels.get());
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
@@ -276,7 +289,7 @@ Flood::build ()
     }
     m_balance = std::make_unique<WaterBalance>(in, m_geom);
     if (in.flood_maps == 1) { m_maps = std::make_unique<FloodMaps>(in, m_ba, m_dm); }
-    m_gauges = std::make_unique<Gauges>(in, m_geom);
+    m_gauges = std::make_unique<Gauges>(in, m_geom, m_channels.get());
     if (!in.rain_replay_file.empty()) {
         m_replay = std::make_unique<RainReplay>(in.rain_replay_file, m_geom, m_ba, m_dm);
     }
@@ -314,6 +327,9 @@ Flood::check_state () const
 void
 Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double time_bc)
 {
+    // The water above the bank fills a channel that is not full, before the
+    // ghost cells are filled; then the channel fluxes of the stage.
+    if (m_channels) { m_channels->start_stage(m_state, m_time, time_end); }
     // The update leaves the ghost cells of the state out of date.
     m_boundary.fill_state(m_state);
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, time_bc); }
@@ -383,10 +399,14 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         m_bridges->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order,
                               wet_bed_slope);
     }
+    // The floodplain water crosses a face between two channel cells over
+    // the cell size less the channel width.
+    if (m_channels) { m_channels->scale_fluxes(m_flux); }
     limit_outflow(m_flux, m_outflow_factor, m_state, m_geom, dt, skip, boxes);
     m_balance->add_outflow(m_flux, dt_weight);
     if (m_weirs) { m_weirs->add_volume(m_flux, dt_weight); }
     if (m_bridges) { m_bridges->add_volume(m_flux, dt_weight); }
+    if (m_channels) { m_channels->limit(m_flux, dt, dt_weight); }
     if (m_in.order == 2) {
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
                                         m_in.dry_depth, wet_bed_slope, skip, boxes);
@@ -403,6 +423,7 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
                                   m_in.order, wet_bed_slope);
     }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip, boxes);
+    if (m_channels) { m_channels->finish_stage(m_state, dt); }
 }
 
 double
@@ -443,6 +464,14 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
     // on the state alone. They hold no water beside a dry cell, so they do
     // not make a dry domain wet.
     if (!m_rating->empty()) { rate = std::max(rate, m_rating->max_rate(m_state, m_bed)); }
+    // The channel cells, and the water entering a channel up to then, take
+    // part as the discharge segments do: water to come makes the domain wet.
+    if (m_channels) {
+        if (rate > amrex::Real(0.0)) {
+            dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate));
+        }
+        rate = std::max(rate, m_channels->max_rate(m_state, m_time, m_time + dt_max));
+    }
     dry = !(rate > amrex::Real(0.0));
     if (!dry) { dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate)); }
     // The largest rain rate over that span bounds the rain of the step, which
@@ -600,6 +629,7 @@ Flood::step_to (const std::optional<double>& target)
             // uses it, for the outflow of the balance.
             const double half = 0.5 * static_cast<double>(dt_real);
             amrex::MultiFab::Copy(m_state_old, m_state, 0, 0, State::ncomp, 0);
+            if (m_channels) { m_channels->save_old(); }
             advance_stage(dt_real, half, time_end, m_time);
             // With flume.sources_in_stages = 1, on the first stage, in the
             // order of the sources: what the rain and the wind stress add
@@ -631,6 +661,7 @@ Flood::step_to (const std::optional<double>& target)
             check_state();
             advance_stage(dt_real, half, time_end, time_end);
             average_with(m_state, m_state_old, m_in.dry_depth);
+            if (m_channels) { m_channels->average(m_state); }
             for (auto& s : m_sources) {
                 if (stages && s->stage_role() == StageRole::implicit_in_stages) {
                     s->apply(m_state, ctx, amrex::Real(0.5) * dt_real);
@@ -661,6 +692,9 @@ Flood::step_to (const std::optional<double>& target)
             s->apply(m_state, ctx, dt_real);
         }
     }
+    // The water the sources left above the bank of a channel that is not
+    // full fills it.
+    if (m_channels) { m_channels->exchange(m_state); }
 
     m_time = time_end;
     ++m_step;

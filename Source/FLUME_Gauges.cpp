@@ -1,4 +1,5 @@
 #include "FLUME_Gauges.H"
+#include "FLUME_Channels.H"
 #include "FLUME_Checkpoint.H"
 #include "FLUME_State.H"
 
@@ -52,12 +53,15 @@ gauge_cell (const amrex::Array<amrex::Real, 2>& x, const amrex::Geometry& geom)
     return iv;
 }
 
-Gauges::Gauges (const Inputs& in, const amrex::Geometry& geom) : m_dry_depth(in.dry_depth)
+Gauges::Gauges (const Inputs& in, const amrex::Geometry& geom, const Channels* channels)
+    : m_channels(channels), m_dry_depth(in.dry_depth)
 {
     for (const auto& g : in.gauges) {
         m_names.push_back(g.name);
         m_locations.push_back(g.location);
         m_cells.push_back(gauge_cell(g.location, geom));
+        m_channel_cell.push_back(channels ? channels->cell_index(m_cells.back()[0], m_cells.back()[1])
+                                          : -1);
         amrex::Print() << "FLUME: gauge " << g.name << " at (" << g.location[0] << ", "
                        << g.location[1] << ") m reads cell (" << m_cells.back()[0] << ", "
                        << m_cells.back()[1] << ")\n";
@@ -105,7 +109,8 @@ Gauges::open (int resume_step, bool keep_step)
         *f << "# FLUME gauge " << m_names[n] << " at x = " << std::setprecision(digits)
            << m_locations[n][0] << " m, y = " << m_locations[n][1] << " m, cell ("
            << m_cells[n][0] << ", " << m_cells[n][1] << ")\n"
-           << "# step time depth surface_elevation velocity_x velocity_y\n";
+           << "# step time depth surface_elevation velocity_x velocity_y"
+           << (m_channel_cell[n] >= 0 ? " channel_depth channel_surface_elevation" : "") << "\n";
         f->flush();
         m_files.push_back(std::move(f));
     }
@@ -153,7 +158,10 @@ Gauges::log (const amrex::MultiFab& state, const amrex::MultiFab& bed, int step,
         const amrex::Real v = wet ? vals[nv * g + 3] / h : amrex::Real(0.0);
         auto& f = *m_files[static_cast<std::size_t>(g)];
         f << step << " " << std::setprecision(17) << time << " " << std::setprecision(digits) << h
-          << " " << zb + h << " " << u << " " << v << "\n";
+          << " " << zb + h << " " << u << " " << v;
+        const int c = m_channel_cell[static_cast<std::size_t>(g)];
+        if (c >= 0) { f << " " << m_channels->cell_depth(c) << " " << m_channels->cell_surface(c); }
+        f << "\n";
         f.flush();
     }
 }

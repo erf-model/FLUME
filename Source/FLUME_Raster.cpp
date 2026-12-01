@@ -201,7 +201,13 @@ parse (const std::string& key, const std::string& path, const amrex::Geometry& g
     long long last[2] = {0, 0};
     for (int d = 0; d < 2; ++d) {
         const double r1 = r0[d] + static_cast<double>(rn[d]) * rd[d];
-        const double tol = 1.0e-6 * rd[d];
+        // The domain edges are amrex::Real: in single precision 2.96 is
+        // 2.9600000381, above a raster of 0.0123 m cells by more than 1e-6
+        // of a cell. The rounding of the coordinates is allowed too.
+        const double eps = static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
+        const double tol = 1.0e-6 * rd[d]
+                           + 4.0 * eps * std::max({std::abs(lo[d]), std::abs(hi[d]),
+                                                   std::abs(r0[d]), std::abs(r1)});
         if (!(lo[d] >= r0[d] - tol && hi[d] <= r1 + tol)) {
             fail(w + ": the raster covers " + all_digits(r0[d]) + " to " + all_digits(r1) + " in "
                  + dir[d] + ", which does not hold the domain, " + all_digits(lo[d]) + " to "

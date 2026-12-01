@@ -14,7 +14,9 @@ Between two lines a and b of the log the residual may change by at most
 
 with eps the machine epsilon of the state (from the header), eps_d that of
 double precision, n the number of steps between the two lines and V the
-stored volume. The first term lets each step keep the water it accounts for
+stored volume, with the water held outside the state (the '# held at step
+0:' header line: the water of each sub-grid channel at step 0 plus the rise
+its column logs). The first term lets each step keep the water it accounts for
 to F roundings of the water it holds and moves; the second is the rounding
 of the residual itself, which is formed from the cumulative totals in double
 precision, also in a single-precision build. A term left out of the balance fails as soon as
@@ -110,7 +112,20 @@ def recompute(path, eps, names, rows, factor):
     return None
 
 
-def scaled_changes(eps, names, rows):
+def read_held(path, names):
+    """[(column index, water at step 0)] from the '# held at step 0:' header
+    line, or [] when the log has none."""
+    for line in Path(path).read_text().splitlines():
+        if line.startswith("# held at step 0:"):
+            words = line.split()[5:]
+            if len(words) % 2 != 0:
+                raise ValueError(f"{path}: '# held at step 0:' needs name and volume pairs")
+            return [(names.index(words[k]), float(words[k + 1]))
+                    for k in range(0, len(words), 2)]
+    return []
+
+
+def scaled_changes(eps, names, rows, held_cols=()):
     """For each pair of lines: (line a, line b, |change of the residual|, scale),
     with the bound factor * eps * scale (module docstring): the totals term C
     enters the scale as C * eps_d / eps."""
@@ -119,7 +134,10 @@ def scaled_changes(eps, names, rows):
     others = [i for i in range(len(names)) if i not in (0, 1, i_v, i_r)]
     for a, b in zip(rows, rows[1:]):
         n = b[0] - a[0]
-        moved = max(abs(a[i_v]), abs(b[i_v])) + sum(abs(b[i] - a[i]) for i in others)
+        held_a = sum(v0 + a[i] for i, v0 in held_cols)
+        held_b = sum(v0 + b[i] for i, v0 in held_cols)
+        moved = (max(abs(a[i_v] + held_a), abs(b[i_v] + held_b))
+                 + sum(abs(b[i] - a[i]) for i in others))
         held = abs(rows[0][i_v]) + sum(max(abs(a[i]), abs(b[i])) for i in others)
         yield a, b, abs(b[i_r] - a[i_r]), n * moved + held * (EPS_D / eps)
 
@@ -128,7 +146,8 @@ def largest_ratio(path):
     """The largest change of the residual between two lines over eps * scale."""
     eps, names, rows = read_log(path)
     worst = 0.0
-    for _, _, change, scale in scaled_changes(eps, names, rows):
+    held = read_held(path, names)
+    for _, _, change, scale in scaled_changes(eps, names, rows, held):
         if change > 0.0:
             worst = max(worst, math.inf if scale == 0.0 else change / (eps * scale))
     return worst
@@ -144,7 +163,8 @@ def check(path, factor=DEFAULT_FACTOR):
     if err is not None:
         return False, err, math.inf
     worst = 0.0
-    for a, b, change, scale in scaled_changes(eps, names, rows):
+    held = read_held(path, names)
+    for a, b, change, scale in scaled_changes(eps, names, rows, held):
         if b[0] <= a[0]:
             return False, f"step {b[0]:.0f} follows step {a[0]:.0f}", math.inf
         bound = factor * eps * scale

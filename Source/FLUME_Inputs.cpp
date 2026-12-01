@@ -2165,6 +2165,156 @@ read_inputs (const amrex::Geometry* host_grid)
               " surface on each side of a dam is level");
     }
 
+    // channels.names and channels.<name>.*: a file of rows, a Manning
+    // coefficient, an optional inflow at the upstream end and the outlet.
+    if (pp.contains("channels.names")) {
+        std::vector<std::string> names;
+        pp.getarr("channels.names", names);
+        for (const auto& name : names) {
+            const bool ok_name = !name.empty()
+                && std::all_of(name.begin(), name.end(), [] (char c) {
+                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+                   });
+            if (!ok_name) {
+                amrex::Abort("flume.channels.names: a name may hold only letters, digits and _; "
+                             "it is \"" + name + "\"");
+            }
+            for (const auto& f : in.channels) {
+                if (f.name == name) { amrex::Abort("flume.channels.names lists " + name + " twice"); }
+            }
+            // channel_<name>_inflow, _outflow and _storage are the columns of
+            // channel <name>: a name ending in one of them would clash.
+            for (const std::string tail : {"_inflow", "_outflow", "_storage"}) {
+                if (name.size() >= tail.size()
+                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                    amrex::Abort("flume.channels.names: a name must not end in _inflow, _outflow"
+                                 " or _storage (the water-balance columns channel_<name>_inflow,"
+                                 " _outflow and _storage belong to channel <name>); it is \""
+                                 + name + "\"");
+                }
+            }
+            ChannelSpec c;
+            c.name = name;
+            const std::string key = "channels." + name + ".";
+            bool complete = true;
+            if (!query_file(pp, key + "file", c.file,
+                            "a file of rows x y width bed_elevation, m")) {
+                defer("flume.channels.names lists " + name + ", which needs flume." + key
+                      + "file: one row per cell, x y width bed_elevation in m, upstream first");
+                complete = false;
+            }
+            if (query_finite(pp, key + "manning", c.manning)) {
+                if (!(c.manning > amrex::Real(0.0)) || c.manning > amrex::Real(1.0)) {
+                    amrex::Abort("flume." + key + "manning must be above 0 and at most 1 s/m^(1/3);"
+                                 " it is " + all_digits(c.manning));
+                }
+            } else {
+                defer("flume.channels.names lists " + name + ", which needs flume." + key
+                      + "manning (the Manning coefficient of the channel, s/m^(1/3))");
+                complete = false;
+            }
+            double q = 0.0;
+            if (query_finite(pp, key + "inflow", q)) {
+                if (!(q >= 0.0) || q > 1e6) {
+                    amrex::Abort("flume." + key + "inflow must be from 0 to 1e6 m3/s; it is "
+                                 + all_digits(q));
+                }
+                c.inflow = q;
+            }
+            const bool has_file = query_file(pp, key + "inflow_file", c.inflow_file,
+                                             "a hydrograph file (a time in s and a discharge in"
+                                             " m3/s per line)");
+            if (c.inflow.has_value() && has_file) {
+                amrex::Abort("flume." + key + "inflow and flume." + key + "inflow_file cannot both"
+                             " be given: one discharge enters at the upstream end");
+            }
+            if (pp.contains(key + "interpolation")) {
+                require_count(pp, key + "interpolation", 1);
+                std::string v;
+                pp.get(key + "interpolation", v);
+                if (v == "step") {
+                    c.interpolation = RainInterpolation::step;
+                } else if (v == "linear") {
+                    c.interpolation = RainInterpolation::linear;
+                } else {
+                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
+                                 + v);
+                }
+                if (!has_file) {
+                    defer("flume." + key + "interpolation is read only with flume." + key
+                          + "inflow_file");
+                }
+            }
+            amrex::Real hb = amrex::Real(0.0);
+            if (query_finite(pp, key + "inflow_depth", hb)) {
+                if (!(hb > amrex::Real(0.0)) || hb > amrex::Real(1e3)) {
+                    amrex::Abort("flume." + key + "inflow_depth must be above 0 and at most"
+                                 " 1e3 m; it is " + all_digits(hb));
+                }
+                c.inflow_depth = hb;
+                if (!c.inflow.has_value() && !has_file) {
+                    defer("flume." + key + "inflow_depth is read only with flume." + key
+                          + "inflow or flume." + key + "inflow_file");
+                }
+            }
+            bool level = false;
+            if (pp.contains(key + "outlet")) {
+                require_count(pp, key + "outlet", 1);
+                std::string v;
+                pp.get(key + "outlet", v);
+                if (v == "free") {
+                    c.outlet = ChannelOutlet::free;
+                } else if (v == "level") {
+                    c.outlet = ChannelOutlet::level;
+                    level = true;
+                } else if (v == "wall") {
+                    c.outlet = ChannelOutlet::wall;
+                } else {
+                    amrex::Abort("flume." + key + "outlet must be free, level or wall; it is " + v);
+                }
+            } else {
+                defer("flume.channels.names lists " + name + ", which needs flume." + key
+                      + "outlet (free, level or wall: how the downstream end lets water out)");
+                complete = false;
+            }
+            const bool has_level = query_finite(pp, key + "outlet_level", c.outlet_level);
+            if (has_level && std::abs(c.outlet_level) > amrex::Real(1e5)) {
+                amrex::Abort("flume." + key + "outlet_level must be from -1e5 to 1e5 m; it is "
+                             + all_digits(c.outlet_level));
+            }
+            if (has_level && !level) {
+                defer("flume." + key + "outlet_level is read only with flume." + key
+                      + "outlet = level");
+            }
+            if (level && !has_level) {
+                defer("flume." + key + "outlet = level needs flume." + key
+                      + "outlet_level (the water level outside the downstream end, m)");
+                complete = false;
+            }
+            if (complete) { in.channels.push_back(c); }
+        }
+        // The initial state of a channel is the level surface of
+        // flume.init.surface_elevation, or dry.
+        if (!in.channels.empty()) {
+            const bool flat = !in.init_dam_position.has_value()
+                && in.init_wave_amplitude == amrex::Real(0.0)
+                && in.init_surface_slope[0] == amrex::Real(0.0)
+                && in.init_surface_slope[1] == amrex::Real(0.0)
+                && in.init_surface_curvature == amrex::Real(0.0);
+            if (!flat) {
+                amrex::Abort("flume.channels.names cannot be used with flume.init.dam_position,"
+                             " flume.init.wave_amplitude, flume.init.surface_slope or"
+                             " flume.init.surface_curvature: a channel starts from the level"
+                             " surface of flume.init.surface_elevation, or dry");
+            }
+            if (in.init_velocity[0] != amrex::Real(0.0) || in.init_velocity[1] != amrex::Real(0.0)) {
+                amrex::Abort("flume.channels.names cannot be used with a flume.init.velocity other"
+                             " than 0 0: a channel starts at rest, and a floodplain moving over it"
+                             " would not");
+            }
+        }
+    }
+
     // A key in the flume namespace that nothing above read is an error.
     if (amrex::ParmParse::hasUnusedInputs("flume")) {
         std::string msg = "Unknown key(s) in the flume namespace:";

@@ -1,0 +1,16 @@
+# SWASHES MacDonald pseudo-2D channels (Delestre et al. 2013, section 3.5;
+# Tests/Channels/Pseudo2D/README.md): a sub-grid channel along the middle of
+# three rows of 10 m cells, its banks 5 m above its bed, so that the water
+# stays in the channel. Each test sets the length (flume.n_cell,
+# flume.prob_hi), the bed and channel files of the case and stretch, the
+# Manning coefficient, the ends of the channel and the initial state.
+flume.n_cell        = 20 3
+flume.prob_hi       = 200.0 30.0
+flume.max_grid_size = 32
+flume.plot_file     = p2d
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 1000
+
+flume.channels.names         = c
+flume.channels.c.inflow      = 20.0

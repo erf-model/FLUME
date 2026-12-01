@@ -1,0 +1,34 @@
+# Neal, Schumann and Bates (2012) test 2, rebuilt (neal.py,
+# Tests/Channels/Neal/README.md): the sub-grid channel. 500 m cells, one row;
+# the channel, 100 m wide and 4.35 m deep, runs through all 20 cells. The
+# inflow enters the channel at x = 0; at x = 10 km the channel ends free and
+# the floodplain water leaves as uniform flow on the slope of the bed. Dry
+# start.
+flume.n_cell        = 20 1
+flume.prob_hi       = 10000.0 500.0
+flume.max_grid_size = 32
+flume.bed.file      = bed_subgrid.asc
+flume.plot_file     = sub
+flume.plot_int      = 100000
+flume.stop_time     = 120000
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 4
+flume.friction.manning = 0.035
+
+flume.bc.segments    = out
+flume.bc.out.side    = xhi
+flume.bc.out.type    = normal_depth
+flume.bc.out.slope   = 8e-4
+
+flume.channels.names                = c
+flume.channels.c.file               = channel_subgrid.txt
+flume.channels.c.manning            = 0.035
+flume.channels.c.inflow_file        = inflow_test.txt
+flume.channels.c.interpolation      = linear
+flume.channels.c.outlet             = free
+
+flume.gauges.names         = cp1 cp2 cp3
+flume.gauges.cp1.location  = 250 250
+flume.gauges.cp2.location  = 4750 250
+flume.gauges.cp3.location  = 9750 250

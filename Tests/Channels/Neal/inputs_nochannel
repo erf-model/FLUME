@@ -1,0 +1,29 @@
+# Neal et al. (2012) test 2 rebuilt (README.md): the 500 m grid of
+# inputs_subgrid without the channel. The bed is that of the floodplain;
+# the inflow enters through a discharge segment over the whole upstream
+# face. The levels of this run miss those of the fine grid by metres
+# (check_neal.py nochannel).
+flume.n_cell        = 20 1
+flume.prob_hi       = 10000.0 500.0
+flume.max_grid_size = 8
+flume.bed.file      = bed_subgrid.asc
+flume.plot_file     = nochannel
+flume.plot_int      = 100000
+flume.stop_time     = 120000
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 4
+flume.friction.manning = 0.035
+
+flume.bc.segments    = in out
+flume.bc.in.side     = xlo
+flume.bc.in.type     = discharge
+flume.bc.in.file     = inflow_test.txt
+flume.bc.out.side    = xhi
+flume.bc.out.type    = normal_depth
+flume.bc.out.slope   = 8e-4
+
+flume.gauges.names         = cp1 cp2 cp3
+flume.gauges.cp1.location  = 250 250
+flume.gauges.cp2.location  = 4750 250
+flume.gauges.cp3.location  = 9750 250

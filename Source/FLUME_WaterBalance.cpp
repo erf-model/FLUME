@@ -113,10 +113,13 @@ WaterBalance::set_columns (const std::vector<std::unique_ptr<Source>>& sources)
 {
     m_source_names.clear();
     m_source_removes.clear();
+    m_source_held.clear();
     for (const auto& s : sources) {
         if (s->balance_name().empty()) { continue; }
         m_source_names.push_back(s->balance_name());
         m_source_removes.push_back(s->balance_removes());
+        m_source_held.push_back(s->balance_holds() ? s->balance_held_at_start()
+                                                   : std::numeric_limits<double>::quiet_NaN());
     }
 }
 
@@ -157,6 +160,18 @@ WaterBalance::open_file (int resume_step, bool keep_step)
         m_file << "\n# in:";
         for (const auto& s : m_segments) {
             if (s.inflow) { m_file << " " << s.column(); }
+        }
+    }
+    // Written only with water held outside the state (sub-grid channels),
+    // so that the header of a run without it is as before.
+    bool holds = false;
+    for (const double v : m_source_held) { holds = holds || !std::isnan(v); }
+    if (holds) {
+        m_file << "\n# held at step 0:";
+        for (std::size_t n = 0; n < m_source_names.size(); ++n) {
+            if (!std::isnan(m_source_held[n])) {
+                m_file << " " << m_source_names[n] << " " << m_source_held[n];
+            }
         }
     }
     m_file << "\n# step time stored";

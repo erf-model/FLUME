@@ -1,0 +1,17 @@
+# Still water over a sub-grid channel that turns twice, on a floodplain that
+# rises with x and y (Tests/Channels/StillWater/README.md). Walls on every
+# side and at the outlet, no inflow: the level surface of
+# flume.init.surface_elevation, which each test sets, must stay still.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = still
+flume.plot_int      = 200
+flume.max_step      = 200
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 200
+
+flume.channels.names     = c
+flume.channels.c.manning = 0.03
+flume.channels.c.outlet  = wall

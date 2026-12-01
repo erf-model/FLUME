@@ -170,6 +170,9 @@ private:
     std::vector<double> m_out_carry;  //!< rounding carried in the sums m_out
     std::vector<std::string> m_source_names;
     std::vector<bool> m_source_removes;
+    //! For each column of a source: the water it held outside the state at
+    //! step 0 (Source::balance_holds), or NaN for a column that holds none.
+    std::vector<double> m_source_held;
     double m_v0 = 0.0;
     double m_residual = 0.0;
     std::vector<double> m_last;  //!< totals of the last line logged

@@ -114,15 +114,21 @@ parse_table (const std::string& key, const std::string& path, const std::string&
     return {};
 }
 
-//! As parse_table, for the lines of read_time_columns.
+//! As parse_table, for the lines of read_time_columns (`has_time`) or of
+//! read_columns (no time column; `time` is left empty).
 std::string
 parse_columns (const std::string& key, const std::string& path,
                const std::vector<TableColumn>& columns, std::vector<double>& time,
-               std::vector<std::vector<double>>& value)
+               std::vector<std::vector<double>>& value, bool has_time)
 {
     const std::string w = key + " (" + path + ")";
-    std::string layout = "a time in s";
-    for (const auto& c : columns) { layout += ", the " + c.quantity + " in " + c.unit; }
+    std::string layout = has_time ? "a time in s" : "";
+    for (const auto& c : columns) {
+        if (!layout.empty()) { layout += ", "; }
+        layout += "the " + c.quantity + " in " + c.unit;
+    }
+    const std::size_t n_tok = columns.size() + (has_time ? 1 : 0);
+    const std::size_t first = has_time ? 1 : 0;
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
         std::string msg = w + ": the file cannot be opened";
@@ -147,24 +153,24 @@ parse_columns (const std::string& key, const std::string& path,
         std::string t;
         while (in >> t) { tok.push_back(t); }
         if (tok.empty()) { continue; }
-        if (tok.size() != columns.size() + 1) {
-            return where + ": a line holds " + std::to_string(columns.size() + 1) + " numbers, "
+        if (tok.size() != n_tok) {
+            return where + ": a line holds " + std::to_string(n_tok) + " numbers, "
                    + layout + "; it holds " + std::to_string(tok.size()) + " item(s)";
         }
         double tv = 0.0;
-        if (!to_double(tok[0], tv)) {
+        if (has_time && !to_double(tok[0], tv)) {
             return where + ": the time must be a finite number; it is " + shown(tok[0]);
         }
-        if (!time.empty() && !(tv > time.back())) {
+        if (has_time && !time.empty() && !(tv > time.back())) {
             return where + ": the time must be above the time of the entry before ("
                    + all_digits(time.back()) + " s); it is " + all_digits(tv);
         }
         std::vector<double> row(columns.size(), 0.0);
         for (std::size_t q = 0; q < columns.size(); ++q) {
             const auto& c = columns[q];
-            if (!to_double(tok[q + 1], row[q])) {
+            if (!to_double(tok[q + first], row[q])) {
                 return where + ": the " + c.quantity + " must be a finite number; it is "
-                       + shown(tok[q + 1]);
+                       + shown(tok[q + first]);
             }
             if (!(std::abs(row[q]) <= c.limit)) {
                 return where + ": the " + c.quantity + " must be >= -" + all_digits(c.limit)
@@ -172,11 +178,11 @@ parse_columns (const std::string& key, const std::string& path,
                        + all_digits(row[q]);
             }
         }
-        time.push_back(tv);
+        if (has_time) { time.push_back(tv); }
         for (std::size_t q = 0; q < columns.size(); ++q) { value[q].push_back(row[q]); }
     }
     if (f.bad()) { return w + ": the file cannot be read"; }
-    if (time.empty()) {
+    if (value.empty() || value[0].empty()) {
         return w + ": the file holds no entry: it needs at least one line with " + layout;
     }
     return {};
@@ -284,17 +290,20 @@ read_table (const std::string& key, const std::string& path, const std::string& 
     amrex::ParallelDescriptor::Bcast(value.data(), static_cast<std::size_t>(n), io);
 }
 
+namespace {
+
+//! read_time_columns and read_columns: parse on the I/O rank, then send.
 void
-read_time_columns (const std::string& key, const std::string& path,
+read_columns_impl (const std::string& key, const std::string& path,
                    const std::vector<TableColumn>& columns, std::vector<double>& time,
-                   std::vector<std::vector<double>>& value)
+                   std::vector<std::vector<double>>& value, bool has_time)
 {
     const int io = amrex::ParallelDescriptor::IOProcessorNumber();
     time.clear();
     value.assign(columns.size(), std::vector<double>{});
     std::string error;
     if (amrex::ParallelDescriptor::IOProcessor()) {
-        error = parse_columns(key, path, columns, time, value);
+        error = parse_columns(key, path, columns, time, value, has_time);
     }
     // The message (empty when the file is good), then the table.
     long long len = static_cast<long long>(error.size());
@@ -304,14 +313,34 @@ read_time_columns (const std::string& key, const std::string& path,
         amrex::ParallelDescriptor::Bcast(error.data(), static_cast<std::size_t>(len), io);
         amrex::Abort(error);
     }
-    long long n = static_cast<long long>(time.size());
+    long long n = value.empty() ? 0 : static_cast<long long>(value[0].size());
     amrex::ParallelDescriptor::Bcast(&n, 1, io);
-    time.resize(static_cast<std::size_t>(n));
-    amrex::ParallelDescriptor::Bcast(time.data(), static_cast<std::size_t>(n), io);
+    if (has_time) {
+        time.resize(static_cast<std::size_t>(n));
+        amrex::ParallelDescriptor::Bcast(time.data(), static_cast<std::size_t>(n), io);
+    }
     for (auto& v : value) {
         v.resize(static_cast<std::size_t>(n));
         amrex::ParallelDescriptor::Bcast(v.data(), static_cast<std::size_t>(n), io);
     }
+}
+
+} // namespace
+
+void
+read_time_columns (const std::string& key, const std::string& path,
+                   const std::vector<TableColumn>& columns, std::vector<double>& time,
+                   std::vector<std::vector<double>>& value)
+{
+    read_columns_impl(key, path, columns, time, value, true);
+}
+
+void
+read_columns (const std::string& key, const std::string& path,
+              const std::vector<TableColumn>& columns, std::vector<std::vector<double>>& value)
+{
+    std::vector<double> time;
+    read_columns_impl(key, path, columns, time, value, false);
 }
 
 } // namespace flume

@@ -17,6 +17,7 @@
 #include "FLUME_Surge.H"
 #include "FLUME_WaterBalance.H"
 #include "FLUME_Bridges.H"
+#include "FLUME_Channels.H"
 #include "FLUME_Weirs.H"
 
 #include <AMReX_Array.H>
@@ -252,6 +253,9 @@ private:
     //! The bridges (flume.bridges.*), or null; declared before m_sources,
     //! which hold references to it
     std::unique_ptr<Bridges> m_bridges;
+    //! The sub-grid channels (flume.channels.*), or null; declared before
+    //! m_sources, which hold references to it
+    std::unique_ptr<Channels> m_channels;
     //! The bed plus the height of water the air pressure equals
     //! (add_pressure_head, SurgeField::fill_head for pressure grids, or
     //! HostPressure::fill_head for the host's pressure),
