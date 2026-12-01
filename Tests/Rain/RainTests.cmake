@@ -109,13 +109,18 @@ flume_add_regtest(rain_basin_volume NPROCS 2
 # kinematic-wave solution (Docs/sphinx_doc/Verification.rst), to 900 s, past
 # equilibrium at 349 s. First order, every 400 steps: depth L1 error at most
 # 5.5 %, outlet discharge within 5.7 % of i L; at equilibrium the outlet
-# passes i L to round-off. Bounds 6 % and 6.5 %. Second order at cfl 0.125,
-# every 1600 steps: 0.22 % and 1.3 %, bounds 0.5 % and 1.6 % (the outlet
-# value is a cell average, not the flux through the side, so no equilibrium
-# check). At cfl 0.5 the second-order error is mostly the error of friction
-# split from the stages, which halves with the step; at 0.125 a rain rate
-# off by 1 % or a Manning coefficient off by 2 % gives a depth L1 error
-# above 1 %. The first-order error halves with the cell size.
+# passes i L to round-off. Bounds 6 % and 6.5 %. Second order, every 400
+# steps: 0.52 % and 0.61 %, bounds 0.6 % and 0.7 % (the outlet value is a
+# cell average, not the flux through the side, so no equilibrium check). The
+# second-order depth error is 0.52 % on 500, 1000 and 2000 cells and at cfl
+# 0.5, 0.25 and 0.125: it is the difference between the shallow-water
+# equations and the kinematic wave, not an error of the scheme. Friction and
+# rain act inside the stages (flume.sources_in_stages = 1); split from the
+# stages (= 0) the error at cfl 0.125 was 0.20 %, a friction error that
+# halves with the step offsetting part of that difference. A rain rate off by
+# 1 % or a Manning coefficient off by 2 %, either way, gives a depth L1 error
+# of 0.69 % to 1.7 % or an outlet error of 1.0 % to 2.3 %. The first-order
+# error halves with the cell size.
 if(FLUME_PRECISION STREQUAL "SINGLE")
     set(rain_eq_rtol 1e-4)
 else()
@@ -128,13 +133,17 @@ flume_add_regtest(rain_plane_kinematic_wave NPROCS 2
           --equilibrium-rtol ${rain_eq_rtol})
 flume_add_regtest(rain_plane_kinematic_wave_order2 NPROCS 2
     INPUTS ${rain_dir}/inputs_plane
-    ARGS flume.order=2 flume.cfl=0.125 flume.plot_int=1600
-    CHECK ${check_rain} plane ${rain_kw} --depth-l1-max 0.005 --q-out-max 0.016)
-# 32485 steps on 2000 cells: 107 to 116 s in the Debug job of the CI when it
-# passes, against the 120 s that flume_add_regtest allows. It gets 300 s.
-if(TEST rain_plane_kinematic_wave_order2)
-    set_tests_properties(rain_plane_kinematic_wave_order2 PROPERTIES TIMEOUT 300)
-endif()
+    ARGS flume.order=2
+    CHECK ${check_rain} plane ${rain_kw} --depth-l1-max 0.006 --q-out-max 0.007)
+# The same with friction and rain split from the stages, as before
+# flume.sources_in_stages: largest depth L1 error 1.19 % and outlet error
+# 3.04 % at cfl 0.5 (bounds 1.3 % and 3.2 %), and the depth error at least
+# 1.0 %, which the default (0.52 %) does not reach.
+flume_add_regtest(rain_plane_kinematic_wave_order2_split NPROCS 2
+    INPUTS ${rain_dir}/inputs_plane
+    ARGS flume.order=2 flume.sources_in_stages=0
+    CHECK ${check_rain} plane ${rain_kw} --depth-l1-max 0.013 --q-out-max 0.032
+          --depth-l1-min 0.010)
 
 # Rain inputs. ${ok} is the 8 x 8 deck of the input checks above.
 set(rain_bad ${rain_dir}/bad)

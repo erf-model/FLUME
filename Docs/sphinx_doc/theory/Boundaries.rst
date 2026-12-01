@@ -21,13 +21,14 @@ covers are walls.
        normal discharge with its sign changed. The mass flux through a wall
        is exactly zero.
    * - ``outflow``
-     - Take the boundary cell next to them, the bed included (zero
-       gradient), where the discharge of that cell is zero or points out of
-       the domain; mirror the cells inside, as a wall, where it points in.
+     - Take the boundary cell next to them (zero gradient) where the
+       discharge of that cell is zero or points out of the domain; mirror
+       the cells inside, as a wall, where it points in. The surface is then
+       kept over the continued bed (:ref:`sec:GhostBed`).
        Water leaves and does not enter (:ref:`sec:Outflow`).
    * - ``zero_gradient``
-     - Take the boundary cell next to them, the bed included, whatever the
-       direction of the flow. Water leaves or enters, and nothing bounds
+     - Take the boundary cell next to them, whatever the direction of the
+       flow. Water leaves or enters, and nothing bounds
        what enters (:ref:`sec:ZeroGradient`).
    * - ``discharge``
      - Take the boundary cell next to them (zero gradient), as for
@@ -35,18 +36,92 @@ covers are walls.
        by those of the inflow hydrograph (:ref:`sec:Inflow`).
    * - ``stage``
      - Take the prescribed water level and a velocity that follows from the
-       boundary cell, with the bed of the boundary cell. Water leaves or
+       boundary cell. Water leaves or
        enters (:ref:`sec:Stage`).
    * - ``normal_depth``
      - Take the depth at which the flow of the boundary cell leaves as
-       uniform flow on a given slope, with the bed of the boundary cell.
-       Water leaves and does not enter (:ref:`sec:RatingCurve`).
+       uniform flow on a given slope. Water leaves and does not enter (:ref:`sec:RatingCurve`).
    * - ``rating_curve``
      - Take the depth at which the segment passes the discharge of a curve
-       of surface elevation against discharge, with the bed of the boundary
-       cell. Water leaves and does not enter (:ref:`sec:RatingCurve`).
+       of surface elevation against discharge. Water leaves and does not enter (:ref:`sec:RatingCurve`).
    * - periodic
      - Take the cell they cover.
+
+.. _sec:GhostBed:
+
+The bed outside the sides
+-------------------------
+
+Outside every segment but a wall or a ``zero_gradient`` segment the bed
+continues the slope next to the side (``flume.bc.extrapolate_bed = 1``, the default). With :math:`z_b` the
+bed of the boundary cell and :math:`z_1`, :math:`z_2` those of the next two
+cells inward, ghost layer :math:`m` takes
+
+.. math::
+
+   z_m = z_b + m\, s , \qquad
+   s = \operatorname{minmod}(z_b - z_1,\; z_1 - z_2) .
+
+A plane goes on as a plane; a step or a spike of the bed at the side gives
+:math:`s = 0`, the copy. A wall mirrors the bed. A domain fewer than three
+cells long across the side keeps the copy.
+
+The state outside then follows the type, where the ghost cell and the
+boundary cell both hold water:
+
+* ``zero_gradient`` and ``discharge``: the copy of the boundary cell, depth
+  and discharge. A ``discharge`` segment, whose fluxes are prescribed, has
+  the continued bed; a ``zero_gradient`` segment keeps the copy of the bed
+  too, whatever ``flume.bc.extrapolate_bed``. Over a continued bed a copy
+  of water that runs into the domain feeds itself: the plane below, open
+  on four sides, would take in 124 m\ :sup:`3`/s, 220 times its rain,
+  against 0.13 m\ :sup:`3`/s over the copied bed.
+* ``stage``, ``normal_depth`` and ``rating_curve``: the level that the
+  segment gives, over the continued bed,
+  :math:`h_m = \max(h + z_b - z_m, 0)`. Where the bed falls outward
+  (:math:`h_m \ge h`) the ghost cell keeps the discharge of the segment;
+  where it rises outward it keeps the velocity, so a thin ghost layer
+  carries no more than the side does; a dry one carries nothing. Kept
+  discharge over a thin layer would draw water in and push it out in turn
+  without end (``stage_rising_bed_order1``, ``_order2``). Where the
+  flow climbs a bed toward a level below its critical depth, the continued
+  bed acts as a sill: 0.02 m\ :sup:`2`/s up a slope of 0.05 to a level
+  of 1.027 m holds the surface of the boundary cell at 1.067 m on 20 cells
+  (1.031 m with the copied bed) and 1.043 m on 80 cells (1.035 m); the gap
+  closes as the cells shrink.
+* ``outflow``, where the water would enter (the mirror): the surface of the
+  cell mirrored, with its velocity.
+* ``outflow``, where the water leaves or is still: the surface goes on with
+  the minmod slope of the surface, bounded by the slope of the bed and never
+  rising outward,
+
+  .. math::
+
+     h_m = \max\!\left(h_b + m \left(\min(\operatorname{minmod}(s_\eta, s), 0) - s\right),\, 0\right),
+     \quad
+     s_\eta = \operatorname{minmod}(\eta_b - \eta_1,\; \eta_1 - \eta_2) ,
+
+  with :math:`\eta = z + h`, :math:`s_\eta = 0` next to a dry cell, and the
+  velocity of the boundary cell.
+* Every type, where the water of the boundary cell leaves faster than a
+  wave (:math:`q_n^2 \ge g h^3`): the ghost cells stay as the segment filled
+  them, since no wave comes back in.
+
+**Why.** With the bed of the boundary cell outside, the first and last
+faces of a sloping channel see a level bed, and the hydrostatic
+reconstruction gives them no bed-slope term. The cells next to the sides
+then feel half the slope. With the continued bed every face sees the slope.
+On the outflow side the surface rule keeps three states: still water stays
+still (:math:`s_\eta = 0`, the ghost surface is level), uniform flow down a
+plane stays uniform (:math:`s_\eta = s`, the ghost cell is the copy), and
+on a level bed the ghost cell is the copy, as before.
+
+**What it costs.** The outflow rule reads two cells inside the side, so the
+depth and the bed are copied into a field with two more ghost layers once
+per fill where an ``outflow`` segment exists. Water that leaves faster than
+a wave is left as filled. With ``flume.bc.extrapolate_bed = 0`` every ghost
+cell takes the bed of the boundary cell (or of the cell mirrored), and the
+state is as the segment filled it, as before this option.
 
 .. _sec:Outflow:
 
@@ -68,7 +143,9 @@ cell takes
    (h_m, \; -q_{n,m}, \; q_{t,m}) & q_{n,1} > 0 \quad \text{(wall)}
    \end{cases}
 
-and the bed of the boundary cell in both cases.
+with the bed of the boundary cell (``flume.bc.extrapolate_bed = 0``). Over
+the continued bed of the default the depth then keeps the surface
+(:ref:`sec:GhostBed`).
 
 **Why.** With the copy the two states of the boundary face are equal, so
 the face passes the discharge of the boundary cell, which points out of the
@@ -103,15 +180,18 @@ approximation, with these limitations:
   10\ :sup:`-9` m\ :sup:`3` in 8 h). Water that should stay ponded against a side needs a wall
   there.
 
-* On a sloping bed, subcritical flow toward an outflow side backs up. The
-  ghost cells copy the bed, so the boundary face passes the discharge of the
-  cell, while the faces inside carry the bed-slope term of the hydrostatic
-  reconstruction as well. In a channel of slope 0.02 with
+* On a sloping bed with ``flume.bc.extrapolate_bed = 0``, subcritical flow
+  toward an outflow side backs up: the ghost cells copy the bed, so the
+  boundary face passes the discharge of the cell, while the faces inside
+  carry the bed-slope term as well. In a channel of slope 0.02 with
   :math:`n` = 0.1 s/m\ :sup:`1/3`, fed with 1 m\ :sup:`2`/s (normal depth
-  0.812 m, Froude number 0.44) in cells of 0.5 m, the depth at the outflow
-  end at 1500 s is 1.28 m at first order and 1.83 m at second, and the
-  backwater reaches 55 m and 86 m up the channel. In a steep (supercritical)
-  channel only the last few cells are bent.
+  0.8123 m, Froude number 0.44) in cells of 1 m, the depth at the outflow
+  end at 1500 s is 1.28 m at first order and 1.88 m at second, and the
+  backwater reaches 55 m and 91 m up the channel. Over the continued bed of
+  the default the flow stays uniform up to the side: every cell holds the
+  normal depth to 1e-12 at second order, and 0.6 % below it at first order
+  (the first-order offset of uniform flow, :ref:`sec:Friction`). The tests
+  ``outflow_backwater_*`` pin both.
 
 .. _sec:ZeroGradient:
 
@@ -244,9 +324,15 @@ so the face depth is too high: by 0.7 % at a Froude number of 0.3 and 10 %
 at 1.6 for 1 m of water, about as much as at a wall. The critical depth for supercritical
 inflow is a choice: a hydrograph does not fix the depth at which water
 enters a steep channel, and the flow a short distance inside is set by the
-slope and the friction. Because of the limitation of the outflow side
-above, a subcritical channel on a slope is tested here only with a
-supercritical (steep) slope.
+slope and the friction. The ghost cells continue the slope of the bed
+(:ref:`sec:GhostBed`) and keep the copy of the boundary cell, so on a
+sloping bed the face of the segment carries the bed-slope term. In the
+subcritical MacDonald channel of SWASHES (1000 m falling about 7 m,
+:doc:`../Verification`) the depth of the first cell is 9.5e-4, 3.9e-4 and
+1.4e-4 too high at second order on 200, 400 and 800 cells, and that of the
+second cell 7.9e-4, 3.6e-4 and 1.5e-4 too low. Over the bed of the boundary
+cell (``flume.bc.extrapolate_bed = 0``), with friction after the stages,
+the first cell was 11 %, 8.4 % and 6.3 % too high.
 
 
 .. _sec:Stage:
@@ -327,9 +413,11 @@ the two states of the face are equal, on the same bed, and a lake at rest
 stays at rest. For the states above, the two-rarefaction estimate that the
 solver uses for the depth between its two waves,
 :math:`\left( \tfrac{1}{2}(c + c_g) + \tfrac{1}{4}(u_n - u_g) \right)^2 / g`,
-is :math:`h_g`: the face holds the prescribed depth. Because the ghost
-cells take the bed of the boundary cell, the hydrostatic reconstruction
-changes nothing at the face. Both statements are exact at first order; at
+is :math:`h_g`: the face holds the prescribed depth. The ghost cells then
+keep the level over the continued bed (:ref:`sec:GhostBed`); on a level
+bed, or with ``flume.bc.extrapolate_bed = 0``, they share the bed of the
+boundary cell and the hydrostatic reconstruction changes nothing at the
+face. Both statements are exact at first order; at
 second order the face takes the reconstructed state of the cell, while the
 state outside is built from its mean. Where the velocity is held at
 :math:`-c_g` the depth between the waves is not :math:`h_g`.
@@ -389,9 +477,16 @@ enters and is below 0 when more has entered than left.
   supercritical, and a level alone does not set it; a ``discharge`` segment
   gives such an inflow. These numbers are from runs of the review, not from
   a test.
-* The ghost cells take the bed of the boundary cell, as for an ``outflow``
-  segment. Steady flow down a sloping bed toward a stage segment has not
-  been compared with a backwater curve.
+* Steady flow down a sloping bed toward a stage segment is compared with
+  the SWASHES solutions (:doc:`../Verification`). Where the level sets the
+  flow (a short channel with a jump) the last cell is within 6e-6 of the
+  exact depth. In the long MacDonald channel, which ends at its normal
+  depth, the depth of the last cell is 8.8e-4, 9.0e-4 and 8.3e-4 off at
+  second order on 200, 400 and 800 cells, and does not fall with the cell;
+  its discharge is 1.8 %, 0.74 % and 0.27 % off. Under rain the last cell
+  is 1.7e-3 off on 200 cells. Over the bed of the boundary cell, with
+  friction after the stages, the last two cells were 7.7 % and 3.4 % too
+  high on 200 cells.
 
 .. _sec:RatingCurve:
 
@@ -541,15 +636,19 @@ last two lines.
 
 * No water enters. Where the level outside can rise above the level
   inside, a ``stage`` segment gives the backflow.
-* The law holds its depth on the bed of the boundary cell, whose centre is
-  half a cell up the slope from the face. On a sloping bed the level at
-  the side is therefore :math:`S \Delta n / 2` too high, and a steady
-  profile converges to that of the law at first order in the cell size, at
-  both orders of the scheme. In uniform flow on a slope of 0.001 at a
-  depth of 0.97 m the largest departure of the depth, in the boundary
-  cell, was 1.0e-3, 5.1e-4, 2.6e-4 and 1.3e-4 of the depth at first order
-  and 1.6e-3, 8.1e-4, 4.1e-4 and 2.0e-4 at second for cells of 2 m, 1 m,
-  0.5 m and 0.25 m. The offset is that of the side: the same channel with
+* The law sets the depth from the state of the boundary cell, whose
+  centre is half a cell up the slope from the face, and the ghost cells
+  keep that level (:ref:`sec:GhostBed`). On a sloping bed the level at the side
+  is therefore :math:`S \Delta n / 2` too high, and a steady profile
+  converges to that of the law at first order in the cell size, at both
+  orders of the scheme. In uniform flow on a slope of 0.001 at a depth of
+  0.97 m the largest departure of the depth is 1.8e-3, 8.9e-4, 4.4e-4 and
+  2.2e-4 of the depth at first order and 1.5e-3, 7.7e-4, 3.9e-4 and 1.9e-4
+  at second for cells of 2 m, 1 m, 0.5 m and 0.25 m. Over the bed of the
+  boundary cell (``flume.bc.extrapolate_bed = 0``) it was 1.0e-3, 5.1e-4,
+  2.6e-4 and 1.3e-4 at first order and 1.6e-3, 8.1e-4, 4.1e-4 and 2.0e-4 at
+  second. At first order the continued bed adds the first-order error of
+  the bed-slope term at the last face. The offset is that of the side: the same channel with
   periodic ends holds Manning's depth to 1e-15.
 * At second order the face takes the reconstructed state of the cell while
   the law is solved from its mean. In a transient the discharge passed
@@ -576,8 +675,10 @@ last two lines.
   one segment with its own curve for each bed level, avoids it.
 * In fast (supercritical) flow the law does not act, and the cell beside
   the side behaves as beside any other outflow type: at second order on a
-  slope of 0.02 the last cell was 3.3 % deeper than the cells up the
-  channel, as beside a ``stage`` segment (3.1 % beside an ``outflow`` or a
+  slope of 0.02 the depth departs by up to 2.3 % from that of the cells up
+  the channel. Over the bed of the boundary cell
+  (``flume.bc.extrapolate_bed = 0``) the last cell was 3.3 % deeper, as
+  beside a ``stage`` segment (3.1 % beside an ``outflow`` or a
   ``zero_gradient`` segment). At first order every cell up to the side
   had one depth, 0.77 % above that of Manning's law, with each of the
   four types.

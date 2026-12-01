@@ -141,6 +141,11 @@ public:
 
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
 
+    //! At second order the stress of the step is added to the first stage,
+    //! as the rain (Flood::step_to): it does not depend on the state, and a
+    //! balance with friction is then kept by both stages.
+    [[nodiscard]] StageRole stage_role () const override { return StageRole::first_stage; }
+
 private:
     const Surge& m_surge;
     amrex::Real m_dry_depth = amrex::Real(0.0);

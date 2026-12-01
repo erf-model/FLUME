@@ -111,13 +111,13 @@ public:
     //! the order of the scheme (flume.order) and `dt` the step of the stage.
     void set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                      const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                     amrex::Real dt, int order) const;
+                     amrex::Real dt, int order, bool wet_bed_slope) const;
 
     //! Correct the bed-slope term of the cells on the low side of the faces
     //! of the weirs, after compute_bed_source of the same `order`.
     void fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                          const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                         int order) const;
+                         int order, bool wet_bed_slope) const;
 
     //! Add the volume that crosses each weir in a stage of weight
     //! `dt_weight`, s, from the limited fluxes.

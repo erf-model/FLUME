@@ -37,11 +37,11 @@ AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE FaceDepths
 scheme_face_depths (const amrex::Array4<const amrex::Real>& a,
                     const amrex::Array4<const amrex::Real>& z, const amrex::IntVect& L,
                     const amrex::IntVect& R, const amrex::IntVect& e, int i_norm, int i_tang,
-                    amrex::Real dry_depth, int order) noexcept
+                    amrex::Real dry_depth, int order, bool wet_bed_slope) noexcept
 {
     if (order == 2) {
-        const CellSides lo = reconstruct(a, z, L, e, i_norm, i_tang, dry_depth);
-        const CellSides hi = reconstruct(a, z, R, e, i_norm, i_tang, dry_depth);
+        const CellSides lo = reconstruct(a, z, L, e, i_norm, i_tang, dry_depth, wet_bed_slope);
+        const CellSides hi = reconstruct(a, z, R, e, i_norm, i_tang, dry_depth, wet_bed_slope);
         const amrex::Real dz = (z(R) - z(L)) + (hi.z_lo - lo.z_hi);
         return face_depths(lo.h_hi, amrex::Real(0.0), hi.h_lo, dz, dry_depth);
     }
@@ -117,7 +117,8 @@ template <typename Weight>
 void
 fix_low_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                     const amrex::MultiFab& bed, const amrex::Box& low, int d,
-                    amrex::Real gravity, amrex::Real dry_depth, int order, Weight weight)
+                    amrex::Real gravity, amrex::Real dry_depth, int order, bool wet_bed_slope,
+                    Weight weight)
 {
     const amrex::Real half_g = amrex::Real(0.5) * gravity;
     const int i_norm = State::hu + d;
@@ -136,7 +137,7 @@ fix_low_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                 const amrex::Real w = weight(a, z, L, L + e);
                 if (!(w > amrex::Real(0.0))) { return; }
                 const FaceDepths hs =
-                    scheme_face_depths(a, z, L, L + e, e, i_norm, i_tang, dry_depth, order);
+                    scheme_face_depths(a, z, L, L + e, e, i_norm, i_tang, dry_depth, order, wet_bed_slope);
                 // The flux of the face holds the pressure of hs.hi; the
                 // bed-slope term of this cell counts on that of hs.lo.
                 src(i, j, k, d) += w * (half_g * ((hs.hi - hs.lo) * (hs.hi + hs.lo)));

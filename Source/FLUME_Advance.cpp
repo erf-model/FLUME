@@ -89,7 +89,8 @@ compute_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& s
 void
 compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                              const amrex::MultiFab& bed, amrex::Real gravity,
-                             amrex::Real dry_depth, bool skip_dry, const int* boxes)
+                             amrex::Real dry_depth, bool wet_bed_slope, bool skip_dry,
+                             const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -126,8 +127,8 @@ compute_fluxes_second_order (amrex::Array<amrex::MultiFab, 2>& flux, const amrex
                 }
                 // The high side of the cell below the face and the low side
                 // of the cell above it.
-                const CellSides lo = reconstruct(a, z, L, e, i_norm, i_tang, dry_depth);
-                const CellSides hi = reconstruct(a, z, R, e, i_norm, i_tang, dry_depth);
+                const CellSides lo = reconstruct(a, z, L, e, i_norm, i_tang, dry_depth, wet_bed_slope);
+                const CellSides hi = reconstruct(a, z, R, e, i_norm, i_tang, dry_depth, wet_bed_slope);
                 // Step of the bed across the face, from differences only.
                 const amrex::Real dz = (z(R) - z(L)) + (hi.z_lo - lo.z_hi);
                 const FaceDepths hs = face_depths(lo.h_hi, amrex::Real(0.0), hi.h_lo, dz, dry_depth);
@@ -249,7 +250,8 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
 void
 compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab& state,
                                  const amrex::MultiFab& bed, amrex::Real gravity,
-                                 amrex::Real dry_depth, bool skip_dry, const int* boxes)
+                                 amrex::Real dry_depth, bool wet_bed_slope, bool skip_dry,
+                                 const int* boxes)
 {
     const auto& s = state.const_arrays();
     const auto& zb = bed.const_arrays();
@@ -271,9 +273,9 @@ compute_bed_source_second_order (amrex::MultiFab& source, const amrex::MultiFab&
                     src[box_no](c, d) = amrex::Real(0.0);
                     return;
                 }
-                const CellSides below = reconstruct(a, z, c - e, e, i_norm, i_tang, dry_depth);
-                const CellSides here = reconstruct(a, z, c, e, i_norm, i_tang, dry_depth);
-                const CellSides above = reconstruct(a, z, c + e, e, i_norm, i_tang, dry_depth);
+                const CellSides below = reconstruct(a, z, c - e, e, i_norm, i_tang, dry_depth, wet_bed_slope);
+                const CellSides here = reconstruct(a, z, c, e, i_norm, i_tang, dry_depth, wet_bed_slope);
+                const CellSides above = reconstruct(a, z, c + e, e, i_norm, i_tang, dry_depth, wet_bed_slope);
                 // The same calls as in compute_fluxes_second_order.
                 const amrex::Real dz_lo = (z(c) - z(c - e)) + (here.z_lo - below.z_hi);
                 const amrex::Real dz_hi = (z(c + e) - z(c)) + (above.z_lo - here.z_hi);
@@ -362,6 +364,21 @@ average_with (amrex::MultiFab& state, const amrex::MultiFab& old, amrex::Real dr
                 a(i, j, k, State::hu) = amrex::Real(0.0);
                 a(i, j, k, State::hv) = amrex::Real(0.0);
             }
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
+void
+add_change (amrex::MultiFab& old, const amrex::MultiFab& after, const amrex::MultiFab& before)
+{
+    const auto& o = old.arrays();
+    const auto& a = after.const_arrays();
+    const auto& b = before.const_arrays();
+    // Each cell reads and writes only itself.
+    amrex::ParallelFor(old, amrex::IntVect(0), State::ncomp,
+        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k, int n) noexcept
+        {
+            o[box_no](i, j, k, n) += a[box_no](i, j, k, n) - b[box_no](i, j, k, n);
         });
     amrex::Gpu::streamSynchronize();
 }

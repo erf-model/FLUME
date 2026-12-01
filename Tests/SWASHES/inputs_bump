@@ -1,0 +1,20 @@
+# SWASHES bumps (Delestre et al. 2013, section 3.1; Tests/SWASHES/README.md):
+# a channel 25 m long and 2 m wide, periodic across, 200 x 2 cells, the bump
+# z = 0.2 - 0.05 (x - 10)^2 on 8 < x < 12 m from bed_bump_*.asc, no
+# friction. Water enters on xlo at a constant discharge (hydrograph_*.txt)
+# and a stage segment on xhi holds the level downstream. Each test sets the
+# bed, the hydrograph, the level and the initial surface (the level).
+flume.n_cell        = 200 2
+flume.prob_hi       = 25.0 2.0
+flume.periodic      = 0 1
+flume.max_grid_size = 64
+flume.plot_file     = sw
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 1000
+
+flume.bc.segments  = in out
+flume.bc.in.side   = xlo
+flume.bc.in.type   = discharge
+flume.bc.out.side  = xhi
+flume.bc.out.type  = stage

@@ -38,11 +38,34 @@ class Weirs;
 class Bridges;
 
 /**
+ * Where a source acts in a second-order step (Flood::step_to,
+ * Docs/sphinx_doc/theory/SourceTerms.rst). A steady state that the explicit
+ * terms and a source of the two stage roles hold in balance is kept by the
+ * step whatever its length.
+ */
+enum class StageRole {
+    //! Once, after the mean of the two stages, from the start to the end of
+    //! the step.
+    after_stages,
+    //! On the first stage with the whole step, and on the mean of the two
+    //! stages with half the step: an implicit source that acts on each cell
+    //! alone and adds no water (friction).
+    implicit_in_stages,
+    //! Once, on the first stage, with what it adds over the whole step; the
+    //! same change is made to the state the mean is taken with, without
+    //! being counted again, so that the mean holds it once: a change over
+    //! the step that does not depend on the state (rain, wind stress).
+    first_stage
+};
+
+/**
  * A source term: a change of the state that is not a flux between cells.
  *
  * Each source acts once per step, after the fluxes and the bed slope of all
  * the stages of the step, on the valid cells of the state at the end of the
- * step (Docs/sphinx_doc/theory/SourceTerms.rst). Sources act one after
+ * step (Docs/sphinx_doc/theory/SourceTerms.rst), except, at second order
+ * with flume.sources_in_stages = 1, friction, rain and the wind stress,
+ * which act inside the stages (StageRole). Sources act one after
  * another in the order of the list that make_sources() returns. A source
  * keeps any field it needs (a coefficient map, a running total) and switches
  * itself on from its own inputs.
@@ -124,6 +147,12 @@ public:
 
     //! Called once by Flood::finish, at the end of the run. Collective.
     virtual void finish_run () {}
+
+    //! Where this source acts in a second-order step (Flood::step_to);
+    //! StageRole::after_stages by default. At first order, and at second
+    //! order with flume.sources_in_stages = 0, every source acts once, after
+    //! the explicit terms.
+    [[nodiscard]] virtual StageRole stage_role () const { return StageRole::after_stages; }
 };
 
 /**

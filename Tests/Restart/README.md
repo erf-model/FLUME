@@ -65,8 +65,8 @@ command line of each test.
 
 | Test | Result |
 | --- | --- |
-| `restart_reference_np1` | 856 steps to 240 s; checkpoints `chk00400`, `chk00800` and `chk00856`; 10 plotfiles; at the end 72.11 m3 stored, 129.54 m3 of rain, 48.95 m3 infiltrated, 8.48 m3 out, residual 3.9e-14 m3 |
-| `restart_reference_np2`, `restart_boxes_8_np1` | the 10 plotfiles of `restart_reference_np1`, 15360 cells, every value the same |
+| `restart_reference_np1` | 795 steps to 240 s; checkpoints `chk00400` and `chk00795`; 9 plotfiles; at the end 66.66 m3 stored, 129.54 m3 of rain, 48.90 m3 infiltrated, 13.97 m3 out, residual 4.8e-14 m3 |
+| `restart_reference_np2`, `restart_boxes_8_np1` | the 9 plotfiles of `restart_reference_np1`, 15360 cells, every value the same |
 | `restart_first_order_reference` | 785 steps to 60 s on 2 ranks; checkpoints `chk00300`, `chk00600` and `chk00785`; at the end 7287.92 m3 stored, 10.24 m3 of rain, 19.75 m3 infiltrated, residual -3.6e-13 m3 |
 | `restart_first_order_no_log` | its plotfiles on 1 rank in boxes of 8, without the log |
 | `restart_np1_np1` | the first part logs to step 550, and a line cut short is added to each log; the restart from step 400 gives the plotfiles, the two gauge files and the log of the reference, byte for byte |

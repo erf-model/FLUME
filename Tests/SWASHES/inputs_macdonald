@@ -1,0 +1,19 @@
+# SWASHES MacDonald channels (Delestre et al. 2013, sections 3.2 and 3.3;
+# Tests/SWASHES/README.md): a channel 200 cells long and two cells across,
+# periodic across, with Manning friction. The bed (bed_*.asc) is the one on
+# which the depth of the paper is steady. Water enters on xlo at a constant
+# discharge (hydrograph_*.txt). Each test sets the length and width, the
+# bed, the hydrograph, the friction, the side xhi (a stage segment at the
+# level of the paper, or an outflow side), the initial state and any rain.
+flume.n_cell        = 200 2
+flume.periodic      = 0 1
+flume.max_grid_size = 64
+flume.plot_file     = sw
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 10000
+
+flume.bc.segments  = in out
+flume.bc.in.side   = xlo
+flume.bc.in.type   = discharge
+flume.bc.out.side  = xhi

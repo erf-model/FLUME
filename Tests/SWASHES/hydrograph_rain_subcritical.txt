@@ -1,0 +1,2 @@
+# SWASHES rain_subcritical: q = 1.0 m2/s over the 80.0 m of the inflow side
+0 80.0

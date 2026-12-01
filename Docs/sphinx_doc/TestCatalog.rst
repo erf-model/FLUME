@@ -241,6 +241,15 @@ segments, which do.
      - The same case with ``zero_gradient`` segments stores 8069
        m\ :sup:`3` from 333 m\ :sup:`3` of rain at 1200 s (at least 5
        times the rain is required).
+   * - ``outflow_backwater_uniform_order2``, ``_order1``
+     - Uniform flow down a slope of 0.02 to an ``outflow`` side
+       (``Tests/Outflow/inputs_backwater``): with the ghost bed that
+       continues the slope, every cell holds the normal depth to
+       1.2 :math:`\times` 10\ :sup:`-12` at second order, and within 2 %
+       at first order (0.6 % low).
+   * - ``outflow_backwater_copy_bed_order1``
+     - The same with ``flume.bc.extrapolate_bed = 0``: the flow backs up
+       and the last cell is 1.2812 m deep (within 1 %).
 
 Inflow hydrographs
 ------------------
@@ -299,6 +308,10 @@ forms (:doc:`Verification`) and by ``check_balance.py``.
      - A dry sloping channel fills to the level, and a flat one drains to
        it: level surface, stored volume, and water entered equal to water
        stored.
+   * - ``stage_rising_bed_order1``, ``_order2``
+     - A bed that rises toward the stage side (``Tests/Stage/inputs_rise``),
+       with the second ghost layer dry over the continued bed: the basin
+       comes to rest at the level, every depth within 3e-13 m.
    * - ``stage_rarefaction_order1``, ``_order2``, ``_{xhi,ylo,yhi}``
      - A level below still water: the state behind the rarefaction, on
        each of the four sides.
@@ -508,6 +521,60 @@ closed forms (:doc:`Verification`), by ``check_stage.py``, by
        beside the rating curve, give the same plotfiles and log byte for
        byte.
 
+SWASHES steady states
+---------------------
+
+Decks in ``Tests/SWASHES``, checked by ``check_swashes.py`` against the exact
+solutions of ``swashes.py`` (:doc:`Verification`). Each case runs at first
+and second order (``swashes_<case>_order1``, ``_order2``) on 200 x 2 cells,
+3 ranks and 4 boxes of uneven size. Each test checks the bed of the raster,
+that both rows are the same and nothing crosses, the relative L1 error of
+the depth between two bounds, the largest errors of the depth and the
+discharge, and the change of the depth over the last steps.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``swashes_bump_subcritical_*``, ``swashes_bump_transcritical_*``
+     - Flow over a bump without friction: the bed-slope term, a
+       ``discharge`` side and a ``stage`` side, which the transcritical
+       flow leaves supercritical and does not feel.
+   * - ``swashes_bump_shock_*``
+     - The same bump with a jump, held by the level downstream; three cells
+       each side of the jump are left out of the largest errors.
+   * - ``swashes_long_subcritical_*``, ``swashes_long_transcritical_*``
+     - MacDonald channels of 1000 m with Manning friction, from dry: a
+       ``stage`` side, and an ``outflow`` side behind supercritical flow.
+   * - ``swashes_short_shock_*``, ``swashes_short_transcritical_*``
+     - MacDonald channels of 100 m: a jump at 200/3 m set by the level, and
+       flow that turns supercritical in the middle.
+   * - ``swashes_rain_subcritical_*``
+     - A MacDonald channel of 1000 m under rain of 3600 mm/h: the discharge
+       grows along the channel.
+   * - ``swashes_long_subcritical_order2_old``
+     - ``flume.wet_bed_slope``, ``flume.sources_in_stages`` and
+       ``flume.bc.extrapolate_bed`` at 0: the scheme before those options,
+       pinned to its L1 error of 4.63 :math:`\times` 10\ :sup:`-3`.
+   * - ``swashes_bump_transcritical_order2_old``
+     - ``flume.wet_bed_slope = 0``, pinned to 4.29 :math:`\times`
+       10\ :sup:`-4` (6.15 :math:`\times` 10\ :sup:`-4` with it).
+   * - ``abort_wet_bed_slope_two``, ``abort_sources_in_stages_two``,
+       ``abort_extrapolate_bed_two``, ``abort_extrapolate_bed_negative``
+     - ``flume.wet_bed_slope``, ``flume.sources_in_stages`` or
+       ``flume.bc.extrapolate_bed`` other than 0 or 1 stops the run.
+   * - ``abort_wet_bed_slope_order1``, ``abort_sources_in_stages_order1``
+     - Either second-order key given with ``flume.order = 1`` stops the
+       run.
+   * - ``reconstruct_unit``
+     - The reconstruction of one cell (``Tests/Reconstruct``, a driver
+       linked to the FLUME library), with and without the wet bed slope:
+       the bed slope used on a smooth slope, refused at a bed step larger
+       than the depth (no side below 0 deep), and not used next to a dry
+       cell; every side exact.
+
 Rasters
 -------
 
@@ -559,6 +626,10 @@ Rain
    * - ``rain_plane_kinematic_wave``, ``_order2``
      - Depth and outlet discharge against the kinematic-wave solution to
        900 s.
+   * - ``rain_plane_kinematic_wave_order2_split``
+     - The second-order run with ``flume.sources_in_stages = 0``: the
+       depth L1 error (1.19 %) must lie between 1.0 % and 1.3 %, which
+       the in-stage rain (0.52 %) does not.
 
 Rain that varies in space
 -------------------------

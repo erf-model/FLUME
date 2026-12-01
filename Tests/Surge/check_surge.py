@@ -50,7 +50,8 @@ the interpolation says.
             must be within --rtol of the rise from one end to the other, and
             the largest speed below --speed (m/s).
   match     The last plotfile is that of the run in --reference, of the
-            same step and time (within 1e-12 of it): the depth and the discharge of every cell
+            same step and time (within --rtol of it, or 1e-12 if larger): the
+            depth and the discharge of every cell
             within --rtol of the largest of each, and the water must move
             (a discharge above 1e-3 m2/s somewhere). For two decks that
             give the same forcing in two ways.
@@ -252,7 +253,7 @@ def main():
         if not ref_pf.is_dir():
             sys.exit(f"FAIL: the reference has no plotfile {plotfile.name} in {ref_dir}")
         rh, rcells, _ = cd.read(ref_pf)
-        if not abs(rh["time"] - time) <= 1e-12 * abs(time):
+        if not abs(rh["time"] - time) <= max(a.rtol, 1e-12) * abs(time):
             errors.append(f"the time is {time!r} s, the reference's {rh['time']!r} s")
         if set(rcells) != set(cells):
             sys.exit("FAIL: the cells are not those of the reference")

@@ -25,6 +25,7 @@ or file stops the run with a message naming the key. The model is in
 | `check_stage.py` | Reads the last plotfile, `water_balance.txt` and the gauge files of a run and compares them with a closed form: still water (`--mode rest`), a level surface at the level (`fill`), the Riemann problem at the side (`riemann`), the tide with its reflections (`tide`) or the first step (`step`). Its docstring gives each formula. |
 | `inputs_rest` | 50 x 30 cells over 100 x 60 m in boxes of 16, a bed that rises by 1 cm per metre with 0.05 m of noise, a surface at 0.3 m, three stage segments at 0.3 m (`sea` on xlo, `south` on part of ylo, `hill` on xhi, where the bed is above the level), 200 steps. |
 | `inputs_fill` | 50 x 8 cells over 100 x 16 m, a dry bed that rises by 0.5 cm per metre with 0.02 m of noise, Manning 0.1, segment `sea` at 0.3 m on xlo from 4 m to 12 m, to 3000 s. |
+| `inputs_rise` | 50 x 2 cells of 1 m, periodic across, a smooth bed that rises by 2 cm per metre toward segment `out` on xhi, no friction, still water at 10.9 m, a level of 11.03 m (4 cm over the boundary cell, level with the continued bed of the second ghost layer), to 3000 s. The tests give the order. |
 | `inputs_riemann` | 200 x 2 cells over 200 x 2 m, periodic across, flat bed, no friction, 1 m of still water, segment `sea` on xlo, second order, to 20 s. Each test sets the level. |
 | `inputs_tide` | 240 x 2 cells over 600 x 10 m, periodic across, flat bed, no friction, 10 m of still water, segment `sea` on xlo, a wall at the far end, gauges `near`, `mid` and `wall`, second order, to 300 s. |
 | `tide.txt` | The level 10 m + 1 mm sin(2 pi t / 60 s), each second to 600 s. Written by `make_tide.py`. |
@@ -110,6 +111,7 @@ critical speed of the level.
 | --- | --- |
 | `stage_rest_order{1,2}` | Lake at rest under three segments, 3 ranks. |
 | `stage_fill_order{1,2}`, `stage_drain_order{1,2}` | Fill and drain to the level; stored volume and `out_sea`. |
+| `stage_rising_bed_order{1,2}` | A bed that rises toward the side comes to rest at the level: every depth within 3e-13 m, stored volume 53 m3 (bound 1e-9 of the largest depth). |
 | `stage_rarefaction_*`, `stage_bore_*`, `stage_overfall_*`, `stage_below_critical_order2`, `stage_dry_bed_*` | The Riemann problem at the side, both orders, four sides. |
 | `stage_fast_outflow_{low,high,below_conjugate}_order{1,2}`, `stage_jump_order{1,2}` | Water that leaves faster than the waves, with and without a jump. |
 | `stage_bore_along_side` | The water that enters has no momentum along the side. |

@@ -134,6 +134,33 @@ and :math:`b` in magnitude when they have the same sign, zero otherwise. A
 dry cell is not reconstructed, and the velocity of a dry neighbour counts as
 zero.
 
+**Bed slope where the cell and both neighbours are wet**
+(``flume.wet_bed_slope = 1``, the default at second order). The bed gets
+its own limited difference and the depth the rest of the surface:
+
+.. math::
+
+   \delta z_i = \mathrm{mm}(z_{b,i} - z_{b,i-1},\; z_{b,i+1} - z_{b,i}) ,
+   \qquad
+   \delta h_i = \delta \eta_i - \delta z_i
+   \quad \text{if } |\delta \eta_i - \delta z_i| \le h_i .
+
+Next to a dry cell (depth at most :math:`h_{\mathrm{dry}}`), where
+:math:`|\delta\eta_i - \delta z_i| > h_i` (a step of the bed larger than
+the depth), or with ``flume.wet_bed_slope = 0``, :math:`\delta h_i` is the
+minmod difference above. **Why:** with :math:`\delta h_i` from the depths,
+the bed on the sides of a cell, :math:`(\delta\eta_i - \delta h_i)/2`,
+changes with the state. On a sloping bed under a flow that is not uniform,
+the minmod of the depth then switches between its two arguments from step
+to step, and the steady state of the MacDonald channels of SWASHES never
+settles (a wiggle of up to 1.2e-3 of the depth between plotfiles). With
+the bed slope of the bed alone the side beds are fixed. **What it costs:**
+at the crest of a bump the bed difference is cut to zero by the limiter, so
+the error at the sonic point of the transcritical bump grows (see
+:doc:`../Verification`). The bound :math:`|\delta h_i| \le h_i` keeps the
+depth on both sides of the cell at least :math:`h_i/2`. The test
+``reconstruct_unit`` (``Tests/Reconstruct``) checks each branch exactly.
+
 **Sides of a cell.** The cell presents to its low-x face (W) and high-x face
 (E)
 
@@ -171,6 +198,10 @@ with the fluxes and bed-slope term above (Heun's method):
    U^{(1)} = \mathcal{E}(U^{n}, \Delta t) , \qquad
    U^{(2)} = \mathcal{E}(U^{(1)}, \Delta t) , \qquad
    U^{n+1} = \tfrac{1}{2}\left(U^{n} + U^{(2)}\right) .
+
+Rain, the wind stress and Manning friction act inside the stages
+(``flume.sources_in_stages = 1``, the default at second order;
+:ref:`sec:Friction`). The other sources act once per step after the mean.
 
 :math:`\Delta t` is computed once, from :math:`U^{n}`. Each stage keeps the
 depth non-negative and conserves mass, so the mean does.

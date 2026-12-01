@@ -26,6 +26,7 @@ the inputs in `Docs/sphinx_doc/Inputs.rst` (Boundaries).
 | `inputs_step` | The step raster, segment `w` on xlo, walls elsewhere, n = 0.015, still water with its surface at 0.6 m moving at 1e-4 m/s into the domain, to 300 s. The tests give the type of `w` and the raster. |
 | `inputs_valley` | The valley raster, segments `west` (xlo) and `east` (xhi), dry, rain of 50 mm/h, to 1200 s. |
 | `inputs_pond` | 100 x 50 cells of 2 m in boxes of at most 32, a plane at 2 m falling 1 cm per metre in x with 0.05 m of noise, n = 0.015, wall on xlo and xhi, segments `s` (ylo) and `n` (yhi), dry, rain of 50 mm/h, to 1200 s. |
+| `inputs_backwater` | 200 x 2 cells of 1 m, periodic across, 1 m2/s from a `discharge` segment on xlo down a slope of 0.02 with n = 0.1, segment `out` (`outflow`) on xhi, started at the normal depth 0.8122524 m, to 1500 s. Read with `Tests/RatingCurve/check_rating.py --mode uniform`. |
 | `OutflowTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 ## Data and acknowledgements
@@ -71,13 +72,16 @@ is large enough for the growth to start there too (1e-6 m/s is not).
 | Test | Result |
 | --- | --- |
 | `outflow_step_no_inflow_order1` | 200.8 m3 at step 0; at 300 s 53.76 m3 stored and 147.04 m3 out of `w` (at least 100 required); the column never falls |
-| `outflow_step_no_inflow_order2` | 57.70 m3 stored, 143.10 m3 out of `w` |
+| `outflow_step_no_inflow_order2` | 52.80 m3 stored, 148.00 m3 out of `w` |
 | `outflow_step_zero_gradient_takes_in` | 8973.77 m3 stored, -8772.97 m3 out of `w` (44.7 times the 200.8 m3) |
 | `outflow_valley_keeps_rain_order1`, `_order2` | 3.3333333333333321 m3 stored of 10/3 m3 of rain; out of `west` and `east` 0 to 2e-23 m3 in size |
-| `outflow_valley_zero_gradient_takes_in` | 3.3373 m3 stored of 10/3 m3 of rain; -2.0e-3 m3 out of each side (1.0012 times the rain; 1.001 required) |
-| `outflow_pond_no_inflow_order1` | 291.56 m3 stored of 333.33 m3 of rain; 19.85 m3 out of `s`, 21.92 m3 out of `n` (at least 30 in all required) |
-| `outflow_pond_no_inflow_order2` | 290.39 m3 stored; 20.47 m3 out of `s`, 22.47 m3 out of `n` |
+| `outflow_valley_zero_gradient_takes_in` | 3.3373 m3 stored of 10/3 m3 of rain; -2.0e-3 m3 out of each side (1.0012 times the rain; 1.001 required, and 3.33735467 m3 within 1e-6) |
+| `outflow_pond_no_inflow_order1` | 291.73 m3 stored of 333.33 m3 of rain; 19.68 m3 out of `s`, 21.92 m3 out of `n` (at least 30 in all required) |
+| `outflow_pond_no_inflow_order2` | 290.92 m3 stored; 19.89 m3 out of `s`, 22.53 m3 out of `n` |
 | `outflow_pond_zero_gradient_takes_in` | 8069 m3 stored of 333.33 m3 of rain; -12322 m3 out of `s`, 4586 m3 out of `n` (24 times the rain) |
+| `outflow_backwater_uniform_order2` | every cell at the normal depth and 1 m2/s to 1.2e-12 (16384 epsilons allowed) |
+| `outflow_backwater_uniform_order1` | depth 0.6 % below the normal depth in every cell, discharge 1.6 % off at the inflow end (2 % allowed) |
+| `outflow_backwater_copy_bed_order1` | `flume.bc.extrapolate_bed=0`: the last cell 1.2812 m deep (1 % allowed), the backwater 55 m long |
 
 In the step case the water moves inward at first, so the `outflow` side acts
 as a wall; the disturbance later turns the flow outward and the pond drains
@@ -93,7 +97,9 @@ of rain.
 `outflow_step_zero_gradient_takes_in`, `outflow_valley_keeps_rain_order1`,
 `outflow_valley_keeps_rain_order2`, `outflow_valley_zero_gradient_takes_in`,
 `outflow_pond_no_inflow_order1`,
-`outflow_pond_no_inflow_order2`, `outflow_pond_zero_gradient_takes_in`.
+`outflow_pond_no_inflow_order2`, `outflow_pond_zero_gradient_takes_in`,
+`outflow_backwater_uniform_order2`, `outflow_backwater_uniform_order1`,
+`outflow_backwater_copy_bed_order1`.
 
 Each `no_inflow` and `keeps_rain` test fails with the ghost fill before the
 change (the plain copy), with the direction test reversed, with the sign of

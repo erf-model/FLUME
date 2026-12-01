@@ -1,0 +1,2 @@
+# SWASHES bump_transcritical: q = 1.53 m2/s over the 2.0 m of the inflow side
+0 3.06

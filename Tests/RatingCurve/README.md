@@ -98,7 +98,7 @@ the pool volume is relative to the volume that leaves in the run.
 
 | Run | Order 1 | Order 2 |
 | --- | --- | --- |
-| Uniform flow, slope 0.001, 1 m2/s: depth, discharge (each side) | 5.1e-4, 1.5e-3 | 8.1e-4, 1.9e-3 |
+| Uniform flow, slope 0.001, 1 m2/s: depth, discharge (each side) | 8.9e-4, 1.0e-3 | 7.7e-4, 7.2e-4 |
 | From a dry bed, 1200 s: depth, discharge | not run | within 3e-3 |
 | Fast uniform flow, slope 0.02, cells up to 150 m from the side | within 1e-2 | within 4e-2 |
 | Two lanes, Manning 0.03 and 0.06: depth, discharge | not run | 8.6e-4, 3.5e-3 |
@@ -118,15 +118,15 @@ the pool volume is relative to the volume that leaves in the run.
 The restart tests give every plotfile of the pool run and of the channel
 run to the last bit, on the same ranks and on another number.
 
-Known limits, described in the theory page. The law holds its depth on
-the bed of the boundary cell, half a cell up the slope from the face, so
-the level at the side is half a bed step too high: in uniform flow at 1 m
-cells and a slope of 0.001 the boundary cell is 5.1e-4 (order 1) and
-8.1e-4 (order 2) deeper than Manning's law, and the offset halves with the
-cell size. At second order the discharge passed in a transient differs
+Known limits, described in the theory page. The law holds the level of
+the boundary cell, half a cell up the slope from the face, so the level at
+the side is half a bed step too high: in uniform flow at 1 m cells and a
+slope of 0.001 the depth departs from Manning's law by up to 8.9e-4
+(order 1) and 7.7e-4 (order 2), and the offset halves with the cell size. At second order the discharge passed in a transient differs
 from the curve by a term proportional to the cell size (the pool rows). In
-fast flow at second order the cell beside any outflow side is about 3 %
-deeper than uniform flow, whatever the type of the segment, and the inflow
+fast flow at second order the depth beside the side departs by up to
+2.3 % from uniform flow (about 3 % over the bed of the boundary cell,
+whatever the type of the segment), and the inflow
 end of the fast channel enters at the critical depth; the fast test
 therefore compares the cells up to 150 m from the side with a wider
 tolerance.

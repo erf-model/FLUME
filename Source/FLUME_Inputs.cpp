@@ -657,6 +657,19 @@ read_inputs (const amrex::Geometry* host_grid)
         amrex::Abort("flume.dry_depth must be >= 0; it is " + all_digits(in.dry_depth));
     }
 
+    // wet_bed_slope, sources_in_stages: optional, 0 or 1; they act at
+    // second order only
+    if (query_int(pp, "wet_bed_slope", 0, 1, in.wet_bed_slope) && in.order != 2) {
+        amrex::Abort("flume.wet_bed_slope acts at second order only: it needs flume.order = 2");
+    }
+    if (query_int(pp, "sources_in_stages", 0, 1, in.sources_in_stages) && in.order != 2) {
+        amrex::Abort("flume.sources_in_stages acts at second order only: it needs"
+                     " flume.order = 2");
+    }
+
+    // bc.extrapolate_bed: optional, 0 or 1
+    query_int(pp, "bc.extrapolate_bed", 0, 1, in.bc_extrapolate_bed);
+
     // skip_dry_cells: optional, 0 or 1
     query_int(pp, "skip_dry_cells", 0, 1, in.skip_dry_cells);
 

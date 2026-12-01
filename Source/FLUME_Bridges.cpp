@@ -36,7 +36,7 @@ set_bridge_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
                    const amrex::MultiFab& bed, const amrex::iMultiFab& count,
                    const amrex::Box& faces, int d, amrex::Real low_chord, amrex::Real high_chord,
                    amrex::Real c_open, amrex::Real c_deck, amrex::Real cap, amrex::Real gravity,
-                   amrex::Real dry_depth, int order)
+                   amrex::Real dry_depth, int order, bool wet_bed_slope)
 {
     const int i_norm = State::hu + d;
     const int i_tang = State::hu + 1 - d;
@@ -89,7 +89,7 @@ set_bridge_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
                 // The pressure of the high side; the low side takes w times
                 // its own in fix_bed_source.
                 const FaceDepths hs =
-                    scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order);
+                    scheme_face_depths(a, z, L, R, e, i_norm, i_tang, dry_depth, order, wet_bed_slope);
                 const amrex::Real law[3] = {mass, mass * un + half * gravity * hs.hi * hs.hi,
                                             mass * ut};
                 const int comp[3] = {State::h, i_norm, i_tang};
@@ -170,7 +170,7 @@ Bridges::Bridges (const Inputs& in, const amrex::Geometry& geom, const amrex::Mu
 void
 Bridges::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                      const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                     amrex::Real dt, int order) const
+                     amrex::Real dt, int order, bool wet_bed_slope) const
 {
     for (const auto& b : m_bridges) {
         const int d = b.line.d;
@@ -179,7 +179,7 @@ Bridges::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiF
                                                         : std::numeric_limits<amrex::Real>::max();
         set_bridge_fluxes(flux[d], state, bed, m_count, b.line.faces, d, b.low_chord,
                           b.high_chord, b.opening_coefficient, b.deck_coefficient, cap, gravity,
-                          dry_depth, order);
+                          dry_depth, order, wet_bed_slope);
     }
     amrex::Gpu::streamSynchronize();
 }
@@ -187,11 +187,12 @@ Bridges::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiF
 void
 Bridges::fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                          const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                         int order) const
+                         int order, bool wet_bed_slope) const
 {
     for (const auto& b : m_bridges) {
         const amrex::Real low_chord = b.low_chord;
         fix_low_bed_source(source, state, bed, b.line.low, b.line.d, gravity, dry_depth, order,
+            wet_bed_slope,
             [=] AMREX_GPU_DEVICE (const amrex::Array4<const amrex::Real>& a,
                                   const amrex::Array4<const amrex::Real>& z,
                                   const amrex::IntVect& L, const amrex::IntVect& R) noexcept {

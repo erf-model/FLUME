@@ -93,8 +93,8 @@ for byte. Boxes left out, summed over the stages, of boxes times stages:
 | Draining sheet, pool at the east end | 3, 16 | 1 | 104 of 480 |
 | Draining sheet, pool at the east end | 1, 16 | 1 | 104 of 480 |
 | Town of `Tests/DryCells` | 5, 100 | 1 | 5916 of 16400 |
-| Town of `Tests/DryCells` | 3, 100 | 2 | 12860 of 33000 |
-| Dry channel of `Tests/RatingCurve`, 300 s | 3, 13 | 2 | 14983 of 117962 |
+| Town of `Tests/DryCells` | 3, 100 | 2 | 12998 of 33000 |
+| Dry channel of `Tests/RatingCurve`, 300 s | 3, 13 | 2 | 15015 of 117936 |
 | Bridge into a dry basin, 20 s | 3, 8 | 2 | 42 of 2416 |
 
 The draining sheet with a dry east end counts 17 of its 30 steps: from about
