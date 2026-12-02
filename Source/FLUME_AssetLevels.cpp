@@ -3,6 +3,7 @@
 #include "FLUME_State.H"
 
 #include <AMReX.H>
+#include <AMReX_Array4.H>
 #include <AMReX_Box.H>
 #include <AMReX_GpuContainers.H>
 #include <AMReX_GpuDevice.H>
@@ -58,6 +59,32 @@ gather (const amrex::MultiFab& mf, const std::vector<amrex::IntVect>& cells, int
     if (nv * ng > 0) { amrex::ParallelDescriptor::ReduceRealSum(vals.data(), nv * ng); }
     return {vals.begin(), vals.end()};
 }
+
+// The two kernels below are free functions: nvcc refuses an extended
+// __device__ lambda inside a constructor or a private member function.
+
+//! p[0] = the bed z of cell iv.
+void
+copy_bed (const amrex::Array4<const amrex::Real>& z, const amrex::IntVect& iv, amrex::Real* p)
+{
+    amrex::ParallelFor(amrex::Box(iv, iv),
+        [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { p[0] = z(i, j, k); });
+}
+
+//! p[0..3] = depth, surface (zb + depth), hu, hv of cell iv.
+void
+copy_state (const amrex::Array4<const amrex::Real>& a, amrex::Real zb, const amrex::IntVect& iv,
+            amrex::Real* p)
+{
+    amrex::ParallelFor(amrex::Box(iv, iv),
+        [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            p[0] = a(i, j, k, State::h);
+            p[1] = zb + a(i, j, k, State::h);
+            p[2] = a(i, j, k, State::hu);
+            p[3] = a(i, j, k, State::hv);
+        });
+}
 } // namespace
 
 AssetLevels::AssetLevels (const Inputs& in, const Gauges& gauges, const amrex::MultiFab& bed)
@@ -73,9 +100,7 @@ AssetLevels::AssetLevels (const Inputs& in, const Gauges& gauges, const amrex::M
     const std::vector<double> zb = gather(bed, m_cells, 1,
         [&bed] (const amrex::MFIter& mfi, const amrex::IntVect& iv, int /*g*/, amrex::Real* p)
         {
-            const auto& z = bed.const_array(mfi);
-            amrex::ParallelFor(amrex::Box(iv, iv),
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { p[0] = z(i, j, k); });
+            copy_bed(bed.const_array(mfi), iv, p);
         });
     m_bed = zb;
     for (std::size_t n = 0; n < m_names.size(); ++n) {
@@ -115,14 +140,7 @@ AssetLevels::sample (const amrex::MultiFab& state, std::vector<double>& depth,
             // The bed of the cell as the gauge files take it: in the
             // precision of the build, and the surface as bed + depth in it.
             const auto zb = static_cast<amrex::Real>(m_bed[static_cast<std::size_t>(g)]);
-            amrex::ParallelFor(amrex::Box(iv, iv),
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-                {
-                    p[0] = a(i, j, k, State::h);
-                    p[1] = zb + a(i, j, k, State::h);
-                    p[2] = a(i, j, k, State::hu);
-                    p[3] = a(i, j, k, State::hv);
-                });
+            copy_state(a, zb, iv, p);
         });
     depth.resize(na);
     surface.resize(na);
