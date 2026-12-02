@@ -103,6 +103,11 @@ struct GaugePoint
 {
     std::string name;
     amrex::Array<amrex::Real, 2> location{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
+    //! flume.gauges.<name>.critical_elevation: a surface elevation, m on the
+    //! datum, that the gauge's cell is watched against (FLUME_AssetLevels.H);
+    //! finite, and not below the bed of the cell (checked once the bed is
+    //! built). Unset: the gauge has no level.
+    std::optional<amrex::Real> critical_elevation;
 };
 
 /**

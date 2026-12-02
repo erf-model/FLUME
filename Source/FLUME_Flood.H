@@ -3,6 +3,7 @@
 
 #include "FLUME_Boundary.H"
 #include "FLUME_DryBoxes.H"
+#include "FLUME_AssetLevels.H"
 #include "FLUME_FloodMaps.H"
 #include "FLUME_Forcing.H"
 #include "FLUME_Gauges.H"
@@ -60,7 +61,9 @@ namespace flume {
  *
  * After each step the flood maps take the new state (FLUME_FloodMaps.H),
  * and every flume.log_int steps, and at the last step, the water balance
- * (FLUME_WaterBalance.H) and the gauges (FLUME_Gauges.H) write a line.
+ * (FLUME_WaterBalance.H) and the gauges (FLUME_Gauges.H) write a line, and
+ * the critical levels at gauges (FLUME_AssetLevels.H), which take every
+ * step, write asset_levels.txt.
  */
 class Flood
 {
@@ -88,12 +91,15 @@ public:
     //! step_to(flume.stop_time) until the end, then finish(true).
     void evolve ();
 
-    //! The flood maps start from the state at the current time (with
-    //! flume.flood_maps = 1); called again, they start over.
+    //! The flood maps (with flume.flood_maps = 1) and the asset levels
+    //! (with a flume.gauges.<name>.critical_elevation) start from the state
+    //! at the current time; called again, they start over. ERF calls it
+    //! before its checkpoint of step 0, so that checkpoint holds them started.
     void start_maps ();
 
     //! The water balance takes the initial state, and the gauge files are
-    //! started with the line of the current step (with flume.log_int > 0).
+    //! started with the line of the current step (with flume.log_int > 0),
+    //! and so is asset_levels.txt (after start_maps()).
     void start_logs ();
 
     /**
@@ -294,6 +300,9 @@ private:
     std::unique_ptr<FloodMaps> m_maps;
     //! The gauge points (flume.gauges.*)
     std::unique_ptr<Gauges> m_gauges;
+    //! The critical levels at gauges (flume.gauges.<name>.critical_elevation),
+    //! or null when no gauge has one
+    std::unique_ptr<AssetLevels> m_assets;
     //! The writer of the host's rain for a replay (flume.rain.replay_file),
     //! or null
     std::unique_ptr<RainReplay> m_replay;

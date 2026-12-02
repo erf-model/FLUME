@@ -1,0 +1,34 @@
+# Critical levels at gauges (Tests/AssetLevels/README.md): 8 x 8 cells of
+# 10 m in 4 boxes, walls on all four sides, flat bed at 0, still water
+# 0.10 m deep. Rain of 36 mm/h in two bursts (hyetograph_two_bursts.txt) and
+# 14.4 mm/h of evaporation all along: the water stays still and level, and
+# its surface rises at 21.6 mm/h (6e-6 m/s) under rain and falls at
+# 14.4 mm/h (4e-6 m/s) without. The surface is 0.10 + R(t) - E t, a
+# straight line in each interval, so every time it crosses a level has a
+# closed form (check_asset_levels.py).
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = plt
+flume.plot_int      = 1000
+flume.log_int       = 1
+flume.stop_time     = 12000.0
+flume.max_dt        = 20.0
+
+flume.init.surface_elevation = 0.10
+
+flume.rain.type = hyetograph
+flume.rain.file = hyetograph_two_bursts.txt
+
+flume.evaporation.rate = 14.4
+
+# mid: crossed four times (up, down, up, down). bed: level at the bed, so
+# above from the start while wet. high: never reached. Each gauge is in
+# another box.
+flume.gauges.names                  = mid bed high
+flume.gauges.mid.location           = 35.0 35.0
+flume.gauges.mid.critical_elevation = 0.11
+flume.gauges.bed.location           = 5.0 75.0
+flume.gauges.bed.critical_elevation = 0.0
+flume.gauges.high.location          = 75.0 5.0
+flume.gauges.high.critical_elevation = 0.2
