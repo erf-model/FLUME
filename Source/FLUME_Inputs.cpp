@@ -1347,10 +1347,39 @@ read_inputs (const amrex::Geometry* host_grid)
                                  + ", " + all_digits(w.end[1]) + ")");
                 }
             }
-            if (!query_finite(pp, key + "crest", w.crest)) {
+            // crest, or crest_file and interpolation: the elevation of the
+            // crest, fixed or from a table in time.
+            const bool has_crest = query_finite(pp, key + "crest", w.crest);
+            const bool has_crest_file =
+                query_file(pp, key + "crest_file", w.crest_file,
+                           "a crest table (a time in s and a crest elevation in m per line)");
+            if (has_crest && has_crest_file) {
+                amrex::Abort("flume." + key + "crest and flume." + key + "crest_file cannot both"
+                             " be given: one gives a fixed crest, the other a crest in time");
+            }
+            if (!has_crest && !has_crest_file) {
                 defer("flume.weirs.names lists " + name + ", which needs flume." + key
-                      + "crest (the elevation of the crest, m)");
+                      + "crest (the elevation of the crest, m) or flume." + key
+                      + "crest_file (lines of a time in s and a crest elevation in m)");
                 complete = false;
+            }
+            // interpolation: read only with crest_file, which is checked
+            // first (the key may be misplaced, not only its value wrong).
+            if (pp.contains(key + "interpolation") && !has_crest_file) {
+                defer("flume." + key + "interpolation is read only with flume." + key
+                      + "crest_file");
+            } else if (pp.contains(key + "interpolation")) {
+                require_count(pp, key + "interpolation", 1);
+                std::string v;
+                pp.get(key + "interpolation", v);
+                if (v == "step") {
+                    w.interpolation = RainInterpolation::step;
+                } else if (v == "linear") {
+                    w.interpolation = RainInterpolation::linear;
+                } else {
+                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
+                                 + v);
+                }
             }
             if (query_finite(pp, key + "discharge_coefficient", w.coefficient)) {
                 if (!(w.coefficient > amrex::Real(0.0))

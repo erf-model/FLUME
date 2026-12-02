@@ -203,14 +203,18 @@ struct CulvertSpec
 /**
  * A weir (flume.weirs.<name>.*, FLUME_Weirs.H): a straight line of cell faces
  * from `start` to `end`, along x or along y, where the discharge of a weir
- * with the crest elevation `crest` takes the place of the flux of the scheme.
+ * with the crest elevation `crest`, or the elevation of the table
+ * `crest_file` at the time of the stage, takes the place of the flux of the
+ * scheme.
  */
 struct WeirSpec
 {
     std::string name;
     amrex::Array<amrex::Real, 2> start{{amrex::Real(0.0), amrex::Real(0.0)}};  //!< x y, m
     amrex::Array<amrex::Real, 2> end{{amrex::Real(0.0), amrex::Real(0.0)}};    //!< x y, m
-    amrex::Real crest = amrex::Real(0.0);        //!< crest elevation, m (in the datum of the bed)
+    amrex::Real crest = amrex::Real(0.0);        //!< crest elevation, m (in the datum of the bed); without crest_file
+    std::string crest_file;                      //!< lines of a time in s and a crest elevation in m; empty: `crest`
+    RainInterpolation interpolation = RainInterpolation::linear;  //!< of crest_file
     amrex::Real coefficient = amrex::Real(0.0);  //!< discharge coefficient, -, above 0, at most weir_coefficient_max
 };
 
@@ -412,9 +416,11 @@ struct Inputs
     //! Weirs (flume.weirs.names, each with flume.weirs.<name>.*; default
     //! none), in the order listed: each has two points inside the domain
     //! (.start and .end = x y, m) that share x or y and differ in the other,
-    //! a crest elevation (.crest, m, finite) and a discharge coefficient
+    //! a crest elevation (.crest, m, finite) or a table of crest elevations
+    //! in time (.crest_file, read linear or step by .interpolation, default
+    //! linear), one of the two, and a discharge coefficient
     //! (.discharge_coefficient, above 0, at most weir_coefficient_max). No
-    //! key has a default. The weir takes the cell faces of the grid line
+    //! other key has a default. The weir takes the cell faces of the grid line
     //! nearest to the two points, beside the cells whose centre lies between
     //! them; the line is inside the domain, holds a face, shares none with
     //! another weir, has no building cell beside it and a crest at or above

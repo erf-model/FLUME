@@ -1,0 +1,3 @@
+# A crest table of one entry, 1.5 m at every time: the same as
+# flume.weirs.w.crest = 1.5 (Tests/Weirs/README.md). Time in s, crest in m.
+0 1.5

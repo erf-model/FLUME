@@ -1,0 +1,4 @@
+# A crest table whose times do not increase, for an abort test.
+0 1.5
+50 1.6
+50 1.7

@@ -10,7 +10,10 @@ each case of the law (free, drowned, both directions, onto a dry bed, on a
 bed that steps at the weir), the limit of a stage, water at rest on a rough
 bed, the level of a basin that drains over the weir against its closed
 form, and two basins that come level. One step between two streams checks
-what the weir does to the discharges of the cells on its two sides. Further
+what the weir does to the discharges of the cells on its two sides. A crest
+that follows a table in time (`flume.weirs.<name>.crest_file`: a gate that
+shuts, a gate that opens, stop-logs that raise the crest) is checked
+against the law integrated with the table. Further
 tests pin restarts on the same and another rank count while the weir flows,
 and that every malformed input stops the run with a message naming the key.
 The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
@@ -27,7 +30,9 @@ The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
 | `buildings_block.asc` | A building of 3 m on cell (8, 3), for the abort tests of a weir beside a building cell. |
 | `pressure_flat.txt`, `pressure_flat.asc` | A uniform air pressure of 101325 Pa over the basins (`flume.surge.pressure_grids`, #45), for the abort test of a weir with pressure grids. |
 | `make_bed.py` | Writes the three rasters. |
-| `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
+| `crest_constant.txt`, `crest_close.txt`, `crest_open.txt`, `crest_ramp.txt` | Crest tables (`flume.weirs.w.crest_file`): 1.5 m at all times; 1.5 m then 10 m from 50 s; 10 m then 1.5 m from 50 s; 1.5 m at 0 s to 1.9 m at 100 s. |
+| `crest_below_bed.txt`, `crest_order.txt` | Crest tables for the abort tests: an entry under the bed, and two equal times. |
+| `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. `crest`: the column `weir_<name>_hi` at every line of the log against the law integrated in the script with the crest table, read on its own; with `--stops T` the column must not change from the step that holds T on (with `--shuts`, it must still change on that step), with `--opens T` it must be 0 before T and above 0 on the first line at or after T, by less than 0.75 of the next gain. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
 | `WeirsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The water balance of every run is checked by `Tests/check_balance.py`, the
@@ -93,8 +98,14 @@ python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficien
 | `weirs_culvert_level_np2` | the same with a culvert of `flume.culverts.*` between the cells (7, 3) and (8, 3), on the two sides of the weir: each basin holds 96 m3; 30.309 m3 over the crest and 1.691 m3 through the barrel, 32 m3 together |
 | `weirs_restart_np1`, `_np2` | a restart at step 500: plotfiles to the last bit, log and gauges byte for byte |
 | `weirs_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
+| `weirs_crest_same_np2` | a crest table of one line at 1.5 m: the plotfiles and the log of `weirs_drain_np2` byte for byte |
+| `weirs_crest_close_np1`, `_np3` | gate shut at 50 s: 5.1846 m3 against 5.2007 m3 of the law, largest departure 3.1e-3 of the volume (bound 0.01); no change from 50 s on |
+| `weirs_crest_open_np2` | gate opened at 50 s: 0 before 50 s, 0.0047 m3 on the step that holds 50 s; 9.2208 m3 at 200 s against 9.2299 m3 (largest departure 1.6e-3); the gain on that step is 0.52 of the next |
+| `weirs_crest_ramp_np2` | crest from 1.5 to 1.9 m over 100 s, linear: the flow stops at 41.3 s (the law: 41.2 s); 2.2449 m3 against 2.2512 m3 (largest departure 4.9e-3) |
+| `weirs_crest_close_order1_np2` | the gate case at first order: the column changes on the step that holds 50 s and not after it |
+| `weirs_crest_restart_np2`, `_np2_np3` | a restart at step 500 (30.6 s), before the gate opens: plotfiles to the last bit, log byte for byte on 2 ranks and within 1e-14 on 3 |
 | `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
-| `abort_weirs_*` (36 tests) | each malformed input stops the run with a message naming the key |
+| `abort_weirs_*` (43 tests) | each malformed input stops the run with a message naming the key |
 
 In single precision the columns of the runs that come level also allow for
 the water the rounding of the depths drops: once the basins are level, a
@@ -142,7 +153,11 @@ water over a bed at 0.5 m is not a single-precision number.
 `weirs_drain_np3`, `weirs_drain_order1_np2`, `weirs_drain_dry_np3`,
 `weirs_drain_dry_np3_all`, `weirs_level_np2`, `weirs_culvert_level_np2`,
 `weirs_restart_np1`,
-`weirs_restart_np2`, `weirs_restart_np2_np3`, `abort_weirs_restart_moved`,
+`weirs_restart_np2`, `weirs_restart_np2_np3`, `weirs_crest_same_np2`,
+`weirs_crest_close_np1`, `weirs_crest_close_np3`,
+`weirs_crest_close_order1_np2`, `weirs_crest_open_np2`,
+`weirs_crest_ramp_np2`, `weirs_crest_restart_np2`,
+`weirs_crest_restart_np2_np3`, `abort_weirs_restart_moved`,
 `abort_weirs_restart_none`, `abort_weirs_name`, `abort_weirs_name_twice`,
 `abort_weirs_name_lo`, `abort_weirs_name_hi`, `abort_weirs_missing_start`,
 `abort_weirs_missing_end`, `abort_weirs_missing_crest`,
@@ -156,5 +171,9 @@ water over a bed at 0.5 m is not a single-precision number.
 `abort_weirs_edge_low`, `abort_weirs_edge_high`, `abort_weirs_midway`, `abort_weirs_no_face`,
 `abort_weirs_shared_face`, `abort_weirs_beside`, `abort_weirs_building_high`,
 `abort_weirs_building_low`, `abort_weirs_crest_below_bed`,
-`abort_weirs_pressure_gradient`, `abort_weirs_pressure_grids`, `abort_weirs_unlisted`,
+`abort_weirs_pressure_gradient`, `abort_weirs_pressure_grids`,
+`abort_weirs_crest_and_file`, `abort_weirs_interpolation_value`,
+`abort_weirs_interpolation_count`, `abort_weirs_interpolation_no_file`,
+`abort_weirs_crest_file_missing`, `abort_weirs_crest_file_order`,
+`abort_weirs_crest_file_below_bed`, `abort_weirs_unlisted`,
 `abort_weirs_unknown_key`, `abort_weirs_no_names`.

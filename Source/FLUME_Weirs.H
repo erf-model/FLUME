@@ -5,6 +5,7 @@
 #include "FLUME_FaceLine.H"
 #include "FLUME_Inputs.H"
 #include "FLUME_Source.H"
+#include "FLUME_TimeTable.H"
 
 #include <AMReX_Array.H>
 #include <AMReX_Box.H>
@@ -17,6 +18,7 @@
 #include <AMReX_REAL.H>
 
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,8 +56,14 @@ weir_discharge (amrex::Real head, amrex::Real tail, amrex::Real coefficient,
  * discharge law of weir_discharge takes the place of the flux of the scheme.
  *
  * A weir is a straight line of cell faces along x or along y, inside the
- * domain, with a crest elevation and a discharge coefficient. On each of its
- * faces, in every stage of the step:
+ * domain, with a crest elevation and a discharge coefficient. The crest is
+ * fixed (flume.weirs.<name>.crest) or read from a table in time
+ * (.crest_file, TimeTable, linear or step) at the time of each stage: the
+ * start of the step in the first stage and its end in the second (the time
+ * the stage segments take). A gate, stop-logs or a barrier put up during the
+ * event is such a table. Nothing else in the law changes with the time: a
+ * crest at the bed is still a weir, not the face of the scheme. On each of
+ * its faces, in every stage of the step:
  *
  *  - the mass flux is the discharge of the law per metre, from the cell with
  *    the higher surface to the other, read from the two cells themselves (at
@@ -96,7 +104,8 @@ public:
     //! edge of the domain or outside it, or midway between two grid lines,
     //! holds no face, shares a face with another weir or lies one cell from
     //! one across the same direction, has a building cell beside it or has its crest below
-    //! the bed of a cell beside it. Collective. Prints one line per weir.
+    //! the bed of a cell beside it (with a crest table: any entry of the
+    //! table). Reads the crest tables. Collective. Prints one line per weir.
     Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiFab& bed,
            const amrex::MultiFab* buildings);
 
@@ -108,10 +117,14 @@ public:
 
     //! Replace the fluxes of the faces of the weirs. `state` and `bed` are
     //! those compute_fluxes took (with their filled ghost cells), `order`
-    //! the order of the scheme (flume.order) and `dt` the step of the stage.
+    //! the order of the scheme (flume.order), `dt` the step of the stage and
+    //! `time` the time of the stage, s, at which a crest table is read.
     void set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                      const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                     amrex::Real dt, int order, bool wet_bed_slope) const;
+                     amrex::Real dt, double time, int order, bool wet_bed_slope) const;
+
+    //! The crest of weir `w` at time `time`, s, m.
+    [[nodiscard]] amrex::Real crest (int w, double time) const;
 
     //! Correct the bed-slope term of the cells on the low side of the faces
     //! of the weirs, after compute_bed_source of the same `order`.
@@ -136,7 +149,8 @@ private:
     {
         std::string name;
         FaceLine line;             //!< the faces and the cells beside them
-        amrex::Real crest = amrex::Real(0.0);        //!< m
+        amrex::Real crest = amrex::Real(0.0);        //!< m, without a table
+        std::optional<TimeTable> crest_table;        //!< crest in time, m (flume.weirs.<name>.crest_file)
         amrex::Real coefficient = amrex::Real(0.0);  //!< -
         double volume = 0.0;       //!< m3 towards higher coordinates, this rank
         double carry = 0.0;        //!< rounding of `volume`
