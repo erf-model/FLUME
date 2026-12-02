@@ -716,6 +716,12 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             GaugePoint g;
             g.name = name;
+            // Read before the location, so that a gauge without one is
+            // reported for that alone, not also for an unknown level key.
+            amrex::Real level = amrex::Real(0.0);
+            if (query_finite(pp, "gauges." + name + ".critical_elevation", level)) {
+                g.critical_elevation = level;
+            }
             const std::string key = "gauges." + name + ".location";
             if (!query_finite_pair(pp, key, g.location)) {
                 defer("flume.gauges.names lists " + name + ", which needs flume." + key

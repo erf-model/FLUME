@@ -198,6 +198,16 @@ Output
      - x and y of the gauge, m, inside the domain or on its edge. Required
        for each name in ``flume.gauges.names``; a key for a name not listed
        is unknown.
+   * - ``flume.gauges.<name>.critical_elevation``
+     - real
+     - none
+     - Surface elevation, m, of an asset at the gauge (the floor of a
+       building, the top of a transformer plinth). With it the gauge also
+       records when and for how long the water at its cell stood above
+       this level (:ref:`sec:AssetLevels`). Finite and not below the bed of
+       the gauge's cell, else the run aborts naming the key. Optional per
+       gauge. Put the gauge in an open cell, not inside a building
+       footprint (its raised bed stays dry).
 
 Boundaries
 ----------

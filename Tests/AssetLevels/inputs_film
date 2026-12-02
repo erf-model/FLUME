@@ -1,0 +1,16 @@
+# A still film 0.5 mm deep, thinner than flume.dry_depth (1 mm): every cell
+# is dry. Gauge f has its level 0.2 mm, below the film's surface; gauge g
+# has its level at the bed, 0. A dry cell is never above its level, so
+# neither may be (check_asset_levels.py --never f g).
+flume.n_cell = 8 8
+flume.prob_hi = 8 8
+flume.dry_depth = 0.001
+flume.init.surface_elevation = 0.0005
+flume.max_dt = 1
+flume.stop_time = 20
+flume.log_int = 1
+flume.gauges.names = f g
+flume.gauges.f.location = 2.5 2.5
+flume.gauges.f.critical_elevation = 0.0002
+flume.gauges.g.location = 5.5 5.5
+flume.gauges.g.critical_elevation = 0

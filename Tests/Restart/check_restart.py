@@ -24,7 +24,8 @@ checkpoint that the command's flume.restart=<name> names. The script then
    same step and time and every value of every cell (all variables) the same
    to the last bit, and that the last one comes from the restarted part;
 4. checks that the reference has <n> gauge files and that each is byte for
-   byte that of the reference;
+   byte that of the reference, and so is asset_levels.txt when the
+   reference has one;
 5. checks water_balance.txt: byte for byte that of the reference with
    --balance-rtol 0 (the default; same rank count and boxes), or else the
    same steps and times, and each value within r times the largest magnitude
@@ -217,6 +218,13 @@ def main():
         if not Path(g).is_file() or not filecmp.cmp(g, ref / g, shallow=False):
             fail(f"{g} differs from its copy in {ref}")
     print(f"PASS: {len(gauges)} gauge file(s) identical to those in {ref}")
+    # The critical levels at gauges (flume.gauges.<name>.critical_elevation):
+    # the file of the last step, from values the same on every rank.
+    if (ref / "asset_levels.txt").is_file():
+        if not Path("asset_levels.txt").is_file() or not filecmp.cmp(
+                "asset_levels.txt", ref / "asset_levels.txt", shallow=False):
+            fail(f"asset_levels.txt differs from its copy in {ref}")
+        print(f"PASS: asset_levels.txt identical to its copy in {ref}")
 
     # The water balance.
     log = "water_balance.txt"

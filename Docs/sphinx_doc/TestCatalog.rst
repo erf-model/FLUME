@@ -1561,6 +1561,27 @@ Water balance, flood maps and gauges
        ``tools/compare_gauges.py`` reads from the gauge file and the flood
        maps, against their closed forms (``Tests/GaugeScores``). Registered
        when the packages of ``tools/`` import.
+   * - ``asset_levels_basin``, ``_np1_one_box``
+     - A still basin raised by two bursts of rain and lowered by constant
+       evaporation, so its surface is piecewise linear in time: the times
+       three gauges go above and below their critical elevations (one
+       crossed twice, one at the bed, one never reached) within
+       :math:`10^{-9}` s of the closed form, the counts exactly, and the
+       largest surface that of the gauge file (``Tests/AssetLevels``). The
+       test fails with a crossing put at the end of its step.
+   * - ``asset_levels_dry_film``
+     - A film thinner than ``flume.dry_depth``, above one level and at
+       another: neither gauge is ever above.
+   * - ``asset_levels_restart_above``, ``_below``
+     - The basin continued from a checkpoint while a gauge is above its
+       level (on 2 ranks in one box, from 3 ranks in 4 boxes) and while it
+       is below (on the same 3 ranks): ``asset_levels.txt`` byte for byte that of the run without a break.
+   * - ``asset_levels_no_level_checkpoint``,
+       ``asset_levels_level_checkpoint``, ``abort_asset_level_*``
+     - A level that is not finite, has two values or is below the bed of
+       its cell; a restart with another level, from a checkpoint without
+       levels, or without the levels of the checkpoint (the two small runs
+       write those checkpoints).
 
 Checkpoint and restart
 ----------------------

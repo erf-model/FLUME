@@ -300,6 +300,10 @@ Flood::build (const amrex::MultiFab* host_bed)
     m_balance = std::make_unique<WaterBalance>(in, m_geom);
     if (in.flood_maps == 1) { m_maps = std::make_unique<FloodMaps>(in, m_ba, m_dm); }
     m_gauges = std::make_unique<Gauges>(in, m_geom, m_channels.get());
+    {
+        auto assets = std::make_unique<AssetLevels>(in, *m_gauges, m_bed);
+        if (!assets->empty()) { m_assets = std::move(assets); }
+    }
     if (!in.rain_replay_file.empty()) {
         m_replay = std::make_unique<RainReplay>(in.rain_replay_file, m_geom, m_ba, m_dm);
     }
@@ -547,12 +551,14 @@ Flood::write_logs ()
 {
     m_balance->log(m_state, m_sources, m_step, m_time);
     m_gauges->log(m_state, m_bed, m_step, m_time);
+    if (m_assets) { m_assets->write(m_step, m_time); }
 }
 
 void
 Flood::start_maps ()
 {
     if (m_maps) { m_maps->start(m_state, m_time); }
+    if (m_assets) { m_assets->start(m_state, m_time); }
 }
 
 void
@@ -565,6 +571,9 @@ Flood::start_logs ()
     if (m_in.log_int > 0) {
         m_gauges->start();
         m_gauges->log(m_state, m_bed, m_step, m_time);
+        // Gauges need flume.log_int > 0, so a gauge with a level is here;
+        // start_maps() has started its record.
+        if (m_assets) { m_assets->write(m_step, m_time); }
     }
 }
 
@@ -715,8 +724,9 @@ Flood::step_to (const std::optional<double>& target)
     const bool log_now = m_in.log_int > 0 && m_step % m_in.log_int == 0;
     const bool plot_now = m_in.plot_int > 0 && m_step % m_in.plot_int == 0;
     const bool check_now = m_in.check_int > 0 && m_step % m_in.check_int == 0;
-    if (m_maps || log_now || plot_now || check_now) { check_state(); }
+    if (m_maps || m_assets || log_now || plot_now || check_now) { check_state(); }
     if (m_maps) { m_maps->update(m_state, m_time); }
+    if (m_assets) { m_assets->update(m_state, m_time); }
     if (log_now) {
         write_logs();
         m_last_log = m_step;
@@ -750,6 +760,7 @@ Flood::finish (bool write_plot)
     }
     for (auto& s : m_sources) { s->finish_run(); }
     m_balance->print_summary();
+    if (m_assets) { m_assets->print_summary(); }
     if (m_dry_boxes) { m_dry_boxes->print_summary(); }
     amrex::Print() << "FLUME: " << m_step << " step(s), time " << m_time << " s\n";
 }

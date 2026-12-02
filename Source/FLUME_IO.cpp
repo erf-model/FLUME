@@ -103,6 +103,7 @@ Flood::write_checkpoint (const std::string& name) const
     m_balance->write_checkpoint(chk, m_sources);
     chk.put_words("gauges", m_gauges->words());
     if (m_maps) { m_maps->write_checkpoint(chk); }
+    if (m_assets) { m_assets->write_checkpoint(chk); }
     if (m_replay) { m_replay->write_checkpoint(chk); }
     if (m_wind_replay) { m_wind_replay->write_checkpoint(chk); }
     if (m_pressure_replay) { m_pressure_replay->write_checkpoint(chk); }
@@ -187,7 +188,16 @@ Flood::restart (const std::string& dir)
     const bool keep_step = m_in.log_int > 0 && m_step % m_in.log_int == 0;
     m_balance->resume(chk, m_state, m_sources, m_step, keep_step);
     if (m_maps) { m_maps->read_checkpoint(chk); }
+    if (m_assets) {
+        m_assets->read_checkpoint(chk);
+    } else if (chk.has("asset_levels/gauges")) {
+        // Its asset_levels.txt would be left as the first part wrote it.
+        chk.fail("it holds asset levels, but no gauge of the inputs has a"
+                 " flume.gauges.<name>.critical_elevation; give the same levels to continue it");
+    }
     if (m_in.log_int > 0) { m_gauges->resume(m_step, keep_step); }
+    // asset_levels.txt as of this step, not of the first part's last line.
+    if (m_assets) { m_assets->write(m_step, m_time); }
     if (m_replay) { m_replay->resume(chk); }
     if (m_wind_replay) { m_wind_replay->resume(chk); }
     if (m_pressure_replay) { m_pressure_replay->resume(chk); }

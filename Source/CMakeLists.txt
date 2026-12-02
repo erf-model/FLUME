@@ -7,6 +7,7 @@ endif()
 # same compiled code.
 add_library(flume_lib STATIC
     FLUME_Advance.cpp
+    FLUME_AssetLevels.cpp
     FLUME_Boundary.cpp
     FLUME_Bridges.cpp
     FLUME_Channels.cpp

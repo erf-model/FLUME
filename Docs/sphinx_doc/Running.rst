@@ -338,6 +338,121 @@ bank. ``depth`` and ``surface_elevation`` stay those of the floodplain: 0 and
 the bed while the water is below the bank. The values are printed with the digits that give back
 the stored number.
 
+A gauge may also watch a critical elevation, the level of an asset at its
+point (:ref:`sec:AssetLevels`).
+
+.. _sec:AssetLevels:
+
+Critical levels at gauges
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A gauge with ``flume.gauges.<name>.critical_elevation`` also records when
+the water at its cell stood above that surface elevation, for example the
+floor of a building or the height at which a piece of equipment fails. The
+I/O rank writes ``asset_levels.txt`` at the lines of the water-balance log,
+replacing the file each time, with one row per gauge that has a level:
+
+.. code-block:: text
+
+   # FLUME asset levels at step 5012, time 12000 s (flume.gauges.<name>.critical_elevation)
+   # name i j bed critical_elevation above_now first_above last_above time_above times_above max_surface_elevation max_time max_over_level max_depth speed_at_max
+   mid 3 3 0 0.11 0 1666.6666666666656 11000 5166.6666666666697 2 0.12159630995801944 3600.9225104951379 0.011596309958019441 0.12159630995801944 0
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 10 66
+
+   * - Column
+     - Unit
+     - Meaning
+   * - ``name``
+     - --
+     - The gauge.
+   * - ``i``, ``j``, ``bed``
+     - --, m
+     - The gauge's cell and its bed.
+   * - ``critical_elevation``
+     - m
+     - The level.
+   * - ``above_now``
+     - --
+     - 1 if the cell is above the level at this time, else 0.
+   * - ``first_above``, ``last_above``
+     - s
+     - First and last time the cell was above the level; -1 if never. While
+       it is above, ``last_above`` is the current time.
+   * - ``time_above``
+     - s
+     - Total time above the level.
+   * - ``times_above``
+     - --
+     - Number of times the cell went above the level (a start above counts
+       once).
+   * - ``max_surface_elevation``, ``max_time``
+     - m, s
+     - Largest surface elevation and its time.
+   * - ``max_over_level``
+     - m
+     - Largest surface less the level; negative if the surface never
+       reached the level. It may be positive for a cell never above the
+       level, if the cell stayed dry (a film thinner than
+       ``flume.dry_depth``).
+   * - ``max_depth``, ``speed_at_max``
+     - m, m/s
+     - Depth and speed at the time of the largest surface.
+
+The end of the run prints one line per gauge with the time above, the
+number of times and the largest surface.
+
+**What is above.** A cell is above the level when it is wet (depth above
+``flume.dry_depth``) and its surface :math:`\eta = z_b + h` is above the
+level :math:`z_c`. With the excess
+
+.. math::
+
+   e = \begin{cases} \eta - z_c & h > h_\text{dry} \\
+                     \min(\eta - z_c,\, 0) & h \le h_\text{dry} \end{cases}
+
+the cell is above when :math:`e > 0`. A film thinner than
+``flume.dry_depth`` is never above the level. A surface that falls to the
+level at a step end and rises again counts as two times above.
+
+**When it crosses.** The excess is read from the state at the start of the
+run and at the end of every step, not at the log interval. Between the end
+of one step, :math:`t_0` with excess :math:`e_0`, and the end of the next,
+:math:`t_1` with :math:`e_1`, the excess is taken as linear in time, so a
+crossing is placed at
+
+.. math::
+
+   t_c = t_0 + (t_1 - t_0)\,\frac{e_0}{e_0 - e_1},
+
+inside the step. A surface that rises or falls at a constant rate gives the
+crossing to round-off; a surface that turns inside a step gives it to
+within a step. The time above adds :math:`t_1 - t_0` for a step above at
+both ends, :math:`t_1 - t_c` for a step that goes above and
+:math:`t_c - t_0` for one that goes below.
+
+The largest surface is taken at the step ends, as in the gauge files. The
+depth and surface are those of the floodplain (the gauge's ``depth`` and
+``surface_elevation`` columns): water inside the banks of a sub-grid channel
+does not count. A gauge for an asset inside a building footprint
+(``flume.buildings.*``) reads the raised bed of the footprint, which stays
+dry; place it in an open cell beside the building.
+
+Everything is in the checkpoint, so a restart writes the same file. A
+restart with other levels, without the levels of the checkpoint, or from a
+checkpoint written without them, aborts. In a run inside ERF the record
+starts at ERF's start time, before ERF's checkpoint of step 0.
+
+**Precision and cost.** The surface is taken in the precision of the build,
+as in the gauge files: in single precision a crossing is good to about the
+rounding of the surface divided by its rate of rise (about 5e-4 s in the
+test of ``Tests/AssetLevels``; seconds for a surface near 1000 m rising a
+few mm per hour). With a level set, every step reads the gauge cells and
+sums them over the ranks once, a cost the gauges pay only at their log
+lines. A run without a level does no more work than before.
+
 .. _sec:Restart:
 
 Checkpoint and restart

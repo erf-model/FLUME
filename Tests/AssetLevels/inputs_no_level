@@ -1,0 +1,12 @@
+# A gauge without a critical elevation (asset_levels_no_level_checkpoint;
+# asset_levels_level_checkpoint gives it one): the checkpoint holds no
+# asset levels. Restarting from it with a level must abort
+# (abort_asset_level_restart_no_levels, AssetLevelsTests.cmake).
+flume.n_cell = 8 8
+flume.prob_hi = 8 8
+flume.log_int = 1
+flume.gauges.names = g
+flume.gauges.g.location = 4 4
+flume.max_step = 10
+flume.check_int = 10
+flume.init.surface_elevation = 0.1
