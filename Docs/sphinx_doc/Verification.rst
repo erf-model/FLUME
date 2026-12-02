@@ -1217,6 +1217,25 @@ runs are compared with follow from the law and the areas of the basins.
   single precision the two columns together end 0.017 m\ :sup:`3` short
   of 32 m\ :sup:`3`; the checks allow the water the rounding of the depths drops
   (:ref:`sec:VerifyBridges`).
+* **A crest in time.** The draining basin with the crest from a table
+  (``flume.weirs.<name>.crest_file``). The check integrates
+  :math:`dV/dt = C\, b\, (2/3)^{3/2} \sqrt{g}\, \max(L_0 - V/A - z_c(t), 0)^{3/2}`
+  with the crest of the table read on its own, and compares the weir
+  column at every step. A gate that shuts at 50 s (step, 1.5 m to 10 m):
+  5.1846 m\ :sup:`3` against 5.2007, largest departure 3.1e-3 of the
+  volume, and the column does not change from 50 s on. A gate that opens
+  at 50 s: the column is 0 before, gains on the step that holds 50 s about
+  half of what a whole step moves (its second stage only), and ends at
+  9.2208 m\ :sup:`3` against 9.2299 (largest departure over the run
+  1.6e-3). A crest that rises from 1.5 m to 1.9 m over 100 s (linear): the
+  flow stops at 41.3 s, the law gives 41.2 s, and the column ends at
+  2.2449 m\ :sup:`3` against 2.2512 (largest departure 4.9e-3). The 0.01
+  bound of the check belongs to this deck: it is the drawdown at the weir,
+  which does not change with the step (4.87e-3 at ``flume.cfl`` 0.25 and
+  0.5), and a faster rise departs further (1.3e-2 for 1.5 m to 1.9 m in
+  20 s). A table of one line at 1.5 m gives the files
+  of ``.crest = 1.5`` byte for byte, and a restart across the line at
+  50 s gives the plotfiles to the last bit.
 
 .. _sec:VerifyBridges:
 

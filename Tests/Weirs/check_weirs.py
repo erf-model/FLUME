@@ -10,6 +10,9 @@
                    [--rtol R]
     check_weirs.py <prefix> volumes --lo V1 --hi V2 [--column NAME=V...] [--rtol R]
                    [--overshoot F]
+    check_weirs.py <prefix> crest --name NAME --coefficient C --rows T0 T1
+                   --table FILE --interpolation linear|step [--rtol R]
+                   [--stops T [--shuts]] [--opens T]
 
 A weir lies on the grid line L (default 8) across the direction given
 (default x): between the cells L - 1 (the low side) and L. T0 to T1 are the
@@ -75,6 +78,29 @@ surface of the basin that starts higher is not under the other in any
 plotfile by more than --overshoot of the first level difference (default
 1e-3; mean levels: the water that arrives keeps moving, so the mean levels
 pass each other a little before they settle).
+
+crest: the drain case of a weir whose crest is the table FILE in time
+(flume.weirs.NAME.crest_file), read here on its own as the docs state it:
+the value of the line before (step) or linear between two lines (linear),
+the first value before the first line and the last after the last. With L
+the level of the low-side basin, from its mean level in the first
+plotfile, and V the volume that has crossed,
+
+    dV/dt = C b (2/3)^(3/2) sqrt(g) max(L - Z(t), 0)^(3/2),
+    L = L(0) - V / A,
+
+integrated here (classical Runge-Kutta, steps of 1e-3 s, the table entries
+on step ends). The column weir_NAME_hi at every line of water_balance.txt
+must be within R (default 0.01) of the largest V of the run. With --stops T
+the column must not change on any line after the first line at or after
+time T (exactly) and must change before T; with --shuts T it must also
+change on that first line (a gate that shuts at T: the first stage of the
+step that holds T is at its start, before T, and still flows). With
+--opens T it must be exactly 0 on every line before time T, above 0 on the
+first line at or after it, and that first gain below 0.75 of the gain of
+the next line (the step that holds T flows in its second stage only, at
+its end, so with about half the water of a whole step). The time at which
+the law stops moving water is printed.
 
 Exit status 0 when every check holds.
 """
@@ -413,6 +439,121 @@ def check_volumes(a):
     return ok
 
 
+def read_crest_table(path):
+    times, values = [], []
+    for line in Path(path).read_text().splitlines():
+        line = line.split("#")[0].split()
+        if line:
+            times.append(float(line[0]))
+            values.append(float(line[1]))
+    return times, values
+
+
+def crest_at(t, times, values, mode):
+    if t <= times[0]:
+        return values[0]
+    if t >= times[-1]:
+        return values[-1]
+    k = max(i for i in range(len(times)) if times[i] <= t)
+    if mode == "step":
+        return values[k]
+    f = (t - times[k]) / (times[k + 1] - times[k])
+    return values[k] + f * (values[k + 1] - values[k])
+
+
+def check_crest(a):
+    rtol = a.rtol if a.rtol is not None else 0.01
+    times, values = read_crest_table(a.table)
+    runs = plotfiles(a.prefix)
+    p0 = Plot(runs[0])
+    (w_lo, a_lo, z_lo), _ = p0.sides(a.direction, a.line)
+    level0 = z_lo + w_lo / a_lo
+    width = a.rows[1] - a.rows[0] + 1
+    k = a.coefficient * width * (2.0 / 3.0) ** 1.5 * math.sqrt(G)
+    log = balance()
+    col = f"weir_{a.name}_hi"
+    if col not in log:
+        sys.exit(f"FAIL: water_balance.txt has no column {col}")
+    t_log, v_log = log["time"], log[col]
+
+    def rate(t, v):
+        head = level0 - v / a_lo - crest_at(t, times, values, a.interpolation)
+        return k * max(head, 0.0) ** 1.5
+
+    # The volume of the law at the times of the log, from t = 0. Steps of
+    # at most 1e-3 s that end on every table entry and every log time.
+    marks = sorted(set([t for t in times if 0.0 < t < t_log[-1]] + list(t_log)))
+    want = {}
+    t, v = 0.0, 0.0
+    for m in marks:
+        n = max(1, math.ceil((m - t) / 1e-3))
+        h = (m - t) / n
+        for _ in range(n):
+            # A crest that jumps at a table entry t_k: the sub-steps end on
+            # t_k, and their last stage, at t_k, already reads the new value
+            # (an error of about 1e-5 m3 in these decks).
+            k1 = rate(t, v)
+            k2 = rate(t + 0.5 * h, v + 0.5 * h * k1)
+            k3 = rate(t + 0.5 * h, v + 0.5 * h * k2)
+            k4 = rate(t + h, v + h * k3)
+            v += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0
+            t += h
+        want[m] = v
+    scale = max(abs(x) for x in want.values())
+    moving = [m for m in marks if rate(m, want[m]) > 0.0]
+    if moving:
+        print(f"the law moves water until {moving[-1]:.6g} s (last log time with flow)")
+    ok = True
+    if not scale > 0.0:
+        print("FAIL the law moves no water: the check says nothing")
+        ok = False
+    worst = max(abs(vl - want[tl]) for tl, vl in zip(t_log, v_log))
+    ok &= close(f"largest |{col} - law| over {len(t_log)} lines, m3", worst, 0.0, rtol * scale)
+    print(f"{col} at the end: {v_log[-1]!r} m3; the law: {want[t_log[-1]]!r} m3")
+    if a.stops is not None:
+        after = [vl for tl, vl in zip(t_log, v_log) if tl >= a.stops]
+        before = [vl for tl, vl in zip(t_log, v_log) if tl < a.stops]
+        if not after or len(before) < 2:
+            print(f"FAIL the log has no line on one side of {a.stops} s")
+            ok = False
+        else:
+            moved = max(abs(x - after[0]) for x in after)
+            ok &= close(f"largest change of {col} from {a.stops} s on, m3", moved, 0.0, 0.0)
+            if not before[-1] > before[0]:
+                print(f"FAIL {col} does not change before {a.stops} s")
+                ok = False
+            if a.shuts and not after[0] > before[-1]:
+                print(f"FAIL {col} does not change on the step that holds {a.stops} s:"
+                      " its first stage, at the start of the step, should still flow")
+                ok = False
+            elif a.shuts:
+                print(f"ok   {col} gains {after[0] - before[-1]!r} m3 on the step that holds"
+                      f" {a.stops} s")
+    if a.opens is not None:
+        before = [vl for tl, vl in zip(t_log, v_log) if tl < a.opens]
+        after = [vl for tl, vl in zip(t_log, v_log) if tl >= a.opens]
+        if not before or not after:
+            print(f"FAIL the log has no line on one side of {a.opens} s")
+            ok = False
+        else:
+            ok &= close(f"largest |{col}| before {a.opens} s, m3",
+                        max(abs(x) for x in before), 0.0, 0.0)
+            if not after[0] > 0.0:
+                print(f"FAIL {col} is {after[0]!r} on the first line at or after {a.opens} s:"
+                      " the second stage of that step should read the open crest")
+                ok = False
+            else:
+                print(f"ok   {col} on the first line at or after {a.opens} s: {after[0]!r} m3")
+            if len(after) < 2 or not after[0] < 0.75 * (after[1] - after[0]):
+                print(f"FAIL the gain on the step that holds {a.opens} s is not below 0.75 of"
+                      " the next: only its second stage should read the open crest")
+                ok = False
+            else:
+                print(f"ok   that gain is {after[0] / (after[1] - after[0]):.3f} of the next")
+    ok &= columns_cancel(log, p0.real_size, w_lo)
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("prefix")
@@ -458,9 +599,21 @@ def main():
                    help="columns of the water balance and the volume their last values add up to")
     s.add_argument("--rtol", type=float)
     s.add_argument("--overshoot", type=float, default=1e-3)
+    s = sub.add_parser("crest")
+    line(s)
+    s.add_argument("--name", required=True)
+    s.add_argument("--coefficient", type=float, required=True)
+    s.add_argument("--rows", type=int, nargs=2, required=True)
+    s.add_argument("--table", required=True)
+    s.add_argument("--interpolation", choices=("linear", "step"), required=True)
+    s.add_argument("--rtol", type=float)
+    s.add_argument("--stops", type=float)
+    s.add_argument("--shuts", action="store_true",
+                   help="with --stops: the step that holds the time still flows")
+    s.add_argument("--opens", type=float)
     a = p.parse_args()
     ok = {"step": check_step, "stream": check_stream, "rest": check_rest,
-          "drain": check_drain, "volumes": check_volumes}[a.mode](a)
+          "drain": check_drain, "volumes": check_volumes, "crest": check_crest}[a.mode](a)
     if not ok:
         sys.exit("FAIL")
     print("PASS")

@@ -152,7 +152,8 @@ the discharge of the pump curve and the free weir law. The water balance
 of each run closes. The tests are in :doc:`TestCatalog`.
 
 Not covered by this example: the access gate in the wall (the wall is
-closed), a gate or stop-logs put up during the event, a breach of the
+closed), a gate or stop-logs put up during the event (a crest in time,
+``flume.weirs.<name>.crest_file``, :ref:`sec:Weirs`; not run here), a breach of the
 wall, a pump outage for part of the event, loads on the wall, a built-in
 count of the time each asset is flooded, and output that ERAD, the asset
 fragility tool used by Krishnamoorthy et al. (2026), can read.

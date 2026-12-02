@@ -1161,7 +1161,7 @@ its crest, at the discharge of the weir law. The run stops when a weir lies
 on the edge of the domain, holds no cell face, shares a face with another
 weir, lies on the grid line next to that of another weir across the same
 direction with a cell between the two, has a building cell (``flume.buildings.file``) beside it or has its
-crest below the bed of a cell beside it, and when weirs are given with a
+crest (any entry of its crest table) below the bed of a cell beside it, and when weirs are given with a
 gradient of the air pressure (``flume.surge.*``). Two weirs may cross or
 meet at a corner.
 
@@ -1198,17 +1198,36 @@ meet at a corner.
        edge.
    * - ``flume.weirs.<name>.crest``
      - real
-     - required
+     - required, or ``.crest_file``
      - Elevation of the crest, m, finite, at or above the bed of every
-       cell beside the weir.
+       cell beside the weir. Not with ``.crest_file``.
+   * - ``flume.weirs.<name>.crest_file``
+     - string
+     - none
+     - Crest in time: a time in s and a crest elevation in m per line, as
+       for a discharge segment (``flume.bc.<name>.file``); the times
+       strictly increasing, the elevations finite and of either sign, each
+       at or above the bed of every cell beside the weir. Before the first
+       line the crest is that of the first line, after the last that of the
+       last. The crest is read at the time of each stage of the step. For a
+       gate, stop-logs or a barrier put up or taken down during the event.
+       Not with ``.crest``.
+   * - ``flume.weirs.<name>.interpolation``
+     - string
+     - ``linear``
+     - ``linear`` or ``step``: how the crest of ``.crest_file`` varies
+       between two lines, as for ``flume.bc.<name>.interpolation``. Read
+       only with ``.crest_file``.
    * - ``flume.weirs.<name>.discharge_coefficient``
      - real
      - required
      - Discharge coefficient :math:`C` of the weir law, above 0 and at
        most 1.5. 1 is the broad crest without losses.
 
-The keys of a weir are required for each name in ``flume.weirs.names``; a
-key for a name not listed is unknown.
+The keys of a weir other than ``crest_file`` and ``interpolation`` are
+required for each name in ``flume.weirs.names``, with ``crest_file`` in
+place of ``crest`` for a crest in time; a key for a name not listed is
+unknown.
 
 Bridges
 -------

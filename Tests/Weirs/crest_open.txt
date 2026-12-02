@@ -1,0 +1,4 @@
+# A gate that opens: the crest at 10 m, above both basins, until 50 s,
+# then at 1.5 m (read as step). Time in s, crest in m.
+0 10
+50 1.5

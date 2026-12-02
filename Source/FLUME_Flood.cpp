@@ -403,10 +403,11 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         m_inflow->set_fluxes(m_flux, m_state, bed, m_time, time_end, static_cast<double>(dt));
     }
     // The law of a weir takes the place of the flux of its faces, before the
-    // outflow limit, which acts on it as on the others.
+    // outflow limit, which acts on it as on the others. A crest table is read
+    // at the time of the stage, as the stage segments are.
     if (m_weirs) {
-        m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, m_in.order,
-                              wet_bed_slope);
+        m_weirs->set_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, dt, time_bc,
+                            m_in.order, wet_bed_slope);
     }
     // A bridge blends its law into the flux of the scheme, at the same place.
     if (m_bridges) {

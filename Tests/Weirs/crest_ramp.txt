@@ -1,0 +1,5 @@
+# Stop-logs put in one after the other: the crest rises from 1.5 m at 0 s to
+# 1.9 m at 100 s (read as linear). It passes 1.7 m, the first level of the
+# basin that drains, at 50 s. Time in s, crest in m.
+0 1.5
+100 1.9

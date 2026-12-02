@@ -220,8 +220,8 @@ public:
 private:
     //! One forward-Euler stage of `dt` on m_state, at the order of the run,
     //! in the step that ends at `time_end`, s (the inflow hydrographs give the
-    //! mean discharge of the step), with the levels of the stage segments at
-    //! `time_bc`, s. The water balance counts the outflow of
+    //! mean discharge of the step), with the levels of the stage segments and
+    //! the crests of the weir tables at `time_bc`, s. The water balance counts the outflow of
     //! the stage over `dt_weight`, s: the step, or half of it for each stage
     //! of the two-stage step.
     void advance_stage (amrex::Real dt, double dt_weight, double time_end, double time_bc);

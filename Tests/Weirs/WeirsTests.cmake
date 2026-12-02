@@ -358,6 +358,92 @@ rs_abort(abort_weirs_restart_none weirs_drain_np2
     ARGS ${we_deck} ${we_flat} flume.init.surface_elevation=1.7
          flume.init.dam_surface_elevation=0.5 ${we_chk})
 
+# --- A crest in time (flume.weirs.<name>.crest_file) -------------------------
+# The drain deck above with the crest of w from a table in place of
+# flume.weirs.w.crest. check_weirs.py crest reads the table itself and
+# integrates the weir law from the first level of the basin, with the crest
+# of the table: the column weir_w_hi at every line of the log (one per
+# step) is within 0.01 of the largest volume of the law (the runs: 3.1e-3
+# for close, 1.6e-3 for open, 4.9e-3 for ramp; the drawdown at the weir of
+# README.md, as in the drain tests). The exact checks:
+#   same   one entry at 1.5 m: plotfiles and log identical, byte for byte,
+#          to weirs_drain_np2 (flume.weirs.w.crest = 1.5)
+#   close  step, 1.5 m until 50 s, then 10 m: the column changes on the
+#          step that holds 50 s (its first stage) and not after it; also
+#          at first order
+#   open   step, 10 m until 50 s, then 1.5 m: the column is 0 before 50 s
+#          and above 0 on the first line at or after it, by less than 0.75
+#          of the next gain (only the second stage of the step that holds
+#          50 s, at its end, reads 1.5 m; the run: 0.52)
+#   ramp   linear (the default), 1.5 m at 0 s to 1.9 m at 100 s: the crest
+#          reaches 1.7 m, the first level of the basin, at 50 s; the column
+#          does not change from 42 s on (the run: from 41.3 s; the law
+#          integrated by the check: 41.2 s)
+set(we_gate_table ${we_gate})
+list(REMOVE_ITEM we_gate_table flume.weirs.w.crest=1.5)
+set(we_crest_run ${we_flat} ${we_gate_table} flume.init.surface_elevation=1.7
+                 flume.init.dam_surface_elevation=0.5 flume.plot_int=400 flume.plot_file=plt
+                 flume.log_int=1)
+set(we_crest_check crest --name w --coefficient 0.5 --rows 3 4)
+flume_add_regtest(weirs_crest_same_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_flat} ${we_gate_table} flume.init.surface_elevation=1.7
+         flume.init.dam_surface_elevation=0.5 flume.plot_int=400 flume.check_int=500
+         flume.plot_file=plt flume.weirs.w.crest_file=${we_dir}/crest_constant.txt
+    OUTPUT "FLUME: weir w: 2 face\\(s\\) at x = 8 m, y from 3 to 5 m, crest from [^\n]*crest_constant\\.txt \\(1 entry, linear, from 1\\.5 to 1\\.5 m\\), discharge coefficient 0\\.5\n"
+    CHECK ${check_dc} plt ${FLUME_TEST_RUN_DIR}/weirs_drain_np2 --min-dry 0 --min-wet 100)
+if(TEST weirs_crest_same_np2 AND TEST weirs_drain_np2)
+    set_tests_properties(weirs_crest_same_np2 PROPERTIES FIXTURES_REQUIRED weirs_drain_np2)
+endif()
+foreach(np 1 3)
+    flume_add_regtest(weirs_crest_close_np${np} NPROCS ${np}
+        INPUTS ${we_deck}
+        ARGS ${we_crest_run} flume.weirs.w.crest_file=${we_dir}/crest_close.txt
+             flume.weirs.w.interpolation=step
+        OUTPUT "FLUME: weir w: 2 face\\(s\\) at x = 8 m, y from 3 to 5 m, crest from [^\n]*crest_close\\.txt \\(2 entries, step, from 1\\.5 to 10 m\\), discharge coefficient 0\\.5\n"
+        CHECK ${check_we_plt} ${we_crest_check} --table ${we_dir}/crest_close.txt
+              --interpolation step --stops 50 --shuts)
+endforeach()
+# The same at first order, where the step has one stage, at its start.
+flume_add_regtest(weirs_crest_close_order1_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_crest_run} flume.order=1 flume.weirs.w.crest_file=${we_dir}/crest_close.txt
+         flume.weirs.w.interpolation=step
+    CHECK ${check_we_plt} ${we_crest_check} --table ${we_dir}/crest_close.txt
+          --interpolation step --stops 50 --shuts)
+# Checkpoint at step 500 (30.6 s), before the gate opens, for the restarts.
+set(we_crest_open ${we_crest_run} flume.weirs.w.crest_file=${we_dir}/crest_open.txt
+                  flume.weirs.w.interpolation=step flume.check_int=500)
+flume_add_regtest(weirs_crest_open_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_crest_open}
+    CHECK ${check_we_plt} ${we_crest_check} --table ${we_dir}/crest_open.txt
+          --interpolation step --opens 50)
+if(TEST weirs_crest_open_np2)
+    set_tests_properties(weirs_crest_open_np2 PROPERTIES FIXTURES_SETUP weirs_crest_open_np2)
+endif()
+flume_add_regtest(weirs_crest_ramp_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_crest_run} flume.weirs.w.crest_file=${we_dir}/crest_ramp.txt
+    CHECK ${check_we_plt} ${we_crest_check} --table ${we_dir}/crest_ramp.txt
+          --interpolation linear --stops 42)
+# A restart at step 500, before the entry at 50 s, through the opening:
+# every plotfile to the last bit and the log byte for byte on 2 ranks, within
+# 1e-14 on 3. The crest is a function of the time: nothing of the table is
+# in the checkpoint.
+flume_add_restart_test(weirs_crest_restart_np2 REFERENCE weirs_crest_open_np2
+    INPUTS ${we_deck}
+    FIRST_NPROCS 2 RESTART_NPROCS 2
+    FIRST_ARGS ${we_crest_open} flume.max_step=700
+    RESTART_ARGS ${we_crest_open} flume.restart=chk00500
+    CHECK_ARGS --gauges 2 --rewound)
+flume_add_restart_test(weirs_crest_restart_np2_np3 REFERENCE weirs_crest_open_np2
+    INPUTS ${we_deck}
+    FIRST_NPROCS 2 RESTART_NPROCS 3
+    FIRST_ARGS ${we_crest_open} flume.max_step=700
+    RESTART_ARGS ${we_crest_open} flume.restart=chk00500
+    CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
+
 # --- Inputs that abort -------------------------------------------------------
 set(we_none ${we_deck} ${we_flat} flume.init.surface_elevation=1
             flume.init.dam_surface_elevation=2)
@@ -384,7 +470,7 @@ flume_add_abort_test(abort_weirs_missing_end
     EXPECT "flume\\.weirs\\.names lists w, which needs flume\\.weirs\\.w\\.end \\(x y of the other end of the weir, m\\)"
     ARGS ${we_none} ${we_s} ${we_z} ${we_c})
 flume_add_abort_test(abort_weirs_missing_crest
-    EXPECT "flume\\.weirs\\.names lists w, which needs flume\\.weirs\\.w\\.crest \\(the elevation of the crest, m\\)"
+    EXPECT "flume\\.weirs\\.names lists w, which needs flume\\.weirs\\.w\\.crest \\(the elevation of the crest, m\\) or flume\\.weirs\\.w\\.crest_file \\(lines of a time in s and a crest elevation in m\\)"
     ARGS ${we_none} ${we_s} ${we_e} ${we_c})
 flume_add_abort_test(abort_weirs_missing_coefficient
     EXPECT "flume\\.weirs\\.names lists w, which needs flume\\.weirs\\.w\\.discharge_coefficient \\(above 0, at most 1\\.5\\)"
@@ -478,6 +564,31 @@ flume_add_abort_test(abort_weirs_pressure_grids
     EXPECT "flume\\.weirs\\.names cannot be used with an air pressure that varies [(][^)]*flume\\.surge\\.pressure_grids[)]"
     ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c}
          flume.surge.pressure_grids=${we_dir}/pressure_flat.txt)
+# The crest table.
+set(we_t flume.weirs.w.crest_file=${we_dir}/crest_close.txt)
+flume_add_abort_test(abort_weirs_crest_and_file
+    EXPECT "flume\\.weirs\\.w\\.crest and flume\\.weirs\\.w\\.crest_file cannot both be given"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_t} ${we_c})
+flume_add_abort_test(abort_weirs_interpolation_value
+    EXPECT "flume\\.weirs\\.w\\.interpolation must be step or linear; it is cubic"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_t} ${we_c} flume.weirs.w.interpolation=cubic)
+flume_add_abort_test(abort_weirs_interpolation_count
+    EXPECT "flume\\.weirs\\.w\\.interpolation"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_t} ${we_c} "flume.weirs.w.interpolation=step linear")
+flume_add_abort_test(abort_weirs_interpolation_no_file
+    EXPECT "flume\\.weirs\\.w\\.interpolation is read only with flume\\.weirs\\.w\\.crest_file"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} flume.weirs.w.interpolation=step)
+flume_add_abort_test(abort_weirs_crest_file_missing
+    EXPECT "flume\\.weirs\\.w\\.crest_file \\([^\n]*no_such_table\\.txt\\): the file cannot be opened"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_c} flume.weirs.w.crest_file=${we_dir}/no_such_table.txt)
+flume_add_abort_test(abort_weirs_crest_file_order
+    EXPECT "flume\\.weirs\\.w\\.crest_file[^\n]*crest_order\\.txt\\), line 4: the time must be above the time of the entry before \\(50 s\\); it is 50"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_c} flume.weirs.w.crest_file=${we_dir}/crest_order.txt)
+flume_add_abort_test(abort_weirs_crest_file_below_bed
+    EXPECT "flume\\.weirs\\.w\\.crest_file \\([^\n]*crest_below_bed\\.txt\\) holds a crest of 0\\.4 m at 30 s: every crest must be at or above the bed of the cells on the two sides of the weir, which is up to 0\\.5 m"
+    ARGS ${we_deck} ${we_step_bed} flume.init.surface_elevation=1
+         flume.init.dam_surface_elevation=2 ${we_s} ${we_e} ${we_c}
+         flume.weirs.w.crest_file=${we_dir}/crest_below_bed.txt)
 # Keys nothing reads.
 flume_add_abort_test(abort_weirs_unlisted
     EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.v\\.crest"

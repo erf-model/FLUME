@@ -2,6 +2,7 @@
 #include "FLUME_FaceLine.H"
 #include "FLUME_Riemann.H"
 #include "FLUME_State.H"
+#include "FLUME_TimeTable.H"
 #include "FLUME_WaterBalance.H"
 
 #include <AMReX.H>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace flume {
 
@@ -99,6 +101,13 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         w.name = spec.name;
         w.crest = spec.crest;
         w.coefficient = spec.coefficient;
+        if (!spec.crest_file.empty()) {
+            std::vector<double> t;
+            std::vector<double> z;
+            read_time_table(key + "crest_file", spec.crest_file, "crest elevation", "m", t, z,
+                            true);
+            w.crest_table.emplace(std::move(t), std::move(z), spec.interpolation);
+        }
         std::string where;
         w.line = place_face_line("weir", key, spec.name, spec.start, spec.end, geom, where);
         for (const auto& other : m_weirs) {
@@ -106,17 +115,42 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         }
         // The bed (with the buildings) and the building height beside the weir.
         const amrex::Real top = bed_beside("weir", key, spec.name, w.line, bed, buildings);
-        if (!(w.crest >= top)) {
+        if (w.crest_table) {
+            // Every entry, in the precision of the run: the crest between two
+            // entries lies between them, in both modes.
+            const auto& tt = w.crest_table->times();
+            const auto& zz = w.crest_table->values();
+            for (std::size_t k = 0; k < zz.size(); ++k) {
+                if (!(static_cast<amrex::Real>(zz[k]) >= top)) {
+                    amrex::Abort(key + "crest_file (" + spec.crest_file + ") holds a crest of "
+                                 + face_line_digits(zz[k]) + " m at " + face_line_digits(tt[k])
+                                 + " s: every crest must be at or above the bed of the cells on"
+                                 " the two sides of the weir, which is up to "
+                                 + face_line_digits(static_cast<double>(top)) + " m");
+                }
+            }
+        } else if (!(w.crest >= top)) {
             amrex::Abort(key + "crest must be at or above the bed of the cells on the two"
                          " sides of the weir, which is up to "
                          + face_line_digits(static_cast<double>(top)) + " m; it is "
                          + face_line_digits(static_cast<double>(w.crest)));
         }
-        amrex::Print() << "FLUME: weir " << w.name << ": " << where << ", crest "
-                       << face_line_digits(static_cast<double>(w.crest))
-                       << " m, discharge coefficient "
+        amrex::Print() << "FLUME: weir " << w.name << ": " << where << ", crest ";
+        if (w.crest_table) {
+            const auto& zz = w.crest_table->values();
+            amrex::Print() << "from " << spec.crest_file << " (" << zz.size()
+                           << (zz.size() == 1 ? " entry, " : " entries, ")
+                           << (spec.interpolation == RainInterpolation::step ? "step" : "linear")
+                           << ", from "
+                           << face_line_digits(*std::min_element(zz.begin(), zz.end()))
+                           << " to " << face_line_digits(*std::max_element(zz.begin(), zz.end()))
+                           << " m)";
+        } else {
+            amrex::Print() << face_line_digits(static_cast<double>(w.crest)) << " m";
+        }
+        amrex::Print() << ", discharge coefficient "
                        << face_line_digits(static_cast<double>(w.coefficient)) << "\n";
-        m_weirs.push_back(w);
+        m_weirs.push_back(std::move(w));
     }
     // The number of weir faces of each cell, for the limit of a stage.
     m_count.define(bed.boxArray(), bed.DistributionMap(), 1, 1);
@@ -128,15 +162,16 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
 void
 Weirs::set_fluxes (amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                    const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                   amrex::Real dt, int order, bool wet_bed_slope) const
+                   amrex::Real dt, double time, int order, bool wet_bed_slope) const
 {
-    for (const auto& w : m_weirs) {
+    for (int iw = 0; iw < size(); ++iw) {
+        const Weir& w = m_weirs[static_cast<std::size_t>(iw)];
         // The depth a flux of 1 m2/s takes from a cell in the stage, inverted.
         const int d = w.line.d;
         const amrex::Real cap = (dt > amrex::Real(0.0)) ? m_geom.CellSize(d) / dt
                                                         : std::numeric_limits<amrex::Real>::max();
-        set_weir_fluxes(flux[d], state, bed, m_count, w.line.faces, d, w.crest, w.coefficient,
-                        cap, gravity, dry_depth, order, wet_bed_slope);
+        set_weir_fluxes(flux[d], state, bed, m_count, w.line.faces, d, crest(iw, time),
+                        w.coefficient, cap, gravity, dry_depth, order, wet_bed_slope);
     }
     amrex::Gpu::streamSynchronize();
 }
@@ -164,6 +199,13 @@ Weirs::add_volume (const amrex::Array<amrex::MultiFab, 2>& flux, double dt_weigh
         compensated_add(w.volume, w.carry,
                         sum * static_cast<double>(m_geom.CellSize(1 - w.line.d)) * dt_weight);
     }
+}
+
+amrex::Real
+Weirs::crest (int w, double time) const
+{
+    const Weir& x = m_weirs[static_cast<std::size_t>(w)];
+    return x.crest_table ? static_cast<amrex::Real>(x.crest_table->value(time)) : x.crest;
 }
 
 double

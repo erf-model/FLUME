@@ -1239,6 +1239,18 @@ closed forms.
        the culvert, each and together.
    * - ``weirs_restart_np1``, ``_np2``, ``_np2_np3``
      - A restart while the weir flows gives the plotfiles to the last bit.
+   * - ``weirs_crest_same_np2``
+     - A crest table of one line gives the files of the fixed crest byte
+       for byte.
+   * - ``weirs_crest_close_np1``, ``_np3``, ``_order1_np2``, ``weirs_crest_open_np2``,
+       ``weirs_crest_ramp_np2``
+     - A crest in time: the weir column at every step against the law
+       integrated with the table, within 0.01; no change after a gate
+       shuts or the crest passes the level; 0 before a gate opens and
+       water on the step that holds the opening.
+   * - ``weirs_crest_restart_np2``, ``_np2_np3``
+     - A restart before the gate opens gives the plotfiles to the last
+       bit.
    * - ``abort_weirs_restart_moved``, ``_none``
      - A restart with a weir on other faces, or without the weirs, stops.
 
@@ -1714,7 +1726,10 @@ Input checks
        grid lines, one that holds no cell face, two weirs on one face, two
        weirs with one cell between them, a building cell on either side, a
        crest below the bed, weirs with a gradient of the air pressure or
-       with air-pressure grids; an
+       with air-pressure grids; ``crest`` and ``crest_file`` together, an
+       ``interpolation`` that is not ``step`` or ``linear``, given twice or
+       without ``crest_file``, a crest table that is missing, whose times
+       do not increase or with an entry below the bed; an
        unknown key, a key of a name not listed and a weir key without
        ``flume.weirs.names``.
    * - ``abort_bridges_*``

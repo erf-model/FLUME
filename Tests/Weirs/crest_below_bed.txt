@@ -1,0 +1,5 @@
+# A crest table with an entry under the bed of bed_step.asc beside the weir
+# (0.5 m), for an abort test. Time in s, crest in m.
+0 1
+30 0.4
+60 1

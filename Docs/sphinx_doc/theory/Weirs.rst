@@ -32,7 +32,9 @@ the law below. Under the crest the face is a wall.
      - Surface elevation, :math:`h + z_b`, of the two cells of the face.
    * - :math:`z_c`
      - m
-     - Elevation of the crest (``flume.weirs.<name>.crest``).
+     - Elevation of the crest (``flume.weirs.<name>.crest``), or the
+       crest of the table ``flume.weirs.<name>.crest_file`` at the time of
+       the stage (below).
    * - :math:`H`
      - m
      - Head: the higher surface over the crest.
@@ -204,6 +206,54 @@ tail water.
 
 A weir adds nothing to the bound of the time step (:doc:`TimeStep`).
 
+A crest in time
+---------------
+
+With ``flume.weirs.<name>.crest_file`` the crest is a table in time in
+place of one elevation:
+
+.. math::
+
+   z_c(t) = z_k \quad (t_k \le t < t_{k+1}, \ \texttt{step}) , \qquad
+   z_c(t) = z_k + \frac{t - t_k}{t_{k+1} - t_k}\, (z_{k+1} - z_k)
+   \quad (\texttt{linear}) ,
+
+with :math:`(t_k, z_k)` the lines of the file, :math:`z_c = z_0` before
+:math:`t_0` and the last :math:`z_k` after the last line
+(``flume.weirs.<name>.interpolation``, ``linear`` by default; the same
+table as a hydrograph, :doc:`../Inputs`). Every :math:`z_k` is at or
+above the bed of the cells beside the weir, so every crest between two
+lines is too.
+
+**When it is read.** In each stage of the step, before the law replaces
+the fluxes, at the time of the stage: the start of the step in the first
+stage and its end in the second, the times the stage segments take
+(``flume.bc.<name>.type = stage``). At first order the step has one stage,
+at its start. A crest that jumps at :math:`t_k` within a step of second
+order acts in its second stage only.
+
+**What it is for.** A gate in a wall that is shut or opened at a set time,
+stop-logs put in one after the other, a temporary barrier (for example
+filled-cell walls such as HESCO units) put up before the flood, or taken
+down after it. Krishnamoorthy et al. (2026) (:doc:`../References`) report
+temporary HESCO walls put in place by an Iowa utility before the March
+2019 flood; the substation example (:ref:`sec:SubstationExample`) is the
+setting.
+
+**What does not change.** Only the crest: the law, the limit of a stage,
+the water balance and the time step are as above. A crest at the bed is
+still a weir, with the law in place of the flux of the scheme. It is not
+an open face: the discharge is that of a broad crest at grade, and the
+velocity of the approach is left out, so a basin drains through it more
+slowly at first than through the same gap without a weir, and both end at
+the same level. An opening that should carry the flux of the scheme is
+left out of the weir instead.
+
+Nothing of the table is in the checkpoint: the crest is a function of the
+time, and a restart reads the table of its inputs (``weirs_crest_restart_*``).
+A table changed between the checkpoint and the restart is used from the
+restart time on without a check, as a changed ``.crest`` is.
+
 Water balance and restart
 -------------------------
 
@@ -241,10 +291,18 @@ Limitations
 * The reconstruction of the second-order scheme in a cell beside a weir
   reads the cell across the weir, as it does without the weir. With two
   different levels at rest the limiter gives a slope of 0 there.
-* A weir is closed under its crest: there is no gate. A culvert
-  (:ref:`sec:Culverts`) between the cells of its two sides gives an opening
-  of a fixed size, and a bridge (:ref:`sec:Bridges`) end to end with the
-  weir on its grid line gives an opening under a deck.
+* A weir is closed under its crest. A gate that rises or falls over the
+  whole weir is a crest in time (above); a gate in part of a wall is a
+  weir of its own on that part. A culvert (:ref:`sec:Culverts`) between the
+  cells of its two sides gives an opening of a fixed size, and a bridge
+  (:ref:`sec:Bridges`) end to end with the weir on its grid line gives an
+  opening under a deck.
+* A crest in time follows its table: it does not respond to the flow (no
+  breach and no gate worked by a level).
+* A crest that jumps within a step of second order acts in the second
+  stage only: an error of the order of the step, once per jump. A crest
+  that varies smoothly is read at the times of the two stages, which keeps
+  the scheme second order in time.
 * A weir cannot be used with an air pressure that varies
   (``flume.surge.pressure_gradient``, a surge file with a gradient,
   ``flume.surge.pressure_grids``, #45, or ``flume.surge.erf_pressure = 1``):
