@@ -216,6 +216,19 @@ struct WeirSpec
     std::string crest_file;                      //!< lines of a time in s and a crest elevation in m; empty: `crest`
     RainInterpolation interpolation = RainInterpolation::linear;  //!< of crest_file
     amrex::Real coefficient = amrex::Real(0.0);  //!< discharge coefficient, -, above 0, at most weir_coefficient_max
+    //! A breach (flume.weirs.<name>.breach.*; with `crest` only): the crest
+    //! falls linearly from `crest` to `breach_base` over `breach_duration`,
+    //! from the time `breach_time` or from the end of the first step at
+    //! which the head over the crest on either side reaches
+    //! `breach_trigger_head`. Neither set: no breach.
+    std::optional<double> breach_time;               //!< s, >= 0
+    std::optional<amrex::Real> breach_trigger_head;  //!< m, above 0
+    amrex::Real breach_base = amrex::Real(0.0);      //!< m, below `crest`, at or above the bed beside the weir
+    double breach_duration = 0.0;                    //!< s, above 0
+    [[nodiscard]] bool has_breach () const
+    {
+        return breach_time.has_value() || breach_trigger_head.has_value();
+    }
 };
 
 //! How the downstream end of a sub-grid channel lets water out
@@ -419,13 +432,17 @@ struct Inputs
     //! a crest elevation (.crest, m, finite) or a table of crest elevations
     //! in time (.crest_file, read linear or step by .interpolation, default
     //! linear), one of the two, and a discharge coefficient
-    //! (.discharge_coefficient, above 0, at most weir_coefficient_max). No
+    //! (.discharge_coefficient, above 0, at most weir_coefficient_max). With
+    //! .crest, a breach: .breach.time (s, >= 0) or .breach.trigger_head (m,
+    //! above 0), not both, each with .breach.base (m, below .crest) and
+    //! .breach.duration (s, above 0); .breach.base and .breach.duration are
+    //! read only with one of the first two. No
     //! other key has a default. The weir takes the cell faces of the grid line
     //! nearest to the two points, beside the cells whose centre lies between
     //! them; the line is inside the domain, holds a face, shares none with
-    //! another weir, has no building cell beside it and a crest at or above
-    //! the bed on both sides (checked when the weirs are placed,
-    //! FLUME_Weirs.H).
+    //! another weir, has no building cell beside it and a crest (and a
+    //! breach base) at or above the bed on both sides (checked when the
+    //! weirs are placed, FLUME_Weirs.H).
     std::vector<WeirSpec> weirs;
 
     //! Bridges (flume.bridges.names, each with flume.bridges.<name>.*;

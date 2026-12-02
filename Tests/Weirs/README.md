@@ -13,7 +13,11 @@ form, and two basins that come level. One step between two streams checks
 what the weir does to the discharges of the cells on its two sides. A crest
 that follows a table in time (`flume.weirs.<name>.crest_file`: a gate that
 shuts, a gate that opens, stop-logs that raise the crest) is checked
-against the law integrated with the table. Further
+against the law integrated with the table. A breach
+(`flume.weirs.<name>.breach.*`) at a time is checked against the same
+law and against the equivalent linear table, byte for byte; a breach on
+overtopping, in still water that rain raises, against the closed-form
+time the trigger head is reached. Further
 tests pin restarts on the same and another rank count while the weir flows,
 and that every malformed input stops the run with a message naming the key.
 The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
@@ -31,8 +35,9 @@ The model is in `Docs/sphinx_doc/theory/Weirs.rst` and the inputs in
 | `pressure_flat.txt`, `pressure_flat.asc` | A uniform air pressure of 101325 Pa over the basins (`flume.surge.pressure_grids`, #45), for the abort test of a weir with pressure grids. |
 | `make_bed.py` | Writes the three rasters. |
 | `crest_constant.txt`, `crest_close.txt`, `crest_open.txt`, `crest_ramp.txt` | Crest tables (`flume.weirs.w.crest_file`): 1.5 m at all times; 1.5 m then 10 m from 50 s; 10 m then 1.5 m from 50 s; 1.5 m at 0 s to 1.9 m at 100 s. |
+| `crest_breach.txt`, `crest_breach_late.txt` | The crest of the breach tests as linear tables: 1.9 m to 20 s, then down to 1.5 m at 50 s; 1.5 m to 40 s, then down to 1.2 m at 50 s. |
 | `crest_below_bed.txt`, `crest_order.txt` | Crest tables for the abort tests: an entry under the bed, and two equal times. |
-| `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. `crest`: the column `weir_<name>_hi` at every line of the log against the law integrated in the script with the crest table, read on its own; with `--stops T` the column must not change from the step that holds T on (with `--shuts`, it must still change on that step), with `--opens T` it must be 0 before T and above 0 on the first line at or after T, by less than 0.75 of the next gain. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
+| `check_weirs.py` | `step`: the plotfile at step 1 against the law, evaluated in the script from the plotfile at step 0; with `--expect-q` the discharge of the script is also compared with a number worked out by hand, and with `--expect-limit` the limit that acts is checked. `stream`: the depth and the two discharges of the cells on the two sides after one step of `inputs_stream`. `rest`: every plotfile holds the depths of the first one and no discharge. `drain`: the head of the draining basin at every plotfile against `(H0^-1/2 + k t / 2)^-2`. `volumes`: the water of the two basins at the last plotfile and the last value of the column `weir_<name>_hi` against given volumes; with `--sum`, the last values of the named columns together against a volume. `crest`: the column `weir_<name>_hi` at every line of the log against the law integrated in the script with the crest table, read on its own; with `--stops T` the column must not change from the step that holds T on (with `--shuts`, it must still change on that step), with `--opens T` it must be 0 before T and above 0 on the first line at or after T, by less than 0.75 of the next gain. `trigger`: from `run.out`, the one line where the breach of a weir starts, against the first step that ends at or after the time `(Z + H - L) / R` the rain takes to raise the surface from L to a head H over the crest Z; with `--at-start`, at the end of step 1; with `--same-start DIR`, the same line as in `DIR/run.out`. `as-time`: runs the same deck with `breach.time` at the start time of `run.out` in the folder `as_time` and compares the plotfiles and the log byte for byte. Every mode checks that the two columns of each weir sum to 0 on every line and that no depth is below 0. |
 | `WeirsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The water balance of every run is checked by `Tests/check_balance.py`, the
@@ -104,8 +109,19 @@ python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficien
 | `weirs_crest_ramp_np2` | crest from 1.5 to 1.9 m over 100 s, linear: the flow stops at 41.3 s (the law: 41.2 s); 2.2449 m3 against 2.2512 m3 (largest departure 4.9e-3) |
 | `weirs_crest_close_order1_np2` | the gate case at first order: the column changes on the step that holds 50 s and not after it |
 | `weirs_crest_restart_np2`, `_np2_np3` | a restart at step 500 (30.6 s), before the gate opens: plotfiles to the last bit, log byte for byte on 2 ranks and within 1e-14 on 3 |
+| `weirs_breach_table_np2` | the linear table of the breach: 9.3504 m3 at 200 s against 9.3593 m3 of the law, largest departure 1.6e-3 of the volume (bound 0.01) |
+| `weirs_breach_time_np2` | the breach at 20 s: the plotfiles and the log of `weirs_breach_table_np2` byte for byte (double precision only: in single precision the 1.9 of the key and of the table differ in the last bits) |
+| `weirs_breach_time_np1`, `_np3` | the breach at 20 s against the law, as the table run |
+| `weirs_breach_trigger_hi_np1`, `_np2`, `_np3`, `_np4` | water beyond the weir: the breach starts at the end of step 792, 50.056 s, the first step to end at or after t* = 50 s (t* falls at 0.11 of the step); the same start line on every rank count |
+| `weirs_breach_trigger_lo_np2` | the same with the water before the weir |
+| `weirs_breach_trigger_at_start_np2` | a trigger head of 0.04 m, below the 0.05 m at the start: the breach starts at the end of step 1 (the head is read at the end of each step) |
+| `weirs_breach_trigger_flow_np2` | discharge coefficient 0.5, water from 1.45 m: the trigger head of 0.03 m is reached at 90.697 s (step 1398), and 30.4 m3 cross by 150 s; the same deck with `breach.time` at that time gives the plotfiles and the log byte for byte |
+| `weirs_breach_late_np2` | the drain deck with a breach at 40 s from 1.5 to 1.2 m over 10 s: 27.0199 m3 at 200 s against 27.0441 m3 of the law (`crest_breach_late.txt`), largest departure 2.5e-3 |
+| `weirs_breach_late_restart_np2` | the drain deck without the breach to step 500 (30.6 s), restarted with it: the plotfiles of `weirs_breach_late_np2` to the last bit, the log byte for byte |
+| `weirs_breach_restart_600_np2`, `_600_np2_np3`, `_900_np2`, `_900_np2_np3` | restarts at step 600 (37.6 s, before the start) and step 900 (56.4 s, after it): plotfiles to the last bit, log byte for byte on 2 ranks and within 1e-14 on 3 |
 | `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
-| `abort_weirs_*` (43 tests) | each malformed input stops the run with a message naming the key |
+| `abort_weirs_breach_restart_other`, `_crest`, `_none`, `_new` | a restart with another trigger head or crest, without the breach on a head, or with one the checkpoint lacks, stops (a breach at a time keeps nothing and may be added or changed) |
+| `abort_weirs_*` (57 tests) | each malformed input stops the run with a message naming the key |
 
 In single precision the columns of the runs that come level also allow for
 the water the rounding of the depths drops: once the basins are level, a
@@ -157,7 +173,18 @@ water over a bed at 0.5 m is not a single-precision number.
 `weirs_crest_close_np1`, `weirs_crest_close_np3`,
 `weirs_crest_close_order1_np2`, `weirs_crest_open_np2`,
 `weirs_crest_ramp_np2`, `weirs_crest_restart_np2`,
-`weirs_crest_restart_np2_np3`, `abort_weirs_restart_moved`,
+`weirs_crest_restart_np2_np3`, `weirs_breach_table_np2`,
+`weirs_breach_time_np1`, `weirs_breach_time_np2`, `weirs_breach_time_np3`,
+`weirs_breach_trigger_hi_np1`, `weirs_breach_trigger_hi_np2`,
+`weirs_breach_trigger_hi_np3`, `weirs_breach_trigger_hi_np4`,
+`weirs_breach_trigger_lo_np2`, `weirs_breach_trigger_at_start_np2`,
+`weirs_breach_restart_600_np2`, `weirs_breach_restart_600_np2_np3`,
+`weirs_breach_restart_900_np2`, `weirs_breach_restart_900_np2_np3`,
+`weirs_breach_trigger_flow_np2`, `weirs_breach_late_np2`,
+`weirs_breach_late_restart_np2`,
+`abort_weirs_breach_restart_other`, `abort_weirs_breach_restart_crest`,
+`abort_weirs_breach_restart_none`,
+`abort_weirs_breach_restart_new`, `abort_weirs_restart_moved`,
 `abort_weirs_restart_none`, `abort_weirs_name`, `abort_weirs_name_twice`,
 `abort_weirs_name_lo`, `abort_weirs_name_hi`, `abort_weirs_missing_start`,
 `abort_weirs_missing_end`, `abort_weirs_missing_crest`,
@@ -176,4 +203,9 @@ water over a bed at 0.5 m is not a single-precision number.
 `abort_weirs_interpolation_count`, `abort_weirs_interpolation_no_file`,
 `abort_weirs_crest_file_missing`, `abort_weirs_crest_file_order`,
 `abort_weirs_crest_file_below_bed`, `abort_weirs_unlisted`,
-`abort_weirs_unknown_key`, `abort_weirs_no_names`.
+`abort_weirs_unknown_key`, `abort_weirs_no_names`, `abort_weirs_breach_both`,
+`abort_weirs_breach_time`, `abort_weirs_breach_trigger_head`,
+`abort_weirs_breach_missing_base`, `abort_weirs_breach_missing_duration`,
+`abort_weirs_breach_duration`, `abort_weirs_breach_base_crest`,
+`abort_weirs_breach_base_bed`, `abort_weirs_breach_crest_file`,
+`abort_weirs_breach_base_alone`, `abort_weirs_breach_duration_alone`.

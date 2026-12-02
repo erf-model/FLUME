@@ -1236,6 +1236,26 @@ runs are compared with follow from the law and the areas of the basins.
   20 s). A table of one line at 1.5 m gives the files
   of ``.crest = 1.5`` byte for byte, and a restart across the line at
   50 s gives the plotfiles to the last bit.
+* **A breach.** At a time: the draining basin with the crest at 1.9 m,
+  above the basin (1.7 m), breaching at 20 s to 1.5 m over 30 s. The
+  plotfiles and the log are those of the linear table (0 s, 1.9 m), (20 s,
+  1.9 m), (50 s, 1.5 m) byte for byte, and the weir column follows the law
+  integrated with that crest: 9.3504 m\ :sup:`3` at 200 s against 9.3593,
+  largest departure 1.6e-3 of the volume (the bound is 0.01, as for the
+  crest tables). On overtopping: still water at 1.55 m beyond a weir of
+  crest 1.5 m and 0.5 m before it, under rain at 1 mm/s, with a discharge
+  coefficient of 1e-6 so that the surface beside the weir rises with the
+  rain alone. A trigger head of 0.1 m is reached at :math:`t^* = (1.5 +
+  0.1 - 1.55) / 0.001` = 50 s; the breach starts at the end of step 792,
+  50.056 s, the first step to end at or after :math:`t^*`, on 1, 2, 3 and 4
+  ranks, and with the two levels swapped. A head above the trigger at the
+  start starts the breach at the end of step 1. Restarts before and after
+  the start give the plotfiles to the last bit. With a discharge
+  coefficient of 0.5 the trigger (0.03 m) is reached at 90.697 s, and the
+  run is that of ``.breach.time`` set to this time, byte for byte: the
+  crest falls from the start the trigger finds. A breach at 40 s added on
+  a restart at 30.6 s from a checkpoint without it gives the run that had
+  it from the start, to the last bit.
 
 .. _sec:VerifyBridges:
 

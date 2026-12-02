@@ -1394,6 +1394,63 @@ read_inputs (const amrex::Geometry* host_grid)
                       + all_digits(weir_coefficient_max) + ")");
                 complete = false;
             }
+            // breach.time or breach.trigger_head, with breach.base and
+            // breach.duration: the fixed crest falls to the base.
+            {
+                const std::string bk = key + "breach.";
+                double b_time = 0.0;
+                amrex::Real b_head = amrex::Real(0.0);
+                const bool has_time = query_finite(pp, bk + "time", b_time);
+                const bool has_head = query_finite(pp, bk + "trigger_head", b_head);
+                if (has_time && has_head) {
+                    amrex::Abort("flume." + bk + "time and flume." + bk + "trigger_head cannot"
+                                 " both be given: a breach starts at a time or on a head over"
+                                 " the crest");
+                }
+                if (has_time && !(b_time >= 0.0)) {
+                    amrex::Abort("flume." + bk + "time must be >= 0 (s); it is "
+                                 + all_digits(b_time));
+                }
+                if (has_head && !(b_head > amrex::Real(0.0))) {
+                    amrex::Abort("flume." + bk + "trigger_head must be above 0 (m over the"
+                                 " crest); it is " + all_digits(b_head));
+                }
+                const bool has_base = query_finite(pp, bk + "base", w.breach_base);
+                const bool has_duration = query_finite(pp, bk + "duration", w.breach_duration);
+                if (!has_time && !has_head) {
+                    if (has_base || has_duration) {
+                        defer("flume." + bk + (has_base ? "base" : "duration")
+                              + " is read only with flume." + bk + "time or flume." + bk
+                              + "trigger_head");
+                    }
+                } else {
+                    if (has_crest_file) {
+                        amrex::Abort("flume." + bk + (has_time ? "time" : "trigger_head")
+                                     + " cannot be used with flume." + key + "crest_file: a"
+                                     " breach lowers a fixed crest (flume." + key + "crest)");
+                    }
+                    if (has_time) { w.breach_time = b_time; }
+                    if (has_head) { w.breach_trigger_head = b_head; }
+                    if (!has_base) {
+                        defer("flume." + bk + (has_time ? "time" : "trigger_head") + " needs"
+                              " flume." + bk + "base (the crest at the end of the breach, m)");
+                        complete = false;
+                    } else if (has_crest && !(w.breach_base < w.crest)) {
+                        amrex::Abort("flume." + bk + "base must be below flume." + key + "crest ("
+                                     + all_digits(w.crest) + " m); it is "
+                                     + all_digits(w.breach_base));
+                    }
+                    if (!has_duration) {
+                        defer("flume." + bk + (has_time ? "time" : "trigger_head") + " needs"
+                              " flume." + bk + "duration (the time the crest takes to fall to"
+                              " the base, s)");
+                        complete = false;
+                    } else if (!(w.breach_duration > 0.0)) {
+                        amrex::Abort("flume." + bk + "duration must be above 0 (s); it is "
+                                     + all_digits(w.breach_duration));
+                    }
+                }
+            }
             if (complete) { in.weirs.push_back(w); }
         }
     }

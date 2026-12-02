@@ -444,6 +444,195 @@ flume_add_restart_test(weirs_crest_restart_np2_np3 REFERENCE weirs_crest_open_np
     RESTART_ARGS ${we_crest_open} flume.restart=chk00500
     CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
 
+# --- A breach (flume.weirs.<name>.breach.*) -----------------------------------
+# At a time: the drain deck with the crest of w at 1.9 m, above the basin
+# (1.7 m), which breaches at 20 s to 1.5 m over 30 s. The crest passes
+# 1.7 m at 35 s, when water starts to cross. crest_breach.txt is the same
+# crest as a linear table (0 1.9, 20 1.9, 50 1.5):
+#   table  the table run: the law integrated with the table, as the crest
+#          tests above (within 0.01 of the largest volume)
+#   time   the breach on 2 ranks: plotfiles and log identical, byte for
+#          byte, to the table run (double precision: in single precision
+#          the crest 1.9 of the key and the 1.9 of the table differ in the
+#          last bits); on 1 and 3 ranks the law, as the table run
+set(we_breach_time ${we_gate_table} flume.weirs.w.crest=1.9 flume.weirs.w.breach.time=20
+                   flume.weirs.w.breach.base=1.5 flume.weirs.w.breach.duration=30)
+set(we_breach_check ${we_crest_check} --table ${we_dir}/crest_breach.txt
+                    --interpolation linear)
+flume_add_regtest(weirs_breach_table_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_crest_run} flume.weirs.w.crest_file=${we_dir}/crest_breach.txt
+    CHECK ${check_we_plt} ${we_breach_check})
+if(TEST weirs_breach_table_np2)
+    set_tests_properties(weirs_breach_table_np2 PROPERTIES FIXTURES_SETUP weirs_breach_table_np2)
+endif()
+if(NOT FLUME_PRECISION STREQUAL "SINGLE")
+    flume_add_regtest(weirs_breach_time_np2 NPROCS 2
+        INPUTS ${we_deck}
+        ARGS ${we_flat} ${we_breach_time} flume.init.surface_elevation=1.7
+             flume.init.dam_surface_elevation=0.5 flume.plot_int=400 flume.plot_file=plt
+             flume.log_int=1
+        OUTPUT "FLUME: weir w: 2 face\\(s\\) at x = 8 m, y from 3 to 5 m, crest 1\\.9 m, discharge coefficient 0\\.5, breach to 1\\.5 m over 30 s from 20 s\n"
+        CHECK ${check_dc} plt ${FLUME_TEST_RUN_DIR}/weirs_breach_table_np2 --min-dry 0 --min-wet 100)
+    if(TEST weirs_breach_time_np2 AND TEST weirs_breach_table_np2)
+        set_tests_properties(weirs_breach_time_np2 PROPERTIES
+            FIXTURES_REQUIRED weirs_breach_table_np2)
+    endif()
+endif()
+foreach(np 1 3)
+    flume_add_regtest(weirs_breach_time_np${np} NPROCS ${np}
+        INPUTS ${we_deck}
+        ARGS ${we_flat} ${we_breach_time} flume.init.surface_elevation=1.7
+             flume.init.dam_surface_elevation=0.5 flume.plot_int=400 flume.plot_file=plt
+             flume.log_int=1
+        CHECK ${check_we_plt} ${we_breach_check})
+endforeach()
+
+# On a head over the crest: weir w on the whole line, crest 1.5 m, still
+# water at 1.55 m beyond it and 0.5 m before it, rain at 3600 mm/h (1 mm/s)
+# on both. The discharge coefficient is 1e-6, so the weir moves next to
+# nothing and the surface beside it rises with the rain alone: it reaches
+# 1.6 m, a head of 0.1 m over the crest, at t* = 50 s. With
+# trigger_head = 0.1 the breach starts at the end of the first step that ends
+# at or after t* (the run: step 792, at 50.056 s; the surface rises 5.6e-5
+# m past the trigger in that step, 0.89 of the step, against the 2.2e-7 m
+# the weir draws down beside it, which could only make the start late). Then the crest falls to 1 m over 20 s.
+#   hi        the water beyond the weir (higher x) on 1, 3 and 4 ranks: the
+#             same start line, character for character
+#   lo        the two levels swapped: the water before the weir
+#   at_start  trigger_head = 0.04 m, below the 0.05 m of the start: the
+#             breach starts at the end of step 1 (the head is read at the
+#             end of each step)
+# Checkpoints every 300 steps for the restarts: step 600 (37.6 s) is before
+# the start, step 900 (56.4 s) after it.
+set(we_trig ${we_flat} ${we_line} flume.weirs.w.crest=1.5
+            flume.weirs.w.discharge_coefficient=1e-6 flume.weirs.w.breach.base=1
+            flume.weirs.w.breach.duration=20 flume.rain.type=constant flume.rain.rate=3600
+            flume.log_int=1)
+set(we_trig_hi ${we_trig} flume.weirs.w.breach.trigger_head=0.1
+               flume.init.surface_elevation=0.5 flume.init.dam_surface_elevation=1.55)
+set(we_trig_check ${check_we} trigger --name w --crest 1.5 --initial 1.55 --rain 3600)
+set(we_trig_ref ${we_trig_hi} flume.stop_time=80 flume.plot_int=300 flume.check_int=300
+                flume.plot_file=plt)
+flume_add_regtest(weirs_breach_trigger_hi_np1 NPROCS 1
+    INPUTS ${we_deck}
+    ARGS ${we_trig_ref}
+    OUTPUT "FLUME: weir w: 8 face\\(s\\) at x = 8 m, y from 0 to 8 m, crest 1\\.5 m, discharge coefficient 1e-06, breach to 1 m over 20 s once the head over the crest reaches 0\\.1 m\n"
+    CHECK ${we_trig_check} --trigger-head 0.1)
+if(TEST weirs_breach_trigger_hi_np1)
+    set_tests_properties(weirs_breach_trigger_hi_np1 PROPERTIES
+        FIXTURES_SETUP weirs_breach_trigger_hi_np1)
+endif()
+foreach(np 2 3 4)
+    flume_add_regtest(weirs_breach_trigger_hi_np${np} NPROCS ${np}
+        INPUTS ${we_deck}
+        ARGS ${we_trig_ref}
+        CHECK ${we_trig_check} --trigger-head 0.1
+              --same-start ${FLUME_TEST_RUN_DIR}/weirs_breach_trigger_hi_np1)
+    if(TEST weirs_breach_trigger_hi_np${np})
+        set_tests_properties(weirs_breach_trigger_hi_np${np} PROPERTIES
+            FIXTURES_REQUIRED weirs_breach_trigger_hi_np1)
+    endif()
+endforeach()
+if(TEST weirs_breach_trigger_hi_np2)
+    set_tests_properties(weirs_breach_trigger_hi_np2 PROPERTIES
+        FIXTURES_SETUP weirs_breach_trigger_hi_np2)
+endif()
+flume_add_regtest(weirs_breach_trigger_lo_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_trig} flume.weirs.w.breach.trigger_head=0.1 flume.init.surface_elevation=1.55
+         flume.init.dam_surface_elevation=0.5 flume.stop_time=60
+    CHECK ${we_trig_check} --trigger-head 0.1)
+flume_add_regtest(weirs_breach_trigger_at_start_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_trig} flume.weirs.w.breach.trigger_head=0.04 flume.init.surface_elevation=0.5
+         flume.init.dam_surface_elevation=1.55 flume.max_step=2
+    CHECK ${we_trig_check} --trigger-head 0.04 --at-start)
+# Restarts before and after the start: every plotfile to the last bit and
+# the log byte for byte on 2 ranks, within 1e-14 on 3. After the start, the
+# start time comes from the checkpoint: found again on the first step after
+# the restart, it would be later and the crest another.
+foreach(chk 600 900)
+    math(EXPR first "${chk} + 50")
+    flume_add_restart_test(weirs_breach_restart_${chk}_np2 REFERENCE weirs_breach_trigger_hi_np2
+        INPUTS ${we_deck}
+        FIRST_NPROCS 2 RESTART_NPROCS 2
+        FIRST_ARGS ${we_trig_ref} flume.max_step=${first}
+        RESTART_ARGS ${we_trig_ref} flume.restart=chk00${chk}
+        CHECK_ARGS --gauges 2 --rewound)
+    flume_add_restart_test(weirs_breach_restart_${chk}_np2_np3 REFERENCE weirs_breach_trigger_hi_np2
+        INPUTS ${we_deck}
+        FIRST_NPROCS 2 RESTART_NPROCS 3
+        FIRST_ARGS ${we_trig_ref} flume.max_step=${first}
+        RESTART_ARGS ${we_trig_ref} flume.restart=chk00${chk}
+        CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
+endforeach()
+# A restart whose breach on a head differs from that of the checkpoint (the
+# keys, or the crest that falls) stops: the start time belongs to them.
+set(we_trig_chk flume.restart=${FLUME_TEST_RUN_DIR}/weirs_breach_trigger_hi_np2/chk00900)
+rs_abort(abort_weirs_breach_restart_other weirs_breach_trigger_hi_np2
+    EXPECT "the breach of weir w [(]trigger_head 0\\.2, crest 1\\.5, base 1, duration 20[)] differs from the one the checkpoint was written with [(]trigger_head 0\\.1, crest 1\\.5, base 1, duration 20[)]: flume\\.weirs\\.w\\.crest and \\.breach\\.\\*"
+    ARGS ${we_deck} ${we_trig} flume.weirs.w.breach.trigger_head=0.2
+         flume.init.surface_elevation=0.5 flume.init.dam_surface_elevation=1.55 ${we_trig_chk})
+set(we_trig_crest ${we_trig_hi})
+list(REMOVE_ITEM we_trig_crest flume.weirs.w.crest=1.5)
+rs_abort(abort_weirs_breach_restart_crest weirs_breach_trigger_hi_np2
+    EXPECT "the breach of weir w [(]trigger_head 0\\.1, crest 1\\.6, base 1, duration 20[)] differs from the one the checkpoint was written with [(]trigger_head 0\\.1, crest 1\\.5, base 1, duration 20[)]"
+    ARGS ${we_deck} ${we_trig_crest} flume.weirs.w.crest=1.6 ${we_trig_chk})
+rs_abort(abort_weirs_breach_restart_none weirs_breach_trigger_hi_np2
+    EXPECT "weir w had a breach on a head over its crest when the checkpoint was written, and the inputs give it none [(]flume\\.weirs\\.w\\.breach\\.trigger_head[)]"
+    ARGS ${we_deck} ${we_flat} ${we_line} flume.weirs.w.crest=1.5
+         flume.weirs.w.discharge_coefficient=1e-6 flume.rain.type=constant
+         flume.rain.rate=3600 flume.init.surface_elevation=0.5
+         flume.init.dam_surface_elevation=1.55 ${we_trig_chk})
+rs_abort(abort_weirs_breach_restart_new weirs_drain_np2
+    EXPECT "weir w has a breach on a head over its crest [(]flume\\.weirs\\.w\\.breach\\.trigger_head[)], and the checkpoint holds none for it"
+    ARGS ${we_deck} ${we_drain} ${we_chk} flume.weirs.w.breach.trigger_head=0.1
+         flume.weirs.w.breach.base=1 flume.weirs.w.breach.duration=10)
+
+# The crest falls after a trigger: weir w with a discharge coefficient of
+# 0.5, still water at 1.45 m beyond it and 0.5 m before it, rain at 1 mm/s.
+# The surface passes the crest at about 50 s and the weir holds it back;
+# the head reaches the trigger head of 0.03 m at about 91 s (the run: step
+# 1398, 90.697 s), then the crest falls to 1 m over 20 s and 30.4 m3 have
+# crossed at 150 s. check_weirs.py as-time runs the same deck with
+# breach.time set to the start time the run printed (every digit) in place
+# of the trigger head: the plotfiles and the log byte for byte. A crest that
+# did not fall after a trigger, or fell from another time, would differ.
+set(we_flow ${we_flat} ${we_line} flume.weirs.w.crest=1.5
+            flume.weirs.w.discharge_coefficient=0.5 flume.weirs.w.breach.base=1
+            flume.weirs.w.breach.duration=20 flume.rain.type=constant flume.rain.rate=3600
+            flume.init.surface_elevation=0.5 flume.init.dam_surface_elevation=1.45
+            flume.stop_time=150 flume.log_int=1 flume.plot_int=300 flume.plot_file=plt)
+flume_launcher(we_flow_launcher 2)
+flume_add_regtest(weirs_breach_trigger_flow_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_flow} flume.weirs.w.breach.trigger_head=0.03
+    CHECK ${check_we_plt} as-time --name w
+          --command ${we_flow_launcher} $<TARGET_FILE:flume> ${we_deck} ${we_flow} ${FLUME_TEST_ARGS})
+
+# A breach at a time added on a restart from a checkpoint without it: it
+# keeps no state, so a restart before its start gives the run that had it
+# from the beginning. The drain deck, breach of w at 40 s from 1.5 m to
+# 1.2 m over 10 s; the checkpoint at step 500 (30.6 s) is written without
+# the breach. The reference against the law with crest_breach_late.txt.
+set(we_late ${we_drain} flume.weirs.w.breach.time=40 flume.weirs.w.breach.base=1.2
+            flume.weirs.w.breach.duration=10)
+flume_add_regtest(weirs_breach_late_np2 NPROCS 2
+    INPUTS ${we_deck}
+    ARGS ${we_late} flume.log_int=1
+    CHECK ${check_we_plt} ${we_crest_check} --table ${we_dir}/crest_breach_late.txt
+          --interpolation linear)
+if(TEST weirs_breach_late_np2)
+    set_tests_properties(weirs_breach_late_np2 PROPERTIES FIXTURES_SETUP weirs_breach_late_np2)
+endif()
+flume_add_restart_test(weirs_breach_late_restart_np2 REFERENCE weirs_breach_late_np2
+    INPUTS ${we_deck}
+    FIRST_NPROCS 2 RESTART_NPROCS 2
+    FIRST_ARGS ${we_drain} flume.log_int=1 flume.max_step=550
+    RESTART_ARGS ${we_late} flume.log_int=1 flume.restart=chk00500
+    CHECK_ARGS --gauges 2 --rewound)
+
 # --- Inputs that abort -------------------------------------------------------
 set(we_none ${we_deck} ${we_flat} flume.init.surface_elevation=1
             flume.init.dam_surface_elevation=2)
@@ -599,3 +788,46 @@ flume_add_abort_test(abort_weirs_unknown_key
 flume_add_abort_test(abort_weirs_no_names
     EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.w\\.crest"
     ARGS ${we_none} ${we_z})
+
+# A breach.
+set(we_b ${we_none} ${we_s} ${we_e} ${we_z} ${we_c})
+set(we_bb flume.weirs.w.breach.base=1 flume.weirs.w.breach.duration=10)
+flume_add_abort_test(abort_weirs_breach_both
+    EXPECT "flume\\.weirs\\.w\\.breach\\.time and flume\\.weirs\\.w\\.breach\\.trigger_head cannot both be given"
+    ARGS ${we_b} ${we_bb} flume.weirs.w.breach.time=10 flume.weirs.w.breach.trigger_head=0.1)
+flume_add_abort_test(abort_weirs_breach_time
+    EXPECT "flume\\.weirs\\.w\\.breach\\.time must be >= 0 [(]s[)]; it is -1"
+    ARGS ${we_b} ${we_bb} flume.weirs.w.breach.time=-1)
+flume_add_abort_test(abort_weirs_breach_trigger_head
+    EXPECT "flume\\.weirs\\.w\\.breach\\.trigger_head must be above 0 [(]m over the crest[)]; it is 0"
+    ARGS ${we_b} ${we_bb} flume.weirs.w.breach.trigger_head=0)
+flume_add_abort_test(abort_weirs_breach_missing_base
+    EXPECT "flume\\.weirs\\.w\\.breach\\.time needs flume\\.weirs\\.w\\.breach\\.base [(]the crest at the end of the breach, m[)]"
+    ARGS ${we_b} flume.weirs.w.breach.time=10 flume.weirs.w.breach.duration=10)
+flume_add_abort_test(abort_weirs_breach_missing_duration
+    EXPECT "flume\\.weirs\\.w\\.breach\\.trigger_head needs flume\\.weirs\\.w\\.breach\\.duration [(]the time the crest takes to fall to the base, s[)]"
+    ARGS ${we_b} flume.weirs.w.breach.trigger_head=0.1 flume.weirs.w.breach.base=1)
+flume_add_abort_test(abort_weirs_breach_duration
+    EXPECT "flume\\.weirs\\.w\\.breach\\.duration must be above 0 [(]s[)]; it is 0"
+    ARGS ${we_b} flume.weirs.w.breach.time=10 flume.weirs.w.breach.base=1
+         flume.weirs.w.breach.duration=0)
+flume_add_abort_test(abort_weirs_breach_base_crest
+    EXPECT "flume\\.weirs\\.w\\.breach\\.base must be below flume\\.weirs\\.w\\.crest [(]1\\.5 m[)]; it is 1\\.5"
+    ARGS ${we_b} flume.weirs.w.breach.time=10 flume.weirs.w.breach.base=1.5
+         flume.weirs.w.breach.duration=10)
+flume_add_abort_test(abort_weirs_breach_base_bed
+    EXPECT "flume\\.weirs\\.w\\.breach\\.base must be at or above the bed of the cells on the two sides of the weir, which is up to 0\\.5 m; it is 0\\.25"
+    ARGS ${we_deck} ${we_step_bed} flume.init.surface_elevation=1
+         flume.init.dam_surface_elevation=2 ${we_s} ${we_e} ${we_z} ${we_c}
+         flume.weirs.w.breach.time=10 flume.weirs.w.breach.base=0.25
+         flume.weirs.w.breach.duration=10)
+flume_add_abort_test(abort_weirs_breach_crest_file
+    EXPECT "flume\\.weirs\\.w\\.breach\\.time cannot be used with flume\\.weirs\\.w\\.crest_file: a breach lowers a fixed crest [(]flume\\.weirs\\.w\\.crest[)]"
+    ARGS ${we_none} ${we_s} ${we_e} ${we_c} flume.weirs.w.crest_file=${we_dir}/crest_open.txt
+         flume.weirs.w.breach.time=10 ${we_bb})
+flume_add_abort_test(abort_weirs_breach_base_alone
+    EXPECT "flume\\.weirs\\.w\\.breach\\.base is read only with flume\\.weirs\\.w\\.breach\\.time or flume\\.weirs\\.w\\.breach\\.trigger_head"
+    ARGS ${we_b} flume.weirs.w.breach.base=1)
+flume_add_abort_test(abort_weirs_breach_duration_alone
+    EXPECT "flume\\.weirs\\.w\\.breach\\.duration is read only with flume\\.weirs\\.w\\.breach\\.time or flume\\.weirs\\.w\\.breach\\.trigger_head"
+    ARGS ${we_b} flume.weirs.w.breach.duration=10)

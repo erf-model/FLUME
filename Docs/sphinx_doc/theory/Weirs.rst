@@ -254,6 +254,71 @@ time, and a restart reads the table of its inputs (``weirs_crest_restart_*``).
 A table changed between the checkpoint and the restart is used from the
 restart time on without a check, as a changed ``.crest`` is.
 
+A breach
+--------
+
+A weir with a fixed crest :math:`z_0` (``flume.weirs.<name>.crest``) may
+breach (``flume.weirs.<name>.breach.*``). From the start time
+:math:`t_b` the crest falls linearly to the base :math:`z_b` over the
+duration :math:`D`:
+
+.. math::
+
+   z_c(t) = z_0 \quad (t < t_b) , \qquad
+   z_c(t) = z_0 + \min\!\left(\frac{t - t_b}{D}, 1\right) (z_b - z_0)
+   \quad (t \ge t_b) ,
+
+with :math:`z_b < z_0` and :math:`z_b` at or above the bed of the cells
+beside the weir. It is computed in double precision as a linear crest
+table with the lines :math:`(t_b, z_0)` and :math:`(t_b + D, z_b)` reads
+it (the fraction over the gap of the two times as doubles, which need not
+be :math:`D` exactly), and it is read at the times of the stages as a
+crest in time is (above).
+
+**When it starts.** At :math:`t_b` = ``.breach.time``, or on overtopping:
+with ``.breach.trigger_head`` = :math:`H_t`, at the end of the first step
+at which
+
+.. math::
+
+   \max_{\text{cells beside the weir},\ h > h_\text{dry}}
+   \left(h + z - z_0\right) \ \ge\ H_t ,
+
+over the cells on both sides of the weir (one maximum over the ranks per
+step while the breach has not started). :math:`h_\text{dry}` is
+``flume.dry_depth``. The head is read at the end of each step only: a
+head already above :math:`H_t` at the start starts the breach at the end
+of step 1 (also inside ERF, whose start-up calls leave it alone). The
+next step reads the falling crest. The start can be late by up to one
+step, as a level read at the end of each step is; the run prints the time
+and the step.  With ``.breach.time`` the time is that of the run (inside
+ERF, ERF's time).
+
+**Symbols.** :math:`z_0`: the crest of ``.crest``, m; :math:`z_b`: the
+base, m (``.breach.base``); :math:`D`: the duration, s
+(``.breach.duration``); :math:`t_b`: the start time, s; :math:`H_t`: the
+trigger head over the crest, m; :math:`h` and :math:`z`: depth and bed of
+a cell beside the weir, m.
+
+**What it is for.** A wall or an embankment that fails at a known time, or
+once the water overtops it by a given height. The whole weir breaches at
+once: to breach a section of a wall, the wall is given as several weirs
+and only the section has a breach.
+
+**What does not change.** The law, the limit of a stage, the water balance
+and the time step are as above; the crest only falls (a fall within a
+step of second order acts as a crest in time does).
+
+**Restart.** A breach at a time keeps nothing in the checkpoint: as a
+crest table, it is a function of the time, so it may be added on a restart
+(for example several breach scenarios from one spin-up checkpoint,
+``weirs_breach_late_restart_np2``) or changed without a check. A breach on
+a head keeps its start time, with the trigger head, crest, base and
+duration it was found with: a restart after the start keeps it, and a
+restart whose values differ from those of the checkpoint, or whose weir
+has such a breach the checkpoint lacks, or lacks one the checkpoint has,
+stops (``abort_weirs_breach_restart_*``).
+
 Water balance and restart
 -------------------------
 
@@ -298,7 +363,12 @@ Limitations
   (:ref:`sec:Bridges`) end to end with the weir on its grid line gives an
   opening under a deck.
 * A crest in time follows its table: it does not respond to the flow (no
-  breach and no gate worked by a level).
+  gate worked by a level). A breach responds once, to the head at its
+  start; it then falls linearly. The opening does not widen with the
+  flow (no erosion law, such as those of Froehlich type), and buildings
+  and the bed do not breach.
+* A breach acts on the whole weir. A section of a wall is a weir of its
+  own.
 * A crest that jumps within a step of second order acts in the second
   stage only: an error of the order of the step, once per jump. A crest
   that varies smoothly is read at the times of the two stages, which keeps
