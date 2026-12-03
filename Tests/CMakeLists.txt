@@ -1980,6 +1980,8 @@ execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"
                 RESULT_VARIABLE flume_numpy_import OUTPUT_QUIET ERROR_QUIET)
 if(flume_numpy_import EQUAL 0)
     include(${CMAKE_CURRENT_SOURCE_DIR}/DesignStorm/DesignStormTests.cmake)
+    # Scenario runs of tools/run_scenarios.py (Tests/ScenarioRuns/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/ScenarioRuns/ScenarioRunsTests.cmake)
     # Its unit tests need pytest and numpy only; tools_prepare_rasters runs
     # them where the other packages import.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest"
@@ -1988,8 +1990,11 @@ if(flume_numpy_import EQUAL 0)
         add_test(NAME tools_prepare_design_storm
                  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                          ${CMAKE_SOURCE_DIR}/tools/tests/test_prepare_design_storm.py)
-        set_tests_properties(tools_prepare_design_storm PROPERTIES LABELS tools
-                             ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+        add_test(NAME tools_run_scenarios
+                 COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+                         ${CMAKE_SOURCE_DIR}/tools/tests/test_run_scenarios.py)
+        set_tests_properties(tools_prepare_design_storm tools_run_scenarios PROPERTIES
+                             LABELS tools ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     endif()
 else()
     message(STATUS "FLUME: design_storm tests not registered (numpy missing)")

@@ -1,0 +1,11 @@
+# The four scenarios of the CTest scenario_runs_*: the substation of
+# Tests/Substation behind its wall (crest 2.3 m) and the 25-year 1-hour
+# storm of Rock Valley IA from 3600 s. Group design: the design river flood
+# (peak 1.7 m) with the sump pump in service (pump_on) and out of service
+# from 3600 to 7200 s (pump_out). Group river: the river 0.1 m under the
+# crest (under_crest; peak 2.2 m) and 0.3 m over it (overtopped; peak 2.6 m).
+name,group,tag_pump,files,storm_ari,storm_duration,storm_start,flume.pumps.sump.outage
+pump_on,design,on,river_1.7.inputs,25,1,3600,
+pump_out,design,out,river_1.7.inputs,25,1,3600,3600 7200
+under_crest,river,on,river_2.2.inputs,25,1,3600,
+overtopped,river,on,river_2.6.inputs,25,1,3600,

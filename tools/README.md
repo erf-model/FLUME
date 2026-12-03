@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs
 
 ## Purpose
 
@@ -54,6 +54,13 @@ duration, in the NRCS nested distribution of the National Engineering
 Handbook or an Atlas 14 temporal distribution. The storm holds the Atlas 14
 depth of its duration exactly.
 
+`run_scenarios.py` runs FLUME over a table of scenarios, one row per run
+(for example return periods and samples, or a pump out of service), and
+gathers the asset levels and the water balance of every run into one
+table of results, with the spread of each group of runs. Its storms are
+those of `prepare_design_storm.py`. It runs the decks itself, one after
+another, or leaves a shell script for a batch job.
+
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
 gauges command.
@@ -95,11 +102,16 @@ gauges command.
 | `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
 | `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
 | `tests/test_prepare_design_storm.py` | 80 tests of the design storms against the NEH worked examples and synthetic files. No network. |
+| `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
+| `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
+| `tests/test_run_scenarios.py` | 40 tests of the decks, the runs (with a stand-in for FLUME) and the tables, on hand-made output files. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
 cover also needs netCDF4. The tests also need pytest.
-`prepare_design_storm.py` needs numpy only.
+`prepare_design_storm.py` needs numpy only, and so does
+`run_scenarios.py` when a row has a storm (the standard library
+otherwise).
 
 ### What each step does
 
@@ -854,6 +866,111 @@ The out directory receives:
 | `--area` | none | With `--download` only; required with `atlas14`: 1, 2, 3 or 4. |
 | `--out DIR` | required | Where the three files go. A path with a double quote stops the script. The deck holds an absolute path. |
 
+### Scenario runs
+
+`run_scenarios.py write` reads a scenario table (`--scenarios`), a CSV file
+with one row per run. Lines that start with `#` and blank lines are left
+out. The columns:
+
+| Column | Required | What it holds |
+| --- | --- | --- |
+| `name` | yes | The folder of the run under `--out`: letters, digits, `_` and `-`; each name once, regardless of case (`Run1` and `run1` would share a folder on macOS and Windows). |
+| `group` | no | The runs whose results are spread together, for example one return period. Empty or absent: `all`. |
+| `tag_<word>` | no | A label carried to `assets.csv` and `balance.csv`, for example `tag_ari` or `tag_sample`. |
+| `storm_ari` | for a storm | A design storm of `prepare_design_storm.py` for the row, written from `--pfds`, with this return period. |
+| `storm_duration`, `storm_pattern`, `storm_quartile`, `storm_percent`, `storm_step`, `storm_start` | no | The options `--duration`, `--pattern`, `--quartile`, `--percent`, `--step` and `--start` of the storm; empty: the default of `prepare_design_storm.py`. |
+| `storm_temporal` | no | The temporal file of an `atlas14` storm, relative to the table; it must exist, and `prepare_design_storm.py` refuses it with `nrcs`. `--temporal` gives it for the `atlas14` rows without one. |
+| `files` | no | Inputs files of the row, separated by spaces, relative to the table; each must exist. |
+| `flume.*`, `amrex.*` | no | A FLUME key of the row, with its cell as the value, written as it is; an empty cell gives nothing. |
+
+A value is written into the deck as it is given, in the table and in
+`--set`: values separated by spaces are several values of the key
+(`3600 7200`), a value from `#` on is a comment, and a path is read from
+the folder of the run. Give paths in values as absolute paths (the case of
+`Tests/ScenarioRuns` uses `$PWD`), or put them in an inputs file of
+`files` or `--include`.
+
+Each run gets `scenario.inputs` in its folder, with in order: a
+`FILE =` line for each `--include`, the `--set` keys, the storm's
+`rain.inputs`, a `FILE =` line for each of the row's files and the row's
+keys. FLUME stops on a key it does not use, so a misspelt column stops the
+run that has it. A key given by both `--set` and the table stops `write`,
+and so does a storm with a `flume.rain.*` key, or `--set` with no value.
+Every storm is first written into a scratch directory, so a bad storm in
+any row (an option, a return period or duration not in the PFDS file)
+stops `write` before anything is written under `--out`. The folder of a
+storm row also holds `storm/` (the three files of
+`prepare_design_storm.py`), and every folder `inputs.hash`, a hash of what
+the run will read: the deck, `scenario.inputs`, every file it includes
+and the storm's hyetograph.
+
+`write` also writes `run_all.sh`, the same runs as a shell script for a
+batch job: `NP` (ranks, a whole number; 0 runs without a launcher),
+`FLUME` (the executable, absolute or relative to where the script starts)
+and `LAUNCHER` (default `mpiexec -n $NP`, split at spaces) come from the
+environment. And `scenarios.json`, which `run` and `gather` read; a
+`write` into an `--out` that holds one replaces it.
+
+`run` runs the scenarios one after another, each in its folder, as
+`LAUNCHER FLUME DECK FILE=scenario.inputs`, its output in `run.out`. A run
+that ends with FLUME's last line (`FLUME: N step(s), time T s`) records
+the hash of its inputs in `run.hash` (`run_all.sh` copies `inputs.hash`).
+A scenario is skipped when it finished and its `run.hash` matches its
+inputs as they are now; after a new `write` with a changed row, deck or
+included file it runs again. `--again` runs every scenario. A scenario
+that fails does not stop the others; `run` names them at the end and exits
+with an error.
+
+`gather` stops if a scenario has not finished, or if its inputs changed
+since it ran (its results would belong to another deck), and names it.
+Otherwise it writes in `--out`:
+
+- `assets.csv`: one row per scenario and asset of `asset_levels.txt`
+  (`Docs/sphinx_doc/Running.rst`, asset levels): the scenario, its group
+  and tags, the asset, `critical_elevation`, `flooded` (1 when the asset
+  was ever above its critical level, `first_above` 0 or more), and the
+  columns `above_now`, `first_above`, `last_above`, `time_above`,
+  `times_above`, `max_surface_elevation`, `max_time`, `max_over_level` and
+  `max_depth` of the file. `time_above` stops at the end of the run: an
+  asset still above its level then (`above_now` 1, `last_above` the end
+  time) may stay flooded for longer than the run shows. Without
+  `flume.gauges.<name>.critical_elevation` there is no `asset_levels.txt`,
+  and `gather` stops.
+- `balance.csv`: one row per scenario, the last line of its
+  `water_balance.txt` (cumulative volumes, m3); a column a run does not
+  have is empty.
+- `spread_assets.csv`: per group and asset, the runs, the runs flooded,
+  the runs still above the level at their end, and the minimum, median, mean and maximum of `time_above`,
+  `max_over_level` and `max_surface_elevation` over the runs, and of
+  `first_above` over the runs flooded (its minimum and median).
+- `spread_balance.csv`: per group and column of the balance, the number
+  of runs and the minimum, median, mean and maximum.
+
+The numbers are written in full (Python's shortest repr). The tool does
+not decide what a flood is: a gauge on a pad reads the film of rain on the
+pad, so set the critical level a margin above the top of the pad
+(`Tests/ScenarioRuns` adds 0.01 m; there the film is 1 to 4 mm deep). An
+asset is spread over the runs of its group that have it: runs with
+different gauges give different counts in `runs`.
+
+### Options of run_scenarios.py
+
+| Mode and option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `write --scenarios FILE` | required | The scenario table (columns above). |
+| `write --deck FILE` | required | The deck every run starts from. |
+| `write --out DIR` | required | Where the folders, `run_all.sh` and `scenarios.json` go. A path with a double quote stops the script. |
+| `write --set KEY=VALUE` | none | A key of every run, `flume.*` or `amrex.*`; repeat for more, each key once. |
+| `write --include FILE` | none | An inputs file of every run; repeat for more. |
+| `write --pfds FILE` | none | The PFDS depths of the storms; required when a row has a storm. |
+| `write --temporal FILE` | none | The temporal file of the `atlas14` storms that do not give `storm_temporal`. |
+| `run --out DIR` | required | The `--out` of `write`. |
+| `run --flume EXE` | required | The FLUME executable. |
+| `run --np N` | `1` | Ranks of each run; 0 runs without a launcher. 0 or more. |
+| `run --launcher CMD` | `mpiexec -n {np}` | The launcher and its options, split as a shell would (quote a word with spaces), `{np}` replaced by `--np`; must hold `{np}` when `--np` is above 0. A launcher that cannot be started stops `run`. |
+| `run --again` | off | Run every scenario, including those finished with their present inputs. |
+| `gather --out DIR` | required | The `--out` of `write`, after `run`. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -1287,3 +1404,28 @@ volume checks, the start range, the step snap, the NaN check, the check of
 a download, the repeated return period and the byte-order mark) were each
 caught by at least one test. The CTests of
 `Tests/DesignStorm` run FLUME with two storms of a real place.
+
+The scenario tests check `scenario.inputs` line by line, every check of
+the table and of `--set` (each must stop `write`), a bad storm in a later
+row (an option, a return period, a duration) that must leave nothing
+written, a comment line with a quote, the storm of a row against the
+Atlas 14 depth of Rock Valley, `run_all.sh` run with a stand-in for FLUME
+and for the launcher (the record of a finished run, a relative `FLUME`, a
+bad `NP`), the commands of `run` (with a stand-in runner), the skip of a
+finished run, the run again after a changed row and after a changed
+included file (and `gather` refusing both until then), a launcher that
+cannot start, the names of the failed runs, and the four tables against
+three hand-made runs whose spreads are worked out by hand (an asset first
+above its level at 0 s counts as flooded; one is above at the end). 35
+one-line changes to the code were each caught by at least one test: the
+flooded rule, the first_above spread, the order and content of the deck,
+the finished-line pattern, the overlap checks, the skip, the failure test,
+the unfinished stop, the step column, the median, the duplicate name and
+its case, the NaN check, the row length, the storm_ari rule, the comment
+lines read before the CSV, the --np check, the two storm pre-checks, the
+exit status of `run_all.sh`, the balance columns, the files check, the
+empty `--set`, the inputs hash and the included files in it, the stale
+stop, the record of `run_all.sh`, its `NP` and `FLUME` handling, the row's
+temporal file and the launcher error. The CTests of `Tests/ScenarioRuns`
+run FLUME on four scenarios of the substation and check the tables against
+the files FLUME wrote.

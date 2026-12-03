@@ -396,3 +396,78 @@ in the public domain (https://www.weather.gov/disclaimer); cite the volume
 of the place, for the Midwest S. Perica et al. (2013), *NOAA Atlas 14
 Volume 8 Version 2*. The hyetographs written from them are derived data,
 not NOAA products, and must not be presented as official.
+
+.. _sec:ScenarioRuns:
+
+Scenario runs
+-------------
+
+``tools/run_scenarios.py`` runs FLUME over a table of scenarios and gathers
+the results into one table. A flood study of a site runs many events:
+return periods, samples of each, a pump out of service, a wall overtopped.
+The table is a CSV file with one row per run: its name, its group (the
+runs whose results are spread together), labels (``tag_<word>``), a design
+storm of ``prepare_design_storm.py`` (``storm_ari``, ``storm_duration``,
+...), inputs files (``files``) and any FLUME key as a column
+(``flume.pumps.sump.outage``, ...). It works in three steps:
+
+- ``write`` makes one folder per row, with ``scenario.inputs``: the files
+  and keys common to every run (``--include``, ``--set``), then the row's
+  storm, files and keys. FLUME stops on a key it does not use, so a
+  misspelt column stops the run that has it. It also writes
+  ``run_all.sh``, the same runs as a shell script for a batch job.
+- ``run`` runs the decks one after another with ``--np`` ranks and the
+  launcher of ``--launcher`` (default ``mpiexec -n {np}``). A run that
+  has finished is not run again.
+- ``gather`` reads ``asset_levels.txt`` (:ref:`sec:AssetLevels`) and
+  ``water_balance.txt`` of every run and writes ``assets.csv`` (one row
+  per scenario and asset), ``balance.csv`` (one row per scenario), and
+  ``spread_assets.csv`` and ``spread_balance.csv``: per group, the
+  minimum, median, mean and maximum.
+
+**Why:** the time each asset stands flooded, and how much water stands
+over it, across many events, is the input of a fragility or cost study.
+Krishnamoorthy et al. (2026) (:doc:`References`) run floods of 2- to
+500-year return periods, 10 samples each. **What:** the numbers in the
+tables are those of FLUME's files, not processed further; the tests check
+them against the files.
+
+``run`` records a hash of what each run read (the deck, its inputs files
+and its storm), so a scenario is run again, and ``gather`` refuses its old
+results, after a change to its row or to a file it includes.
+``time_above`` stops at the end of the run; ``above_now`` and the count of
+runs still above the level at their end show where that cuts a flood
+short.
+
+The CTests ``scenario_runs_*`` (``Tests/ScenarioRuns``) run four
+scenarios of the substation of :ref:`sec:SubstationExample` with the
+25-year 1-hour storm of Rock Valley, Iowa: the design flood with the sump
+pump in service and out of service for 1 h, and the river 0.1 m under the
+wall crest and 0.3 m over it. A sweep of eight runs, four river peaks with
+the 10-year and the 100-year storm, gives the figure below. Below the wall
+crest (2.3 m) no asset floods. Over it every asset floods from about 1 h
+and is still flooded when the run ends at 3 h, and the storm changes the
+highest water by less than 0.1 mm; below it the storm changes the water at
+the door by up to 0.03 m. The river peaks are synthetic levels, not return
+periods. ``tools/README.md`` lists the
+columns, the options and the tests.
+
+.. figure:: figures/scenario_runs.png
+   :alt: Left: water level at the lowest pad against time for river peaks
+         of 1.7, 2.2, 2.4 and 2.6 m. Middle: time each asset stood above
+         its critical level by the end of the 3 h run, for each peak. Right: the highest water over each critical level,
+         median and range over two storms, for each peak.
+   :width: 100%
+
+   The sweep of ``Tests/ScenarioRuns/sweep.csv``, drawn by
+   ``plot_scenario_runs.py`` from ``assets.csv`` and
+   ``spread_assets.csv``.
+
+.. figure:: figures/scenario_runs_movie.gif
+   :alt: Animation of the depth over the site with the river peak at 2.6 m:
+         the river rises, goes over the wall and fills the yard; beside it
+         the water level at the lowest pad against time.
+   :width: 100%
+
+   Depth over the site in the run with the river peak at 2.6 m, one frame
+   per plotfile, and the water level at the lowest pad (breaker_1).
