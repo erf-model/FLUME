@@ -641,6 +641,24 @@ Rain
        Atlas 14 depth after the storm (1e-6 in double precision, 1e-3 in
        single). Labels ``tools`` (``design_storm_prep``), ``tools`` and
        ``regression`` (the two runs); registered when numpy imports.
+   * - ``scenario_runs_setup``, ``_write``, ``_run``, ``_gather``,
+       ``_check``
+     - ``tools/run_scenarios.py`` on four scenarios of the substation
+       (``Tests/ScenarioRuns``, :ref:`sec:ScenarioRuns`), each with the
+       25-year 1-hour storm of Rock Valley, IA: the design flood with the
+       pump in service and out of service from 3600 to 7200 s, and the
+       river 0.1 m under the wall crest and 0.3 m over it. Two ranks (no
+       launcher without MPI), about 65 s in Release.
+       ``check_scenario_runs.py`` reads FLUME's files with its own parser:
+       every row of ``assets.csv`` and ``balance.csv`` equals them and
+       every cell of the spread tables is worked out again; all six assets
+       flood in the overtopped run and none in the other three; the rain
+       column is 3855.72 m\ :sup:`3` within a relative 10\ :sup:`-9`
+       (10\ :sup:`-5` in single precision); the pumped column stands still
+       over the outage and grows after it, and grows over the same span
+       with the pump in service. Labels ``tools`` and ``regression``
+       (``scenario_runs_run``), ``tools`` (the others); registered when
+       numpy imports, not in Debug builds.
 
 Rain that varies in space
 -------------------------

@@ -1,0 +1,12 @@
+# The sweep of the figures (README.md): four river peaks, from below the
+# wall crest (2.3 m) to 0.3 m over it, each with the 10-year and the
+# 100-year 1-hour storm of Rock Valley, IA from 3600 s. One group per peak.
+name,group,tag_peak,tag_storm,files,storm_ari,storm_duration,storm_start
+peak1_7_ari10,peak1.7,1.7,10,river_1.7.inputs,10,1,3600
+peak1_7_ari100,peak1.7,1.7,100,river_1.7.inputs,100,1,3600
+peak2_2_ari10,peak2.2,2.2,10,river_2.2.inputs,10,1,3600
+peak2_2_ari100,peak2.2,2.2,100,river_2.2.inputs,100,1,3600
+peak2_4_ari10,peak2.4,2.4,10,river_2.4.inputs,10,1,3600
+peak2_4_ari100,peak2.4,2.4,100,river_2.4.inputs,100,1,3600
+peak2_6_ari10,peak2.6,2.6,10,river_2.6.inputs,10,1,3600
+peak2_6_ari100,peak2.6,2.6,100,river_2.6.inputs,100,1,3600

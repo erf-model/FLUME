@@ -155,6 +155,7 @@ Not covered by this example: the access gate in the wall (the wall is
 closed), a gate or stop-logs put up during the event (a crest in time,
 ``flume.weirs.<name>.crest_file``, :ref:`sec:Weirs`; not run here), a breach of the
 wall (``flume.weirs.<name>.breach.*``, :ref:`sec:Weirs`; not run here), a pump outage for part of the event
-(``flume.pumps.<name>.outage``, :ref:`sec:Pumps`; not run here), loads on the wall, a built-in
+(``flume.pumps.<name>.outage``, :ref:`sec:Pumps`; run on this site in the scenario runs of
+:ref:`sec:ScenarioRuns`), loads on the wall, a built-in
 count of the time each asset is flooded, and output that ERAD, the asset
 fragility tool used by Krishnamoorthy et al. (2026), can read.
