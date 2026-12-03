@@ -1,7 +1,7 @@
 .. _sec:Preprocessing:
 
-Preprocessing: rasters, rain, gauges and a sewer network from public data
-=========================================================================
+Preprocessing: rasters, rain, gauges, a sewer network and design storms
+=======================================================================
 
 ``tools/prepare_rasters.py`` writes the ESRI ASCII grids of a run
 (:ref:`sec:RasterFiles`) for a place in the United States. Every grid is on
@@ -353,3 +353,46 @@ lists the options and their checks, the limits and the tests. The streets
 are © OpenStreetMap contributors, under the Open Database License
 (https://www.openstreetmap.org/copyright); nothing is redistributed in the
 repository.
+
+A design storm
+--------------
+
+``tools/prepare_design_storm.py`` writes the hyetograph of a design storm
+(:ref:`sec:HyetographFiles`, ``flume.rain.type = hyetograph``) from the
+NOAA Atlas 14 precipitation-frequency depths of a place, as the Precipitation
+Frequency Data Server (PFDS) gives them: partial-duration series, in
+inches. One return period and one duration make one storm, and the storm
+holds the Atlas 14 depth of that duration.
+
+With ``--pattern nrcs`` the storm is the 24-hour distribution of the NRCS
+National Engineering Handbook, part 630, chapter 4, section 630.0407. The
+depth of every duration :math:`d` from 5 minutes to 12 hours is centred on
+12 h, which gives the cumulative rain ratio
+
+.. math::
+
+   \mathrm{CRR}\!\left(12 \mp \tfrac{d}{2}\right) = \tfrac12 \mp \tfrac12\,\frac{P_d}{P_{24}},
+
+where :math:`P_d` is the Atlas 14 depth of duration :math:`d` and
+:math:`P_{24}` that of 24 hours. Parabolas join these points from 0 to
+11.5 h, four rules fill 11.6 to 11.9 h, the curve after 12 h mirrors the
+curve before it, and the 6 minutes after 12.0 h hold the 6-minute depth,
+all at 0.1 h. A storm of 1 to 12 hours is the middle of that curve, so it
+holds the Atlas 14 depth of its duration. **Why:** one storm then holds the
+largest rain of every duration, so the peak is right whatever the time of
+concentration of the area. **What:** the tests pin the curve to the NEH
+worked example, all 241 values to the 4 decimals printed.
+
+With ``--pattern atlas14`` the storm follows an Atlas 14 temporal
+distribution of 6, 12, 24 or 96 hours: the quartile of the storms (first to
+fourth, or all) and the decile picked. ``--download`` fetches the PFDS
+files for a latitude and longitude and records the request beside each.
+The CTests ``design_storm_*`` (``Tests/DesignStorm``) run FLUME with two
+storms of Rock Valley, Iowa. ``tools/README.md`` lists the options, the
+checks, the limits (no areal reduction, no smoothing of the depths, and a
+curve that falls at some arid western sites, where the tool stops and
+``--pattern atlas14`` is the choice) and the tests. NOAA Atlas 14 data are
+in the public domain (https://www.weather.gov/disclaimer); cite the volume
+of the place, for the Midwest S. Perica et al. (2013), *NOAA Atlas 14
+Volume 8 Version 2*. The hyetographs written from them are derived data,
+not NOAA products, and must not be presented as official.

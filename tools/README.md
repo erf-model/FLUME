@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges and a sewer network from public data
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data
 
 ## Purpose
 
@@ -47,6 +47,13 @@ them by the rational method and Manning's formula, and writes the EPA SWMM
 5 input file, the nodes file and the inlet keys of FLUME's sewer coupling
 (`flume.sewer.*`, `flume.drains.*`).
 
+`prepare_design_storm.py` writes a design-storm hyetograph for
+`flume.rain.type = hyetograph` from the NOAA Atlas 14
+precipitation-frequency depths of a place: one return period and one
+duration, in the NRCS nested distribution of the National Engineering
+Handbook or an Atlas 14 temporal distribution. The storm holds the Atlas 14
+depth of its duration exactly.
+
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
 gauges command.
@@ -85,10 +92,14 @@ gauges command.
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
 | `flume_prep/osm.py` | OpenStreetMap streets through the Overpass API, and the record of each download. |
 | `tests/test_prepare_sewer.py` | 81 tests of the network on synthetic streets and grids. No network. |
+| `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
+| `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
+| `tests/test_prepare_design_storm.py` | 80 tests of the design storms against the NEH worked examples and synthetic files. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
 cover also needs netCDF4. The tests also need pytest.
+`prepare_design_storm.py` needs numpy only.
 
 ### What each step does
 
@@ -744,6 +755,105 @@ place is enough, and the file is reused.
 | `--routing-step` | `1` | SWMM's routing step (s). Above 0 and at most 3600. |
 | `--report-step` | `300` | SWMM's report, wet and dry steps (s). Whole seconds, at least 1 and at most 86400. |
 
+### A design storm
+
+`prepare_design_storm.py` reads the point CSV file of the NOAA Atlas 14
+Precipitation Frequency Data Server (PFDS): precipitation depth,
+partial-duration series, in inches (`--pfds`). The metric file is refused
+because it rounds the depths to whole millimetres. `--ari` picks the
+return period, one of the file's columns (1 to 1000 years). The storm
+lasts `--duration` hours and holds the Atlas 14 depth of that duration and
+return period: the depth of the hyetograph, each rate held to the next
+time, equals it to round-off.
+
+Two patterns (`--pattern`):
+
+- **`nrcs`** (the default). The 24-hour distribution of NEH 630.0407,
+  built from the 5-minute to 24-hour depths of the one return period, at
+  0.1 h. Each shorter duration, 5 minutes to 12 hours, is nested about
+  12 h: the window of 1 to 12 hours centred on 12 h holds the Atlas 14
+  depth of that duration exactly, and the 6 minutes after 12.0 h the
+  6-minute depth. Other windows are not held to it: a window shorter than
+  an hour may hold a few percent less on the 0.1-hour steps, and a window
+  away from the centre may hold more (up to 9 % in the data the review
+  tried, where the parabolas join at 9 h).
+  A duration of 1, 2, 3, 6 or 12 hours is the middle of the 24-hour curve,
+  from 12 - d/2 to 12 + d/2 h, scaled to run from 0 to 1 (NEH Example 4-5);
+  its depth is the Atlas 14 depth of that duration, since the curve keeps
+  the nested ratios. Three misprints of the NEH text are read as the
+  worked example's tables require (`flume_prep/design_storm.py` lists
+  them).
+- **`atlas14`**. A temporal distribution of NOAA Atlas 14 (appendix A.5 of
+  each volume): `--temporal` is the PFDS CSV file of one area and
+  duration, 6, 12, 24 or 96 hours; `--quartile` picks the cases (first,
+  second, third or fourth quartile, or all) and `--percent` the decile: the
+  cumulative percentage reached by each time in that percent of the cases
+  (a case may hold parts of one or more storms). The cumulative
+  percentages are divided by their last value, 100 to within 0.01.
+
+NEH 630.0406 smooths the depths over the durations before the curve is
+built, with an optimization of WinTR-20 that the text outlines but does not
+give in full. This tool does not smooth. Where the incremental intensity
+(the depth added from one duration to the next over the time added) rises
+with the duration, `design_storm.txt` holds a note naming the duration;
+the NEH applies its procedure to unsmoothed data as well, and its own
+worked example rises once, at 6 hours. Where the curve would fall, so that
+a rate would be below 0, the tool stops and names the piece of the curve
+that falls; the NEH gives no rule for it. This happens on real Atlas 14
+data at some arid western sites: the review found it at Las Vegas for every
+return period, at Salt Lake City from 50 years and at Albuquerque from 100
+years, mostly in the parabola from 0 to 9 h, where the 6- to 12-hour depth
+is large against the 12- to 24-hour depth. Smoothing does not always cure
+it. Use `--pattern atlas14` there.
+
+`--step` is the step of the hyetograph: a multiple of 360 s (`nrcs`) or of
+the step of the temporal file (1800 s; 3600 s for 96 hours), that divides
+the duration; a step within 1e-9 of a multiple is taken as the multiple. A
+coarser step keeps the curve at its own times, so each rate is the mean of
+the finer ones. `--start` puts the start of the storm at that time of the
+run (s, 0 to 1e9); before it the rate is 0.
+
+`--download` fetches `--pfds` for `--lat` and `--lon`, and with
+`--pattern atlas14` the temporal file of `--area` (1 to 4, the temporal
+areas of Atlas 14 Volume 8, Midwestern States; the area of a place is on
+the maps of the volume and in the PFDS shapefiles). A file already there is
+kept if the record beside it (`<file>.request.json`) shows the same
+request, and the run stops if it shows another one or none. A download is
+read before it is kept: an answer that is not the file (an error page) is
+removed, so the next run downloads again. The temporal file is fetched only
+when the PFDS file is of Volume 8. Without `--download` the files are read
+as given, from any volume in the same layout, and the two must be of the
+same volume.
+
+The out directory receives:
+
+- `hyetograph.txt`: lines of a time (s) and a rate (mm/h), held until the
+  next time (`Docs/sphinx_doc/InputFiles.rst`, hyetograph files), ending
+  with a rate of 0 at the end of the storm;
+- `rain.inputs`: `flume.rain.type = hyetograph`, the file and
+  `flume.rain.interpolation = step`;
+- `design_storm.txt`: the files, the place, the return period, the
+  duration, the depth in inches and mm, the pattern, the step, the start,
+  the end, the peak rate and its time, and any note.
+
+### Options of prepare_design_storm.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--pfds FILE` | required | The PFDS depths, partial duration, inches. With `--download`, where the file is written. |
+| `--ari` | required | The return period (years), one of the file's columns. |
+| `--duration` | `24` | Hours: 1, 2, 3, 6, 12 or 24 with `nrcs`; 6, 12, 24 or 96 with `atlas14`. |
+| `--pattern` | `nrcs` | `nrcs` or `atlas14`. |
+| `--temporal FILE` | none | With `atlas14` only, and required there: the temporal file of the duration. With `--download`, where the file is written. |
+| `--quartile` | none | With `atlas14` only, and required there: `first`, `second`, `third`, `fourth` or `all`. |
+| `--percent` | `50` | With `atlas14` only: 10, 20, ..., 90. |
+| `--step` | `360` (`nrcs`), the file's step (`atlas14`) | Seconds: a multiple of that step that divides the duration. |
+| `--start` | `0` | The time of the run at which the storm begins (s). From 0 to 1e9. |
+| `--download` | off | Fetch the missing files from the PFDS. |
+| `--lat`, `--lon` | none | With `--download` only, and required there: degrees, -90 to 90 and -180 to 180, sent to 4 decimals. |
+| `--area` | none | With `--download` only; required with `atlas14`: 1, 2, 3 or 4. |
+| `--out DIR` | required | Where the three files go. A path with a double quote stops the script. The deck holds an absolute path. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -784,13 +894,22 @@ place is enough, and the file is reused.
   model (FLUME counts it as lost).
 - One intensity sizes every pipe, with no reduction for a longer time of
   concentration downstream, so the larger pipes are conservative.
+- A design storm is the same in every cell: no areal reduction factor is
+  applied to the point depth of Atlas 14, so over a large domain it is
+  conservative. The return period is that of the rain, not of the flood.
+- The depths are not smoothed (NEH 630.0406, above), and the annual-maximum
+  series is not read. `--download` of a temporal file serves Volume 8 only.
+  The NRCS pattern stops at sites where its curve falls (some arid western
+  sites, above).
 
 ## Data and acknowledgements
 
-Nothing is redistributed in the repository. `--download` fetches the files
+Nothing is redistributed in `tools/`. `--download` fetches the files
 from the services below. They are live services, so a later download can
-differ; `rasters.txt`, `rain.txt`, `gauges.txt` and `sewer.txt` record the date and the address. All were read on
-30 November 2026.
+differ; `rasters.txt`, `rain.txt`, `gauges.txt`, `sewer.txt` and
+`design_storm.txt` record the date and the address. All were read on
+30 November 2026, NOAA Atlas 14 on 3 December 2026. `Tests/DesignStorm`
+holds two NOAA Atlas 14 files of one place (its README).
 
 | Data | Source | Terms, as read on that day |
 | --- | --- | --- |
@@ -802,6 +921,8 @@ differ; `rasters.txt`, `rain.txt`, `gauges.txt` and `sewer.txt` record the date 
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
 | Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
+| Precipitation-frequency depths and temporal distributions | NOAA Atlas 14, Precipitation Frequency Data Server (PFDS) of the NOAA National Weather Service, Office of Water Prediction, Hydrometeorological Design Studies Center, <https://hdsc.nws.noaa.gov/pfds/>: depths through `https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv`, temporal distributions of Volume 8 under `https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/`. Volume 8: S. Perica, D. Martin, S. Pavlovic, I. Roy, M. St. Laurent, C. Trypaluk, D. Unruh, M. Yekta and G. Bonnin (2013), *NOAA Atlas 14 Volume 8 Version 2, Precipitation-Frequency Atlas of the United States, Midwestern States*, NOAA, National Weather Service, Silver Spring, MD; the other volumes are cited in the same way. | Information on NWS web pages is in the public domain unless noted otherwise, <https://www.weather.gov/disclaimer>; do not claim it as your own, imply an NWS endorsement, or modify it and present it as official. The hyetographs written here are derived from it, not NOAA products |
+| Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
@@ -816,7 +937,11 @@ the gauges running through floods. Thanks to the OpenStreetMap
 contributors for the streets, and to the operators of the Overpass API for
 serving them. Thanks to the GEOGLOWS team at Brigham Young University and
 its partners, and to ECMWF, for the GEOGLOWS Hydrological Model and its
-open data service, and to Amazon Web Services for hosting it. The sewer coupling runs EPA SWMM 5.2 of the U.S.
+open data service, and to Amazon Web Services for hosting it. Thanks to the
+Hydrometeorological Design Studies Center of the NOAA National Weather
+Service and the authors of NOAA Atlas 14 for the precipitation-frequency
+estimates and the PFDS, and to the authors of NEH 630 chapter 4 and NRCS
+for a design-storm procedure documented in enough detail to reproduce. The sewer coupling runs EPA SWMM 5.2 of the U.S.
 Environmental Protection Agency.
 
 The four-PR plan for preprocessing follows the data sources named in the
@@ -1139,3 +1264,26 @@ loop, the outlet pipe, the snapping, the float32 rounding of the rim
 outfall, the bounding box order, the bridge field, the row order of the bed,
 the surcharge depth of head mode and the grid checks) were each caught by
 at least one test.
+
+The design-storm tests pin the NRCS curve to the worked example of NEH
+630.0407 (Columbus, OH, 25-year): all 241 values of figures 4-65 to 4-69
+to their 4 printed decimals, the value at 12.0 h to the 5 of step 8, and
+the preliminary points of figure 4-64. The extraction of a shorter
+duration is pinned to Example 4-5 (figure 4-35). The 24-hour storm, read
+back from `hyetograph.txt`, gives the NEH curve again; each duration holds
+its Atlas 14 depth to 1e-9 and has its peak 6 minutes at 12.0 h of the
+24-hour curve. Further tests cover the rise of incremental intensity of
+the NEH example (at 6 hours), a curve that falls in step 3 and in step 5, a
+coarser step and a step snapped to its multiple, the start time and its
+range, the Atlas 14 pattern of each quartile and decile, 96 hours from the
+4-day row, the PFDS and temporal file checks (a return period twice, a
+NaN, a byte-order mark, volumes that differ), a download that is an error
+page, the download record and every option check. 22 one-line changes to
+the code (the misprinted c3 of step 5, the Factor(11.7) constant, step 8,
+the mirror of step 7, the rise test, the rate over the step, the inch
+factor, the falling-curve stop and the piece it names, the unit and series
+checks of the PFDS file, the row of the duration, the quote check, the two
+volume checks, the start range, the step snap, the NaN check, the check of
+a download, the repeated return period and the byte-order mark) were each
+caught by at least one test. The CTests of
+`Tests/DesignStorm` run FLUME with two storms of a real place.
