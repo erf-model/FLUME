@@ -719,6 +719,11 @@ Flood::step_to (const std::optional<double>& target)
     m_time = time_end;
     ++m_step;
     amrex::Print() << "Step " << m_step << ": time " << m_time << " s, dt " << dt << " s\n";
+    // A breach on a head over the crest starts at the end of the step that
+    // reaches it; the next step reads its falling crest.
+    if (m_weirs && m_weirs->has_trigger()) {
+        m_weirs->check_breach(m_state, m_bed, m_in.dry_depth, m_time, m_step);
+    }
 
     // A state that the next step would stop on is not read: the maps and
     // logs would take the square root of, or divide, an overflowed depth.

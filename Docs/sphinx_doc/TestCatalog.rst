@@ -1251,8 +1251,35 @@ closed forms.
    * - ``weirs_crest_restart_np2``, ``_np2_np3``
      - A restart before the gate opens gives the plotfiles to the last
        bit.
+   * - ``weirs_breach_table_np2``, ``weirs_breach_time_np1``, ``_np2``, ``_np3``
+     - A breach at a time: the weir column against the law integrated with
+       the falling crest, within 0.01; on 2 ranks the files of the
+       equivalent linear crest table byte for byte (double precision).
+   * - ``weirs_breach_trigger_hi_np1``, ``_np2``, ``_np3``, ``_np4``,
+       ``weirs_breach_trigger_lo_np2``, ``weirs_breach_trigger_at_start_np2``
+     - A breach on overtopping under rain: the start on the first step that
+       ends at or after the closed-form time, with the water on either
+       side, the same start line on every rank count, and at the end of
+       step 1 when the head is reached at the start.
+   * - ``weirs_breach_trigger_flow_np2``
+     - A breach on a head with a weir that moves water: the files of the
+       same run with ``.breach.time`` at the printed start, byte for byte.
+   * - ``weirs_breach_late_np2``, ``weirs_breach_late_restart_np2``
+     - A breach at a time against the law; added on a restart from a
+       checkpoint without it, the plotfiles of the run that had it, to
+       the last bit.
+   * - ``weirs_breach_restart_600_np2``, ``_600_np2_np3``, ``_900_np2``, ``_900_np2_np3``
+     - A restart before and after the start of the breach gives the
+       plotfiles to the last bit.
    * - ``abort_weirs_restart_moved``, ``_none``
      - A restart with a weir on other faces, or without the weirs, stops.
+   * - ``abort_weirs_breach_restart_other``, ``_crest``, ``_none``, ``_new``
+     - A restart with another trigger head or crest, without the breach on
+       a head, or with one the checkpoint lacks, stops.
+   * - ``abort_weirs_breach_*`` (11 tests)
+     - Each breach key out of range, missing, read without its context,
+       given with the other start key or with ``.crest_file``, and a base
+       at or above the crest or below the bed, stops naming the key.
 
 Bridges
 -------

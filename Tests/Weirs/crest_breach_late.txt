@@ -1,0 +1,6 @@
+# The crest of a breach of weir w from 1.5 m, at 40 s, to 1.2 m over 10 s
+# (flume.weirs.w.breach.*), as a linear crest table, for the law of
+# weirs_breach_late_np2.
+0 1.5
+40 1.5
+50 1.2

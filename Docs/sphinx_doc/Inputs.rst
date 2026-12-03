@@ -1223,11 +1223,40 @@ meet at a corner.
      - required
      - Discharge coefficient :math:`C` of the weir law, above 0 and at
        most 1.5. 1 is the broad crest without losses.
+   * - ``flume.weirs.<name>.breach.time``
+     - real
+     - none
+     - Breach at a time: from this time, s, finite, at or above 0, the
+       crest of ``.crest`` falls linearly to ``.breach.base`` over
+       ``.breach.duration``. Not with ``.breach.trigger_head``, not with
+       ``.crest_file``.
+   * - ``flume.weirs.<name>.breach.trigger_head``
+     - real
+     - none
+     - Breach on overtopping: the breach starts at the end of the first
+       step at which the largest head over the crest, :math:`h + z - z_c`
+       in the wet cells on either side of the weir, reaches this value, m,
+       finite, above 0 (read at the end of each step: a head already
+       above it at the start starts the breach at the end of step 1). The
+       run prints the start time and step. Not with ``.breach.time``,
+       not with ``.crest_file``.
+   * - ``flume.weirs.<name>.breach.base``
+     - real
+     - required with ``.breach.time`` or ``.breach.trigger_head``
+     - Crest at the end of the breach, m, finite, below ``.crest`` and at
+       or above the bed of every cell beside the weir. Read only with one
+       of the two keys above.
+   * - ``flume.weirs.<name>.breach.duration``
+     - real
+     - required with ``.breach.time`` or ``.breach.trigger_head``
+     - Time the crest takes to fall from ``.crest`` to ``.breach.base``,
+       s, finite, above 0. Read only with one of the two keys above.
 
-The keys of a weir other than ``crest_file`` and ``interpolation`` are
-required for each name in ``flume.weirs.names``, with ``crest_file`` in
-place of ``crest`` for a crest in time; a key for a name not listed is
-unknown.
+The keys of a weir other than ``crest_file``, ``interpolation`` and
+``breach.*`` are required for each name in ``flume.weirs.names``, with
+``crest_file`` in place of ``crest`` for a crest in time; a key for a name
+not listed is unknown. A breach lowers the whole weir; a wall is split into
+several weirs to breach a section of it.
 
 Bridges
 -------

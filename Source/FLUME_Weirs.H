@@ -61,7 +61,18 @@ weir_discharge (amrex::Real head, amrex::Real tail, amrex::Real coefficient,
  * (.crest_file, TimeTable, linear or step) at the time of each stage: the
  * start of the step in the first stage and its end in the second (the time
  * the stage segments take). A gate, stop-logs or a barrier put up during the
- * event is such a table. Nothing else in the law changes with the time: a
+ * event is such a table. A fixed crest may also breach
+ * (flume.weirs.<name>.breach.*): from the start time t_b it falls linearly
+ * to the base z_b over the duration D,
+ *
+ *   Z(t) = Z_0 + min((t - t_b) / D, 1) (z_b - Z_0)   for t >= t_b ,
+ *
+ * the whole weir at once (a wall is split into several weirs to breach a
+ * section of it). t_b is breach.time, or the end of the first step at
+ * which the largest head over the crest, h + z - Z_0 in the wet cells on
+ * either side of the weir, reaches breach.trigger_head (a head already
+ * above it at the start starts the breach at the end of the first step);
+ * the start time of such a breach is in the checkpoint. Nothing else in the law changes with the time: a
  * crest at the bed is still a weir, not the face of the scheme. On each of
  * its faces, in every stage of the step:
  *
@@ -126,6 +137,18 @@ public:
     //! The crest of weir `w` at time `time`, s, m.
     [[nodiscard]] amrex::Real crest (int w, double time) const;
 
+    //! Whether a weir has a breach that starts on a head over its crest.
+    [[nodiscard]] bool has_trigger () const;
+
+    //! After a step that ends at `time`, s (step `step`): a triggered breach
+    //! that has not started starts at `time` when the largest head over the
+    //! crest in the wet cells (depth above `dry_depth`) on either side of
+    //! its weir reaches the trigger head. Prints one line per breach that
+    //! starts. Collective (one reduction per weir with a trigger that has
+    //! not started).
+    void check_breach (const amrex::MultiFab& state, const amrex::MultiFab& bed,
+                       amrex::Real dry_depth, double time, int step);
+
     //! Correct the bed-slope term of the cells on the low side of the faces
     //! of the weirs, after compute_bed_source of the same `order`.
     void fix_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
@@ -140,7 +163,12 @@ public:
     //! through the faces of this rank since the start of the run.
     [[nodiscard]] double volume (int w) const;
 
-    //! Write and read back the faces and the volume of weir `w`. Collective.
+    //! Write and read back the faces and the volume of weir `w`, and its
+    //! breach on a head: the start time and the keys and crest it was found
+    //! with. Reading aborts when these differ from those of the inputs, or
+    //! one of the two has such a breach and the other not. A breach at a
+    //! time keeps nothing (a function of the time, as a crest table).
+    //! Collective.
     void write_checkpoint (int w, CheckpointWriter& chk) const;
     void read_checkpoint (int w, const CheckpointReader& chk);
 
@@ -152,9 +180,19 @@ private:
         amrex::Real crest = amrex::Real(0.0);        //!< m, without a table
         std::optional<TimeTable> crest_table;        //!< crest in time, m (flume.weirs.<name>.crest_file)
         amrex::Real coefficient = amrex::Real(0.0);  //!< -
+        bool breach = false;           //!< flume.weirs.<name>.breach.*
+        bool trigger = false;          //!< starts on a head, not at a time
+        double breach_time = 0.0;      //!< s, breach.time (with !trigger)
+        amrex::Real trigger_head = amrex::Real(0.0);  //!< m, breach.trigger_head
+        amrex::Real base = amrex::Real(0.0);          //!< m, breach.base
+        double duration = 0.0;         //!< s, breach.duration
+        std::optional<double> start;   //!< s, when the breach started
         double volume = 0.0;       //!< m3 towards higher coordinates, this rank
         double carry = 0.0;        //!< rounding of `volume`
     };
+
+    //! The breach of `x` as the checkpoint holds it.
+    static std::vector<double> breach_record (const Weir& x);
 
     amrex::Geometry m_geom;
     std::vector<Weir> m_weirs;

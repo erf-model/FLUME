@@ -16,7 +16,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <limits>
+#include <sstream>
 #include <utility>
 
 namespace flume {
@@ -89,6 +91,41 @@ set_weir_fluxes (amrex::MultiFab& flux_d, const amrex::MultiFab& state,
     }
 }
 
+//! The largest head over the crest `crest`, h + z - crest, of the cells of
+//! `cells` with a depth above `dry_depth`, on this rank; the lowest real when
+//! none is.
+amrex::Real
+max_head (const amrex::MultiFab& state, const amrex::MultiFab& bed, const amrex::Box& cells,
+          amrex::Real crest, amrex::Real dry_depth)
+{
+    const amrex::Real lowest = std::numeric_limits<amrex::Real>::lowest();
+    amrex::ReduceOps<amrex::ReduceOpMax> op;
+    amrex::ReduceData<amrex::Real> data(op);
+    for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
+        const amrex::Box b = mfi.validbox() & cells;
+        if (!b.ok()) { continue; }
+        const auto& a = state.const_array(mfi);
+        const auto& z = bed.const_array(mfi);
+        op.eval(b, data,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept -> amrex::GpuTuple<amrex::Real>
+            {
+                const amrex::Real h = a(i, j, k, State::h);
+                if (!(h > dry_depth)) { return {lowest}; }
+                return {(h + z(i, j, k)) - crest};
+            });
+    }
+    return amrex::get<0>(data.value(op));
+}
+
+//! `v`, s, with every digit of a double.
+std::string
+time_digits (double v)
+{
+    std::ostringstream s;
+    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
+    return s.str();
+}
+
 } // namespace
 
 Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiFab& bed,
@@ -101,6 +138,18 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
         w.name = spec.name;
         w.crest = spec.crest;
         w.coefficient = spec.coefficient;
+        if (spec.has_breach()) {
+            w.breach = true;
+            w.trigger = spec.breach_trigger_head.has_value();
+            if (w.trigger) {
+                w.trigger_head = *spec.breach_trigger_head;
+            } else {
+                w.breach_time = *spec.breach_time;
+                w.start = w.breach_time;
+            }
+            w.base = spec.breach_base;
+            w.duration = spec.breach_duration;
+        }
         if (!spec.crest_file.empty()) {
             std::vector<double> t;
             std::vector<double> z;
@@ -135,6 +184,12 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
                          + face_line_digits(static_cast<double>(top)) + " m; it is "
                          + face_line_digits(static_cast<double>(w.crest)));
         }
+        if (w.breach && !(w.base >= top)) {
+            amrex::Abort(key + "breach.base must be at or above the bed of the cells on the two"
+                         " sides of the weir, which is up to "
+                         + face_line_digits(static_cast<double>(top)) + " m; it is "
+                         + face_line_digits(static_cast<double>(w.base)));
+        }
         amrex::Print() << "FLUME: weir " << w.name << ": " << where << ", crest ";
         if (w.crest_table) {
             const auto& zz = w.crest_table->values();
@@ -149,7 +204,19 @@ Weirs::Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiF
             amrex::Print() << face_line_digits(static_cast<double>(w.crest)) << " m";
         }
         amrex::Print() << ", discharge coefficient "
-                       << face_line_digits(static_cast<double>(w.coefficient)) << "\n";
+                       << face_line_digits(static_cast<double>(w.coefficient));
+        if (w.breach) {
+            amrex::Print() << ", breach to "
+                           << face_line_digits(static_cast<double>(w.base)) << " m over "
+                           << face_line_digits(w.duration) << " s ";
+            if (w.trigger) {
+                amrex::Print() << "once the head over the crest reaches "
+                               << face_line_digits(static_cast<double>(w.trigger_head)) << " m";
+            } else {
+                amrex::Print() << "from " << face_line_digits(w.breach_time) << " s";
+            }
+        }
+        amrex::Print() << "\n";
         m_weirs.push_back(std::move(w));
     }
     // The number of weir faces of each cell, for the limit of a stage.
@@ -205,7 +272,46 @@ amrex::Real
 Weirs::crest (int w, double time) const
 {
     const Weir& x = m_weirs[static_cast<std::size_t>(w)];
-    return x.crest_table ? static_cast<amrex::Real>(x.crest_table->value(time)) : x.crest;
+    if (x.crest_table) { return static_cast<amrex::Real>(x.crest_table->value(time)); }
+    if (x.start.has_value() && time >= *x.start) {
+        // In double, as a linear crest table with the entries t_b and
+        // t_b + D reads it: over the gap of the two, which in double need
+        // not be D exactly.
+        const double end = *x.start + x.duration;
+        if (time >= end) { return x.base; }
+        const double f = (time - *x.start) / (end - *x.start);
+        const auto z0 = static_cast<double>(x.crest);
+        return static_cast<amrex::Real>(z0 + f * (static_cast<double>(x.base) - z0));
+    }
+    return x.crest;
+}
+
+bool
+Weirs::has_trigger () const
+{
+    return std::any_of(m_weirs.begin(), m_weirs.end(), [] (const Weir& x) { return x.trigger; });
+}
+
+void
+Weirs::check_breach (const amrex::MultiFab& state, const amrex::MultiFab& bed,
+                     amrex::Real dry_depth, double time, int step)
+{
+    for (auto& x : m_weirs) {
+        if (!x.trigger || x.start.has_value()) { continue; }
+        // The two sides: the head of the high side must count as well as
+        // that of the low side.
+        amrex::Real head = amrex::max(max_head(state, bed, x.line.low, x.crest, dry_depth),
+                                      max_head(state, bed, x.line.high, x.crest, dry_depth));
+        amrex::ParallelDescriptor::ReduceRealMax(head);
+        if (head >= x.trigger_head) {
+            x.start = time;
+            amrex::Print() << "FLUME: weir " << x.name << ": breach starts at "
+                           << time_digits(time) << " s (step " << step << "), head over the"
+                           << " crest " << face_line_digits(static_cast<double>(head))
+                           << " m, trigger head "
+                           << face_line_digits(static_cast<double>(x.trigger_head)) << " m\n";
+        }
+    }
 }
 
 double
@@ -221,6 +327,19 @@ Weirs::write_checkpoint (int w, CheckpointWriter& chk) const
     const std::string key = "weir_" + x.name + "_lo";
     write_face_line(x.line, key, chk);
     chk.put_per_rank(key + "/volume", {x.volume, x.carry});
+    // A breach at a time is a function of the time, as a crest table: only
+    // a breach on a head keeps a state.
+    if (x.trigger) { chk.put(key + "/breach", breach_record(x)); }
+}
+
+std::vector<double>
+Weirs::breach_record (const Weir& x)
+{
+    // The keys the start was found with and the crest that falls, then
+    // whether it started and when.
+    return {static_cast<double>(x.trigger_head), static_cast<double>(x.crest),
+            static_cast<double>(x.base), x.duration,
+            x.start.has_value() ? 1.0 : 0.0, x.start.value_or(0.0)};
 }
 
 void
@@ -232,6 +351,36 @@ Weirs::read_checkpoint (int w, const CheckpointReader& chk)
     const std::vector<double> v = chk.get_per_rank(key + "/volume", 2);
     x.volume = v[0];
     x.carry = v[1];
+    const std::string bk = "flume.weirs." + x.name + ".breach.trigger_head";
+    if (!x.trigger) {
+        if (chk.has(key + "/breach")) {
+            chk.fail("weir " + x.name + " had a breach on a head over its crest when the"
+                     " checkpoint was written, and the inputs give it none (" + bk + ")");
+        }
+        return;
+    }
+    if (!chk.has(key + "/breach")) {
+        chk.fail("weir " + x.name + " has a breach on a head over its crest (" + bk + "), and"
+                 " the checkpoint holds none for it (written without it, or before breaches"
+                 " were kept)");
+    }
+    const std::vector<double> was = chk.get(key + "/breach", 6);
+    const std::vector<double> is = breach_record(x);
+    if (!std::equal(was.begin(), was.begin() + 4, is.begin())) {
+        const auto text = [] (const std::vector<double>& r) {
+            return "trigger_head " + face_line_digits(r[0]) + ", crest "
+                   + face_line_digits(r[1]) + ", base " + face_line_digits(r[2])
+                   + ", duration " + face_line_digits(r[3]);
+        };
+        chk.fail("the breach of weir " + x.name + " (" + text(is) + ") differs from the one"
+                 " the checkpoint was written with (" + text(was) + "): flume.weirs."
+                 + x.name + ".crest and .breach.*");
+    }
+    if (was[4] != 0.0) {
+        x.start = was[5];
+    } else {
+        x.start.reset();
+    }
 }
 
 } // namespace flume

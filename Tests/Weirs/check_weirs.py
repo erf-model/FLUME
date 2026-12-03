@@ -13,6 +13,9 @@
     check_weirs.py <prefix> crest --name NAME --coefficient C --rows T0 T1
                    --table FILE --interpolation linear|step [--rtol R]
                    [--stops T [--shuts]] [--opens T]
+    check_weirs.py <prefix> trigger --name NAME --crest Z --trigger-head H
+                   --initial L --rain R [--at-start] [--same-start DIR]
+    check_weirs.py <prefix> as-time --name NAME --command COMMAND...
 
 A weir lies on the grid line L (default 8) across the direction given
 (default x): between the cells L - 1 (the low side) and L. T0 to T1 are the
@@ -102,11 +105,38 @@ the next line (the step that holds T flows in its second stage only, at
 its end, so with about half the water of a whole step). The time at which
 the law stops moving water is printed.
 
+trigger: the start of a breach on a head over the crest
+(flume.weirs.NAME.breach.trigger_head = H) in still water that rain at R
+mm/h raises from the level L, with a weir that moves next to nothing (the
+decks give it a discharge coefficient of 1e-6). The surface beside the
+weir reaches Z + H at t* = (Z + H - L) / R. From run.out: exactly one line
+"FLUME: weir NAME: breach starts at T s (step N)", at the time of the end
+of step N, and N is the first step that ends at or after t*. The water the
+weir moves can only make the start late; the check holds while that
+drawdown beside the weir is small against the rise the step makes past t*.
+How far into the step t* falls is printed: in the decks the drawdown is
+2.2e-7 m and the rise past t* 5.6e-5 m (0.89 of a step of 6.3e-5 m). A
+slow rain or a long t* (a larger drawdown, a smaller rise per step) can
+put the start one step late without a fault of the code. With --at-start the head is already reached at
+the start: the breach starts at the end of step 1 (the check is made at the
+end of each step). With --same-start DIR the start line must also be that of
+DIR/run.out, character for character (the same run on other ranks).
+
+as-time: the run is a breach on a head (flume.weirs.NAME.breach.trigger_head)
+with a weir that moves water. COMMAND, the same run with
+flume.weirs.NAME.breach.time in place of the trigger head, is run in the
+folder as_time with breach.time set to the start time of run.out (every
+digit), and must give the plotfiles <prefix>NNNNN and water_balance.txt of
+the run byte for byte (Tests/DryCells/check_same.py): the crest falls from
+the start the trigger found as it does from a given time.
+
 Exit status 0 when every check holds.
 """
 
 import argparse
 import math
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -554,6 +584,83 @@ def check_crest(a):
     return ok
 
 
+def check_trigger(a):
+    out = Path("run.out").read_text()
+    steps = {int(n): float(t) for n, t in
+             re.findall(r"^Step (\d+): time (\S+) s, dt", out, flags=re.M)}
+    starts = re.findall(rf"^FLUME: weir {re.escape(a.name)}: breach starts at (\S+) s"
+                        r" \(step (\d+)\)", out, flags=re.M)
+    if len(starts) != 1:
+        print(f"FAIL run.out has {len(starts)} breach start line(s) for weir {a.name}, not 1")
+        return False
+    t_b, n_b = float(starts[0][0]), int(starts[0][1])
+    ok = True
+    if a.same_start:
+        line = rf"^FLUME: weir {re.escape(a.name)}: breach starts at .*$"
+        mine = re.findall(line, out, flags=re.M)
+        theirs = re.findall(line, (Path(a.same_start) / "run.out").read_text(), flags=re.M)
+        if mine != theirs:
+            print(f"FAIL the start line {mine!r} is not that of {a.same_start}: {theirs!r}")
+            ok = False
+        else:
+            print(f"ok   the start line is that of {a.same_start}")
+    if a.at_start:
+        ok &= close("start step", n_b, 1, 0)
+        if 1 in steps:
+            ok &= close("start time against the end of step 1, s", t_b, steps[1],
+                        1e-8 * max(1.0, t_b))
+        return ok
+    t_star = (a.crest + a.trigger_head - a.initial) / (a.rain / 3.6e6)
+    after = [n for n in sorted(steps) if steps[n] >= t_star]
+    if not after:
+        print(f"FAIL no step ends at or after t* = {t_star!r} s")
+        return False
+    first = after[0]
+    t_prev = steps.get(first - 1, 0.0)
+    print(f"t* = {t_star!r} s; step {first} is the first to end at or after it,"
+          f" at {steps[first]!r} s; t* falls at {(t_star - t_prev) / (steps[first] - t_prev):.3f}"
+          " of that step")
+    if n_b != first:
+        print(f"FAIL the breach starts on step {n_b}, not on step {first}")
+        ok = False
+    else:
+        print(f"ok   the breach starts on step {n_b}")
+    # The time printed with every digit is that of the end of the step
+    # (printed with fewer digits on its Step line).
+    if n_b in steps:
+        ok &= close("start time against the end of its step, s", t_b, steps[n_b],
+                    1e-8 * max(1.0, t_b))
+    return ok
+
+
+def check_as_time(a):
+    out = Path("run.out").read_text()
+    starts = re.findall(rf"^FLUME: weir {re.escape(a.name)}: breach starts at (\S+) s",
+                        out, flags=re.M)
+    if len(starts) != 1:
+        print(f"FAIL run.out has {len(starts)} breach start line(s) for weir {a.name}, not 1")
+        return False
+    t_b = starts[0]
+    folder = Path("as_time")
+    folder.mkdir(exist_ok=True)
+    cmd = list(a.command) + [f"flume.weirs.{a.name}.breach.time={t_b}"]
+    print("as_time:", " ".join(cmd), flush=True)
+    r = subprocess.run(cmd, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True)
+    (folder / "run.out").write_text(r.stdout)
+    if r.returncode != 0:
+        print(r.stdout[-3000:])
+        print(f"FAIL the run with breach.time = {t_b} s ended with {r.returncode}")
+        return False
+    if "breach to" not in r.stdout:
+        print("FAIL the run with breach.time printed no breach")
+        return False
+    same = Path(__file__).resolve().parent.parent / "DryCells" / "check_same.py"
+    r = subprocess.run([sys.executable, str(same), a.prefix, str(folder.resolve()),
+                        "--min-dry", "0", "--min-wet", "1"])
+    return r.returncode == 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("prefix")
@@ -611,9 +718,21 @@ def main():
     s.add_argument("--shuts", action="store_true",
                    help="with --stops: the step that holds the time still flows")
     s.add_argument("--opens", type=float)
+    s = sub.add_parser("trigger")
+    s.add_argument("--name", required=True)
+    s.add_argument("--crest", type=float, required=True)
+    s.add_argument("--trigger-head", type=float, required=True)
+    s.add_argument("--initial", type=float, required=True)
+    s.add_argument("--rain", type=float, required=True, help="mm/h")
+    s.add_argument("--at-start", action="store_true")
+    s.add_argument("--same-start")
+    s = sub.add_parser("as-time")
+    s.add_argument("--name", required=True)
+    s.add_argument("--command", nargs=argparse.REMAINDER, required=True)
     a = p.parse_args()
     ok = {"step": check_step, "stream": check_stream, "rest": check_rest,
-          "drain": check_drain, "volumes": check_volumes, "crest": check_crest}[a.mode](a)
+          "drain": check_drain, "volumes": check_volumes, "crest": check_crest,
+          "trigger": check_trigger, "as-time": check_as_time}[a.mode](a)
     if not ok:
         sys.exit("FAIL")
     print("PASS")
