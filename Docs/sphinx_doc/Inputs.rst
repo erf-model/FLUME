@@ -1075,6 +1075,17 @@ Two pumps may share a cell.
      - Surface elevation of the intake cell, m, finite, at or below which
        the pump stops. Given with ``on_level``, and below it. At or above
        the bed of the intake cell (checked in the first step).
+   * - ``flume.pumps.<name>.outage``
+     - reals
+     - none
+     - Spans over which the pump is out of service (a failure or a
+       shut-down), as pairs of a start and an end time, s: an even number
+       of values, at least 2, each finite and at least 0, strictly
+       increasing (``50 120`` or ``20 40 100 150``). Over each span the
+       pump moves no water; the on and off levels still switch it. The
+       times are those of the run, as ``flume.stop_time``; a span outside
+       the run does nothing, and a restart may give other spans. Without
+       it the pump is always in service.
 
 The keys of a pump are required, or allowed, for each name in
 ``flume.pumps.names``; a key for a name not listed is unknown.

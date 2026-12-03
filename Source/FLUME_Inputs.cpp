@@ -1173,6 +1173,35 @@ read_inputs (const amrex::Geometry* host_grid)
                              + all_digits(p.on_level));
             }
             p.switched = on;
+            // outage: pairs of a start and an end time, s, strictly
+            // increasing, over which the pump moves no water.
+            if (pp.contains(key + "outage")) {
+                const int have = pp.countval(key + "outage");
+                if (have < 2 || have % 2 != 0) {
+                    amrex::Abort("flume." + key + "outage needs pairs of a start and an end time"
+                                 " (s): an even number of values, at least 2; it has "
+                                 + std::to_string(have));
+                }
+                amrex::Vector<double> t;
+                pp.getarr(key + "outage", t);
+                for (int n = 0; n < have; ++n) {
+                    if (!std::isfinite(t[n])) {
+                        amrex::Abort("flume." + key + "outage must be finite; value "
+                                     + std::to_string(n + 1) + " is " + all_digits(t[n]));
+                    }
+                    if (!(t[n] >= 0.0)) {
+                        amrex::Abort("flume." + key + "outage must be >= 0 (s); value "
+                                     + std::to_string(n + 1) + " is " + all_digits(t[n]));
+                    }
+                    if (n > 0 && !(t[n] > t[n - 1])) {
+                        amrex::Abort("flume." + key + "outage must be strictly increasing (a"
+                                     " start before its end, and a span after the one"
+                                     " before); value " + std::to_string(n + 1) + " is "
+                                     + all_digits(t[n]) + ", after " + all_digits(t[n - 1]));
+                    }
+                }
+                p.outage.assign(t.begin(), t.end());
+            }
             if (complete) { in.pumps.push_back(p); }
         }
     }

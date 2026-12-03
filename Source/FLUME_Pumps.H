@@ -22,6 +22,13 @@ namespace flume {
 double pump_curve_value (const std::vector<double>& h, const std::vector<double>& q, double head);
 
 /**
+ * The time, s, from t0 to t1 that lies outside every span of `outage`
+ * (pairs of a start and an end time, s, strictly increasing): t1 - t0, less
+ * the overlap of each span. Exactly t1 - t0 when no span overlaps the step.
+ */
+double pump_time_in_service (const std::vector<double>& outage, double t0, double t1);
+
+/**
  * A pump (flume.pumps.<name>.*, Docs/sphinx_doc/theory/SourceTerms.rst):
  * water taken from the cell that holds the intake and returned to the cell
  * that holds the outlet, or removed from the domain when the pump has no
@@ -49,6 +56,16 @@ double pump_curve_value (const std::vector<double>& h, const std::vector<double>
  * a pump that had no levels in the checkpoint and has them at the restart
  * is off. An off level below the bed of the intake cell stops the run in
  * the first step (the bed is known then).
+ *
+ * With flume.pumps.<name>.outage (pairs of a start and an end time) the
+ * pump is out of service over each span: a failure or a shut-down for part
+ * of the event. Over a step from t0 to t1 the pump moves Q t_s, with t_s
+ * the part of the step outside every span (pump_time_in_service), so the
+ * volume does not depend on where the steps fall. The on and off levels
+ * still switch the pump while it is out of service, as a float switch
+ * would: when the span ends the pump runs if it is on. The spans are times,
+ * not a state, so nothing of them is in the checkpoint; a restart may give
+ * other spans.
  *
  * Over a step the intake cell loses the depth
  *
@@ -94,8 +111,8 @@ public:
     [[nodiscard]] double balance_volume () const override;
 
     //! The largest discharge over the cell area with an outlet: the fastest
-    //! the pump raises the depth of the outlet cell, m/s, on or off. 0
-    //! without an outlet.
+    //! the pump raises the depth of the outlet cell, m/s, on or off, in
+    //! service or not. 0 without an outlet.
     [[nodiscard]] double max_depth_rate (double t0, double t1) const override;
 
     //! A pump moves water that is there and adds none: on a dry domain its
@@ -127,6 +144,7 @@ private:
     double m_on_level = 0.0;   //!< m
     double m_off_level = 0.0;  //!< m
     bool m_on = true;          //!< off at the start with on and off levels
+    std::vector<double> m_outage;  //!< spans out of service, s: start, end, ...
     amrex::Real m_dry_depth = amrex::Real(0.0);
     double m_cell_area = 0.0;  //!< m2
     bool m_bed_known = false;  //!< the bed of the two cells is read (first step)

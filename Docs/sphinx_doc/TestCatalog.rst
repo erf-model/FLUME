@@ -1088,6 +1088,20 @@ columns of the balance and the cells of the stream against closed forms.
    * - ``abort_pumps_restart_moved``, ``_outlet_moved``, ``_no_outlet``
      - A restart with the intake or the outlet in another cell, or without
        the outlet, stops.
+   * - ``pumps_outage_np1``, ``_np3``, ``pumps_outage_start_np1``,
+       ``pumps_outage_two_np2``
+     - A pump out of service from 50 to 120 s, from the start to 50 s, and
+       over two spans that do not fall on a step: at every line of the log the columns are the
+       rate times the time in service, within 1e-12 of the water.
+   * - ``pumps_outage_switch_np2``, ``pumps_outage_restart_np2``,
+       ``_np2_np3``
+     - A switched pump whose on level is met inside the span: it moves
+       nothing until the span ends, then runs until the off level, near the
+       closed form of 2000 s. A restart inside the span, with the switch
+       on, gives every plotfile to the last bit on 2 and 3 ranks.
+   * - ``abort_pumps_outage_*``
+     - An odd count, a value that is not finite or below 0, an empty span
+       and overlapping spans stop the run with a message naming the key.
    * - ``pumps_runs_dry_np1``, ``_np2``
      - A pump that asks for more than its basin holds: the full rate while
        the basin is deep, then what reaches its cell; no depth below 0.
