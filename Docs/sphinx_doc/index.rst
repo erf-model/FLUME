@@ -33,7 +33,8 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Manning, one coefficient or a map
    * - Rain
      - Constant rate, hyetograph, gridded rain, moving storm cell; inside
-       ERF, the surface precipitation of ERF's microphysics
+       ERF, the surface precipitation of ERF's microphysics; a Python tool
+       that writes design storms from NOAA Atlas 14 (:doc:`Preprocessing`)
    * - Terrain
      - Bed, buildings and Manning map from ESRI ASCII grids; a Python tool
        that writes them, and a conductivity map, from public US data

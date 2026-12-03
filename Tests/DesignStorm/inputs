@@ -1,0 +1,11 @@
+# A design storm on a closed, flat, dry domain: 16 x 8 cells of 50 m in 2
+# boxes, walls on all four sides, bed at 0. The rain is the same in every
+# cell, so the water stays level and still: the depth in every cell is the
+# rain fallen since the start, and the discharges stay 0. The tests give the
+# hyetograph through FILE=<prep>/<storm>/rain.inputs (written by
+# tools/prepare_design_storm.py) and the stop time.
+flume.n_cell        = 16 8
+flume.prob_hi       = 800.0 400.0
+flume.max_grid_size = 8
+flume.plot_file     = storm
+flume.plot_int      = 20

@@ -630,6 +630,17 @@ Rain
      - The second-order run with ``flume.sources_in_stages = 0``: the
        depth L1 error (1.19 %) must lie between 1.0 % and 1.3 %, which
        the in-stage rain (0.52 %) does not.
+   * - ``design_storm_prep``, ``design_storm_nrcs``, ``design_storm_atlas14``
+     - ``tools/prepare_design_storm.py`` on the NOAA Atlas 14 files of Rock
+       Valley, IA (``Tests/DesignStorm``): the 25-year 1-hour NRCS storm and
+       the 100-year 24-hour first-quartile storm each hold the Atlas 14
+       depth (64.262 mm, 167.386 mm) within 1e-9, read from the CSV file
+       by the case script. Then FLUME on the ``rain.inputs`` it writes (1
+       and 2 ranks), closed flat domain: the hyetograph line with its peak, every
+       cell of every plotfile against the rain of the hyetograph, and the
+       Atlas 14 depth after the storm (1e-6 in double precision, 1e-3 in
+       single). Labels ``tools`` (``design_storm_prep``), ``tools`` and
+       ``regression`` (the two runs); registered when numpy imports.
 
 Rain that varies in space
 -------------------------
