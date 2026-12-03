@@ -159,7 +159,7 @@ struct InflowSpec
  * that holds `intake` and returned to the cell that holds `outlet`, or
  * removed from the domain without one, at a fixed rate or at the rate of a
  * curve against the level difference, all the time or switched by the level
- * at the intake.
+ * at the intake, and optionally out of service over given times.
  */
 struct PumpSpec
 {
@@ -174,6 +174,10 @@ struct PumpSpec
     bool switched = false;  //!< on_level and off_level are given
     amrex::Real on_level = amrex::Real(0.0);   //!< surface elevation at the intake, m
     amrex::Real off_level = amrex::Real(0.0);  //!< surface elevation at the intake, m; below on_level
+    //! Start and end times, s, of the spans the pump is out of service
+    //! (flume.pumps.<name>.outage): pairs, finite, >= 0, strictly
+    //! increasing; empty: always in service
+    std::vector<double> outage;
 };
 
 /**
@@ -411,7 +415,9 @@ struct Inputs
     //! and a discharge in m3/s, >= 0 and not increasing, per line; needs an
     //! outlet). With .on_level and .off_level (m, both or neither, off below
     //! on) the pump starts when the surface elevation at the intake reaches
-    //! on_level and stops when it falls to off_level. The intake and the
+    //! on_level and stops when it falls to off_level. With .outage (pairs of
+    //! a start and an end time, s, >= 0, strictly increasing) the pump moves
+    //! no water over those spans, whatever its levels. The intake and the
     //! outlet are different cells, and neither is a building cell (checked
     //! when the pumps are placed, FLUME_Pumps.H).
     std::vector<PumpSpec> pumps;

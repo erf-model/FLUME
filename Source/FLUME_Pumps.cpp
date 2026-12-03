@@ -29,6 +29,32 @@ pump_curve_value (const std::vector<double>& h, const std::vector<double>& q, do
     return q[n - 1] + w * (q[n] - q[n - 1]);
 }
 
+double
+pump_time_in_service (const std::vector<double>& outage, double t0, double t1)
+{
+    double t = t1 - t0;
+    for (std::size_t n = 0; n + 1 < outage.size(); n += 2) {
+        const double overlap = std::min(t1, outage[n + 1]) - std::max(t0, outage[n]);
+        if (overlap > 0.0) { t -= overlap; }
+    }
+    return std::max(t, 0.0);
+}
+
+namespace {
+
+//! The end of the span of `outage` that holds the time t (start <= t <
+//! end), or a negative value when none does.
+double
+outage_end_at (const std::vector<double>& outage, double t)
+{
+    for (std::size_t n = 0; n + 1 < outage.size(); n += 2) {
+        if (outage[n] <= t && t < outage[n + 1]) { return outage[n + 1]; }
+    }
+    return -1.0;
+}
+
+} // namespace
+
 Pump::Pump (const PumpSpec& spec, const amrex::Geometry& geom, const amrex::MultiFab* buildings,
             amrex::Real dry_depth)
     : m_name(spec.name), m_intake(gauge_cell(spec.intake, geom)),
@@ -36,6 +62,7 @@ Pump::Pump (const PumpSpec& spec, const amrex::Geometry& geom, const amrex::Mult
       m_has_outlet(spec.has_outlet), m_rate(static_cast<double>(spec.rate)),
       m_switched(spec.switched), m_on_level(static_cast<double>(spec.on_level)),
       m_off_level(static_cast<double>(spec.off_level)), m_on(!spec.switched),
+      m_outage(spec.outage),
       m_dry_depth(dry_depth), m_cell_area(cell_area(geom))
 {
     const std::string key = "flume.pumps." + m_name + ".";
@@ -106,6 +133,14 @@ Pump::Pump (const PumpSpec& spec, const amrex::Geometry& geom, const amrex::Mult
         msg << "; on at " << spec.on_level << " m, off at " << spec.off_level
             << " m at the intake";
     }
+    // The times as given, in double precision whatever amrex::Real is.
+    std::ostringstream spans;
+    spans << std::setprecision(std::numeric_limits<double>::digits10);
+    for (std::size_t n = 0; n + 1 < m_outage.size(); n += 2) {
+        spans << (n == 0 ? "; out of service from " : ", from ") << m_outage[n] << " to "
+              << m_outage[n + 1] << " s";
+    }
+    msg << spans.str();
     amrex::Print() << msg.str() << "\n";
 }
 
@@ -120,6 +155,15 @@ Pump::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt*
         m_bed_intake = static_cast<double>(z[0]);
         m_bed_outlet = static_cast<double>(z[1]);
         m_bed_known = true;
+        // A span that holds the first step of the run (or of the restart):
+        // its start is not inside a step, so say so here.
+        const double until = outage_end_at(m_outage, ctx.time);
+        if (until >= 0.0) {
+            std::ostringstream msg;
+            msg << std::setprecision(std::numeric_limits<double>::digits10) << "FLUME: pump "
+                << m_name << ": out of service at the start, until " << until << " s\n";
+            amrex::Print() << msg.str();
+        }
         // A level below the bed of the intake cell is never met: the pump
         // would not stop. Most likely a depth given for an elevation.
         if (m_switched && m_off_level < m_bed_intake) {
@@ -152,14 +196,36 @@ Pump::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt*
             std::ostringstream msg;
             msg << std::setprecision(std::numeric_limits<double>::max_digits10)
                 << "FLUME: pump " << m_name << ": " << (m_on ? "on" : "off") << " at "
-                << ctx.time_end << " s, level " << level << " m\n";
+                << ctx.time_end << " s, level " << level << " m";
+            // The switch, not the flow: say when the pump cannot run.
+            const double until = outage_end_at(m_outage, ctx.time_end);
+            if (m_on && until >= 0.0) {
+                msg << std::setprecision(std::numeric_limits<double>::digits10)
+                    << " (out of service until " << until << " s)";
+            }
+            msg << "\n";
+            amrex::Print() << msg.str();
+        }
+    }
+    // The start and the end of each span out of service that falls in the
+    // step, (time, time_end]: printed once whatever the rank count, and once
+    // across a restart. A span that holds the first step is reported above.
+    for (std::size_t n = 0; n < m_outage.size(); ++n) {
+        if (m_outage[n] > ctx.time && m_outage[n] <= ctx.time_end) {
+            std::ostringstream msg;
+            msg << std::setprecision(std::numeric_limits<double>::digits10)
+                << "FLUME: pump " << m_name << ": " << (n % 2 == 0 ? "out of" : "back in")
+                << " service at " << m_outage[n] << " s\n";
             amrex::Print() << msg.str();
         }
     }
     if (!m_on) { return; }
 
-    // The ends of the step in double precision, as for the inflows.
-    const double dt = ctx.time_end - ctx.time;
+    // The ends of the step in double precision, as for the inflows; without
+    // spans out of service the whole step, to the bit.
+    const double dt = m_outage.empty() ? ctx.time_end - ctx.time
+                                       : pump_time_in_service(m_outage, ctx.time, ctx.time_end);
+    if (!m_outage.empty() && !(dt > 0.0)) { return; }
     double q = m_rate;
     if (!m_curve_h.empty()) {
         const double head = (m_bed_outlet + static_cast<double>(h_out)) - level;

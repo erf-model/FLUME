@@ -880,6 +880,31 @@ at the start of a run. The run prints a line at each change, and the state
 is in the checkpoint. The off level must be at or above the bed of the
 intake cell: a level below it is never met, and the run stops.
 
+**Out of service.** With ``outage``, pairs of times
+:math:`[t_{s,k},\, t_{e,k}]`, the pump is out of service over each span: a
+power failure, a flooded control panel, or a pump switched off by its
+operator for part of the event. Over the step from :math:`t^n` to
+:math:`t^{n+1}` the pump runs for the time in service
+
+.. math::
+
+   \Delta t_s = \Delta t - \sum_k \max\!\Big(0,\; \min(t^{n+1}, t_{e,k}) - \max(t^n, t_{s,k})\Big) ,
+
+and :math:`\Delta t_s` takes the place of :math:`\Delta t` in the depth
+below. A step that holds the start or the end of a span moves only the
+water of its time in service, and while the intake holds the water and
+the pump is on, the volume a fixed rate moves is :math:`Q` times the time
+in service, wherever the steps fall. The on and
+off levels still switch the pump while it is out of service, as a float
+switch would: when a span ends, the pump runs if the level has reached
+the on level. The run prints the spans at the start, a line when each
+begins and ends, and, when the first step of the run or of a restart is
+inside a span, a line that says so. A line that the switch turns the pump
+on while it is out of service ends with the time the span ends. The spans are times, not a state, so nothing of them is
+in the checkpoint, and a restart may give other spans. Without ``outage``
+the arithmetic of the step is that of a pump always in service, to the
+bit.
+
 **Step.** Over the step :math:`\Delta t` the intake cell loses the depth
 
 .. math::
@@ -905,7 +930,7 @@ as that of an inflow inside the domain (:ref:`sec:InflowSource`).
   into deep water is not lost.
 * With an outlet, the largest discharge of the pump over the cell area is
   added to the rate of the step bound of the rain (:ref:`sec:RainStep`),
-  whether the pump is on or off. In the test cases this shortens the step
+  whether the pump is on or off, in service or not. In the test cases this shortens the step
   by 2 to 13 %; a strong pump over shallow water costs more (1
   m\ :sup:`3`/s into water 0.2 m deep on 1 m cells: 42 %). On a dry domain
   the rate is left out (:ref:`sec:DryDomain`).
@@ -946,7 +971,9 @@ as that of an inflow inside the domain (:ref:`sec:InflowSource`).
   the flow around it.
 * A pump has no pipe: the water arrives in the step in which it is taken.
   There is no start-up or run-down time, no minimum run time, and no limit
-  on the number of starts.
+  on the number of starts. An outage starts and ends at once, at the times
+  given; a failure caused by the flood itself (a pump that stops when its
+  own station floods) is not available.
 * Gates and breaches are not pumps. Breaches and gates set by an
   operator (sluice gates) are not available; a culvert with a flap gate (:ref:`sec:Culverts`), a weir
   (:ref:`sec:Weirs`) and a bridge (:ref:`sec:Bridges`) are.

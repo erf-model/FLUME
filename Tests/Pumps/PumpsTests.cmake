@@ -262,6 +262,74 @@ foreach(np 1 2)
         CHECK ${check_st} --rate 5 --intake 2 3 --depth 0.1)
 endforeach()
 
+# --- Out of service (flume.pumps.<name>.outage) ------------------------------
+# The fixed pump of pumps_fixed out of service from 50 to 120 s: it runs
+# 130 s of the 200, so it moves 6.5 m3, and at every line of the log its
+# columns read 0.05 m3/s times the time in service so far, within 1e-12 of
+# 184 m3 (a step that holds the start or the end of the span counts only
+# its time in service). The run prints the span and the two times.
+foreach(np 1 3)
+    flume_add_regtest(pumps_outage_np${np} NPROCS ${np}
+        INPUTS ${pu_deck}
+        ARGS ${pu_bed} ${pu_p} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=50 120"
+             flume.log_int=10
+        OUTPUT "to cell \\(13, 5\\), at \\(13\\.5, 5\\.5\\) m; out of service from 50 to 120 s\n[\\s\\S]*\nFLUME: pump p: out of service at 50 s\n[\\s\\S]*\nFLUME: pump p: back in service at 120 s\n"
+        CHECK ${check_pu} outage --pump p --rate 0.05 --outage 50 120 --low 137.5 --high 46.5)
+endforeach()
+# Two spans, 20 to 40 s and 100 to 150.5 s, that do not fall on a step, on a
+# pump with no outlet: 129.5 s in service, 6.475 m3 out of the domain.
+flume_add_regtest(pumps_outage_two_np2 NPROCS 2
+    INPUTS ${pu_deck}
+    ARGS ${pu_bed} ${pu_in} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=20 40 100 150.5"
+         flume.log_int=10
+    OUTPUT "out of the domain; out of service from 20 to 40 s, from 100 to 150\\.5 s\n"
+    CHECK ${check_pu} outage --pump p --rate 0.05 --outage 20 40 100 150.5 --low 137.525
+          --high 40)
+# A span from the start of the run, 0 to 50 s: the run says so in its first
+# step, and the pump moves 0.05 m3/s for the 150 s left, 7.5 m3.
+flume_add_regtest(pumps_outage_start_np1 NPROCS 1
+    INPUTS ${pu_deck}
+    ARGS ${pu_bed} ${pu_p} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=0 50"
+         flume.log_int=10
+    OUTPUT "FLUME: pump p: out of service at the start, until 50 s\n[\\s\\S]*\nFLUME: pump p: back in service at 50 s\n"
+    CHECK ${check_pu} outage --pump p --rate 0.05 --outage 0 50 --low 136.5 --high 47.5)
+# The switched pump of pumps_switch out of service from 800 to 1200 s. Its
+# level reaches the on level 2.05 m at 900 s, inside the span: the switch
+# turns on, as a float switch would (the line says until when the pump is
+# out of service), and the pump moves nothing until
+# 1200 s, when the level is 2.0 + 0.004 x 1200 / 72 = 2.0667 m. It then
+# runs at 0.01 m3/s, the column 0.01 (t - 1200) m3 to round-off, until the
+# level falls back to 2.0 m 0.0667 x 72 / 0.006 = 800 s later, at 2000 s
+# (the run: on at 900.1 s, off at 1998.1 s, early by the drawdown of its
+# own cell, as in pumps_switch; in single precision 894.8 and 2001.2 s, so
+# the output is matched within 1 %). Checkpoint at step 20000, inside the span with the pump
+# on, for the restart tests.
+set(pu_sw_out ${pu_switch} "flume.pumps.p.outage=800 1200")
+flume_add_regtest(pumps_outage_switch_np2 NPROCS 2
+    INPUTS ${pu_deck}
+    ARGS ${pu_sw_out}
+    OUTPUT "FLUME: pump p: out of service at 800 s\n[\\s\\S]*\nFLUME: pump p: on at (8[89]|9[01])[0-9]\\.[0-9]+ s, level 2\\.05[0-9]* m \\(out of service until 1200 s\\)\n[\\s\\S]*\nFLUME: pump p: back in service at 1200 s\n[\\s\\S]*\nFLUME: pump p: off at (19[89]|20[01])[0-9]\\.[0-9]+ s, level (1\\.99|2\\.00)[0-9]* m\n"
+    CHECK ${Python3_EXECUTABLE} ${pu_dir}/check_pumps.py plt outage --pump p --rate 0.01
+          --outage 800 1200 --on 900 --until 1980)
+if(TEST pumps_outage_switch_np2)
+    set_tests_properties(pumps_outage_switch_np2 PROPERTIES FIXTURES_SETUP pumps_outage_switch_np2)
+endif()
+# A restart from step 20000, out of service with the switch on: the pump
+# comes back in service at 1200 s and runs, every plotfile to the last bit,
+# on the same ranks and on 3.
+flume_add_restart_test(pumps_outage_restart_np2 REFERENCE pumps_outage_switch_np2
+    INPUTS ${pu_deck}
+    FIRST_NPROCS 2 RESTART_NPROCS 2
+    FIRST_ARGS ${pu_sw_out} flume.max_step=20500
+    RESTART_ARGS ${pu_sw_out} flume.restart=chk20000
+    CHECK_ARGS --gauges 2 --rewound)
+flume_add_restart_test(pumps_outage_restart_np2_np3 REFERENCE pumps_outage_switch_np2
+    INPUTS ${pu_deck}
+    FIRST_NPROCS 2 RESTART_NPROCS 3
+    FIRST_ARGS ${pu_sw_out} flume.max_step=20500
+    RESTART_ARGS ${pu_sw_out} flume.restart=chk20000
+    CHECK_ARGS --gauges 2 --rewound --balance-rtol 1e-14)
+
 # --- Inputs that abort -------------------------------------------------------
 set(pu_none ${pu_deck} ${pu_bed})
 set(pu_base ${pu_none} ${pu_p})
@@ -383,3 +451,22 @@ flume_add_abort_test(abort_pumps_dry_domain
     EXPECT "No cell has a wave speed above zero [^\n]* so nothing sets the time step: set flume\\.stop_time or flume\\.max_dt"
     ARGS ${pu_stream} ${pu_in} "flume.pumps.p.outlet=5.5 5.5" flume.pumps.p.rate=0.5
          flume.init.surface_elevation=0 "flume.init.velocity=0 0")
+# The spans out of service: pairs, finite, >= 0, strictly increasing.
+flume_add_abort_test(abort_pumps_outage_one
+    EXPECT "flume\\.pumps\\.p\\.outage needs pairs of a start and an end time \\(s\\): an even number of values, at least 2; it has 1"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.outage=50)
+flume_add_abort_test(abort_pumps_outage_odd
+    EXPECT "flume\\.pumps\\.p\\.outage needs pairs [^\n]*; it has 3"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=50 60 70")
+flume_add_abort_test(abort_pumps_outage_not_finite
+    EXPECT "flume\\.pumps\\.p\\.outage must be finite; value 2 is inf"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=50 inf")
+flume_add_abort_test(abort_pumps_outage_negative
+    EXPECT "flume\\.pumps\\.p\\.outage must be >= 0 \\(s\\); value 1 is -10"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=-10 60")
+flume_add_abort_test(abort_pumps_outage_empty_span
+    EXPECT "flume\\.pumps\\.p\\.outage must be strictly increasing [^\n]*; value 2 is 50, after 50"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=50 50")
+flume_add_abort_test(abort_pumps_outage_overlap
+    EXPECT "flume\\.pumps\\.p\\.outage must be strictly increasing [^\n]*; value 3 is 90, after 100"
+    ARGS ${pu_base} flume.pumps.p.rate=0.05 "flume.pumps.p.outage=50 100 90 120")

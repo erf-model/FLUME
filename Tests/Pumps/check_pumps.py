@@ -7,6 +7,8 @@
     check_pumps.py <prefix> switch --pump NAME --rate Q --feed QF --on-level L1
                    --off-level L0 [--rtol R]
     check_pumps.py <prefix> dry --pump NAME --rate Q [--least V]
+    check_pumps.py <prefix> outage --pump NAME --rate Q --outage T0 T1 [T2 T3 ...]
+                   [--on T] [--until T] [--low V1 --high V2]
 
 The low basin is the cells with x < 9 m (72 m2, bed at 0 m), the high basin
 those with x > 11 m (40 m2, bed at 1 m); the ridge between them must be dry to round-off
@@ -51,6 +53,17 @@ take more than its cell holds: the column pumped_NAME must be Q t while the
 basin is deep (the lines before 150 s), stay below Q t at the end, never
 exceed the 144 m3 of the basin, never fall, and reach at least --least; the high basin must hold 40 m3 plus the column; no depth may
 be negative.
+
+outage: a pump of the fixed rate Q that is never short of water and is out
+of service over the spans T0 to T1, T2 to T3, ... (flume.pumps.NAME.outage).
+At every line of water_balance.txt with a time t from --on (default 0) to
+--until (default the end), the column pumped_NAME must be Q times the time
+from --on to t outside every span, and the column returned_NAME, if there
+is one, the same, within 1e-12 (1e-5 in single precision) of the 184 m3 of
+the two basins; 0 before --on. A pump switched on by its level at a time
+inside a span moves nothing before the span ends, so --on need only be
+inside it. Every span must hold a line. With --low and --high, the basins of
+the last plotfile against those volumes, within the same tolerance.
 
 stream: one step of a pump of the fixed rate Q in the uniform stream of
 inputs_stream (depth H, velocity U in x, 8 x 8 cells of 1 m, periodic). The
@@ -287,6 +300,52 @@ def check_dry(a):
     return ok
 
 
+def in_service(outage, t0, t1):
+    """The time from t0 to t1 outside every span of outage (start, end, ...)."""
+    t = t1 - t0
+    for s0, s1 in zip(outage[0::2], outage[1::2]):
+        t -= max(0.0, min(t1, s1) - max(t0, s0))
+    return max(t, 0.0)
+
+
+def check_outage(a):
+    if len(a.outage) < 2 or len(a.outage) % 2:
+        sys.exit("FAIL: --outage needs pairs of a start and an end time")
+    log = balance()
+    time = column(log, "time")
+    pumped = column(log, "pumped_" + a.pump)
+    returned = log.get("returned_" + a.pump)
+    _, low, high, real_size = basins(plotfiles(a.prefix)[-1])
+    tol = (1e-12 if real_size == 8 else 1e-5) * (V_LOW0 + V_HIGH0)
+    until = a.until if a.until is not None else time[-1]
+    ok = True
+    n = 0
+    for k, t in enumerate(time):
+        if t > until:
+            break
+        want = a.rate * in_service(a.outage, a.on, t) if t >= a.on else 0.0
+        good = abs(pumped[k] - want) <= tol
+        if returned is not None:
+            good &= abs(returned[k] - want) <= tol
+        if not good:
+            print(f"FAIL at {t!r} s: pumped {pumped[k]!r}"
+                  + ("" if returned is None else f", returned {returned[k]!r}")
+                  + f" m3, expected {want!r} within {tol:.3g}")
+            ok = False
+        n += 1
+    print(f"{'ok  ' if ok else 'FAIL'} {n} lines to {until:.6g} s against Q t in service")
+    for s0, s1 in zip(a.outage[0::2], a.outage[1::2]):
+        inside = [t for t in time if s0 < t < s1]
+        good = bool(inside)
+        print(f"{'ok  ' if good else 'FAIL'} {len(inside)} lines out of service, {s0:g} to {s1:g} s")
+        ok &= good
+    if a.low is not None:
+        ok &= close("low basin, m3", low, a.low, tol)
+    if a.high is not None:
+        ok &= close("high basin, m3", high, a.high, tol)
+    return ok
+
+
 def check_stream(a):
     plotfile = plotfiles(a.prefix)[-1]
     head = cp.read_header(plotfile / "Header")
@@ -372,6 +431,14 @@ def main():
     s.add_argument("--pump", required=True)
     s.add_argument("--rate", type=float, required=True)
     s.add_argument("--least", type=float, default=0.0)
+    s = sub.add_parser("outage")
+    s.add_argument("--pump", required=True)
+    s.add_argument("--rate", type=float, required=True)
+    s.add_argument("--outage", type=float, nargs="+", required=True)
+    s.add_argument("--on", type=float, default=0.0)
+    s.add_argument("--until", type=float)
+    s.add_argument("--low", type=float)
+    s.add_argument("--high", type=float)
     s = sub.add_parser("stream")
     s.add_argument("--pump", required=True)
     s.add_argument("--rate", type=float, required=True)
@@ -383,7 +450,7 @@ def main():
     s.add_argument("--cfl", type=float, default=0.5)
     a = p.parse_args()
     ok = {"volumes": check_volumes, "restart": check_restart, "curve": check_curve, "switch": check_switch,
-          "dry": check_dry, "stream": check_stream}[a.mode](a)
+          "dry": check_dry, "outage": check_outage, "stream": check_stream}[a.mode](a)
     if not ok:
         sys.exit("FAIL")
     print("PASS")
