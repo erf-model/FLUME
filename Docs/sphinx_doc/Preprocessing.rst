@@ -520,3 +520,61 @@ later. The CTest
 ``erad_export`` (``Tests/ERADExport``) runs FLUME on a still basin and
 checks the export of its gauge files and plotfiles against the gauge
 files, the plotfiles and the closed form of the surface.
+
+.. _sec:FloodMapGeoTIFF:
+
+Flood maps as GeoTIFF
+---------------------
+
+``tools/export_flood_maps.py`` writes the flood maps of a plotfile
+(:ref:`sec:FloodMaps`, a run with ``flume.flood_maps = 1``) as GeoTIFF
+files on the run's grid (cells may be longer in x than in y), so that a run can be laid over a published
+inundation map in GIS. The last plotfile holds the whole run.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 18 52
+
+   * - File
+     - Unit
+     - Value; no-data (-9999) where
+   * - ``max_depth.tif``
+     - m
+     - ``max_depth``; never.
+   * - ``max_surface_elevation.tif``
+     - m, the run's datum
+     - :math:`z_b + h_{max}`, the highest water level; ``max_depth`` not
+       above ``--wet-depth``.
+   * - ``max_speed.tif``
+     - m/s
+     - ``max_speed``; never.
+   * - ``max_depth_speed.tif``
+     - m\ :sup:`2`/s
+     - ``max_depth_speed``; never.
+   * - ``arrival_time.tif``
+     - s
+     - ``arrival_time``; water never arrived (-1 in the plotfile).
+
+Each file is single band, float32, north up, with the plotfile, its time
+and its map as tags; ``flood_maps.txt`` records the plotfile, the grid and
+a summary. A plotfile carries no coordinate system: ``--crs`` gives it, or
+``--rasters`` the ``rasters.txt`` of ``prepare_rasters.py`` for the run,
+whose grid the plotfile must then be on (within float32 rounding of each
+corner for a single-precision run). Without either the script stops.
+``--wet-depth`` (m, default :math:`10^{-6}`) is the depth a cell must
+exceed to have a water level; give the run's ``flume.dry_depth``.
+
+**Why:** published inundation maps are mostly rasters in a projected
+system; GeoTIFF is the form GIS reads with its georeference. **What:** the
+values of FLUME's cells as they are, with no resampling; the highest water
+level is :math:`z_b + h_{max}`, the largest surface, since FLUME does not
+change the bed :math:`z_b` during a run.
+
+Limits stated in ``tools/README.md``: the maps follow the state at step
+ends, so an arrival time is up to one step late and a peak inside a step
+is missed; a building cell's bed is its roof, so a wet roof has a level;
+a sub-grid channel within its banks has no depth in the flood maps; a map
+on another grid or vertical datum is resampled in GIS. The CTest
+``flood_map_geotiff`` (``Tests/FloodMapGeoTIFF``) runs FLUME on a lake at
+rest on a sloped bed and checks every cell of the five files, the grid and
+the coordinate system against the closed form.

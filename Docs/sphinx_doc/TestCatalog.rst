@@ -1654,6 +1654,17 @@ Water balance, flood maps and gauges
        polygon is the cell within 1 mm and holds the point. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
+   * - ``flood_map_geotiff``
+     - ``tools/export_flood_maps.py`` on the last plotfile of a lake at rest
+       on a sloped bed (3 ranks, UTM zone 18N, ``flume.flood_maps = 1``,
+       ``Tests/FloodMapGeoTIFF``, :ref:`sec:FloodMapGeoTIFF`), with
+       ``--crs`` and with ``--rasters``: every cell of the depth, water
+       level and arrival maps against the closed form of the lake (400
+       wet cells, 361 above the arrival depth of 0.05 m), the speeds at
+       rest, the coordinate system, the transform and a point read at
+       its cell; without a coordinate system the tool stops. Labels
+       ``regression`` and ``tools``; registered when the packages of
+       ``tools/`` import.
    * - ``asset_levels_basin``, ``_np1_one_box``
      - A still basin raised by two bursts of rain and lowered by constant
        evaporation, so its surface is piecewise linear in time: the times
