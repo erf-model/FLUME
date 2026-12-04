@@ -189,6 +189,9 @@ depth or speed. The maps are held in the precision of the state: in a
 single-precision build an arrival time near :math:`10^6` s is rounded to
 about 0.06 s.
 
+``tools/export_flood_maps.py`` writes the maps of a plotfile, and the
+highest water level, as GeoTIFF files for GIS (:ref:`sec:FloodMapGeoTIFF`).
+
 .. _sec:WaterBalanceLog:
 
 Water-balance log

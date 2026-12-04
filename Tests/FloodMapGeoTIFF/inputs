@@ -1,0 +1,24 @@
+# Flood maps of a FLUME run written as GeoTIFF by tools/export_flood_maps.py
+# (Tests/FloodMapGeoTIFF/README.md).
+#
+# A lake at rest on a sloped bed: 40 x 30 cells of 25 m in EPSG:26918 (UTM
+# zone 18N) from (594400, 4523600). The bed rises 0.001 in x and 0.002 in y
+# from 9 m at the lower corner, so every cell has its own bed; the surface is
+# level at 10 m, and the cells whose bed is at or above 10 m are dry. The
+# depth of cell (i, j) is 0.9625 - 0.025 i - 0.05 j m where positive: the
+# cells of 0.0125 m and 0.0375 m are wet but never reach the arrival depth
+# of 0.05 m, so the arrival map and the water-level map differ.
+flume.n_cell        = 40 30
+flume.prob_lo       = 594400 4523600
+flume.prob_hi       = 595400 4524350
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000000
+flume.stop_time     = 60.0
+flume.cfl           = 0.5
+flume.log_int       = 5
+flume.flood_maps    = 1
+flume.flood_maps.arrival_depth = 0.05
+flume.bed.elevation          = 9.0
+flume.bed.slope              = 0.001 0.002
+flume.init.surface_elevation = 10.0

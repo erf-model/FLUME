@@ -40,6 +40,7 @@ def read(path):
     fabs = [(s.split()[1], int(s.split()[2])) for s in cell_h if s.startswith("FabOnDisk: ")]
     a = np.zeros((nv, nj, ni))
     seen = np.zeros((nj, ni), dtype=int)
+    sizes = set()
     for name, offset in fabs:
         with open(path / "Level_0" / name, "rb") as f:
             f.seek(offset)
@@ -62,6 +63,7 @@ def read(path):
             raw = f.read(bi * bj * nc * size)
             if len(raw) != bi * bj * nc * size or nc != nv:
                 raise PrepError(f"{path / 'Level_0' / name}: box {blo} {bhi} cut short")
+            sizes.add(size)
             kind = ("<" if order[0] == size else ">") + ("f8" if size == 8 else "f4")
             v = np.frombuffer(raw, dtype=kind).reshape(nc, bj, bi)
             sj = slice(blo[1] - lo[1], bhi[1] - lo[1] + 1)
@@ -72,5 +74,9 @@ def read(path):
         raise PrepError(f"{path}: the boxes do not cover the domain once "
                         f"({int((seen == 0).sum())} cells missed, {int((seen > 1).sum())} "
                         f"read twice)")
+    if len(sizes) != 1:
+        raise PrepError(f"{path}: boxes of {sorted(sizes)} byte reals; one FLUME build writes "
+                        f"one size")
     head["shape"] = (nj, ni)
+    head["real_size"] = sizes.pop()      # 4 from a FLUME built in single precision
     return head, dict(zip(names, a))

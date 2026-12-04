@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD and GIS
 
 ## Purpose
 
@@ -69,6 +69,11 @@ surface elevation and speed at each time or at the peak. It reads the
 gauge files of the run, or the plotfiles at the points of a list of
 assets.
 
+`export_flood_maps.py` writes the flood maps of a plotfile (a run with
+`flume.flood_maps = 1`) as GeoTIFF files on the run's grid, for GIS: the
+largest depth, the highest water level, the largest speed and depth times
+speed, and the arrival time.
+
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
 gauges command.
@@ -115,6 +120,9 @@ gauges command.
 | `tests/test_run_scenarios.py` | 40 tests of the decks, the runs (with a stand-in for FLUME) and the tables, on hand-made output files. No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
 | `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
+| `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
+| `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
+| `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
@@ -1108,6 +1116,83 @@ Things to know before use:
 | `--label NAME` | `flume` | Not empty: the start of the names of the flood models and areas in the HazardSystem. |
 | `--hazard-system FILE` | none | Also write ERAD's HazardSystem JSON (needs erad, Python 3.10 or later); its directory must exist. |
 
+### Flood maps as GeoTIFF
+
+With `flume.flood_maps = 1` every plotfile holds, per cell, the largest
+depth, speed and depth times speed up to its time and the time the depth
+first rose above `flume.flood_maps.arrival_depth` (`Docs/sphinx_doc/Running.rst`,
+Flood maps), so the last plotfile holds the whole run. `export_flood_maps.py`
+writes them as GeoTIFF files, the format of most published inundation
+maps, so that a run can be laid over such a map in GIS:
+
+```bash
+python3 tools/export_flood_maps.py run/plt12000 --rasters rasters/rasters.txt --out maps
+```
+
+`--out` gets five single-band files, float32, north up, on the run's grid
+(the corners and cell counts of the plotfile header; cells may be longer
+in x than in y, as FLUME allows), with no-data -9999:
+
+| File | Unit | Value | No-data where |
+| --- | --- | --- | --- |
+| `max_depth.tif` | m | `max_depth` | never (0, or a film of at most `flume.dry_depth`, where the cell stayed dry) |
+| `max_surface_elevation.tif` | m, the run's vertical datum | `bed_elevation` + `max_depth`, the highest water level | `max_depth` is not above `--wet-depth` |
+| `max_speed.tif` | m/s | `max_speed` | never (0 where dry) |
+| `max_depth_speed.tif` | m^2/s | `max_depth_speed` | never (0 where dry) |
+| `arrival_time.tif` | s, on the run's clock (that of the plotfile time) | `arrival_time` | water never arrived (-1 in the plotfile) |
+
+and `flood_maps.txt`: the plotfile and its time, the grid, `--wet-depth`,
+the counts of wet and arrived cells, the wet area, the largest depth and
+speed and the last arrival. Each GeoTIFF carries the plotfile, its time and
+its map as tags. With `--rasters`, the `bed_vertical_datum` line of
+`rasters.txt` goes into the tags and `flood_maps.txt` too. All six files
+are written as `.part` files first. The old `flood_maps.txt` is removed and
+the parts renamed only once all are written, so a failure while writing
+leaves the files in `--out` as they were, and a failure while renaming
+(a file held open by GIS, for example) stops with the names of the files
+it replaced and no `flood_maps.txt`. No `.part` file is left either way.
+
+A plotfile carries no coordinate system. Give it with `--crs`, or with
+`--rasters`, the `rasters.txt` that `prepare_rasters.py` wrote for the run;
+with `--rasters` the plotfile must be on its grid: the cell counts, and
+each corner within round-off, or, for a plotfile of 4-byte reals (a FLUME
+built in single precision), within float32 rounding of each corner. The
+script stops otherwise, and without either option.
+
+Things to know before use:
+
+- **The highest water level** is the bed plus the largest depth. FLUME
+  does not change the bed during a run, so this is the largest surface
+  of the cell.
+- **Buildings.** With `flume.buildings.*` the bed of a building cell is its
+  roof, so a roof wet with rain has a water level at roof height. Mask
+  the building cells (`buildings.asc`) in GIS before comparing levels.
+- **Sub-grid channels.** The flood maps hold the water above the bank. A
+  channel that stays within its banks has `max_depth` 0 and no water
+  level or arrival time, though it carries water; its depth is the plot
+  field `channel_depth` (Running.rst). Above the bank the level is
+  that of the channel and floodplain together.
+- **Step ends.** The maps follow the state at the end of each step, so an
+  arrival time is up to one step late and a largest depth or speed may
+  miss a peak inside a step (Running.rst, Flood maps).
+- **`--wet-depth`.** A plotfile does not hold `flume.dry_depth`; give it
+  as `--wet-depth` if the run changed it, or water levels appear in cells
+  FLUME holds as dry.
+- **A comparison.** The maps are on FLUME's cells. A published map on
+  another grid or datum is resampled in GIS; agree the vertical datum
+  (3DEP is NAVD88) before comparing water levels.
+- **One level.** The plotfile is read as one level, as by the other tools.
+
+### Options of export_flood_maps.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `PLOTFILE` | required | A one-level FLUME plotfile with `bed_elevation`, `max_depth`, `max_speed`, `max_depth_speed` and `arrival_time`, every value finite and within the float32 range. |
+| `--crs` | none | The run's coordinate system, a projected system in metres. Exactly one of `--crs` and `--rasters`. |
+| `--rasters FILE` | none | The `rasters.txt` of `prepare_rasters.py` for the run: its `crs` gives the system, its `x0`, `y0`, `nx`, `ny` and `cell` must be the plotfile's grid, and its `bed_vertical_datum`, if any, is copied. |
+| `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
+| `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -1604,3 +1689,22 @@ equivalent while the bed does not change in time (a shallower record has
 a lower surface). The CTest `erad_export` (`Tests/ERADExport`) runs
 FLUME and checks the export of its gauge files and plotfiles against the
 closed form of a still basin.
+
+The flood-map tests write plotfiles whose every cell has its own value,
+and read each GeoTIFF back: the values north up, the coordinate system,
+the transform, the no-data of the water level (a film below `--wet-depth`
+and a depth of 0 left out at `--wet-depth 0`) and of the arrival time (an
+arrival at time 0 kept), the tags, a point read at its place,
+`flood_maps.txt`, cells of 4 m by 6 m, `--rasters` from a `rasters.txt`
+that `prepare_rasters.py` writes (with its datum) and its grid check (the
+cells, the corner, the cell size, single-precision corners each rounded on
+its own, and a double plotfile 0.2 m off), every check that must stop (no
+coordinate system, a bad one checked before the plotfile is read, no flood
+maps, a NaN, a value beyond float32, `--out` a file), a failed write that
+leaves the old files as they were and a failed rename that is reported.
+34 one-line changes to the code were tried and 32 were caught by at
+least one test; the two that survive drop the cell-count and the low-x
+corner comparison of the grid check, which the other corners already
+make. The CTest `flood_map_geotiff` (`Tests/FloodMapGeoTIFF`) runs FLUME
+and checks the GeoTIFF files of its last plotfile against the closed form
+of a lake at rest.
