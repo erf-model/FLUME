@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD and GIS
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD and GIS; a site builder
 
 ## Purpose
 
@@ -78,6 +78,11 @@ assets.
 largest depth, the highest water level, the largest speed and depth times
 speed, and the arrival time.
 
+`prepare_site.py` lays out a run around a site, such as a substation: the
+domain, the rivers that enter it as inflows of their GEOGLOWS reach, and
+the side they leave through as an outflow boundary. It can first screen
+the site against a published flood depth grid and skip it when dry.
+
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
 gauges command.
@@ -124,6 +129,9 @@ gauges command.
 | `tests/test_run_scenarios.py` | 75 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files. No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
 | `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
+| `prepare_site.py` | The site command. Its options are in the table below. |
+| `flume_prep/site.py` | The domain around a site, the flow direction of each reach from its links, the crossings of the domain edge, the inflow lines, the outflow segments and the screen. |
+| `tests/test_prepare_site.py` | 49 tests of the layout on synthetic river networks with known crossings. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
@@ -1307,6 +1315,169 @@ Things to know before use:
 | `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
 | `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
 
+### A site: domain and river boundaries
+
+Running FLUME for many sites needs each run laid out without hand work.
+`prepare_site.py` takes a site and writes the grid and the river
+boundaries that the other commands and FLUME read:
+
+```bash
+python3 tools/prepare_site.py --crs EPSG:26914 --cell 4 --margin 800 \
+    --site-lonlat -96.30 43.20 --rivers streams.gpkg \
+    --outflow-slope 0.0008 --screen-depth depth_100yr.tif --out site
+```
+
+**The domain.** The site is a point (`--site` on `--crs`, or
+`--site-lonlat` in degrees on WGS 84) or the features of a vector file
+(`--footprint`, their bounding box). The domain is that box with `--margin`
+on every side, its corners moved outward to whole multiples of `--cell`,
+so two sites on the same cell size share cell lines.
+
+**The rivers.** `--rivers` is a vector file of reaches as lines, each with
+its id and the id of the reach downstream, as the streams files of the
+GEOGLOWS Hydrological Model Version 2 hold them (`LINKNO`, a 9-digit river
+id, and `DSLINKNO`). The flow direction of a reach comes from those links:
+its downstream end is the end that touches its downstream reach (within
+`--snap`), or, when that reach is not in the file, the end away from the
+reaches that drain into it. The order of the vertices is not used, since
+the GEOGLOWS documents do not state it. Walking each reach downstream:
+
+- where it passes from outside the domain to inside, an **inflow**: a line
+  of `--inflow-width` along the crossed side, half a cell inside it,
+  centred on the crossing. `sites.txt` gives it the reach's own river id
+  (`GEOGLOWS-<id>`), so `prepare_gauges.py --sites sites.txt` writes its
+  discharge for a past period or a forecast;
+- where it passes from inside to outside, an **outflow**: a `normal_depth`
+  segment of slope `--outflow-slope` in `site.inputs`. Without
+  `--outflow-width` the whole of each side a river leaves through is one
+  segment; with it, each crossing gets a segment of that width, on cell
+  lines, and those that overlap are joined.
+
+A reach that rises or ends inside the domain gives no crossing there. A
+reach that leaves and comes back gives an outflow and an inflow, with a
+note in `site.txt`. A reach that crosses itself, or links that come back
+to the same reach, stop the script when the reach is in the domain.
+
+A junction that lies on the edge is one point of the network. It is an
+inflow when the reach below it runs inside and the reaches above it come
+from outside, an outflow the other way round, and no crossing when both
+run inside. When one reach above comes from outside and another from
+inside, the inflow carries the outside reach's own id, with a note. A
+reach that starts or ends on the edge with no neighbour in the file (a
+network cut at the domain) gives a note and no crossing. Two linked
+reaches whose ends are apart (within `--snap`) with the edge between them
+stop the script.
+
+Only the reaches with a part in the domain are examined, so a fault
+elsewhere in the file does not stop a site. The whole file is read and
+put on `--crs` for every site; for many sites, cut a large file to the
+region first.
+
+**The screen.** `--screen-depth` is a raster of flood depths, in any
+coordinate system: a published flood map, such as the statewide depth
+grids of the 2- to 500-year floods that Iowa DNR publishes by HUC (named
+by the development team; not downloaded or checked here). If no cell that
+the site (grown by `--screen-buffer`) touches holds a depth above
+`--screen-min-depth`, the site is dry: `site.txt` holds the line
+`screen dry` and nothing else is written, the files of an earlier run in
+`--out` are removed, and the exit status is 0. The river options are not
+read for a dry site, so a fault in them shows only at a wet one. A batch
+tells a dry site by that line or by the absence of `site.inputs`.
+
+The raster must have one band. A cell of no-data holds no flood, as in
+depth grids that hold values only where the map is flooded. A site
+outside the mapped area of such a raster, but inside its rectangle, reads
+the same way; `site.txt` then gives `screen_cells_with_a_value 0` and a
+note. A raster without a no-data value has every cell read as a depth.
+
+`--out` gets:
+
+| File | Holds |
+| --- | --- |
+| `site.txt` | the record: the grid (the lines `crs`, `x0`, `y0`, `nx`, `ny`, `cell`, as in `rasters.txt`), the site, each crossing with its reach, side and point, each outflow segment, the notes and the screen |
+| `site.inputs` | the FLUME keys of the domain and of the outflow segments |
+| `sites.txt` | the sites file of `prepare_gauges.py`, when a river enters |
+| `site.geojson` | the domain, the site, the crossings and the inflow lines in longitude and latitude, to look at in GIS |
+| `commands.txt` | the grid options (`--crs --lower --cells --cell`) to give `prepare_rasters.py`, `prepare_rain.py`, `prepare_gauges.py` and the others |
+
+All are written as `.part` files and then renamed one after the other,
+`site.txt` last. A run that stops with an error removes these five files
+of an earlier run from `--out`, so `--out` never holds a layout that is
+not of the last run; test the exit status all the same.
+
+Things to know before use:
+
+- **The discharge is the reach's.** GEOGLOWS gives one discharge per
+  reach, at its outlet. The inflow at a crossing part-way along a reach
+  takes that discharge, so it includes the part of the reach's own
+  catchment below the crossing. GEOGLOWS also misses or smooths the peaks
+  of short storms and small streams (Gauges and high-water marks, above).
+- **The inflow is a line of sources, not a river through the side.**
+  The water is added along the line with no momentum, and the side behind
+  it is a wall. The depth is raised at the line and settles within a few
+  cells downstream; keep the site and any gauge more than about five
+  cells from an inflow line. The line is centred on the GEOGLOWS reach,
+  which can lie beside the channel of the DEM. A river that enters with
+  its momentum is a `discharge` boundary segment, which this command does
+  not write.
+- **The slope is yours.** `--outflow-slope` is the slope of the friction
+  line where the river leaves; the bed slope of the reach there is the
+  usual choice. It is not read from the terrain in this PR. One slope
+  serves every outflow segment of the run.
+- **The slope reaches upstream.** A slope that differs from the river's
+  changes the depth over a backwater length of about the depth divided by
+  the slope (1 m and 0.0008 give about 1.2 km). A margin shorter than
+  that puts the site inside it; run two slopes to see the effect. The
+  boundary is one-way: backwater from below the domain (a confluence, a
+  bridge) is not in the run.
+- **`normal_depth` needs friction.** FLUME stops unless Manning's n is
+  above 0 in every cell of an outflow segment. A land-cover table that
+  gives water a value of 0 does that where the river leaves.
+- **Sides without a river are walls.** Only the sides, or with
+  `--outflow-width` the parts of sides, where a river leaves are open.
+  Rain runoff and floodplain water pond against the rest. Ground that
+  falls towards a closed side fills there: look at the terrain in
+  `site.geojson` before the run. When rivers enter and none leaves, or
+  without `--rivers`, the domain is a closed box; `site.txt` says so.
+- **The whole side as outflow** lets floodplain water leave beside the
+  river, and drains water at rest against that side. It cannot be used
+  when a river also enters through that side: the script stops and asks
+  for `--outflow-width`. An inflow line that reaches the corner cell of
+  an outflow segment on the next side stops the script too.
+- **Rivers the file does not hold.** A stream too small for the network
+  crosses the edge unseen; its water comes only from rain in the domain.
+  `--min-order` leaves the small reaches out on purpose.
+- **A reach alone in the file** that crosses the edge has no link to tell
+  its direction, and the script stops; give a file that also holds its
+  neighbour.
+- **Check the layout.** Open `site.geojson` over a map. The margin decides
+  how much of the river the run holds; no rule sets it here.
+- **The screen is a first look.** A site that a published map shows dry
+  can still flood from rain inside the town, a blocked drain or a larger
+  flood than the map's.
+
+### Options of prepare_site.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--crs` | required | The run's coordinate system, a projected system in metres. |
+| `--cell DX` | required | m, finite, above 0. |
+| `--margin M` | required | m, finite, at least two cells: the distance kept from the site to every side. |
+| `--site X Y`, `--site-lonlat LON LAT`, `--footprint FILE` | exactly one | The site: a point on `--crs`; a point in degrees (longitude -180 to 180, latitude -90 to 90); or a vector file with a coordinate system and at least one geometry. |
+| `--out DIR` | required | Made if missing; not an existing file. |
+| `--rivers FILE` | none | A vector file of reaches with a coordinate system: one line each (the parts of a multi-line must join), ids whole numbers of 9 digits, each once. Without it the domain has no inflow and every side is a wall. |
+| `--id-field`, `--down-field` | `LINKNO`, `DSLINKNO` | The columns of the reach id and the downstream id. Only with `--rivers`. |
+| `--min-order N` | none | A whole number, at least 1: reaches of an order below N give no crossing; they still tell the flow direction of their neighbours. Only with `--rivers`. |
+| `--order-field` | `strmOrder` | The column of the order, whole numbers. Only with `--min-order`. |
+| `--snap M` | `1` | m, finite, 0 or more: how far apart the ends of two linked reaches may be. Only with `--rivers`. |
+| `--inflow-width W` | 5 cells | m, finite, at least one cell. Cut at half a cell from the ends of the side; a crossing within a cell of a corner stops the script. Only with `--rivers`. |
+| `--outflow-slope S` | none | m/m, above 0 and at most 1. Required when a river leaves the domain. Only with `--rivers`. |
+| `--outflow-width W` | the whole side | m, finite, at least two cells. The segment is centred on the crossing, on cell lines, cut at the ends of the side and never less than two cells; the rest of the side is a wall. An inflow line that overlaps an outflow segment stops the script. Only with `--rivers`. |
+| `--screen-depth FILE` | none | A raster of flood depths with a coordinate system and one band; the site with its buffer must be inside it. |
+| `--screen-depth-scale F` | `1` | Finite, above 0: multiplies the raster to give m (0.3048 for feet). Only with `--screen-depth`. |
+| `--screen-min-depth H` | `0` | m, finite, 0 or more: the site is wet when a depth is above it. Only with `--screen-depth`. |
+| `--screen-buffer B` | `0` | m, finite, 0 or more: grows the site before the screen. Only with `--screen-depth`. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -1400,6 +1571,18 @@ Thanks to the ERAD developers at the National Laboratory of the Rockies
 (A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham, B. Palmintier) for ERAD
 and its open flood model. The sewer coupling runs EPA SWMM 5.2 of the U.S.
 Environmental Protection Agency.
+
+The column names of the river network (`LINKNO`, `DSLINKNO`, `strmOrder`)
+are those of the streams files of the GEOGLOWS Hydrological Model Version
+2, as its Hydrography page describes them
+(<http://training.geoglows.org/rfs/datasets/hydrography/>, read on
+4 December 2026); the network derives from TDX-Hydro of the U.S. National
+Geospatial-Intelligence Agency. Thanks to the GEOGLOWS team for a river
+network whose ids are also the keys of its discharge. On that day the AWS
+registry gave the licence as CC BY 4.0 and the GEOGLOWS catalog page as
+CC BY-NC-SA 4.0; check it before passing on a streams file. No streams
+file is downloaded or redistributed here: the tests use synthetic
+networks. The flood depth grids for the screen are the user's own files.
 
 The four-PR plan for preprocessing follows the data sources named in the
 preprint of Z. Li (2026), *Inunda: a GPU-native, differentiable solver for
@@ -1822,3 +2005,32 @@ corner comparison of the grid check, which the other corners already
 make. The CTest `flood_map_geotiff` (`Tests/FloodMapGeoTIFF`) runs FLUME
 and checks the GeoTIFF files of its last plotfile against the closed form
 of a lake at rest.
+
+The site tests build small river networks whose crossings of the domain
+edge are known by construction, and run each with the vertices of its
+reaches stored either way: a river through the domain, a tributary that
+joins inside, a reach that rises inside and one that ends inside, a bend
+that leaves and comes back, a junction on the edge (from outside, to
+outside, both inside, a touch), a gap between linked reaches against
+`--snap`, a reach alone in the file, the outflow segments (the whole side,
+a width on cell lines, two joined, one cut at a corner), an inflow on a
+side that is all outflow, the inflow line on each side and at a corner,
+`--min-order`, other column names, the checks of the rivers file, the
+domain from a point, from degrees and from a footprint, the sites file
+read back by `prepare_gauges.py`'s own reader, the screen (wet, dry, a
+buffer at its edge, a threshold, feet, no-data, a footprint, a raster in
+degrees, a site outside it, a raster stored south up, two bands, no
+coordinate system, all no-data, a large footprint tested in blocks), the
+files of an earlier run removed for a dry site and after a run that
+stops, and the option checks (each option that needs another, and each
+range). Junctions on the edge are also tested with several reaches: two
+from inside, one from inside and one from outside, a network cut at the
+edge, a gap between linked reaches that holds the edge. So are a reach
+that crosses itself, links that come back, a reach linked to itself, a
+fault far from the domain, cells of 0.1 to 2.5 m at UTM coordinates, an
+outflow at a corner and an inflow beside one. 85 one-line changes to the
+code were tried; 82 were caught, and the tests were sharpened until the
+other three were. The CTests `site_builder_prep` and `site_builder`, and
+`site_builder_width_prep` and `site_builder_width` (`Tests/SiteBuilder`),
+run the site command, the gauges command on the sites file it writes,
+and FLUME on the keys of both.

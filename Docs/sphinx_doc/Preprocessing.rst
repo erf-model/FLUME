@@ -595,3 +595,70 @@ on another grid or vertical datum is resampled in GIS. The CTest
 ``flood_map_geotiff`` (``Tests/FloodMapGeoTIFF``) runs FLUME on a lake at
 rest on a sloped bed and checks every cell of the five files, the grid and
 the coordinate system against the closed form.
+
+.. _sec:SiteBuilder:
+
+A site: domain and river boundaries
+-----------------------------------
+
+``tools/prepare_site.py`` lays out a run around a site, such as a
+substation, so that many sites can be run without hand work. The domain is
+the site (a point or the bounding box of a footprint) with ``--margin`` on
+every side, its corners on whole multiples of the cell.
+
+``--rivers`` is a vector file of river reaches, each with its id and the id
+of the reach downstream of it, as the streams files of the GEOGLOWS
+Hydrological Model Version 2 hold them (``LINKNO``, ``DSLINKNO``; the
+model of the gauges section above). The script walks each reach downstream. Where it enters
+the domain it writes an inflow line with the reach's own GEOGLOWS river
+id, for ``tools/prepare_gauges.py`` (:ref:`sec:Gauges`); where it leaves,
+a ``normal_depth`` segment of slope ``--outflow-slope``
+(:ref:`sec:RatingCurve`), the whole side or ``--outflow-width`` about the
+crossing.
+
+**Why the links give the direction:** the GEOGLOWS documents name the
+columns but not the order of a line's vertices. The downstream end of a
+reach is the end that touches its downstream reach; the script stops when
+the file cannot tell. **What a crossing is:** a passage of a reach, walked
+downstream, from outside the domain to inside (inflow) or from inside to
+outside (outflow). A junction that lies on the edge is an inflow when
+the reach below it runs inside and the reaches above it come from
+outside, an outflow the other way round, and no crossing when both run
+inside. Only the reaches with a part in the domain are examined.
+
+``--screen-depth`` is a raster of flood depths from a published flood map,
+in one band. A site where no cell that it touches, grown by
+``--screen-buffer``, holds a depth above ``--screen-min-depth`` is
+recorded as dry in ``site.txt``, and nothing else is written; the exit
+status is 0. A cell of no-data holds no flood.
+
+The script writes ``site.inputs`` (the domain and the outflow segments),
+``sites.txt`` (the inflows), ``commands.txt`` (the grid options for the
+other tools), ``site.geojson`` (the layout, for GIS) and ``site.txt`` (the
+record).
+
+Limits stated in ``tools/README.md``:
+
+* A GEOGLOWS discharge is that of the reach's outlet, taken at the
+  crossing.
+* An inflow is a line of sources half a cell inside a wall, with no
+  momentum (:ref:`sec:Gauges`). The depth is raised at the line and
+  settles within a few cells; keep the site more than about five cells
+  away.
+* ``--outflow-slope`` is given, not read from the terrain, and one slope
+  serves every segment. It changes the depth over a backwater length of
+  about the depth divided by the slope, so the margin should be longer
+  than that. The boundary is one-way (:ref:`sec:RatingCurve`).
+* ``normal_depth`` needs Manning's n above 0 in every cell of a segment.
+* The sides, or parts of sides, where no river leaves are walls: water
+  ponds against them.
+* A stream the file does not hold crosses unseen; the margin is the
+  user's choice; the screen is a first look, not a finding that a site
+  cannot flood.
+
+The CTests ``site_builder_prep`` and ``site_builder``, and
+``site_builder_width_prep`` and ``site_builder_width`` with
+``--outflow-width`` (``Tests/SiteBuilder``), run the site and gauges
+commands on a synthetic network and FLUME on the keys they write: the
+crossings at their known places, the inflow volumes, the steady outflow
+and the volume stored then.

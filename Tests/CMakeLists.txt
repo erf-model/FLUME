@@ -1970,6 +1970,8 @@ if(flume_prep_import EQUAL 0)
     include(${CMAKE_CURRENT_SOURCE_DIR}/ERADExport/ERADExportTests.cmake)
     # Flood maps of a run as GeoTIFF (Tests/FloodMapGeoTIFF/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/FloodMapGeoTIFF/FloodMapGeoTIFFTests.cmake)
+    # A run laid out by tools/prepare_site.py (Tests/SiteBuilder/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/SiteBuilder/SiteBuilderTests.cmake)
     # A network of tools/prepare_sewer.py coupled to the surface
     # (Tests/SewerPrep/README.md).
     if(FLUME_WITH_SWMM)
