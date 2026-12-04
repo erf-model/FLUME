@@ -1,8 +1,11 @@
+.. _sec:GettingStarted:
+
 Getting started
 ===============
 
 This page builds FLUME on its own and runs a dam break. It needs CMake 3.25
-or newer, a C++20 compiler and MPI. :doc:`Building` gives the other builds:
+or newer and a C++20 compiler. MPI is optional and on by default; the run
+below uses ``mpiexec``. :doc:`Building` gives the other builds:
 inside ERF, on GPUs, and with the EPA SWMM drainage network.
 
 1. Clone
@@ -61,8 +64,11 @@ File                        Contents
 ``dam00000``                AMReX plotfile of the initial state
 ``dam00355``                AMReX plotfile of the last step, step 355
 ``water_balance.txt``       stored water, what each source and boundary added
-                            or removed, and the residual, every
-                            ``flume.log_int`` steps (:ref:`sec:WaterBalanceLog`)
+                            or removed, and the residual, at the first and
+                            last steps and every ``flume.log_int`` steps
+                            (:ref:`sec:WaterBalanceLog`); here only the stored
+                            water and the residual, as the case has no
+                            sources and walls all round
 ==========================  ==================================================
 
 After 355 steps the run prints a line such as

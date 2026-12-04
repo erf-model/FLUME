@@ -1,3 +1,6 @@
+# Documentation build: plain reStructuredText, Sphinx's built-in math
+# (MathJax), the Furo theme, sphinx-design cards and copy buttons on code
+# blocks.
 sphinx>=7.0
 furo>=2024.8.6
 sphinx-copybutton

@@ -20,13 +20,13 @@ where its rain can be the surface precipitation of ERF's microphysics
       :link: GettingStarted
       :link-type: doc
 
-      Build FLUME and run a first case, a dam break, in a few minutes.
+      Build FLUME and run a first case, a dam break.
 
    .. grid-item-card:: Running a flood case
       :link: Running
       :link-type: doc
 
-      Terrain, rain and boundaries; output, gauges, restart; running inside ERF.
+      Terrain, buildings, friction and rain; output, flood maps, gauges, restart; running inside ERF.
 
    .. grid-item-card:: Examples
       :link: Examples
