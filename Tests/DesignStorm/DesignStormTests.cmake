@@ -8,6 +8,7 @@
 # design_storm_nrcs and design_storm_atlas14 run FLUME with the rain.inputs
 # it writes on a closed, flat domain and check the depth in every cell of
 # every plotfile, and the Atlas 14 depth after the storm.
+# design_storm_sites: the --sites option (below).
 # ---------------------------------------------------------------------------
 set(dst_dir ${CMAKE_CURRENT_SOURCE_DIR}/DesignStorm)
 set(dst_prep ${FLUME_TEST_RUN_DIR}/design_storm_prep)
@@ -16,6 +17,15 @@ add_test(NAME design_storm_prep
                  ${CMAKE_SOURCE_DIR}/tools)
 set_tests_properties(design_storm_prep PROPERTIES LABELS tools
                      ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 FIXTURES_SETUP design_storm_prep)
+# design_storm_sites runs the tool with --sites on two sites whose PFDS files
+# are in place with their records (no network): each storm must be byte for
+# byte the 25-year 1-hour storm of design_storm_prep.
+add_test(NAME design_storm_sites
+         COMMAND ${Python3_EXECUTABLE} ${dst_dir}/prepare_design_storm_sites.py
+                 ${FLUME_TEST_RUN_DIR}/design_storm_sites ${CMAKE_SOURCE_DIR}/tools
+                 ${dst_prep}/nrcs_25y_1h)
+set_tests_properties(design_storm_sites PROPERTIES LABELS tools
+                     ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 FIXTURES_REQUIRED design_storm_prep)
 # 25-year 1-hour, NRCS: 2.53 in = 64.262 mm by 3600 s; peak 216.0016 mm/h from
 # 1800 s (the line FLUME prints is matched to its first digits).
 # 100-year 24-hour, Atlas 14 first quartile: 6.59 in = 167.386 mm from 1800 s

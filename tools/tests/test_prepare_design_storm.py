@@ -7,6 +7,7 @@ written here in the layout the PFDS serves (checked 2026-12-03); no network:
 --download is given a stand-in.
 Run from the repository: python3 -m pytest tools/tests
 """
+import csv
 import json
 import re
 import sys
@@ -69,7 +70,7 @@ LABELS = ("5-min", "10-min", "15-min", "30-min", "60-min", "2-hr", "3-hr", "6-hr
 
 
 def pfds_text(d25=COLUMBUS_25, units="inches", series="Partial duration",
-              dtype="Precipitation depth", volume=8):
+              dtype="Precipitation depth", volume=8, lat="39.9900", lon="-82.8800"):
     """A PFDS file whose 25-year column is d25 (5 min to 24 h); the other
     columns are d25 scaled by the ARI, the multi-day rows 24 h scaled. The
     Columbus depths are of Volume 2; the file says `volume` so that it goes
@@ -78,7 +79,7 @@ def pfds_text(d25=COLUMBUS_25, units="inches", series="Partial duration",
     lines = [f"Point precipitation frequency estimates ({units})",
              f"NOAA Atlas 14 Volume {volume} Version 2", f"Data type: {dtype}",
              f"Time series type: {series}", "Project area: Ohio River Basin",
-             "Latitude: 39.9900 Degree", "Longitude: -82.8800 Degree", "", "",
+             f"Latitude: {lat} Degree", f"Longitude: {lon} Degree", "", "",
              "PRECIPITATION FREQUENCY ESTIMATES",
              "by duration for ARI (years):, " + ",".join(map(str, ARIS))]
     for lab, d in zip(LABELS, rows):
@@ -463,7 +464,7 @@ def test_volumes_must_agree(tmp_path):
 
 
 def test_download_of_temporal_needs_volume_8(tmp_path):
-    a = args(tmp_path, "--ari", "25", "--download", "--lat", "30", "--lon", "-97",
+    a = args(tmp_path, "--ari", "25", "--download", "--lat", "39.99", "--lon", "-82.88",
              "--pattern", "atlas14", "--temporal", str(tmp_path / "t.csv"),
              "--quartile", "all", "--area", "1", text=False)
     with pytest.raises(PrepError, match=r"Volume 8 only, and --pfds .* is Volume 11"):
@@ -537,3 +538,328 @@ def test_falling_curve_names_its_piece(tmp_path, depths, where, piece):
     with pytest.raises(PrepError, match=rf"falls from {where} \(the parabola of {piece}.*"
                                         r"Use --pattern atlas14"):
         pds.run(args(tmp_path, "--ari", "25", text=pfds_text(d)), log=lambda m: None)
+
+
+# --- the answer of the PFDS (row IA-04) -----------------------------------------
+
+ROCK_VALLEY = (Path(__file__).resolve().parents[2] / "Tests" / "DesignStorm"
+               / "rock_valley_ia_pds_inches.csv")
+# The answer of the PFDS for a point outside every project area, as served on
+# 4 December 2026 for 47.6000, -122.3000 and for 30.0000, -60.0000 (HTTP 200).
+OUTSIDE = (b"result = 'none';\nErrorMsg =  'Error 3.0: Selected location is not within a "
+           b"project area';\n\n")
+
+
+def test_download_keeps_the_answer_as_served(tmp_path):
+    """The Rock Valley file of Tests/DesignStorm, served for its point, is
+    written byte for byte and gives its 25-year 1-hour depth."""
+    served = ROCK_VALLEY.read_bytes()
+    a = args(tmp_path, "--ari", "25", "--duration", "1", "--download",
+             "--lat", "43.205", "--lon", "-96.295", text=False)
+    out = pds.run(a, log=lambda m: None, open_url=lambda url, timeout: served)
+    assert (tmp_path / "pfds.csv").read_bytes() == served
+    facts = (out / "design_storm.txt").read_text()
+    assert "atlas NOAA Atlas 14 Volume 8 Version 2\n" in facts
+    assert "depth_in 2.53\n" in facts
+
+
+def test_download_outside_atlas14_prints_the_pfds_message(tmp_path):
+    a = args(tmp_path, "--ari", "25", "--download", "--lat", "47.6", "--lon", "-122.3",
+             text=False)
+    with pytest.raises(PrepError, match=r"^--pfds: the server answered 'Error 3\.0: Selected "
+                                        r"location is not within a project area' to https://"
+                                        r"hdsc\.nws\.noaa\.gov/.*lat=47\.6000&lon=-122\.3000.*"
+                                        r", nothing kept$"):
+        pds.run(a, log=lambda m: None, open_url=lambda url, timeout: OUTSIDE)
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
+
+
+def test_download_of_another_point_keeps_nothing(tmp_path):
+    a = args(tmp_path, "--ari", "25", "--download", "--lat", "39.9902", "--lon", "-82.88",
+             text=False)
+    with pytest.raises(PrepError, match=r"nothing kept: --pfds it: of latitude 39\.9900, "
+                                        r"longitude -82\.8800, not the 39\.9902, -82\.8800 "
+                                        r"sent"):
+        pds.run(a, log=lambda m: None, open_url=lambda url, timeout: pfds_text().encode())
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
+    a.lat, a.lon = 39.99, -82.8802
+    with pytest.raises(PrepError, match=r"not the 39\.9900, -82\.8802 sent"):
+        pds.run(a, log=lambda m: None, open_url=lambda url, timeout: pfds_text().encode())
+    # the neighbour of the point sent is refused, though within 1e-4 of --lat
+    a.lon, a.lat = -82.88, 39.99006
+    with pytest.raises(PrepError, match=r"not the 39\.9901, -82\.8800 sent"):
+        pds.run(a, log=lambda m: None, open_url=lambda url, timeout: pfds_text().encode())
+    # a value sent as 39.9900 is the point, and so is a header with more digits
+    a.lat = 39.99004
+    pds.run(a, log=lambda m: None, open_url=lambda url, timeout: pfds_text().encode())
+    (tmp_path / "pfds.csv").unlink()
+    (tmp_path / "pfds.csv.request.json").unlink()
+    pds.run(a, log=lambda m: None,
+            open_url=lambda url, timeout: pfds_text(lat="39.990000").encode())
+
+
+def test_server_error_reads_only_the_message():
+    assert ds.server_error(OUTSIDE) == ("Error 3.0: Selected location is not within a "
+                                        "project area")
+    assert ds.server_error(ROCK_VALLEY.read_bytes()) is None
+    assert ds.server_error(b"<html>ErrorMsg</html>") is None
+
+
+# --- --sites --------------------------------------------------------------------
+
+def point_server(points, calls, temporal=None):
+    """A stand-in for the PFDS: the file of each point of `points`
+    ({(lat, lon): text or bytes}), the error answer elsewhere."""
+    def serve(url, timeout):
+        calls.append(url)
+        if "fe_text_mean" not in url:
+            return (temporal or temporal_text()).encode()
+        q = dict(kv.split("=") for kv in url.split("?")[1].split("&"))
+        got = points.get((q["lat"], q["lon"]), OUTSIDE)
+        return got.encode() if isinstance(got, str) else got
+    return serve
+
+
+def sites_args(tmp_path, rows, *extra, head="name,lon,lat"):
+    f = tmp_path / "sites.csv"
+    f.write_text(head + "\n" + "".join(r + "\n" for r in rows))
+    return pds.parse(["--sites", str(f), "--out", str(tmp_path / "out"), *extra])
+
+
+TWO = {("43.2050", "-96.2950"): ROCK_VALLEY.read_bytes(),
+       ("39.9900", "-82.8800"): pfds_text()}
+
+
+def test_sites_make_every_storm_and_one_table(tmp_path):
+    calls = []
+    a = sites_args(tmp_path, ["rock_valley,-96.295,43.205", "Columbus-1,-82.88,39.99"],
+                   "--download", "--ari", "25", "--duration", "6")
+    table = pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    assert calls == [f"{ds.PFDS_URL}?lat=43.2050&lon=-96.2950&data=depth&units=english"
+                     "&series=pds",
+                     f"{ds.PFDS_URL}?lat=39.9900&lon=-82.8800&data=depth&units=english"
+                     "&series=pds"]
+    out = tmp_path / "out"
+    assert table == out.resolve() / "sites.csv"
+    assert (out / "rock_valley" / "pfds.csv").read_bytes() == ROCK_VALLEY.read_bytes()
+    # each site's storm is the one-site run on the same file
+    for name, src in (("rock_valley", ROCK_VALLEY), ("Columbus-1", None)):
+        one = tmp_path / f"one_{name}"
+        one.mkdir()
+        f = one / "pfds.csv"
+        f.write_bytes(src.read_bytes() if src else pfds_text().encode())
+        pds.run(pds.parse(["--pfds", str(f), "--out", str(one / "out"), "--ari", "25",
+                           "--duration", "6"]), log=lambda m: None)
+        assert ((out / name / "hyetograph.txt").read_bytes()
+                == (one / "out" / "hyetograph.txt").read_bytes())
+        rec = json.loads((out / name / "pfds.csv.request.json").read_text())
+        assert rec["url"] == calls[0 if name == "rock_valley" else 1]
+    rows = list(csv.DictReader(table.open()))
+    assert list(rows[0]) == list(pds.SITE_COLUMNS)
+    assert [(r["name"], r["lat"], r["lon"], r["atlas"], r["depth_in"], r["pfds_source"])
+            for r in rows] == [
+        ("rock_valley", "43.2050", "-96.2950", "NOAA Atlas 14 Volume 8 Version 2", "4.04",
+         "downloaded"),
+        ("Columbus-1", "39.9900", "-82.8800", "NOAA Atlas 14 Volume 8 Version 2",
+         f"{COLUMBUS_25[7]:g}", "downloaded")]
+    assert rows[0]["folder"] == str((out / "rock_valley").resolve())
+    # again: nothing fetched, everything kept
+    pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    assert len(calls) == 2
+    assert [r["pfds_source"] for r in csv.DictReader(table.open())] == ["kept", "kept"]
+
+
+def test_sites_fetch_one_temporal_file_per_area(tmp_path):
+    calls = []
+    pts = {("39.9900", "-82.8800"): pfds_text(),
+           ("40.0000", "-83.0000"): pfds_text(lat="40.0000", lon="-83.0000"),
+           ("41.0000", "-84.0000"): pfds_text(lat="41.0000", lon="-84.0000")}
+    a = sites_args(tmp_path, ["a,-82.88,39.99,", "b,-83,40,", "c,-84,41,3"],
+                   "--download", "--ari", "25", "--pattern", "atlas14",
+                   "--quartile", "first", "--area", "2", head="name,lon,lat,area")
+    table = pds.run_sites(a, log=lambda m: None, open_url=point_server(pts, calls))
+    temporal = [u for u in calls if "temporal" in u]
+    assert temporal == ["https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/mw_2_24h_temporal.csv",
+                        "https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/mw_3_24h_temporal.csv"]
+    assert sorted(p.name for p in (tmp_path / "out" / "temporal").iterdir()) == [
+        "mw_2_24h_temporal.csv", "mw_2_24h_temporal.csv.request.json",
+        "mw_3_24h_temporal.csv", "mw_3_24h_temporal.csv.request.json"]
+    assert [r["area"] for r in csv.DictReader(table.open())] == ["2", "2", "3"]
+    facts = (tmp_path / "out" / "c" / "design_storm.txt").read_text()
+    assert "mw_3_24h_temporal.csv\n" in facts
+
+
+def test_sites_stop_at_a_point_outside_and_go_on_later(tmp_path):
+    calls = []
+    a = sites_args(tmp_path, ["rv,-96.295,43.205", "seattle,-122.3,47.6",
+                              "columbus,-82.88,39.99"], "--download", "--ari", "25")
+    with pytest.raises(PrepError, match=r"^--sites .*sites\.csv line 3, site seattle: --pfds: "
+                                        r"the server answered 'Error 3\.0: Selected location "
+                                        r"is not within a project area'"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    out = tmp_path / "out"
+    assert (out / "rv" / "hyetograph.txt").exists()
+    assert sorted(p.name for p in out.iterdir()) == ["rv"]
+    assert not (out / "sites.csv").exists()
+    # without the site outside: only Columbus is fetched
+    a = sites_args(tmp_path, ["rv,-96.295,43.205", "columbus,-82.88,39.99"],
+                   "--download", "--ari", "25")
+    pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    assert len(calls) == 3 and "lat=39.9900" in calls[2]
+    assert [r["pfds_source"] for r in csv.DictReader((out / "sites.csv").open())] == [
+        "kept", "downloaded"]
+
+
+def test_sites_atlas14_at_a_site_not_of_volume_8(tmp_path):
+    pts = {("46.6000", "-112.0000"): pfds_text(volume=12, lat="46.6000", lon="-112.0000")}
+    a = sites_args(tmp_path, ["helena,-112,46.6"], "--download", "--ari", "25",
+                   "--pattern", "atlas14", "--quartile", "all", "--area", "1")
+    with pytest.raises(PrepError, match=r"line 2, site helena: --download --area 1: the "
+                                        r"temporal files are fetched for Atlas 14 Volume 8 "
+                                        r"only, and --pfds .* is Volume 12"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(pts, []))
+
+
+@pytest.mark.parametrize("head, rows, extra, message", [
+    ("name,lon", ["a,1"], [], r"needs a header with name, lon and lat"),
+    ("name,lon,lat", [], [], r"needs a header with name, lon and lat and one row"),
+    ("name,lon,lat,lat", ["a,1,2,3"], [], r"a column is named twice"),
+    ("name,lon,lat", ["a,1,2,3"], [], r"line 2: more values than columns"),
+    ("name,lon,lat", ["a,-96,43", "_b,-96,43"], [], r"line 3: the name '_b' must be"),
+    ("name,lon,lat", ["a b,-96,43"], [], r"line 2: the name 'a b' must be"),
+    ("name,lon,lat", ["../x,-96,43"], [], r"line 2: the name '\.\./x' must be"),
+    ("name,lon,lat", ["Temporal,-96,43"], [], r"not be 'temporal'"),
+    ("name,lon,lat", ["x" * 65 + ",-96,43"], [], r"must be 1 to 64"),
+    ("name,lon,lat", ["site,-96,43", "Site,-95,43"], [], r"line 3: the name 'Site' is there "
+                                                         r"twice \(names must differ in more"),
+    ("name,lon,lat", ["a,west,43"], [], r"line 2: lon and lat must be numbers"),
+    ("name,lon,lat", ["a,-96,"], [], r"line 2: lon and lat must be numbers"),
+    ("name,lon,lat", ["a,-96,nan"], [], r"line 2: lon -96\.0, lat nan"),
+    ("name,lon,lat", ["a,-181,43"], [], r"line 2: lon -181\.0, lat 43\.0: lon from -180"),
+    ("name,lon,lat", ["a,-96,90.5"], [], r"line 2: lon -96\.0, lat 90\.5"),
+    ("name,lon,lat,area", ["a,-96,43,1"], [], r"line 2: an area only with --pattern atlas14"),
+    ("name,lon,lat,area", ["a,-96,43,5"], ["--pattern", "atlas14", "--quartile", "all"],
+     r"line 2: area '5': 1, 2, 3 or 4"),
+    ("name,lon,lat,area", ["a,-96,43,1.0"], ["--pattern", "atlas14", "--quartile", "all"],
+     r"line 2: area '1\.0': 1, 2, 3 or 4"),
+    ("name,lon,lat,area", ["a,-96,43,1", "b,-96,43,"],
+     ["--pattern", "atlas14", "--quartile", "all"], r"line 3: b has no area; give --area"),
+    ("name,lon,lat", ["a,-96,43"], ["--pfds", "x.csv"], r"^--pfds: not with --sites"),
+    ("name,lon,lat", ["a,-96,43"], ["--lat", "43", "--lon", "-96"],
+     r"^--lat, --lon: not with --sites"),
+    ("name,lon,lat", ["a,-96,43"], ["--pattern", "atlas14", "--quartile", "all", "--area",
+                                    "1", "--temporal", "t.csv"], r"^--temporal: not with"),
+    ("name,lon,lat", ["a,-96,43"], ["--pattern", "atlas14", "--quartile", "all", "--area",
+                                    "6"], r"^--area 6: 1, 2, 3 or 4"),
+    ("name,lon,lat", ["a,-96,43", "b,-96,43"], ["--duration", "5"],
+     r"^--duration 5\.0: with --pattern nrcs"),
+    ("name,lon,lat", ["a,-96,43"], ["--area", "2"], r"^--area: only with --pattern atlas14"),
+    ("name,lon,lat,area", ["a,-96,43,1", "b,-96,43,"], ["--pattern", "atlas14", "--quartile",
+                                                         "all", "--area", "6"],
+     r"^--area 6: 1, 2, 3 or 4"),
+    ("name,lon,lat", ["a,-96,43"], ["--percent", "50"], r"^--percent: only with --pattern"),
+])
+def test_sites_rows_are_checked_before_any_download(tmp_path, head, rows, extra, message):
+    calls = []
+    a = sites_args(tmp_path, rows, "--download", "--ari", "25", *extra, head=head)
+    with pytest.raises(PrepError, match=message):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    assert calls == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_sites_need_download(tmp_path):
+    a = sites_args(tmp_path, ["a,-96,43"], "--ari", "25")
+    with pytest.raises(PrepError, match=r"^--sites needs --download"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+
+
+def test_pfds_or_sites_is_required(tmp_path):
+    with pytest.raises(SystemExit, match=r"--pfds FILE or --sites FILE is required"):
+        pds.main(["--ari", "25", "--out", str(tmp_path / "out")])
+
+
+def test_sites_read_a_bom_and_spaces_in_the_header(tmp_path):
+    f = tmp_path / "sites.csv"
+    f.write_bytes("﻿name, lon , lat\nrv,-96.295,43.205\n".encode("utf-8"))
+    a = pds.parse(["--sites", str(f), "--out", str(tmp_path / "out"), "--download",
+                   "--ari", "25"])
+    table = pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+    assert [r["name"] for r in csv.DictReader(table.open())] == ["rv"]
+
+
+def test_main_prints_the_sites_table(tmp_path, capsys, monkeypatch):
+    from flume_prep import fetch
+    monkeypatch.setattr(fetch, "_open", point_server(TWO, []))
+    f = tmp_path / "sites.csv"
+    f.write_text("name,lon,lat\nrv,-96.295,43.205\n")
+    pds.main(["--sites", str(f), "--out", str(tmp_path / "out"), "--download", "--ari", "25"])
+    got = capsys.readouterr().out
+    assert "\n" + ",".join(pds.SITE_COLUMNS) + "\n" in got
+    assert "\nrv,-96.2950,43.2050,,NOAA Atlas 14 Volume 8 Version 2,25,24,5.02," in got
+
+
+# --- review fixes -----------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["sites.csv", "Sites.CSV", "sites.csv.part", "CON", "nul.txt",
+                                  "com1", "LPT9.x", "site."])
+def test_sites_reserved_names_are_refused(tmp_path, name):
+    calls = []
+    a = sites_args(tmp_path, [f"{name},-96,43"], "--download", "--ari", "25")
+    with pytest.raises(PrepError, match=r"line 2: the name .* must be"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, calls))
+    assert calls == []
+
+
+@pytest.mark.parametrize("name", ["console", "com10", "temporal2", "sites", "a.b", "s_"])
+def test_sites_names_near_the_reserved_ones_are_taken(tmp_path, name):
+    a = sites_args(tmp_path, [f"{name},-96.295,43.205"], "--download", "--ari", "25")
+    table = pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+    assert [r["name"] for r in csv.DictReader(table.open())] == [name]
+
+
+def test_sites_errors_give_the_line_of_the_file(tmp_path):
+    a = sites_args(tmp_path, ["a,-96,43", "", "", '"b\nb",-96,43', "c,west,43"],
+                   "--download", "--ari", "25")
+    with pytest.raises(PrepError, match=r"line 6: the name 'b\\nb' must be"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+    a = sites_args(tmp_path, ["a,-96,43", "", "", "c,west,43"], "--download", "--ari", "25")
+    with pytest.raises(PrepError, match=r"line 5: lon and lat must be numbers"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+
+
+def test_sites_list_is_not_the_table(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    f = out / "sites.csv"
+    f.write_text("name,lon,lat,note\nrv,-96.295,43.205,keep me\n")
+    a = pds.parse(["--sites", str(out / ".." / "out" / "sites.csv"), "--out", str(out),
+                   "--download", "--ari", "25"])
+    with pytest.raises(PrepError, match=r"is DIR/sites\.csv, the table this run writes"):
+        pds.run_sites(a, log=lambda m: None, open_url=point_server(TWO, []))
+    assert f.read_text() == "name,lon,lat,note\nrv,-96.295,43.205,keep me\n"
+
+
+def test_download_of_a_file_with_nan_place_keeps_nothing(tmp_path):
+    a = args(tmp_path, "--ari", "25", "--download", "--lat", "10", "--lon", "10", text=False)
+    with pytest.raises(PrepError, match=r"of latitude nan, longitude nan, not the 10\.0000, "
+                                        r"10\.0000 sent"):
+        pds.run(a, log=lambda m: None,
+                open_url=lambda url, timeout: pfds_text(lat="nan", lon="nan").encode())
+
+
+def test_server_error_keeps_an_apostrophe():
+    msg = b"result = 'none';\nErrorMsg = 'Error 9: the point's not served';\n"
+    assert ds.server_error(msg) == "Error 9: the point's not served"
+
+
+def test_failed_download_removes_every_folder_it_made(tmp_path):
+    (tmp_path / "kept").mkdir()
+    for where in (tmp_path / "a" / "b" / "pfds.csv", tmp_path / "kept" / "c" / "pfds.csv"):
+        a = args(tmp_path, "--ari", "25", "--download", "--lat", "40", "--lon", "-90",
+                 text=False)
+        a.pfds = where
+        with pytest.raises(PrepError, match="nothing kept"):
+            pds.run(a, log=lambda m: None, open_url=lambda url, timeout: OUTSIDE)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["kept"]
+    assert list((tmp_path / "kept").iterdir()) == []

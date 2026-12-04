@@ -336,6 +336,18 @@ def check_record(path, what, request):
                         f"({rec.get('request')}, not {request}); remove the file")
 
 
+def server_error(data):
+    """The message of a PFDS error answer, or None.
+
+    For a point outside every Atlas 14 project area the PFDS answers with
+    HTTP 200 and two lines, result = 'none'; and ErrorMsg = '...'; (checked
+    on 4 December 2026: 'Error 3.0: Selected location is not within a
+    project area').
+    """
+    m = re.search(rb"ErrorMsg\s*=\s*'([^\r\n]{1,200}?)'\s*;", data[:4096])
+    return None if m is None else m.group(1).decode("ascii", "replace").strip()
+
+
 def download(path, what, url, request, open_url, log, check):
     """Write `url` to `path` once, with a record of the request beside it.
 
@@ -348,6 +360,11 @@ def download(path, what, url, request, open_url, log, check):
     log(f"download {url}")
     data = open_url(url, timeout=120)
     part = path.with_name(path.name + ".part")
+    made = []                          # the folders this call makes, deepest first
+    d = path.parent
+    while not d.exists():
+        made.append(d)
+        d = d.parent
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         part.write_bytes(data)
@@ -357,6 +374,14 @@ def download(path, what, url, request, open_url, log, check):
         check(part)
     except PrepError as e:
         part.unlink()
+        for d in made:                 # folders made for this file only (one per site)
+            try:
+                d.rmdir()
+            except OSError:
+                break
+        said = server_error(data)
+        if said is not None:
+            raise PrepError(f"{what}: the server answered '{said}' to {url}, nothing kept")
         raise PrepError(f"{what}: the download from {url} is not the file, nothing kept: "
                         f"{str(e).replace(str(part), 'it')}")
     part.replace(path)

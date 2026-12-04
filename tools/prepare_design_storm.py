@@ -6,6 +6,10 @@ usage: prepare_design_storm.py --pfds FILE --ari YEARS --out DIR
                                [--temporal FILE --quartile Q [--percent P]]
                                [--step S] [--start S]
                                [--download --lat LAT --lon LON [--area N]]
+       prepare_design_storm.py --sites FILE --download --ari YEARS --out DIR
+                               [--duration HOURS] [--pattern nrcs|atlas14]
+                               [--quartile Q [--percent P] [--area N]]
+                               [--step S] [--start S]
 
 --pfds is the point precipitation-frequency CSV of the NOAA Atlas 14
 Precipitation Frequency Data Server (PFDS): depths, partial-duration
@@ -26,7 +30,26 @@ and --percent (decile, 10 to 90, default 50). Durations 6, 12, 24 or 96 h;
 --download fetches --pfds for --lat --lon and, with --area N (1 to 4, the
 temporal areas of Atlas 14 Volume 8, Midwestern States), --temporal, from
 the PFDS, keeping a file already there if a record beside it shows the same
-request.
+request. A downloaded file must be of the point asked for. For a point
+outside every Atlas 14 project area the PFDS answers with an error message,
+which the script prints, and nothing is kept.
+
+--sites FILE, with --download, makes the storm of every site of FILE, a CSV
+file with a header holding name, lon and lat (degrees, WGS 84; the header
+of tools/export_erad.py --assets) and, with --pattern atlas14, an optional
+column area (1 to 4) that takes the place of --area for that site. Names
+are folder names: letters, digits, '_', '-' and '.', beginning with a
+letter or a digit, not ending with '.', not 'temporal', 'sites.csv' or a
+device name of Windows, and differing in more than case (tools/README.md).
+Every row, and every option shared by the sites but --ari and --step, is
+checked before the first download.
+DIR/<name>/ gets pfds.csv, its record and the three files below; the
+temporal files go in DIR/temporal/, one per area and duration (Volume 8
+only, so --pattern atlas14 needs every site in Volume 8). The list of sites
+cannot be DIR/sites.csv itself. DIR/sites.csv holds one
+row per site: the volume of Atlas 14, the depth, the largest rate and
+whether pfds.csv was downloaded or kept. A run stopped part way keeps what
+it downloaded, so running it again fetches only the rest.
 
 The storm begins at --start s (default 0) of the run. DIR receives
 hyetograph.txt (time s, rate mm/h, held to the next time; FLUME's
@@ -34,8 +57,10 @@ flume.rain.file), rain.inputs (the FLUME keys) and design_storm.txt (the
 sources and the numbers). See tools/README.md.
 """
 import argparse
+import csv
 import datetime as dt
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -49,7 +74,8 @@ from flume_prep.grid import PrepError  # noqa: E402
 def parse(argv):
     p = argparse.ArgumentParser(prog="prepare_design_storm.py",
                                 description=__doc__.split("\n")[0])
-    p.add_argument("--pfds", type=Path, required=True)
+    p.add_argument("--pfds", type=Path)
+    p.add_argument("--sites", type=Path)
     p.add_argument("--ari", type=float, required=True)
     p.add_argument("--duration", type=float, default=24.0)
     p.add_argument("--pattern", choices=("nrcs", "atlas14"), default="nrcs")
@@ -68,6 +94,8 @@ def parse(argv):
 
 def _check(a):
     """The options that go together, and their ranges."""
+    if a.pfds is None:
+        raise PrepError("--pfds FILE or --sites FILE is required")
     if not (math.isfinite(a.start) and 0.0 <= a.start <= MAX_START):
         raise PrepError(f"--start {a.start!r}: from 0 to {MAX_START:g} s")
     if '"' in str(a.out.resolve()):
@@ -126,7 +154,7 @@ def _fetch(a, log, open_url):
     url = (f"{ds.PFDS_URL}?lat={lat}&lon={lon}&data=depth&units=english&series=pds")
     got = ds.download(a.pfds, "--pfds", url, {"lat": lat, "lon": lon, "data": "depth",
                                                "units": "english", "series": "pds"},
-                      open_url, log, check=ds.Pfds)
+                      open_url, log, check=lambda p: _of_point(ds.Pfds(p), lat, lon))
     facts.append(("pfds_source", f"{'downloaded' if got else 'kept'} {url}"))
     if a.pattern == "atlas14":
         volume = ds.Pfds(a.pfds).volume
@@ -140,6 +168,20 @@ def _fetch(a, log, open_url):
                           check=lambda p: ds.Temporal(p, int(a.duration)))
         facts.append(("temporal_source", f"{'downloaded' if got else 'kept'} {url}"))
     return facts
+
+
+def _of_point(pfds, lat, lon):
+    """Stop unless the PFDS file `pfds` is of the point sent, lat and lon as the
+    strings of the request (4 decimals); the header may write them otherwise."""
+    try:
+        flat, flon = float(pfds.lat), float(pfds.lon)
+    except ValueError:
+        raise PrepError(f"--pfds {pfds.path}: no latitude and longitude in its header "
+                        f"({pfds.lat!r}, {pfds.lon!r})")
+    # 1e-9 degree: the same 4-decimal value, whatever its spelling; NaN fails too
+    if not (abs(flat - float(lat)) <= 1e-9 and abs(flon - float(lon)) <= 1e-9):
+        raise PrepError(f"--pfds {pfds.path}: of latitude {pfds.lat}, longitude {pfds.lon}, "
+                        f"not the {lat}, {lon} sent")
 
 
 def _write(path, text):
@@ -244,9 +286,141 @@ def run(a, log=print, open_url=None):
     return out
 
 
+SITE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?")
+# the folder and files of DIR beside the site folders, and the device names
+# of Windows (with or without an extension)
+RESERVED = re.compile(r"(?i)(temporal|sites\.csv(\.part)?|(con|prn|aux|nul|com[1-9]|lpt[1-9])"
+                      r"(\..*)?)")
+SITE_COLUMNS = ("name", "lon", "lat", "area", "atlas", "ari_years", "duration_h", "depth_in",
+                "depth_mm", "rate_max_mm_h", "pfds_source", "folder")
+
+
+def read_sites(path, pattern, area):
+    """(line, name, lon, lat, area) of each row of the --sites CSV, all checked."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:   # a BOM from Excel
+            reader = csv.DictReader(f)
+            rows = [(reader.line_num, r) for r in reader]     # the line a row ends on
+            head = [h.strip() for h in reader.fieldnames or []]
+    except (OSError, csv.Error, UnicodeDecodeError) as e:
+        raise PrepError(f"--sites {path}: {e}")
+    if not rows or not {"name", "lon", "lat"} <= set(head):
+        raise PrepError(f"--sites {path}: needs a header with name, lon and lat and one row "
+                        f"per site")
+    if len(set(head)) != len(head):
+        raise PrepError(f"--sites {path}: a column is named twice in the header")
+    out, seen = [], set()
+    for n, r in rows:
+        if None in r:                                # DictReader's key for extra values
+            raise PrepError(f"--sites {path} line {n}: more values than columns")
+        r = {k.strip(): v for k, v in r.items()}
+        name = (r["name"] or "").strip()
+        if not SITE_NAME.fullmatch(name) or RESERVED.fullmatch(name):
+            raise PrepError(f"--sites {path} line {n}: the name {name!r} must be 1 to 64 "
+                            f"letters, digits, '_', '-' or '.', begin with a letter or a "
+                            f"digit, not end with '.', and not be 'temporal' or 'sites.csv' "
+                            f"(in DIR beside the site folders) or a device name of Windows "
+                            f"(CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9)")
+        if name.lower() in seen:
+            raise PrepError(f"--sites {path} line {n}: the name {name!r} is there twice "
+                            f"(names must differ in more than case)")
+        seen.add(name.lower())
+        try:
+            lon, lat = float(r["lon"]), float(r["lat"])
+        except (TypeError, ValueError):
+            raise PrepError(f"--sites {path} line {n}: lon and lat must be numbers")
+        if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
+            raise PrepError(f"--sites {path} line {n}: lon {lon!r}, lat {lat!r}: lon from "
+                            f"-180 to 180, lat from -90 to 90")
+        site_area = area
+        given = (r.get("area") or "").strip()
+        if given:
+            if pattern != "atlas14":
+                raise PrepError(f"--sites {path} line {n}: an area only with --pattern atlas14")
+            if given not in ("1", "2", "3", "4"):
+                raise PrepError(f"--sites {path} line {n}: area {given!r}: 1, 2, 3 or 4 "
+                                f"(Atlas 14 Volume 8)")
+            site_area = int(given)
+        if pattern == "atlas14" and site_area is None:
+            raise PrepError(f"--sites {path} line {n}: {name} has no area; give --area or the "
+                            f"column area (1 to 4, the temporal areas of Atlas 14 Volume 8)")
+        out.append((n, name, lon, lat, site_area))
+    return out
+
+
+def _facts(path):
+    facts = {}
+    for ln in path.read_text().splitlines():
+        key, _, val = ln.partition(" ")
+        facts.setdefault(key, val)
+    return facts
+
+
+def run_sites(a, log=print, open_url=None):
+    """--sites: the storm of every site, each in its own folder, and DIR/sites.csv."""
+    given = [o for o, v in (("--pfds", a.pfds), ("--lat", a.lat), ("--lon", a.lon),
+                            ("--temporal", a.temporal)) if v is not None]
+    if given:
+        raise PrepError(f"{', '.join(given)}: not with --sites (each site's files go in its "
+                        f"folder under --out)")
+    if not a.download:
+        raise PrepError("--sites needs --download (the PFDS file of each site is fetched, or "
+                        "kept from an earlier run)")
+    if a.area is not None and a.area not in (1, 2, 3, 4):
+        raise PrepError(f"--area {a.area}: 1, 2, 3 or 4 (Atlas 14 Volume 8)")
+    out = a.out.resolve()
+    if a.sites.resolve() == out / "sites.csv":
+        raise PrepError(f"--sites {a.sites}: is DIR/sites.csv, the table this run writes; "
+                        f"keep the list of sites elsewhere")
+    sites = read_sites(a.sites, a.pattern, a.area)
+    runs = []
+    for n, name, lon, lat, area in sites:
+        s = argparse.Namespace(**vars(a))
+        s.sites, s.lat, s.lon, s.area = None, lat, lon, area
+        s.out = out / name
+        s.pfds = s.out / "pfds.csv"
+        if a.pattern == "atlas14":
+            s.temporal = out / "temporal" / f"mw_{area}_{int(a.duration)}h_temporal.csv"
+        runs.append((n, name, s))
+    # the options shared by every site, once and before any download (those of a
+    # row, name, lon, lat and area, were checked by read_sites); --ari and --step
+    # need the PFDS file and are checked by run() once the first site's is read
+    _check(runs[0][2])
+    rows = []
+    for n, name, s in runs:
+        log(f"site {name} ({s.lat:.4f}, {s.lon:.4f})")
+        try:
+            run(s, log=log, open_url=open_url)
+        except PrepError as e:
+            raise PrepError(f"--sites {a.sites} line {n}, site {name}: {e}")
+        f = _facts(s.out / "design_storm.txt")
+        rows.append({"name": name, "lon": f"{s.lon:.4f}", "lat": f"{s.lat:.4f}",
+                     "area": "" if s.area is None else str(s.area),
+                     "atlas": f["atlas"], "ari_years": f["ari_years"],
+                     "duration_h": f["duration_h"], "depth_in": f["depth_in"],
+                     "depth_mm": f["depth_mm"], "rate_max_mm_h": f["rate_max_mm_h"],
+                     "pfds_source": f["pfds_source"].split(" ")[0], "folder": str(s.out)})
+    table = out / "sites.csv"
+    part = table.with_name(table.name + ".part")
+    try:
+        with open(part, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=SITE_COLUMNS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        part.replace(table)
+    except OSError as e:
+        part.unlink(missing_ok=True)
+        raise PrepError(f"--out {a.out}: cannot write {table} ({e})")
+    return table
+
+
 def main(argv=None):
     a = parse(sys.argv[1:] if argv is None else argv)
     try:
+        if a.sites is not None:
+            table = run_sites(a)
+            print(table.read_text(), end="")
+            return
         out = run(a)
     except PrepError as e:
         sys.exit(f"prepare_design_storm.py: {e}")

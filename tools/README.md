@@ -52,7 +52,8 @@ them by the rational method and Manning's formula, and writes the EPA SWMM
 precipitation-frequency depths of a place: one return period and one
 duration, in the NRCS nested distribution of the National Engineering
 Handbook or an Atlas 14 temporal distribution. The storm holds the Atlas 14
-depth of its duration exactly.
+depth of its duration exactly. With `--sites` it fetches the depths and
+writes the storm of every site of a CSV file, with one table of all sites.
 
 `run_scenarios.py` runs FLUME over a table of scenarios, one row per run
 (for example return periods and samples, or a pump out of service), and
@@ -114,7 +115,7 @@ gauges command.
 | `tests/test_prepare_sewer.py` | 81 tests of the network on synthetic streets and grids. No network. |
 | `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
 | `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
-| `tests/test_prepare_design_storm.py` | 80 tests of the design storms against the NEH worked examples and synthetic files. No network. |
+| `tests/test_prepare_design_storm.py` | 138 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
 | `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
 | `tests/test_run_scenarios.py` | 40 tests of the decks, the runs (with a stand-in for FLUME) and the tables, on hand-made output files. No network. |
@@ -851,10 +852,64 @@ the maps of the volume and in the PFDS shapefiles). A file already there is
 kept if the record beside it (`<file>.request.json`) shows the same
 request, and the run stops if it shows another one or none. A download is
 read before it is kept: an answer that is not the file (an error page) is
-removed, so the next run downloads again. The temporal file is fetched only
-when the PFDS file is of Volume 8. Without `--download` the files are read
-as given, from any volume in the same layout, and the two must be of the
-same volume.
+removed, so the next run downloads again. A PFDS file must also be of the
+point sent: the latitude and longitude of its header must be the values of
+the request (`--lat` and `--lon` to 4 decimals), however the header writes
+them. For a point outside every Atlas 14 project
+area the PFDS answers (with HTTP 200) `Error 3.0: Selected location is not
+within a project area`; the tool stops with that message and keeps nothing
+(checked on 4 December 2026 at 47.6 N, 122.3 W and at 30 N, 60 W). The
+temporal file is fetched only when the PFDS file is of Volume 8. Without
+`--download` the files are read as given, from any volume in the same
+layout, and the two must be of the same volume.
+
+A fresh download of the same point is not byte for byte the file of an
+earlier one: the PFDS writes the time of the answer and its run time
+(`Date/time (GMT)` and `pyRunTime`) at the end. The depths are the same;
+the file of `Tests/DesignStorm` and a download of 4 December 2026 differ
+in those two lines and in the blank lines removed from the committed file.
+
+`--sites FILE` (with `--download`) makes the storm of every site of a CSV
+file. Its header holds `name`, `lon` and `lat` (degrees, WGS 84), as
+`export_erad.py --assets` does, and with `--pattern atlas14` an optional
+column `area` (1 to 4) that takes the place of `--area` for that site; an
+area on a row with `--pattern nrcs` stops the script, and so does an `area`
+column that means something else (a footprint area, say). With
+`--pattern atlas14` every site must be in Volume 8, since the temporal
+files are fetched for Volume 8 only. A name is 1 to 64 letters, digits,
+`_`, `-` and `.`, begins with a letter or a digit, does not end with `.`,
+is not `temporal`, `sites.csv` or a device name of Windows (`CON`, `PRN`,
+`AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an
+extension), and differs from every other name in more than case. These
+rules are stricter than those of `export_erad.py --assets` (which takes any
+name that is not empty) because the name is a folder name: an assets file
+with spaces in its names, or names that differ only in case, is refused
+here. The list of sites cannot be `DIR/sites.csv`, the table the run
+writes. Error messages give the line of the file (for a row that runs over
+several lines, its last). A UTF-8 byte-order mark and
+spaces around the column names are taken. Every row is checked before the
+first download, and so are the options shared by all sites, except `--ari`
+and `--step`, which need the PFDS file and are checked once the first site's
+is read (that file is kept). Each site gets the folder `DIR/<name>/` with `pfds.csv`,
+its record and the three files below; the temporal files go in
+`DIR/temporal/`, one per area and duration, shared by the sites of that
+area. The storm of a site is the storm of a run with `--pfds` on the same
+file. The run stops at the first site that fails, naming the line and the
+site; what it downloaded before is kept with its records, so running it
+again fetches only the sites still missing. A failed download leaves no
+folder for its site. `DIR/sites.csv` is written at the end, one row per
+site in the order of the file:
+
+| Column | What it holds |
+| --- | --- |
+| `name`, `lon`, `lat` | The site; lon and lat as sent to the PFDS, to 4 decimals. |
+| `area` | The temporal area with `atlas14`, empty with `nrcs`. |
+| `atlas` | The title of the PFDS file, such as `NOAA Atlas 14 Volume 8 Version 2`. Sites may be of different volumes. |
+| `ari_years`, `duration_h` | The return period and duration. |
+| `depth_in`, `depth_mm` | The Atlas 14 depth of the storm. |
+| `rate_max_mm_h` | The largest rate of the hyetograph, to 6 significant digits (as in `design_storm.txt`). |
+| `pfds_source` | `downloaded` or `kept` (a file of an earlier run with the same request). |
+| `folder` | The absolute path of the site's folder. |
 
 The out directory receives:
 
@@ -871,19 +926,20 @@ The out directory receives:
 
 | Option | Default | Allowed values and effect |
 | --- | --- | --- |
-| `--pfds FILE` | required | The PFDS depths, partial duration, inches. With `--download`, where the file is written. |
+| `--pfds FILE` | required without `--sites` | The PFDS depths, partial duration, inches. With `--download`, where the file is written. Not with `--sites`. |
+| `--sites FILE` | none | A CSV file of sites (`name`, `lon`, `lat`, optional `area`): the storm of each. Needs `--download`; not with `--pfds`, `--lat`, `--lon` or `--temporal`. |
 | `--ari` | required | The return period (years), one of the file's columns. |
 | `--duration` | `24` | Hours: 1, 2, 3, 6, 12 or 24 with `nrcs`; 6, 12, 24 or 96 with `atlas14`. |
 | `--pattern` | `nrcs` | `nrcs` or `atlas14`. |
-| `--temporal FILE` | none | With `atlas14` only, and required there: the temporal file of the duration. With `--download`, where the file is written. |
+| `--temporal FILE` | none | With `atlas14` only, and required there without `--sites`: the temporal file of the duration. With `--download`, where the file is written. |
 | `--quartile` | none | With `atlas14` only, and required there: `first`, `second`, `third`, `fourth` or `all`. |
 | `--percent` | `50` | With `atlas14` only: 10, 20, ..., 90. |
 | `--step` | `360` (`nrcs`), the file's step (`atlas14`) | Seconds: a multiple of that step that divides the duration. |
 | `--start` | `0` | The time of the run at which the storm begins (s). From 0 to 1e9. |
 | `--download` | off | Fetch the missing files from the PFDS. |
-| `--lat`, `--lon` | none | With `--download` only, and required there: degrees, -90 to 90 and -180 to 180, sent to 4 decimals. |
-| `--area` | none | With `--download` only; required with `atlas14`: 1, 2, 3 or 4. |
-| `--out DIR` | required | Where the three files go. A path with a double quote stops the script. The deck holds an absolute path. |
+| `--lat`, `--lon` | none | With `--download` only, and required there without `--sites`: degrees, -90 to 90 and -180 to 180, sent to 4 decimals. |
+| `--area` | none | With `--download` only; required with `atlas14` (with `--sites`, for every row without an `area`): 1, 2, 3 or 4. |
+| `--out DIR` | required | Where the three files go; with `--sites`, the folder of the site folders, `temporal/` and `sites.csv`. A path with a double quote stops the script. The deck holds an absolute path. |
 
 ### Scenario runs
 

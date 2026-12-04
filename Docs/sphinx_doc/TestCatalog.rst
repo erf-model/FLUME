@@ -641,6 +641,13 @@ Rain
        Atlas 14 depth after the storm (1e-6 in double precision, 1e-3 in
        single). Labels ``tools`` (``design_storm_prep``), ``tools`` and
        ``regression`` (the two runs); registered when numpy imports.
+   * - ``design_storm_sites``
+     - ``tools/prepare_design_storm.py --sites`` on two sites at the Rock
+       Valley point, their PFDS files in place with the records a download
+       leaves (no network): each 25-year 1-hour storm byte for byte the one
+       of ``design_storm_prep``, each ``pfds.csv`` unchanged, and
+       ``sites.csv`` with both sites, the depth read from the CSV file by
+       the case script (2.53 in) and ``kept``. Label ``tools``.
    * - ``scenario_runs_setup``, ``_write``, ``_run``, ``_gather``,
        ``_check``
      - ``tools/run_scenarios.py`` on four scenarios of the substation
