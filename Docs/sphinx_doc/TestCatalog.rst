@@ -1665,6 +1665,21 @@ Water balance, flood maps and gauges
        its cell; without a coordinate system the tool stops. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
+   * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``
+     - ``tools/prepare_site.py`` on a synthetic river network (four
+       reaches, two stored with their vertices running upstream), then
+       ``tools/prepare_gauges.py`` on the sites file it writes and
+       synthetic GEOGLOWS records, then FLUME on 3 ranks with the keys of
+       both (``Tests/SiteBuilder``, :ref:`sec:SiteBuilder`): the two inflow
+       crossings and the outflow crossing within 1 mm of their known
+       places, 7200 and 3600 m\ :sup:`3` taken in, and 3 m\ :sup:`3`/s
+       leaving through the east side once steady, within 0.5 %, with
+       the volume stored then within 1 % of its regression value (the
+       outflow slope sets it). The ``_width`` pair gives
+       ``--outflow-width 60``, so FLUME reads the range the tool writes
+       for the segment. Labels
+       ``regression`` and ``tools``; registered when the packages of
+       ``tools/`` import.
    * - ``asset_levels_basin``, ``_np1_one_box``
      - A still basin raised by two bursts of rain and lowered by constant
        evaporation, so its surface is piecewise linear in time: the times

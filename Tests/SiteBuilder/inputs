@@ -1,0 +1,16 @@
+# A FLUME run laid out by tools/prepare_site.py (Tests/SiteBuilder/README.md).
+#
+# The domain, the normal_depth segment and the two inflows come from the
+# files the tools write (FILE=<prep>/run.inputs): 40 x 40 cells of 5 m in
+# EPSG:26914 from (719900, 4786900), inflows of 2 and 1 m3/s on the west
+# and north sides, the east side open. This deck holds the rest: a dry
+# plane that falls 0.005 towards the east, with Manning 0.03.
+flume.max_grid_size = 16
+flume.plot_file     = plt
+flume.plot_int      = 1000000
+flume.stop_time     = 3600.0
+flume.cfl           = 0.5
+flume.log_int       = 20
+flume.bed.elevation    = 10.0
+flume.bed.slope        = -0.005 0.0
+flume.friction.manning = 0.03

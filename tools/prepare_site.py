@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Lay out a FLUME run around a site: the domain, where rivers enter and leave.
+
+usage: prepare_site.py --crs EPSG:26914 --cell DX --margin M --out DIR
+                       (--site X Y | --site-lonlat LON LAT | --footprint FILE)
+                       [--rivers FILE [--id-field LINKNO] [--down-field DSLINKNO]
+                        [--order-field strmOrder] [--min-order N] [--snap M]
+                        [--inflow-width W] [--outflow-slope S] [--outflow-width W]]
+                       [--screen-depth FILE [--screen-depth-scale F]
+                        [--screen-min-depth H] [--screen-buffer B]]
+
+The site is a point on --crs (--site), a point in degrees on WGS 84
+(--site-lonlat) or the features of a vector file (--footprint). The domain
+is the site's bounding box with --margin (m) on every side, its corners
+moved outward to whole multiples of --cell (m).
+
+--rivers is a vector file of river reaches as lines, each with the id of
+the reach and of the reach downstream of it, as the streams files of the
+GEOGLOWS Hydrological Model Version 2 hold them (LINKNO, DSLINKNO). Where
+a reach enters the domain the script writes an inflow of that reach's own
+GEOGLOWS river id for tools/prepare_gauges.py; where one leaves, a
+normal_depth boundary of slope --outflow-slope.
+
+--screen-depth is a raster of flood depths in one band (a published flood
+map). If it shows no depth above --screen-min-depth at the site, the site
+is recorded as dry (the line "screen dry" in site.txt), nothing but
+site.txt is written and the exit status is 0; the river options are not
+read then.
+
+A run that stops with an error removes the files below that an earlier run
+left in --out, so --out never holds a layout that is not of the last run.
+
+--out gets
+  site.txt       the record: the grid, the site, every crossing, the screen
+  site.inputs    the FLUME keys of the domain and of the outflow segments
+  sites.txt      the sites file of prepare_gauges.py (when a river enters)
+  site.geojson   the domain, the site, the crossings and the inflow lines,
+                 in longitude and latitude, to look at in GIS
+  commands.txt   the grid options to give prepare_rasters.py and the others
+"""
+import argparse
+import datetime as dt
+import json
+import math
+import shlex
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from flume_prep import site as st  # noqa: E402
+from flume_prep.geoglows import river_id  # noqa: E402
+from flume_prep.grid import PrepError, check_metric_crs  # noqa: E402
+
+FILES = ("site.inputs", "sites.txt", "site.geojson", "commands.txt", "site.txt")
+
+
+def parse(argv):
+    p = argparse.ArgumentParser(prog="prepare_site.py", description=__doc__.split("\n")[0])
+    p.add_argument("--crs", required=True)
+    p.add_argument("--cell", type=float, required=True, metavar="DX")
+    p.add_argument("--margin", type=float, required=True, metavar="M")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--site", nargs=2, type=float, metavar=("X", "Y"))
+    p.add_argument("--site-lonlat", nargs=2, type=float, metavar=("LON", "LAT"))
+    p.add_argument("--footprint", type=Path)
+    p.add_argument("--rivers", type=Path)
+    p.add_argument("--id-field")
+    p.add_argument("--down-field")
+    p.add_argument("--order-field")
+    p.add_argument("--min-order", type=int)
+    p.add_argument("--snap", type=float)
+    p.add_argument("--inflow-width", type=float)
+    p.add_argument("--outflow-slope", type=float)
+    p.add_argument("--outflow-width", type=float)
+    p.add_argument("--screen-depth", type=Path)
+    p.add_argument("--screen-depth-scale", type=float)
+    p.add_argument("--screen-min-depth", type=float)
+    p.add_argument("--screen-buffer", type=float)
+    return p.parse_args(argv)
+
+
+def _positive(a, name, value, zero=False):
+    ok = math.isfinite(value) and (value >= 0.0 if zero else value > 0.0)
+    if not ok:
+        raise PrepError(f"{name} must be finite and {'at least' if zero else 'greater than'} 0 "
+                        f"(got {value!r})")
+
+
+def checks(a):
+    """The option checks; fills the defaults. Returns nothing."""
+    check_metric_crs(a.crs, "--crs")
+    _positive(a, "--cell", a.cell)
+    _positive(a, "--margin", a.margin)
+    if a.margin < 2.0 * a.cell:
+        raise PrepError(f"--margin must be at least two cells ({2.0 * a.cell:g} m; got "
+                        f"{a.margin!r})")
+    given = [n for n, v in (("--site", a.site), ("--site-lonlat", a.site_lonlat),
+                            ("--footprint", a.footprint)) if v is not None]
+    if len(given) != 1:
+        raise PrepError("give exactly one of --site, --site-lonlat and --footprint")
+    for name, v in (("--site", a.site), ("--site-lonlat", a.site_lonlat)):
+        if v is not None and not all(math.isfinite(c) for c in v):
+            raise PrepError(f"{name} must be two finite numbers (got {v[0]!r} {v[1]!r})")
+    if a.site_lonlat is not None and not (-180.0 <= a.site_lonlat[0] <= 180.0
+                                          and -90.0 <= a.site_lonlat[1] <= 90.0):
+        raise PrepError(f"--site-lonlat must be a longitude from -180 to 180 and a latitude "
+                        f"from -90 to 90 (got {a.site_lonlat[0]!r} {a.site_lonlat[1]!r})")
+    river_only = (("--id-field", a.id_field), ("--down-field", a.down_field),
+                  ("--order-field", a.order_field), ("--min-order", a.min_order),
+                  ("--snap", a.snap), ("--inflow-width", a.inflow_width),
+                  ("--outflow-slope", a.outflow_slope), ("--outflow-width", a.outflow_width))
+    if a.rivers is None:
+        for name, v in river_only:
+            if v is not None:
+                raise PrepError(f"{name} is only for --rivers")
+    else:
+        a.id_field = a.id_field or "LINKNO"
+        a.down_field = a.down_field or "DSLINKNO"
+        if a.min_order is None:
+            if a.order_field is not None:
+                raise PrepError("--order-field is only for --min-order")
+        else:
+            a.order_field = a.order_field or "strmOrder"
+            if a.min_order < 1:
+                raise PrepError(f"--min-order must be at least 1 (got {a.min_order})")
+        a.snap = 1.0 if a.snap is None else a.snap
+        _positive(a, "--snap", a.snap, zero=True)
+        a.inflow_width = 5.0 * a.cell if a.inflow_width is None else a.inflow_width
+        _positive(a, "--inflow-width", a.inflow_width)
+        if a.inflow_width < a.cell:
+            raise PrepError(f"--inflow-width must be at least one cell ({a.cell:g} m; got "
+                            f"{a.inflow_width!r})")
+        if a.outflow_slope is not None and not (math.isfinite(a.outflow_slope)
+                                                and 0.0 < a.outflow_slope <= 1.0):
+            raise PrepError(f"--outflow-slope must be above 0 and at most 1 (got "
+                            f"{a.outflow_slope!r})")
+        if a.outflow_width is not None:
+            _positive(a, "--outflow-width", a.outflow_width)
+            if a.outflow_width < 2.0 * a.cell:
+                raise PrepError(f"--outflow-width must be at least two cells "
+                                f"({2.0 * a.cell:g} m; got {a.outflow_width!r})")
+    screen_only = (("--screen-depth-scale", a.screen_depth_scale),
+                   ("--screen-min-depth", a.screen_min_depth),
+                   ("--screen-buffer", a.screen_buffer))
+    if a.screen_depth is None:
+        for name, v in screen_only:
+            if v is not None:
+                raise PrepError(f"{name} is only for --screen-depth")
+    else:
+        a.screen_depth_scale = 1.0 if a.screen_depth_scale is None else a.screen_depth_scale
+        a.screen_min_depth = 0.0 if a.screen_min_depth is None else a.screen_min_depth
+        a.screen_buffer = 0.0 if a.screen_buffer is None else a.screen_buffer
+        _positive(a, "--screen-depth-scale", a.screen_depth_scale)
+        _positive(a, "--screen-min-depth", a.screen_min_depth, zero=True)
+        _positive(a, "--screen-buffer", a.screen_buffer, zero=True)
+    if a.out.exists() and not a.out.is_dir():
+        raise PrepError(f"--out {a.out}: not a directory")
+
+
+def site_geometry(a):
+    """The site as a shapely geometry on --crs, and a line for the record."""
+    from pyproj import Transformer
+    from shapely.geometry import Point
+    if a.site is not None:
+        return Point(a.site), f"point {a.site[0]!r} {a.site[1]!r}"
+    if a.site_lonlat is not None:
+        x, y = Transformer.from_crs("EPSG:4326", a.crs, always_xy=True).transform(*a.site_lonlat)
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise PrepError(f"--site-lonlat {a.site_lonlat[0]!r} {a.site_lonlat[1]!r} has no "
+                            f"place on --crs {a.crs}")
+        return Point(x, y), (f"lonlat {a.site_lonlat[0]!r} {a.site_lonlat[1]!r} "
+                             f"({x!r} {y!r} on --crs)")
+    g = _read_vector(a.footprint, "--footprint", a.crs)
+    geoms = [s for s in g.geometry if s is not None and not s.is_empty]
+    if not geoms:
+        raise PrepError(f"--footprint {a.footprint}: no feature with a geometry")
+    import shapely
+    union = shapely.unary_union(geoms)
+    if not all(math.isfinite(v) for v in union.bounds):
+        raise PrepError(f"--footprint {a.footprint}: a coordinate has no place on --crs {a.crs}")
+    return union, f"footprint {a.footprint.resolve()} ({len(geoms)} features)"
+
+
+def _read_vector(path, what, crs):
+    import geopandas as gpd
+    try:
+        g = gpd.read_file(path)
+    except Exception as e:
+        raise PrepError(f"{what} {path}: {e}")
+    if g.crs is None:
+        raise PrepError(f"{what} {path}: the file has no coordinate system")
+    return g.to_crs(crs)
+
+
+def _int(v):
+    """v as a whole number, or ValueError."""
+    k = int(v)                                   # nan and text: ValueError; inf: OverflowError
+    if k != float(v):
+        raise ValueError
+    return k
+
+
+def read_reaches(a):
+    """Every reach of --rivers on --crs, with its order when --min-order is
+    given."""
+    import shapely
+    from shapely.geometry import LineString
+    g = _read_vector(a.rivers, "--rivers", a.crs)
+    for name, f in (("--id-field", a.id_field), ("--down-field", a.down_field),
+                    ("--order-field", a.order_field)):
+        if f is not None and f not in g.columns:
+            raise PrepError(f"--rivers {a.rivers}: no column '{f}' ({name}); it has "
+                            f"{', '.join(c for c in g.columns if c != 'geometry')}")
+    orders = g[a.order_field] if a.order_field is not None else [None] * len(g)
+    reaches, seen = [], set()
+    for n, (i, d, o, line) in enumerate(zip(g[a.id_field], g[a.down_field], orders,
+                                            g.geometry), 1):
+        what = f"--rivers {a.rivers} feature {n}"
+        try:
+            rid, down = _int(i), _int(d)
+        except (TypeError, ValueError, OverflowError):
+            raise PrepError(f"{what}: {a.id_field} '{i}' and {a.down_field} '{d}' must be "
+                            f"whole numbers")
+        river_id(f"GEOGLOWS-{rid}", what)
+        if rid in seen:
+            raise PrepError(f"{what}: reach {rid} is in the file twice")
+        seen.add(rid)
+        order = None
+        if a.order_field is not None:
+            try:
+                order = _int(o)
+            except (TypeError, ValueError, OverflowError):
+                raise PrepError(f"{what}: {a.order_field} '{o}' is not a whole number")
+        if line is not None and line.geom_type == "MultiLineString":
+            line = shapely.line_merge(line)
+        if (line is None or line.is_empty or not isinstance(line, LineString)
+                or not all(math.isfinite(v) for v in line.bounds) or line.length <= 0.0):
+            raise PrepError(f"{what}: reach {rid} is not one line with a place on --crs")
+        if line.has_z:
+            line = shapely.force_2d(line)
+        reaches.append(st.Reach(rid, down, line, order))
+    if not reaches:
+        raise PrepError(f"--rivers {a.rivers}: no reach in the file")
+    if a.min_order is not None and not any(r.order >= a.min_order for r in reaches):
+        raise PrepError(f"--rivers {a.rivers}: no reach of order {a.min_order} or above")
+    return reaches
+
+
+def _fmt(v):
+    return repr(float(v))
+
+
+def run(a, log=print):
+    checks(a)
+    try:
+        a.out.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise PrepError(f"--out {a.out}: {e}")
+    try:
+        return _run(a, log)
+    except PrepError:
+        for name in FILES:                       # no layout of an earlier run stays behind
+            try:
+                (a.out / name).unlink()
+            except OSError:
+                pass
+        raise
+
+
+def _run(a, log):
+    geom, site_line = site_geometry(a)
+    grid = st.domain(a.crs, geom.bounds, a.margin, a.cell)
+    rec = [f"date {dt.date.today().isoformat()}", f"crs {grid.crs}", f"x0 {grid.x0!r}",
+           f"y0 {grid.y0!r}", f"nx {grid.nx}", f"ny {grid.ny}", f"cell {grid.cell!r}",
+           f"site {site_line}", f"margin {a.margin!r}"]
+
+    if a.screen_depth is not None:
+        wet, top, n, valued = st.screen(a.screen_depth, a.crs, geom, a.screen_buffer,
+                                        a.screen_depth_scale, a.screen_min_depth)
+        rec += [f"screen_depth {a.screen_depth.resolve()}", f"screen_buffer {a.screen_buffer!r}",
+                f"screen_min_depth {a.screen_min_depth!r}",
+                f"screen_depth_scale {a.screen_depth_scale!r}", f"screen_cells {n}",
+                f"screen_cells_with_a_value {valued}",
+                f"screen_largest_depth {'none' if top is None else repr(top)}",
+                f"screen {'wet' if wet else 'dry'}"]
+        if valued == 0:
+            rec.append("note every cell of the screen raster at the site is no-data: no flood "
+                       "there, or the raster's data do not reach the site")
+        if not wet:
+            write(a.out, {"site.txt": "\n".join(rec) + "\n"})
+            log(f"prepare_site.py: the site is dry on {a.screen_depth} (largest depth "
+                f"{'none: every cell is no-data' if top is None else format(top, 'g') + ' m'}); "
+                f"only site.txt written: {a.out}")
+            return {"grid": grid, "wet": False, "crossings": []}
+
+    found, lines, segs = [], [], []
+    if a.rivers is not None:
+        reaches = read_reaches(a)
+        found, notes = st.crossings(grid, reaches, a.snap, a.min_order)
+        ins = [c for c in found if c.kind == "inflow"]
+        outs = [c for c in found if c.kind == "outflow"]
+        if outs and a.outflow_slope is None:
+            raise PrepError(f"{len(outs)} river crossing(s) leave the domain (reach "
+                            f"{outs[0].reach} first): give --outflow-slope, the slope of the "
+                            f"river there")
+        lines = [st.inflow_line(grid, c, a.inflow_width) for c in ins]
+        segs = st.outflow_segments(grid, outs, a.outflow_width)
+        st.check_apart(grid, ins, lines, segs)
+        none = "none"
+        rec += [f"rivers {a.rivers.resolve()}", f"reaches {len(reaches)}",
+                f"id_field {a.id_field}", f"down_field {a.down_field}",
+                f"order_field {a.order_field or none}",
+                f"min_order {a.min_order if a.min_order is not None else none}",
+                f"snap {a.snap!r}", f"inflow_width {a.inflow_width!r}",
+                f"outflow_width {none if a.outflow_width is None else repr(a.outflow_width)}",
+                f"outflow_slope {none if a.outflow_slope is None else repr(a.outflow_slope)}",
+                f"inflows {len(ins)}", f"outflows {len(outs)}"]
+        for c, ln in zip(ins, lines):
+            rec.append(f"inflow {c.name} reach {c.reach} side {c.side} at {c.x!r} {c.y!r} "
+                       f"line {' '.join(_fmt(v) for v in ln)}")
+        for c in outs:
+            rec.append(f"outflow {c.name} reach {c.reach} side {c.side} at {c.x!r} {c.y!r}")
+        for name, side, rng in segs:
+            rec.append(f"segment {name} side {side} "
+                       + ("whole" if rng is None else f"range {rng[0]!r} {rng[1]!r}")
+                       + f" slope {a.outflow_slope!r}")
+        if not found:
+            notes.append("no river crosses the domain edge")
+        elif not outs:
+            notes.append(f"{len(ins)} river(s) enter and none leaves: every side is a wall, "
+                         f"so the water stays in the domain")
+        rec += [f"note {n}" for n in notes]
+
+    deck = ["# written by tools/prepare_site.py", grid.deck().rstrip("\n")]
+    if segs:
+        deck.append("# normal_depth needs Manning friction above 0 in every cell of a segment; "
+                    "the sides\n# and parts of sides without a segment are walls")
+        deck.append("flume.bc.segments = " + " ".join(s[0] for s in segs))
+        for name, side, rng in segs:
+            deck += [f"flume.bc.{name}.side = {side}", f"flume.bc.{name}.type = normal_depth",
+                     f"flume.bc.{name}.slope = {a.outflow_slope!r}"]
+            if rng is not None:
+                deck.append(f"flume.bc.{name}.range = {rng[0]!r} {rng[1]!r}")
+    else:
+        deck.append("# no outflow segment: every side is a wall")
+    opts = (f"--crs {shlex.quote(str(grid.crs))} --lower {grid.x0!r} {grid.y0!r} "
+            f"--cells {grid.nx} {grid.ny} --cell {grid.cell!r}")
+    ins = [c for c in found if c.kind == "inflow"]
+    files = {"site.inputs": "\n".join(deck) + "\n"}
+    if ins:
+        files["sites.txt"] = ("# written by tools/prepare_site.py: each river that enters "
+                              "the domain, for\n# tools/prepare_gauges.py --sites\n"
+                              + "".join(f"{c.name}  GEOGLOWS-{c.reach}  inflow  line "
+                                        f"{' '.join(_fmt(v) for v in ln)}\n"
+                                        for c, ln in zip(ins, lines)))
+    files.update({
+        "site.geojson": json.dumps(geojson(a, grid, geom, found, lines), indent=1) + "\n",
+        "commands.txt": "# the grid options of this site for tools/prepare_rasters.py, "
+                        "prepare_rain.py,\n# prepare_gauges.py (with --sites sites.txt "
+                        "when it is written) and the others\n" + opts + "\n",
+        "site.txt": "\n".join(rec) + "\n"})
+    write(a.out, files)
+    log(f"prepare_site.py: {grid.nx} x {grid.ny} cells of {grid.cell:g} m from "
+        f"({grid.x0:.10g}, {grid.y0:.10g}); {len(ins)} inflow(s), {len(found) - len(ins)} "
+        f"outflow(s): {a.out}")
+    return {"grid": grid, "wet": True, "crossings": found, "lines": lines, "segments": segs}
+
+
+def geojson(a, grid, geom, found, lines):
+    """The layout in longitude and latitude (WGS 84), for GIS."""
+    from pyproj import Transformer
+    from shapely.geometry import LineString, Point, box, mapping
+    from shapely.ops import transform as shp_transform
+    to = Transformer.from_crs(a.crs, "EPSG:4326", always_xy=True).transform
+    feats = [("domain", box(grid.x0, grid.y0, grid.x1, grid.y1), {}), ("site", geom, {})]
+    k = 0
+    for c in found:
+        feats.append((c.kind, Point(c.x, c.y), {"name": c.name, "reach": c.reach,
+                                                "side": c.side}))
+        if c.kind == "inflow":
+            ln = lines[k]
+            k += 1
+            feats.append(("inflow_line", LineString([ln[:2], ln[2:]]), {"name": c.name}))
+    return {"type": "FeatureCollection",
+            "features": [{"type": "Feature", "properties": {"kind": kind, **props},
+                          "geometry": mapping(shp_transform(to, g))}
+                         for kind, g, props in feats]}
+
+
+def write(out, files):
+    """The files of this run, each written as .part; then renamed one after
+    the other, the record site.txt last, and the files of an earlier run
+    that this one does not write removed. A run stopped between the renames
+    leaves a set without a new site.txt."""
+    parts = []
+    try:
+        for name in FILES:
+            if name in files:
+                p = out / (name + ".part")
+                p.write_text(files[name])
+                parts.append(p)
+        (out / "site.txt").unlink(missing_ok=True)   # no record while the set changes
+        for p in parts:
+            p.replace(p.with_suffix(""))
+        for name in FILES:
+            if name not in files:
+                (out / name).unlink(missing_ok=True)
+    except OSError as e:
+        for p in parts:
+            if p.is_file():
+                p.unlink()
+        raise PrepError(f"--out {out}: {e}")
+
+
+def main(argv=None):
+    a = parse(sys.argv[1:] if argv is None else argv)
+    try:
+        run(a)
+    except PrepError as e:
+        sys.exit(f"prepare_site.py: {e}")
+
+
+if __name__ == "__main__":
+    main()
