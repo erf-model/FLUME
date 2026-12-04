@@ -40,6 +40,12 @@ where its rain can be the surface precipitation of ERF's microphysics
 
       Closed-form solutions, a solver benchmark, laboratory and field data.
 
+   .. grid-item-card:: Limitations
+      :link: Limitations
+      :link-type: doc
+
+      What a run requires, what FLUME does not model, and where results need care.
+
 .. rubric:: Capabilities
 
 .. list-table::
@@ -108,6 +114,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    InputFiles
    Preprocessing
    Testing
+   Limitations
 
 .. toctree::
    :caption: Examples
