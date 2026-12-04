@@ -1027,7 +1027,8 @@ system, `--start`, the list of every timestamp (a time with no wet cell
 has no Feature) and `assets_on_a_cell_edge`. `--hazard-system FILE` also
 writes ERAD's own `HazardSystem` JSON with ERAD's classes, which
 `HazardSystem.from_json` reads; it needs the erad package
-(`pip install NREL-erad`, Python 3.10 or later) and stops without it,
+(`pip install NREL-erad`, Python 3.10 or later; with pint 0.24.4, see
+Tests) and stops without it,
 before anything is written. The HazardSystem is written first, so a
 failure there leaves no new GeoJSON. A value that is not finite in a
 plotfile cell of an asset stops the script, naming the plotfile and the
@@ -1584,17 +1585,22 @@ plotfile, a CSV with a byte-order mark, the output paths, a gauge file cut
 short, and every check that must stop. `test_erad_reads_the_hazard_system`
 reads the HazardSystem back with ERAD and has ERAD compute the depth at
 an asset; it needs erad (Python 3.10 or later) and is skipped where erad
-is not installed: it is not in the CI and has not been run. 35 one-line
-changes to the code were tried and 33 were caught by at least one test
+is not installed, so it is not in the CI. It was run on 3 December 2026
+with erad at commit bf6d6a5 installed from GitHub on Python 3.13: all 22
+tests pass. There ERAD's own flood example does not read back with pint
+0.26.2 (a `DimensionalityError` in its default fragility curves, before
+any flood is read) and does with pint 0.24.4, so install
+`pint==0.24.4` beside erad until ERAD pins it. 35 one-line changes to
+the code were tried and 34 were caught by at least one test
 (among them the face rule, the high-edge cell, the wet rule, the speed,
 the time unit and zone, the peak time and speed, the corner order, the
 plotfile index order, the gauge cell check in double and single
 precision, the plotfile grid check in both, the NaN check, the time order
 of gauges and plotfiles, the shared times, the edge note and its point,
-the byte-order mark and the output checks). Two survive: the peak
+the byte-order mark and the output checks; the HazardSystem left
+unwritten is caught by the ERAD test only). One survives: the peak
 surface taken over every record instead of the wet ones, which is
 equivalent while the bed does not change in time (a shallower record has
-a lower surface), and the HazardSystem left unwritten, which only the
-skipped ERAD test sees. The CTest `erad_export` (`Tests/ERADExport`) runs
+a lower surface). The CTest `erad_export` (`Tests/ERADExport`) runs
 FLUME and checks the export of its gauge files and plotfiles against the
 closed form of a still basin.

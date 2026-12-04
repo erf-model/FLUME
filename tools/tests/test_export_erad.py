@@ -467,7 +467,8 @@ def test_edge_tested_on_the_given_lon_lat(tmp_path):
         for j in range(1, NY):
             a, b = ex.polygon(g, ex.Cell(i, j, [], []), TO_LL)[:2]   # the south edge
             for w in np.linspace(0.05, 0.95, 19):
-                lo, la = a[0] + w * (b[0] - a[0]), a[1] + w * (b[1] - a[1])
+                lo, la = (float(a[0] + w * (b[0] - a[0])),
+                          float(a[1] + w * (b[1] - a[1])))   # not np.float64 in the CSV
                 if Polygon(ex.polygon(g, ex.Cell(i, j, [], []), TO_LL)).contains(
                         Point(lo, la)):
                     continue                        # inside by round-off: not on the edge
