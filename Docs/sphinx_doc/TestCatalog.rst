@@ -666,6 +666,15 @@ Rain
        with the pump in service. Labels ``tools`` and ``regression``
        (``scenario_runs_run``), ``tools`` (the others); registered when
        numpy imports, not in Debug builds.
+   * - ``scenario_runs_sites_write``, ``_run``, ``_gather``, ``_check``
+     - ``tools/run_scenarios.py write --sites`` on the design flood at two
+       sites of the same substation, site B with the pump out of service
+       from 3600 to 7200 s through its own inputs file.
+       ``check_scenario_sites.py``: every column of ``assets.csv`` and
+       ``balance.csv`` from ``asset`` on equals ``pump_on`` (site A) and
+       ``pump_out`` (site B) of ``scenario_runs_gather``, cell for cell;
+       the spreads are per site; only site B includes the outage file.
+       Labels as ``scenario_runs_*``.
 
 Rain that varies in space
 -------------------------

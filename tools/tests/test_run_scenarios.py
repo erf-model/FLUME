@@ -368,3 +368,319 @@ def test_spread_by_hand():
                                                 "mean": 4.0, "max": 10.0}
     assert sc.spread([])["median"] is None
     assert [sc.fmt(v) for v in (None, 2.0, 0.1, 1e20, "a")] == ["", "2", "0.1", "1e+20", "a"]
+
+
+# --- sites (row IA-05) ------------------------------------------------------------
+
+def sites_setup(tmp_path, scenarios, sites, *extra):
+    """Two site decks and their files, the two tables, and the parsed write."""
+    for n in ("a", "b"):
+        (tmp_path / f"deck_{n}").write_text(f"flume.stop_time = 1  # site {n}\n")
+        (tmp_path / f"{n}.inputs").write_text(f"flume.walls = {n}\n")
+    (tmp_path / "walls.inputs").write_text("flume.walls = 1\n")
+    (tmp_path / "pump.inputs").write_text("flume.pumps = sump\n")
+    (tmp_path / "s.csv").write_text(scenarios)
+    (tmp_path / "sites.csv").write_text(sites)
+    return rs.parse(["write", "--scenarios", str(tmp_path / "s.csv"), "--sites",
+                     str(tmp_path / "sites.csv"), "--out", str(tmp_path / "out"), *extra])
+
+
+SITES = "name,deck,files,tag_utility\nA,deck_a,a.inputs,u1\nB,deck_b,,u2\n"
+
+
+def test_sites_write_a_folder_per_site_and_scenario(tmp_path):
+    a = sites_setup(tmp_path, "name,group,site,tag_ari,files,flume.cfl\n"
+                              "base,g,,25,pump.inputs,0.5\n"
+                              "only_a,g,A,100,,\n", SITES,
+                    "--include", str(tmp_path / "walls.inputs"), "--set", "flume.x=1")
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    r = lambda n: str((tmp_path / n).resolve())  # noqa: E731
+    assert sorted(p.relative_to(out).as_posix() for p in out.glob("*/*")) == [
+        "A/base", "A/only_a", "B/base"]
+    # the common files and keys, the site's files, then the row's
+    assert body(out / "A" / "base" / "scenario.inputs") == [
+        f"FILE = {r('walls.inputs')}", "flume.x = 1", f"FILE = {r('a.inputs')}",
+        f"FILE = {r('pump.inputs')}", "flume.cfl = 0.5"]
+    assert body(out / "B" / "base" / "scenario.inputs") == [
+        f"FILE = {r('walls.inputs')}", "flume.x = 1", f"FILE = {r('pump.inputs')}",
+        "flume.cfl = 0.5"]
+    assert (out / "A" / "only_a" / "scenario.inputs").read_text().startswith(
+        "# Scenario only_a at site A (group g) of s.csv")
+    m = json.loads((out / "scenarios.json").read_text())
+    assert m["deck"] is None and [s["name"] for s in m["sites"]] == ["A", "B"]
+    assert [(s["site"], s["name"], s["deck"], s["tags"]) for s in m["scenarios"]] == [
+        ("A", "base", r("deck_a"), {"tag_utility": "u1", "tag_ari": "25"}),
+        ("A", "only_a", r("deck_a"), {"tag_utility": "u1", "tag_ari": "100"}),
+        ("B", "base", r("deck_b"), {"tag_utility": "u2", "tag_ari": "25"})]
+    # each folder's hash is of its own deck
+    assert (out / "A" / "base" / "inputs.hash").read_text().strip() == \
+        sc.inputs_hash(r("deck_a"), out / "A" / "base")
+    script = (out / "run_all.sh").read_text()
+    assert script.count(r("deck_a")) == 4 and script.count(r("deck_b")) == 2
+    assert 'echo "scenario B/base failed"' in script
+
+
+@pytest.mark.parametrize("rows, message", [
+    ("x,A\nx,B\n", None),
+    ("x,A\ny,\n", None),
+    ("x,A\nx,a\n", r"row 3: name x twice at site a"),
+    ("x,\nx,A\n", r"row 3: name x twice at site A"),
+    ("x,A\nX,\n", r"row 3: name X twice \(names"),
+    ("x,\nx,\n", r"row 3: name x twice \(names"),
+])
+def test_a_name_once_per_site(tmp_path, rows, message):
+    a = sites_setup(tmp_path, "name,site\n" + rows, SITES)
+    if message is None:
+        rs.write(a, **QUIET)
+        return
+    with pytest.raises(PrepError, match=message):
+        rs.write(a, **QUIET)
+    assert not (tmp_path / "out").exists()
+
+
+def test_sites_storms_from_their_own_pfds(tmp_path):
+    (tmp_path / "rv").mkdir()
+    (tmp_path / "rv" / "pfds.csv").write_bytes(PFDS.read_bytes())   # as prepare_design_storm --sites
+    sites = "name,deck,pfds\nA,deck_a,rv/pfds.csv\nB,deck_b,\n"
+    a = sites_setup(tmp_path, "name,site,storm_ari,storm_duration\nrain,A,25,1\n", sites)
+    rs.write(a, **QUIET)
+    one = tmp_path / "one"
+    prepare_design_storm_out = rs.prepare_design_storm.parse(
+        ["--pfds", str(PFDS), "--ari", "25", "--duration", "1", "--out", str(one)])
+    rs.prepare_design_storm.run(prepare_design_storm_out, log=lambda m: None)
+    assert (tmp_path / "out" / "A" / "rain" / "storm" / "hyetograph.txt").read_bytes() == \
+        (one / "hyetograph.txt").read_bytes()
+    # a storm at a site with no pfds stops before anything is written
+    a = sites_setup(tmp_path, "name,storm_ari\nrain,25\n", sites, )
+    a.out = tmp_path / "out2"
+    with pytest.raises(PrepError, match=r"scenario B/rain: a storm needs a pfds file in the "
+                                        r"column pfds of --sites"):
+        rs.write(a, **QUIET)
+    assert not (tmp_path / "out2").exists()
+
+
+@pytest.mark.parametrize("scen, sites, extra, message", [
+    ("name\nx\n", "name,deck,lon\nA,deck_a,1\n", [], r"column 'lon' is not name, deck"),
+    ("name\nx\n", "name,deck,deck\nA,deck_a,deck_a\n", [], r"a column is there twice"),
+    ("name\nx\n", "deck\ndeck_a\n", [], r"no column 'name'"),
+    ("name\nx\n", "name\nA\n", [], r"no column 'deck'"),
+    ("name\nx\n", "name,deck\n", [], r"--sites .*: no site"),
+    ("name\nx\n", "name,deck\nA,\n", [], r"row 2 \(A\): no deck"),
+    ("name\nx\n", "name,deck\nA,nothing\n", [], r"row 2 \(A\), column deck: .*nothing: no such"),
+    ("name\nx\n", "name,deck,pfds\nA,deck_a,nothing\n", [], r"column pfds: .*: no such file"),
+    ("name\nx\n", "name,deck,files\nA,deck_a,a.inputs none\n", [],
+     r"column files: .*none: no such file"),
+    ("name\nx\n", "name,deck\nA.1,deck_a\n", [], r"row 2: name 'A\.1': letters, digits"),
+    ("name\nx\n", "name,deck\na,deck_a\nA,deck_b\n", [], r"row 3: name A twice"),
+    ("name\nx\n", "name,deck\nA,deck_a,extra\n", [], r"row 2 has 3 cells for 2 columns"),
+    ("name\nx\n", SITES, ["--deck", "deck_a"], r"^--deck: not with --sites"),
+    ("name\nx\n", SITES, ["--pfds", "p", "--temporal", "t"], r"^--pfds, --temporal: not with"),
+    ("name,site\nx,C\n", SITES, [], r"scenario x: site C is not in --sites"),
+    ("name,site\nx,A/b\n", SITES, [], r"site 'A/b': letters, digits"),
+    ("name,tag_utility\nx,u\n", SITES, [], r"scenario x at site A: tag_utility given by the "
+                                           r"site and by the scenario"),
+])
+def test_sites_errors(tmp_path, scen, sites, extra, message):
+    a = sites_setup(tmp_path, scen, sites, *extra)
+    with pytest.raises(PrepError, match=message):
+        rs.write(a, **QUIET)
+    assert not (tmp_path / "out").exists()
+
+
+def test_site_column_needs_sites(tmp_path):
+    a = setup(tmp_path, "name,site\nx,A\n")
+    with pytest.raises(PrepError, match=r"scenario x: a site \(A\) needs --sites"):
+        rs.write(a, **QUIET)
+    a = setup(tmp_path, "name,site\nx,\n")          # an empty site column is no site
+    rs.write(a, **QUIET)
+    with pytest.raises(PrepError, match=r"--deck FILE or --sites FILE is required"):
+        rs.write(rs.parse(["write", "--scenarios", str(tmp_path / "s.csv"), "--out",
+                           str(tmp_path / "o")]), **QUIET)
+
+
+def site_runs(tmp_path):
+    a = sites_setup(tmp_path, "name,group\nr1,g\nr2,g\n", SITES)
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    # the same scenarios at A and B; B's door floods in r2 only
+    fake_run(out / "A" / "r1", ["t1 1 2 0.5 1.0 0 10 40 30 1 1.5 20 0.5 1.0 0.1\n"],
+             "10 100 50 600 400 1e-9\n")
+    fake_run(out / "A" / "r2", ["t1 1 2 0.5 1.0 1 30 100 70 2 1.9 60 0.9 1.4 0.2\n"],
+             "10 100 80 600 200 -2e-9\n")
+    fake_run(out / "B" / "r1", ["t1 1 2 0.5 1.0 0 -1 -1 0 0 0.9 10 -0.1 0.4 0.0\n"],
+             "10 100 20 300 280 0\n")
+    fake_run(out / "B" / "r2", ["t1 1 2 0.5 1.0 0 5 15 10 1 1.2 12 0.2 0.7 0.1\n"],
+             "10 100 30 300 270 0\n")
+    return rs.parse(["gather", "--out", str(out)]), out
+
+
+def test_gather_by_site(tmp_path):
+    a, out = site_runs(tmp_path)
+    rs.gather(a, **QUIET)
+    rows = read(out / "assets.csv")
+    assert list(rows[0])[:5] == ["site", "scenario", "group", "tag_utility", "asset"]
+    assert [(r["site"], r["scenario"], r["tag_utility"], r["time_above"]) for r in rows] == [
+        ("A", "r1", "u1", "30"), ("A", "r2", "u1", "70"), ("B", "r1", "u2", "0"),
+        ("B", "r2", "u2", "10")]
+    assert [(r["site"], r["scenario"], r["pumped"]) for r in read(out / "balance.csv")] == [
+        ("A", "r1", "400"), ("A", "r2", "200"), ("B", "r1", "280"), ("B", "r2", "270")]
+    sp = read(out / "spread_assets.csv")
+    assert list(sp[0])[:3] == ["site", "group", "asset"]
+    # per site: A has 2 flooded runs, time above 30 and 70; B one, 0 and 10
+    assert [(r["site"], r["flooded_runs"], r["time_above_min"], r["time_above_max"],
+             r["first_above_min"]) for r in sp] == [("A", "2", "30", "70", "10"),
+                                                    ("B", "1", "0", "10", "5")]
+    sb = {(r["site"], r["column"]): r for r in read(out / "spread_balance.csv")}
+    assert (sb[("A", "pumped")]["mean"], sb[("B", "pumped")]["mean"]) == ("300", "275")
+    assert ("A", "step") not in sb
+
+
+def test_gather_by_site_names_the_site_of_a_missing_run(tmp_path):
+    a, out = site_runs(tmp_path)
+    (out / "B" / "r1" / "run.out").write_text("aborted\n")
+    (out / "A" / "r2" / "a.txt").write_text("")
+    (out / "A" / "r2" / "run.hash").write_text("other\n")
+    with pytest.raises(PrepError, match=r"1 scenario\(s\) did not finish: B/r1"):
+        rs.gather(a, **QUIET)
+    (out / "B" / "r1" / "run.out").write_text("FLUME: 1 step(s), time 1 s\n")
+    with pytest.raises(PrepError, match=r"1 scenario\(s\) changed since they ran.*: A/r2;"):
+        rs.gather(a, **QUIET)
+
+
+def test_run_by_site_uses_each_site_deck(tmp_path):
+    a = sites_setup(tmp_path, "name\nok\nbad\n", SITES)
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    exe = tmp_path / "flume"
+    exe.write_text("")
+    calls = []
+
+    def stand_in(cmd, cwd, stdout, stderr):
+        calls.append((cmd[-2], Path(cwd).relative_to(out.resolve()).as_posix()))
+        if Path(cwd).name == "ok":
+            stdout.write("FLUME: 5 step(s), time 10 s\n")
+        return SimpleNamespace(returncode=0)
+
+    r = rs.parse(["run", "--out", str(out), "--flume", str(exe), "--np", "0"])
+    with pytest.raises(PrepError, match=r"2 scenario\(s\) failed: A/bad, B/bad"):
+        rs.run(r, runner=stand_in, **QUIET)
+    da, db = str((tmp_path / "deck_a").resolve()), str((tmp_path / "deck_b").resolve())
+    assert calls == [(da, "A/ok"), (da, "A/bad"), (db, "B/ok"), (db, "B/bad")]
+    assert (out / "B" / "ok" / "run.hash").read_text().strip() == \
+        sc.inputs_hash(db, out / "B" / "ok")
+    calls.clear()
+    with pytest.raises(PrepError):
+        rs.run(r, runner=stand_in, **QUIET)
+    assert [c for _, c in calls] == ["A/bad", "B/bad"]          # the finished ones skipped
+
+
+@pytest.mark.parametrize("with_sites", [False, True])
+def test_run_array_script_runs_one_task(tmp_path, with_sites):
+    if with_sites:
+        a = sites_setup(tmp_path, "name\nfirst\nsecond\n", SITES)
+        folders = ["A/first", "A/second", "B/first", "B/second"]
+        decks = ["deck_a", "deck_a", "deck_b", "deck_b"]
+    else:
+        a = setup(tmp_path, "name\nfirst\nsecond\n")
+        folders, decks = ["first", "second"], ["deck", "deck"]
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    script = (out / "run_array.sh").read_text()
+    assert f"sbatch --array=1-{len(folders)} " in script
+    fake = tmp_path / "fake_flume"
+    fake.write_text('#!/bin/sh\necho "$PWD $1 $2"\n[ "$(basename "$PWD")" = first ]\n')
+    fake.chmod(0o755)
+    env = {"FLUME": str(fake), "LAUNCHER": "", "PATH": "/usr/bin:/bin"}
+    for task, (folder, deck) in enumerate(zip(folders, decks), 1):
+        r = subprocess.run(["sh", str(out / "run_array.sh")], capture_output=True, text=True,
+                           env={**env, "SLURM_ARRAY_TASK_ID": str(task)})
+        f = out / folder
+        assert (f / "run.out").read_text().split() == [
+            str(f.resolve()), str((tmp_path / deck).resolve()), "FILE=scenario.inputs"]
+        ok = folder.endswith("first")
+        assert r.returncode == (0 if ok else 1)
+        assert (f / "run.hash").exists() == ok
+    bad = subprocess.run(["sh", str(out / "run_array.sh")], capture_output=True, text=True,
+                         env={**env, "SLURM_ARRAY_TASK_ID": str(len(folders) + 1)})
+    assert bad.returncode == 2 and f"from 1 to {len(folders)}" in bad.stdout
+    none = subprocess.run(["sh", str(out / "run_array.sh")], capture_output=True, text=True,
+                          env=env)
+    assert none.returncode != 0 and "submit it as a Slurm job array" in none.stderr
+    # the default launcher is srun; a stand-in for it takes the ranks of the task
+    launch = tmp_path / "srun"
+    launch.write_text('#!/bin/sh\necho "launched"\nexec "$@"\n')
+    launch.chmod(0o755)
+    subprocess.run(["sh", str(out / "run_array.sh")], capture_output=True,
+                   env={"FLUME": str(fake), "PATH": f"{tmp_path}:/usr/bin:/bin",
+                        "SLURM_ARRAY_TASK_ID": "1"})
+    assert (out / folders[0] / "run.out").read_text().split()[0] == "launched"
+
+
+TEMPORAL = TOOLS.parent / "Tests" / "DesignStorm" / "mw_1_24h_temporal.csv"
+
+
+def test_sites_temporal_case_and_order(tmp_path):
+    """The site's temporal file goes to its atlas14 storms; a site cell matches
+    regardless of case; the site's files come before the storm."""
+    (tmp_path / "tp.csv").write_bytes(TEMPORAL.read_bytes())
+    sites = f"name,deck,pfds,temporal,files\nA,deck_a,{PFDS},tp.csv,a.inputs\nB,deck_b,{PFDS},,\n"
+    a = sites_setup(tmp_path, "name,site,storm_ari,storm_duration,storm_pattern,storm_quartile\n"
+                              "rain,a,25,24,atlas14,first\n", sites)
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    assert sorted(p.relative_to(out).as_posix() for p in out.glob("*/*")) == ["A/rain"]
+    one = tmp_path / "one"
+    rs.prepare_design_storm.run(rs.prepare_design_storm.parse(
+        ["--pfds", str(PFDS), "--ari", "25", "--duration", "24", "--pattern", "atlas14",
+         "--quartile", "first", "--temporal", str(TEMPORAL), "--out", str(one)]),
+        log=lambda m: None)
+    folder = out / "A" / "rain"
+    assert (folder / "storm" / "hyetograph.txt").read_bytes() == \
+        (one / "hyetograph.txt").read_bytes()
+    assert body(folder / "scenario.inputs") == [
+        f"FILE = {(tmp_path / 'a.inputs').resolve()}",
+        f"FILE = {(folder / 'storm' / 'rain.inputs').resolve()}"]
+    # the same storm at site B, which has no temporal file, stops
+    a = sites_setup(tmp_path, "name,site,storm_ari,storm_duration,storm_pattern,storm_quartile\n"
+                              "rain,B,25,24,atlas14,first\n", sites)
+    a.out = tmp_path / "out2"
+    with pytest.raises(PrepError, match=r"scenario B/rain: an atlas14 storm needs "
+                                        r"storm_temporal or a temporal file in the column"):
+        rs.write(a, **QUIET)
+    assert not (tmp_path / "out2").exists()
+
+
+@pytest.mark.parametrize("script, env", [("run_all.sh", {"NP": "0"}),
+                                         ("run_array.sh", {"LAUNCHER": "",
+                                                           "SLURM_ARRAY_TASK_ID": "1"})])
+def test_scripts_stop_on_a_relative_flume_in_no_folder(tmp_path, script, env):
+    """FLUME=nodir/fake stops the script; it was made /fake before (#84)."""
+    a = setup(tmp_path, "name\nfirst\n")
+    rs.write(a, **QUIET)
+    out = tmp_path / "out"
+    (tmp_path / "bin").mkdir()
+    fake = tmp_path / "bin" / "fake"
+    fake.write_text('#!/bin/sh\necho "ran $0"\n')
+    fake.chmod(0o755)
+    base = {"PATH": "/usr/bin:/bin", **env}
+    r = subprocess.run(["sh", str(out / script)], capture_output=True, text=True,
+                       cwd=tmp_path, env={**base, "FLUME": "nodir/fake"})
+    assert r.returncode == 2 and "FLUME=nodir/fake: no such folder" in r.stdout
+    assert not (out / "first" / "run.out").exists()
+    # CDPATH does not move cd to another folder that holds a bin
+    (tmp_path / "cdp" / "bin").mkdir(parents=True)
+    r = subprocess.run(["sh", str(out / script)], capture_output=True, text=True,
+                       cwd=tmp_path, env={**base, "FLUME": "bin/fake",
+                                          "CDPATH": str(tmp_path / "cdp")})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (out / "first" / "run.out").read_text() == f"ran {fake.resolve()}\n"
+
+
+def test_run_array_names_a_failed_run(tmp_path):
+    a = sites_setup(tmp_path, "name\nfirst\n", SITES)
+    rs.write(a, **QUIET)
+    r = subprocess.run(["sh", str(tmp_path / "out" / "run_array.sh")], capture_output=True,
+                       text=True, env={"PATH": "/usr/bin:/bin", "FLUME": "/usr/bin/false",
+                                       "LAUNCHER": "", "SLURM_ARRAY_TASK_ID": "2"})
+    assert r.returncode == 1 and r.stdout == "scenario B/first failed\n"

@@ -87,3 +87,45 @@ set_tests_properties(scenario_runs_setup scenario_runs_write scenario_runs_run
 set_tests_properties(scenario_runs_setup scenario_runs_write scenario_runs_gather
                      scenario_runs_check PROPERTIES LABELS tools)
 set_tests_properties(scenario_runs_run PROPERTIES LABELS "tools;regression")
+
+# --sites: the design flood at two sites of the same substation, site B with
+# the pump out of service (sites.csv and site_scenarios.csv of the setup).
+# scenario_runs_sites_check compares each site with the one-site run it
+# repeats (A with pump_on, B with pump_out): every column of assets.csv and
+# balance.csv the same, and the spreads per site.
+set(scen_sites_out ${FLUME_TEST_RUN_DIR}/scenario_runs_sites)
+set(scen_sites_args
+    --scenarios ${scen_setup}/site_scenarios.csv --sites ${scen_setup}/sites.csv
+    --out ${scen_sites_out}
+    --include ${scen_setup}/walls.inputs --include ${scen_setup}/pump.inputs
+    --include ${scen_setup}/outfall.inputs --include ${scen_setup}/assets.inputs
+    --set flume.bed.file=${scen_setup}/bed.asc
+    --set flume.buildings.file=${scen_setup}/buildings.asc)
+foreach(a ${FLUME_TEST_ARGS})
+    list(APPEND scen_sites_args --set ${a})
+endforeach()
+add_test(NAME scenario_runs_sites_write COMMAND ${scen_tool} write ${scen_sites_args})
+add_test(NAME scenario_runs_sites_run
+         COMMAND ${scen_tool} run --out ${scen_sites_out} --flume $<TARGET_FILE:flume> --again
+                 ${scen_launch})
+add_test(NAME scenario_runs_sites_gather COMMAND ${scen_tool} gather --out ${scen_sites_out})
+add_test(NAME scenario_runs_sites_check
+         COMMAND ${Python3_EXECUTABLE} ${scen_dir}/check_scenario_sites.py ${scen_sites_out}
+                 ${scen_out})
+set_tests_properties(scenario_runs_sites_write PROPERTIES FIXTURES_REQUIRED scenario_runs_setup
+                     FIXTURES_SETUP scenario_runs_sites_write)
+set_tests_properties(scenario_runs_sites_run PROPERTIES
+                     FIXTURES_REQUIRED scenario_runs_sites_write
+                     FIXTURES_SETUP scenario_runs_sites_run TIMEOUT 600
+                     PROCESSORS ${scen_procs})
+set_tests_properties(scenario_runs_sites_gather PROPERTIES
+                     FIXTURES_REQUIRED scenario_runs_sites_run
+                     FIXTURES_SETUP scenario_runs_sites_gather)
+set_tests_properties(scenario_runs_sites_check PROPERTIES
+                     FIXTURES_REQUIRED "scenario_runs_sites_gather;scenario_runs_gather")
+set_tests_properties(scenario_runs_sites_write scenario_runs_sites_run
+                     scenario_runs_sites_gather scenario_runs_sites_check
+                     PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+set_tests_properties(scenario_runs_sites_write scenario_runs_sites_gather
+                     scenario_runs_sites_check PROPERTIES LABELS tools)
+set_tests_properties(scenario_runs_sites_run PROPERTIES LABELS "tools;regression")

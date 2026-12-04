@@ -21,16 +21,18 @@ The storm of each row is written by `tools/prepare_design_storm.py`
 the town of the case of Krishnamoorthy et al. (2026). The site itself is
 synthetic (`Tests/Substation/README.md`).
 
-The CTest runs four scenarios. A larger sweep of eight runs gives the
+The CTest runs four scenarios, then the design flood at two sites with
+`--sites`, each site with its own files. A larger sweep of eight runs gives the
 figures; it is run by hand (How to run).
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `prepare_scenario_runs.py` | Writes the substation of `Tests/Substation/prepare_substation.py`, `assets.inputs` (the critical level of each asset: the top of its pad or the door sill + 0.01 m), a river level and `river_<peak>.inputs` for each peak of 1.7, 2.2, 2.4 and 2.6 m, and copies the two tables next to them. |
+| `prepare_scenario_runs.py` | Writes the substation of `Tests/Substation/prepare_substation.py`, `assets.inputs` (the critical level of each asset: the top of its pad or the door sill + 0.01 m), a river level and `river_<peak>.inputs` for each peak of 1.7, 2.2, 2.4 and 2.6 m, and copies the two tables next to them. It also writes the two-site setup of `--sites`: `sites.csv` (sites A and B, both on the substation deck and the Rock Valley depths, B with `outage.inputs` and tags `on` and `out`), `outage.inputs` (the sump pump out from 3600 to 7200 s) and `site_scenarios.csv` (one scenario, `design`: river peak 1.7 m and the 25-year 1-hour storm from 3600 s). |
 | `scenarios.csv` | The four scenarios of the CTest (Expected Results). |
 | `sweep.csv` | The eight scenarios of the figures: four river peaks, each with the 10-year and the 100-year 1-hour storm. One group per peak. |
+| `check_scenario_sites.py` | Checks the run with `--sites` against the four-scenario run: site A must equal `pump_on` and site B `pump_out`, cell for cell, with spreads per site. |
 | `check_scenario_runs.py` | Reads the files FLUME wrote with its own parser and checks the four tables against them, the rain against the storm depth and the pump against its outage. |
 | `plot_scenario_runs.py` | Draws `Docs/sphinx_doc/figures/scenario_runs.png` and `scenario_runs_movie.gif` from the sweep; `--mp4 FILE` writes the movie as MP4 too (needs ffmpeg). |
 | `ScenarioRunsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` when numpy imports. |
@@ -134,6 +136,22 @@ holds one flooded run and one dry run, so its `first_above` spread is
 over the flooded run only. These figures are from the runs made for this
 PR on 2 ranks, double precision; only the checks below are pinned.
 
+### The sites: `sites.csv`
+
+The same scenario, `design`, at two sites of one substation: at site A the
+pump is in service, at site B the site's file `outage.inputs` takes it out
+from 3600 to 7200 s. They are the runs `pump_on` and `pump_out` of the
+four-scenario CTest written another way, so FLUME reads the same keys and
+the tables must hold the same numbers, now with a column `site` and
+spreads per site. `scenario_runs_sites_check` pins that equality; the
+numbers themselves are those of the table above.
+
+Each check was proven by a one-line change that makes
+`scenario_runs_sites_check` fail: the site's files left out of
+`scenario.inputs`, the column `site` left out of the tables, the
+spreads of assets or of the balance taken over both sites, and a flood
+count of `spread_assets.csv` changed by hand.
+
 ### The sweep: `sweep.csv`
 
 ![Scenario runs](../../Docs/sphinx_doc/figures/scenario_runs.png)
@@ -168,6 +186,10 @@ yard, and falls back below the wall after 1.6 h, leaving the yard full.
 | `scenario_runs_write` | `run_scenarios.py write` on `scenarios.csv`: the decks, the storms, `run_all.sh` and `scenarios.json` (fixture). It also passes `amrex.fpe_trap_invalid=1` and `amrex.the_arena_init_size=0` with `--set`, as every other test does. |
 | `scenario_runs_run` | `run_scenarios.py run --again` on 2 ranks (without a launcher in a build without MPI), with the launcher and its flags of every other test (`flume_launcher`, passed as `--launcher`). About 65 s in Release. Labels `tools` and `regression`. |
 | `scenario_runs_gather` | `run_scenarios.py gather`: the four tables. |
+| `scenario_runs_sites_write` | `run_scenarios.py write --sites sites.csv` on `site_scenarios.csv`, with the same `--include` and `--set` as `scenario_runs_write` (fixture). |
+| `scenario_runs_sites_run` | `run_scenarios.py run --again` of the two sites, with the ranks and launcher of `scenario_runs_run`. About 35 s in Release. Labels `tools` and `regression`. |
+| `scenario_runs_sites_gather` | `run_scenarios.py gather` of the two sites. |
+| `scenario_runs_sites_check` | `check_scenario_sites.py`: `assets.csv` has the columns `site`, `scenario`, `group`, `tag_pump`, then those of the one-site table; every column from `asset` on equals `pump_on` of `scenario_runs_gather` at site A and `pump_out` at site B, cell for cell, and so does every column of the water balance; `spread_assets.csv` and `spread_balance.csv` hold one site per row, each over its one run, every cell (flood counts and `first_above` too) that of the run, compared as text; `scenarios.json` names A/design and B/design on the one deck, and only B's `scenario.inputs` includes `outage.inputs`. |
 | `scenario_runs_check` | `check_scenario_runs.py`: every row of `assets.csv` and `balance.csv` equals the files FLUME wrote; every cell of the two spread tables is worked out again, and they hold no other rows; every asset floods in `overtopped` and none in the other three runs; the rain column of each run is 3855.72 m3 within a relative 1e-9 (1e-5 in single precision); in `pump_out` the pumped column does not move from 3610 to 7200 s and grows again after it, while in `pump_on` it grows from 3610 to 7200 s; `pump_out` pumps less and its sump stands at least as high. |
 
 Each check was proven by a one-line change, each of which makes

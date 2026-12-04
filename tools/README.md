@@ -60,7 +60,10 @@ writes the storm of every site of a CSV file, with one table of all sites.
 gathers the asset levels and the water balance of every run into one
 table of results, with the spread of each group of runs. Its storms are
 those of `prepare_design_storm.py`. It runs the decks itself, one after
-another, or leaves a shell script for a batch job.
+another, or leaves a shell script for a batch job and a Slurm job array.
+With `--sites` the same scenarios run at every site of a table, each site
+with its own deck and storms, and the results of all sites go in one
+table.
 
 `export_erad.py` writes the water level and speed at the assets of a run as
 the flood input of ERAD, the open-source distribution-grid resilience tool
@@ -118,7 +121,7 @@ gauges command.
 | `tests/test_prepare_design_storm.py` | 138 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
 | `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
-| `tests/test_run_scenarios.py` | 40 tests of the decks, the runs (with a stand-in for FLUME) and the tables, on hand-made output files. No network. |
+| `tests/test_run_scenarios.py` | 75 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files. No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
 | `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
@@ -957,6 +960,7 @@ out. The columns:
 | `storm_temporal` | no | The temporal file of an `atlas14` storm, relative to the table; it must exist, and `prepare_design_storm.py` refuses it with `nrcs`. `--temporal` gives it for the `atlas14` rows without one. |
 | `files` | no | Inputs files of the row, separated by spaces, relative to the table; each must exist. |
 | `flume.*`, `amrex.*` | no | A FLUME key of the row, with its cell as the value, written as it is; an empty cell gives nothing. |
+| `site` | no | With `--sites` only: the site of the row (a name of the sites table, regardless of case). Empty or absent: the row runs at every site. A value without `--sites` stops `write`. |
 
 A value is written into the deck as it is given, in the table and in
 `--set`: values separated by spaces are several values of the key
@@ -996,6 +1000,59 @@ included file it runs again. `--again` runs every scenario. A scenario
 that fails does not stop the others; `run` names them at the end and exits
 with an error.
 
+`write` also writes `run_array.sh`, the same runs as a Slurm job array,
+one run per task, tasks 1 to N (N is in its header): submit it with the
+options of the cluster, as in `sbatch --array=1-N --nodes=1 --ntasks=NP
+--time=HH:MM:SS --account=ACCOUNT run_array.sh`. Task `SLURM_ARRAY_TASK_ID`
+runs the run of that line of `run_all.sh` in its folder, as `LAUNCHER FLUME
+DECK FILE=scenario.inputs`, and copies `inputs.hash` to `run.hash` when
+FLUME returns 0. `FLUME` (default `flume`; a path with a `/` is taken
+from the folder `sbatch` ran in, a bare name is looked up in `PATH`) and `LAUNCHER` (default `srun`, which takes the
+ranks of the task; set it empty to run without one) come from the
+environment. A task number out of range, or no `SLURM_ARRAY_TASK_ID`,
+stops it. The script is plain Slurm and has no settings of a particular
+cluster; it was run here with a stand-in for `srun`, not on a cluster.
+Slurm refuses an array larger than its `MaxArraySize` (1001 by default);
+with many sites, submit it in parts (`--array=1-1000`, then
+`--array=1001-N`) or limit the tasks that run at once with
+`--array=1-N%K`.
+`gather` then reads the folders as after `run`.
+
+#### Sites
+
+`write --sites FILE` runs the scenario table at every site of a sites
+table, a CSV file with one row per site; lines that start with `#` and
+blank lines are left out. It takes the place of `--deck`, `--pfds` and
+`--temporal`, which then stop `write`. The columns:
+
+| Column | Required | What it holds |
+| --- | --- | --- |
+| `name` | yes | The folder of the site under `--out`: letters, digits, `_` and `-`; each name once, regardless of case. Stricter than the names of `prepare_design_storm.py --sites`, which may hold `.`. |
+| `deck` | yes | The deck of the site's runs, relative to the sites table; it must exist. |
+| `pfds` | for a storm | The PFDS depths of the site's storms, relative to the table; for example `<name>/pfds.csv` of `prepare_design_storm.py --sites`. A storm at a site without one stops `write`. |
+| `temporal` | no | The temporal file of the site's `atlas14` storms that do not give `storm_temporal`. |
+| `files` | no | Inputs files of every run of the site, separated by spaces, relative to the table; each must exist. |
+| `tag_<word>` | no | A label of the site carried to the result tables; a tag of the site and of a scenario may not share a name. |
+
+Each run goes in `--out/<site>/<name>`; every scenario runs at every site,
+or at its own site with the column `site`. A name may be used once per
+site: at two sites, or as one row with no site; a row with no site and a
+row with a site may not share a name. The `scenario.inputs` of a run holds
+the `--include` files, the `--set` keys, the site's `files`, the storm,
+then the row's files and keys. A key given twice is taken from the last:
+a key in a site's file replaces the same `--set` key, and a key of the row
+replaces it again. Only `--set` and the row's own keys are checked against
+each other; keys inside files are not. `run_all.sh`, `run_array.sh` and
+`run` use the deck of each site, and messages name a run as
+`<site>/<name>`. `gather` writes the same four tables with a column `site`
+first, and spreads per site and group (a group of one site is not spread
+with the same group of another). Without `--sites` nothing changes: the
+folders, decks, hashes, `scenarios.json` and tables are byte for byte those
+of the earlier version, and so is `run_all.sh` but for the line that makes
+a relative `FLUME` absolute: a folder that is not there now stops the
+script (before, `FLUME=nodir/flume` became `/flume`), and `CDPATH` is not
+used.
+
 `gather` stops if a scenario has not finished, or if its inputs changed
 since it ran (its results would belong to another deck), and names it.
 Otherwise it writes in `--out`:
@@ -1033,12 +1090,13 @@ different gauges give different counts in `runs`.
 | Mode and option | Default | Allowed values and effect |
 | --- | --- | --- |
 | `write --scenarios FILE` | required | The scenario table (columns above). |
-| `write --deck FILE` | required | The deck every run starts from. |
-| `write --out DIR` | required | Where the folders, `run_all.sh` and `scenarios.json` go. A path with a double quote stops the script. |
+| `write --deck FILE` | required without `--sites` | The deck every run starts from. Not with `--sites`. |
+| `write --sites FILE` | none | The sites table (columns above): every scenario at every site. Not with `--deck`, `--pfds` or `--temporal`. |
+| `write --out DIR` | required | Where the folders, `run_all.sh`, `run_array.sh` and `scenarios.json` go. A path with a double quote stops the script. |
 | `write --set KEY=VALUE` | none | A key of every run, `flume.*` or `amrex.*`; repeat for more, each key once. |
 | `write --include FILE` | none | An inputs file of every run; repeat for more. |
-| `write --pfds FILE` | none | The PFDS depths of the storms; required when a row has a storm. |
-| `write --temporal FILE` | none | The temporal file of the `atlas14` storms that do not give `storm_temporal`. |
+| `write --pfds FILE` | none | The PFDS depths of the storms; required when a row has a storm. Not with `--sites` (column `pfds`). |
+| `write --temporal FILE` | none | The temporal file of the `atlas14` storms that do not give `storm_temporal`. Not with `--sites` (column `temporal`). |
 | `run --out DIR` | required | The `--out` of `write`. |
 | `run --flume EXE` | required | The FLUME executable. |
 | `run --np N` | `1` | Ranks of each run; 0 runs without a launcher. 0 or more. |

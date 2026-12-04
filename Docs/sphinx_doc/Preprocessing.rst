@@ -420,7 +420,8 @@ storm of ``prepare_design_storm.py`` (``storm_ari``, ``storm_duration``,
   and keys common to every run (``--include``, ``--set``), then the row's
   storm, files and keys. FLUME stops on a key it does not use, so a
   misspelt column stops the run that has it. It also writes
-  ``run_all.sh``, the same runs as a shell script for a batch job.
+  ``run_all.sh``, the same runs as a shell script for a batch job, and
+  ``run_array.sh``, the same runs as a Slurm job array, one run per task.
 - ``run`` runs the decks one after another with ``--np`` ranks and the
   launcher of ``--launcher`` (default ``mpiexec -n {np}``). A run that
   has finished is not run again.
@@ -436,6 +437,15 @@ Krishnamoorthy et al. (2026) (:doc:`References`) run floods of 2- to
 500-year return periods, 10 samples each. **What:** the numbers in the
 tables are those of FLUME's files, not processed further; the tests check
 them against the files.
+
+``write --sites FILE`` runs the table at every site of a sites table, a
+CSV file with one row per site: its name, its deck, its PFDS depths
+(``pfds``, for example the ``pfds.csv`` that ``prepare_design_storm.py
+--sites`` writes for each site), its temporal file, inputs files of every
+run of the site (``files``) and labels. Each run goes in
+``<out>/<site>/<scenario>``; a row of the scenario table with a ``site``
+runs only at that site. ``gather`` then writes one ``assets.csv`` across
+every site, with a column ``site``, and spreads per site and group.
 
 ``run`` records a hash of what each run read (the deck, its inputs files
 and its storm), so a scenario is run again, and ``gather`` refuses its old
@@ -454,7 +464,9 @@ crest (2.3 m) no asset floods. Over it every asset floods from about 1 h
 and is still flooded when the run ends at 3 h, and the storm changes the
 highest water by less than 0.1 mm; below it the storm changes the water at
 the door by up to 0.03 m. The river peaks are synthetic levels, not return
-periods. ``tools/README.md`` lists the
+periods. ``scenario_runs_sites_*`` run the design flood at two sites, one
+with the pump taken out by its own file, and check that each equals the
+one-site run it repeats. ``tools/README.md`` lists the
 columns, the options and the tests.
 
 .. figure:: figures/scenario_runs.png

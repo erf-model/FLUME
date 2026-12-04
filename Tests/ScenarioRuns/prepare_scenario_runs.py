@@ -14,12 +14,20 @@ buildings, river levels, wall, pump, outfall), and:
   the river level of prepare_substation.py with that peak; the .inputs
   file sets flume.bc.river.file;
 - scenarios.csv and sweep.csv, the tables of this folder, next to the
-  river files that their files column names.
+  river files that their files column names;
+- sites.csv, site_scenarios.csv and outage.inputs for run_scenarios.py
+  --sites: two sites on the substation deck and the Rock Valley depths,
+  site B with the sump pump out of service from 3600 to 7200 s
+  (outage.inputs), and one scenario, the design flood (river peak 1.7 m)
+  with the 25-year 1-hour storm from 3600 s. Site A is then the scenario
+  pump_on of scenarios.csv and site B pump_out, so their results must be
+  the same.
 
 Then tools/run_scenarios.py write takes DIR/scenarios.csv (README.md, How
 to run).
 """
 import argparse
+import csv
 import shutil
 import subprocess
 import sys
@@ -62,8 +70,23 @@ def main():
             f'flume.bc.river.file = "{stage}"\n')
     for t in TABLES:
         shutil.copyfile(HERE / t, out / t)
+    deck = SUBSTATION / "inputs_substation"
+    pfds = HERE.parent / "DesignStorm" / "rock_valley_ia_pds_inches.csv"
+    (out / "outage.inputs").write_text("# written by prepare_scenario_runs.py: site B\n"
+                                       "flume.pumps.sump.outage = 3600 7200\n")
+    with open(out / "sites.csv", "w", newline="") as f:
+        f.write("# written by prepare_scenario_runs.py: two sites of one substation\n")
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["name", "deck", "pfds", "files", "tag_pump"])
+        w.writerow(["A", deck, pfds, "", "on"])
+        w.writerow(["B", deck, pfds, "outage.inputs", "out"])
+    (out / "site_scenarios.csv").write_text(
+        "# written by prepare_scenario_runs.py: the design flood at every site\n"
+        "name,group,files,storm_ari,storm_duration,storm_start\n"
+        "design,design,river_1.7.inputs,25,1,3600\n")
     print(f"prepare_scenario_runs: assets.inputs, river peaks "
-          f"{', '.join(f'{p:g}' for p in PEAKS)} m and {', '.join(TABLES)} in {out}")
+          f"{', '.join(f'{p:g}' for p in PEAKS)} m, {', '.join(TABLES)}, sites.csv and "
+          f"site_scenarios.csv in {out}")
 
 
 if __name__ == "__main__":
