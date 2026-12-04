@@ -386,9 +386,14 @@ worked example, all 241 values to the 4 decimals printed.
 With ``--pattern atlas14`` the storm follows an Atlas 14 temporal
 distribution of 6, 12, 24 or 96 hours: the quartile of the storms (first to
 fourth, or all) and the decile picked. ``--download`` fetches the PFDS
-files for a latitude and longitude and records the request beside each.
+files for a latitude and longitude and records the request beside each; a
+point outside every Atlas 14 project area stops it with the message of the
+PFDS. ``--sites`` takes a CSV file of sites (``name``, ``lon``, ``lat``)
+and writes the storm of each in its own folder, with one table
+(``sites.csv``) of every site's depth and peak rate.
 The CTests ``design_storm_*`` (``Tests/DesignStorm``) run FLUME with two
-storms of Rock Valley, Iowa. ``tools/README.md`` lists the options, the
+storms of Rock Valley, Iowa, and check ``--sites`` on two sites.
+``tools/README.md`` lists the options, the
 checks, the limits (no areal reduction, no smoothing of the depths, and a
 curve that falls at some arid western sites, where the tool stops and
 ``--pattern atlas14`` is the choice) and the tests. NOAA Atlas 14 data are
