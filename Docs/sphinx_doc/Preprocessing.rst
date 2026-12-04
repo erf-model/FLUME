@@ -471,3 +471,52 @@ columns, the options and the tests.
 
    Depth over the site in the run with the river peak at 2.6 m, one frame
    per plotfile, and the water level at the lowest pad (breaker_1).
+
+.. _sec:ERADExport:
+
+Output for ERAD
+---------------
+
+``tools/export_erad.py`` writes the water level and speed at the assets of
+a run as the flood input of ERAD, the open-source distribution-grid
+resilience tool of the National Laboratory of the Rockies
+(:doc:`References`). ERAD takes a flood as one ``FloodModel`` per time,
+each a list of ``FloodModelArea``: a polygon in longitude and latitude with
+one water elevation and one water speed. For an asset inside a polygon,
+ERAD takes the depth as that water elevation less the asset's ground
+elevation and height, and maps depth and speed to a failure probability
+with its fragility curves.
+
+Each area is one FLUME cell that holds an asset: the cell of a gauge
+(``gauge_<name>.txt``, :ref:`sec:Gauges`), one record per gauge line, or
+the cell of each asset of a CSV list (``name``, ``lon``, ``lat``), read
+from each plotfile. The water elevation is the cell's surface elevation on
+the run's vertical datum, the speed :math:`\sqrt{u^2 + v^2}`. A cell that
+is not wet at a time is left out of that time, so ERAD finds no flood
+there. ``--peak`` writes one model with the largest surface and the largest
+speed of each cell's wet records, each at its own time. The output is a
+GeoJSON file, one Feature per area and time, with the cell's depth and bed
+beside the ERAD fields; ``--hazard-system`` also writes ERAD's own
+``HazardSystem`` JSON when the erad package is installed.
+
+**Why:** Krishnamoorthy et al. (2026) (:doc:`References`) ran ERAD on
+static depth grids, with no timing and no walls or pumps. FLUME gives the
+level and speed at each asset through the event, with the site's walls,
+pumps and gates. **What:** one small polygon per asset rather than a
+contour of wet cells, since ERAD takes one level per polygon; the numbers
+are those of FLUME's files, not processed further.
+
+Limits stated in ``tools/README.md``: ERAD takes the ground of each asset
+from its own elevation service, not from FLUME's bed, so its depth differs
+from FLUME's where the two grounds differ; ERAD's own point for each asset
+must fall in its cell; ERAD's DuckDB engine takes each asset at its worst
+record, while its legacy engine draws one trial per timestamp, so with
+that engine ``--peak`` is the choice that does not depend on how many
+records there are; ERAD's fragility does not use the time above a level
+(``asset_levels.txt`` holds it); ``--peak`` is the largest of the records
+written, not of every step; timestamps are written without a time zone
+(an offset is turned into UTC); ``--hazard-system`` needs Python 3.10 or
+later. The CTest
+``erad_export`` (``Tests/ERADExport``) runs FLUME on a still basin and
+checks the export of its gauge files and plotfiles against the gauge
+files, the plotfiles and the closed form of the surface.
