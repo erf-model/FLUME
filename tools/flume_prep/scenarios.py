@@ -17,6 +17,20 @@ A scenario table is a CSV file with one row per run:
   relative to the table, each included with ``FILE =``.
 - any column whose name starts with ``flume.`` or ``amrex.``: a FLUME key
   for the row, given its cell as the value; an empty cell gives nothing.
+- ``site`` (optional, with a sites table only): the site of the row. Empty:
+  the row runs at every site. A name is once per site: a row for every
+  site and a row for one site may not share it.
+
+A sites table (``write --sites``) is a CSV file with one row per site:
+
+- ``name`` (required): the folder of the site, the rule of scenario names.
+- ``deck`` (required): the FLUME deck of the site, relative to the table.
+- ``pfds``, ``temporal`` (optional): the files ``--pfds`` and ``--temporal``
+  of ``tools/prepare_design_storm.py`` for the storms of the site.
+- ``files`` (optional): inputs files for every run of the site, separated by
+  spaces, included after the common files and before the row's.
+- ``tag_<word>`` (optional): labels carried to the result tables; a tag of
+  the site and of a scenario may not share a name.
 
 Every check that fails raises PrepError with a message that names the
 option, the file, the row or the column.
@@ -65,8 +79,9 @@ def read_table(path, base):
         raise PrepError(f"--scenarios {path}: no header line")
     head = [c.strip() for c in rows[0]]
     for c in head:
-        if not (c in ("name", "group", "files") or c in STORM or KEY.match(c) or TAG.match(c)):
-            raise PrepError(f"--scenarios {path}: column {c!r} is not name, group, files, "
+        if not (c in ("name", "group", "files", "site") or c in STORM or KEY.match(c)
+                or TAG.match(c)):
+            raise PrepError(f"--scenarios {path}: column {c!r} is not name, group, site, files, "
                             f"tag_<word>, storm_<option> ({', '.join(STORM)}) or a key "
                             f"flume.* or amrex.*")
     seen = set()
@@ -78,7 +93,7 @@ def read_table(path, base):
         raise PrepError(f"--scenarios {path}: no column 'name'")
     if len(rows) < 2:
         raise PrepError(f"--scenarios {path}: no scenario")
-    out, names = [], set()
+    out, names = [], {}       # name (lower case) -> the sites of its rows ('' for every site)
     for n, r in enumerate(rows[1:], 2):
         if len(r) > len(head):
             raise PrepError(f"--scenarios {path}: row {n} has {len(r)} cells for "
@@ -89,10 +104,16 @@ def read_table(path, base):
         if not NAME.match(name):
             raise PrepError(f"--scenarios {path}: row {n}: name {name!r}: letters, digits, "
                             f"_ and - only")
-        if name.lower() in names:
-            raise PrepError(f"--scenarios {path}: row {n}: name {name} twice (names are "
-                            f"compared regardless of case)")
-        names.add(name.lower())
+        site = cells.get("site", "")
+        if site and not NAME.match(site):
+            raise PrepError(f"--scenarios {path}: row {n} ({name}): site {site!r}: letters, "
+                            f"digits, _ and - only")
+        had = names.setdefault(name.lower(), set())
+        if had and ("" in had or not site or site.lower() in had):
+            raise PrepError(f"--scenarios {path}: row {n}: name {name} twice"
+                            f"{' at site ' + site if site else ''} (names are compared "
+                            f"regardless of case; a row with no site runs at every site)")
+        had.add(site.lower())
         storm = {c[len("storm_"):]: v for c, v in cells.items() if c in STORM and v}
         if storm and "ari" not in storm:
             raise PrepError(f"--scenarios {path}: row {n} ({name}): storm_ari is required "
@@ -112,12 +133,77 @@ def read_table(path, base):
                             f"{storm['temporal']}: no such file")
         out.append({
             "name": name,
+            "site": site,
             "group": cells.get("group") or "all",
             "tags": {c: v for c, v in cells.items() if TAG.match(c)},
             "storm": storm,
             "files": files,
             "keys": [(c, v) for c, v in cells.items() if KEY.match(c) and v],
         })
+    return out
+
+
+SITE_COLUMNS = ("name", "deck", "pfds", "temporal", "files")
+
+
+def read_sites(path):
+    """The rows of a sites table, checked; paths relative to the table, resolved."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            text = [ln for ln in f if not ln.lstrip().startswith("#")]
+        rows = list(csv.reader(text))
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise PrepError(f"--sites {path}: cannot read it ({e})")
+    rows = [r for r in rows if any(c.strip() for c in r)]
+    if not rows:
+        raise PrepError(f"--sites {path}: no header line")
+    head = [c.strip() for c in rows[0]]
+    for c in head:
+        if not (c in SITE_COLUMNS or TAG.match(c)):
+            raise PrepError(f"--sites {path}: column {c!r} is not name, deck, pfds, temporal, "
+                            f"files or tag_<word>")
+    if len(set(head)) != len(head):
+        raise PrepError(f"--sites {path}: a column is there twice")
+    for need in ("name", "deck"):
+        if need not in head:
+            raise PrepError(f"--sites {path}: no column '{need}'")
+    if len(rows) < 2:
+        raise PrepError(f"--sites {path}: no site")
+    base = Path(path).parent
+    out, names = [], set()
+    for n, r in enumerate(rows[1:], 2):
+        if len(r) > len(head):
+            raise PrepError(f"--sites {path}: row {n} has {len(r)} cells for {len(head)} "
+                            f"columns")
+        cells = {c: _value(v, f"--sites {path}: row {n}, column {c}")
+                 for c, v in zip(head, r + [""] * (len(head) - len(r)))}
+        name = cells["name"]
+        if not NAME.match(name):
+            raise PrepError(f"--sites {path}: row {n}: name {name!r}: letters, digits, _ and "
+                            f"- only")
+        if name.lower() in names:
+            raise PrepError(f"--sites {path}: row {n}: name {name} twice (names are compared "
+                            f"regardless of case)")
+        names.add(name.lower())
+
+        def one(col, v, required=False):
+            if not v:
+                if required:
+                    raise PrepError(f"--sites {path}: row {n} ({name}): no {col}")
+                return None
+            p = (base / v).resolve()
+            if '"' in str(p):
+                raise PrepError(f"--sites {path}: row {n} ({name}), column {col}: {p}: a "
+                                f"path with a double quote cannot go in a FLUME deck")
+            if not p.is_file():
+                raise PrepError(f"--sites {path}: row {n} ({name}), column {col}: {p}: no "
+                                f"such file")
+            return str(p)
+        files = [one("files", v) for v in cells.get("files", "").split()]
+        out.append({"name": name, "deck": one("deck", cells["deck"], True),
+                    "pfds": one("pfds", cells.get("pfds", "")),
+                    "temporal": one("temporal", cells.get("temporal", "")), "files": files,
+                    "tags": {c: v for c, v in cells.items() if TAG.match(c)}})
     return out
 
 
@@ -140,12 +226,15 @@ def parse_set(items):
     return keys
 
 
-def inputs_text(common_files, common_keys, row, storm_inputs):
-    """The scenario's inputs file: the common files and keys, then the row's."""
+def inputs_text(common_files, common_keys, row, storm_inputs, site_files=()):
+    """The scenario's inputs file: the common files and keys, the site's files,
+    then the row's."""
     lines = []
     for p in common_files:
         lines.append(f'FILE = "{p}"\n' if " " in p else f"FILE = {p}\n")
     lines += [f"{k} = {v}\n" for k, v in common_keys]
+    for p in site_files:
+        lines.append(f'FILE = "{p}"\n' if " " in p else f"FILE = {p}\n")
     if storm_inputs is not None:
         lines.append(f'FILE = "{storm_inputs}"\n' if " " in str(storm_inputs)
                      else f"FILE = {storm_inputs}\n")
