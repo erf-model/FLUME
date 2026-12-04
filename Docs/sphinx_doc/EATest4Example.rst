@@ -1,7 +1,7 @@
 .. _sec:EATest4Example:
 
-Benchmark: Environment Agency Test 4 against LISFLOOD-FP 8.0
-============================================================
+Environment Agency Test 4 against LISFLOOD-FP 8.0
+=================================================
 
 This example compares FLUME with another flood solver on a published
 benchmark. Test 4 of the Environment Agency 2D benchmarks (Néelz and Pender

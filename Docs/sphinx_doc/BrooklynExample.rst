@@ -1,7 +1,7 @@
 .. _sec:BrooklynExample:
 
-Brooklyn example: three storms against street-flood sensors
-===========================================================
+Brooklyn: three storms against street-flood sensors
+===================================================
 
 This example compares FLUME with measured street flooding. It follows
 Annis, Badas and Mascaro (2026) (:doc:`References`): their validation basin,

@@ -8,35 +8,11 @@ added or overridden on the command line:
 
    mpiexec -n 4 ./flume inputs flume.max_grid_size=32
 
-A first case
+A flood case
 ------------
 
-``Tests/DamBreak/inputs`` holds still water 2 m and 1 m deep on the two sides
-of a dam, on a flat bed between walls:
-
-.. code-block:: text
-
-   flume.n_cell        = 400 4
-   flume.prob_hi       = 100.0 1.0
-   flume.max_grid_size = 64
-   flume.plot_file     = dam
-   flume.stop_time     = 5.0
-
-   flume.init.surface_elevation     = 2.0
-   flume.init.dam_position          = 50.0
-   flume.init.dam_surface_elevation = 1.0
-
-.. code-block:: bash
-
-   mpiexec -n 2 build-rel/flume Tests/DamBreak/inputs flume.order=2
-
-The run writes ``dam00000`` (initial state), the plotfile of the last step
-and the water-balance log ``water_balance.txt`` (:ref:`sec:WaterBalanceLog`)
-in the working directory, and ends with a line such as
-``FLUME: water balance (m3): stored 150 (at step 0 150), residual ...``.
-:doc:`Verification` compares this case with its exact solution.
-
-A flood case adds a bed raster, buildings, friction and rain:
+:doc:`GettingStarted` runs a dam break on a flat bed. A flood case adds a bed
+raster, buildings, friction and rain:
 
 .. code-block:: text
 
@@ -844,8 +820,8 @@ to what the run had written then and goes on.
 Limits of the coupling
 ~~~~~~~~~~~~~~~~~~~~~~
 
-The coupling as it stands, with the example of
-:ref:`sec:CoupledExample`:
+The coupling as it stands, with the coupled example
+(:ref:`sec:CoupledExample`):
 
 - **One rectangle.** The flood grid covers the anchor level's region, which
   must be one rectangle: the whole domain on level 0, or one refined region

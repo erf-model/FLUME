@@ -1,7 +1,7 @@
 .. _sec:GowanusExample:
 
-Gowanus example: rain on real streets and buildings
-===================================================
+Gowanus: rain on real streets and buildings
+===========================================
 
 This example runs FLUME alone on a real place: a square of 1 km in Gowanus,
 Brooklyn, New York, on 500 x 500 cells of 2 m. The bed is lidar terrain of

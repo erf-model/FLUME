@@ -1,7 +1,7 @@
 .. _sec:SubstationExample:
 
-Example: flood protection of a substation
-=========================================
+Flood protection of a substation
+================================
 
 This example is a flood study of an electrical substation on a river
 floodplain. A river in flood rises around the site while rain falls on it.

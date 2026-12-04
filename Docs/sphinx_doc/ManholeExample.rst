@@ -1,7 +1,7 @@
 .. _sec:ManholeExample:
 
-Manhole example: flow out of a surcharged manhole in the laboratory
-===================================================================
+Flow out of a surcharged manhole in the laboratory
+==================================================
 
 This example compares the exchange by head between the drainage network
 and the surface (``flume.sewer.exchange = head``, :ref:`sec:Sewer`) with

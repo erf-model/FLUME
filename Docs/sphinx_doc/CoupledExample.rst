@@ -1,7 +1,7 @@
 .. _sec:CoupledExample:
 
-Coupled example: a storm over a catchment
-=========================================
+Coupled storm over a catchment
+==============================
 
 This example runs FLUME inside ERF (:ref:`sec:InsideERF`) with the rain of
 ERF's microphysics. A convective cell passes over an urban catchment. The
