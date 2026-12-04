@@ -1643,6 +1643,17 @@ Water balance, flood maps and gauges
        ``tools/compare_gauges.py`` reads from the gauge file and the flood
        maps, against their closed forms (``Tests/GaugeScores``). Registered
        when the packages of ``tools/`` import.
+   * - ``erad_export``
+     - ``tools/export_erad.py`` on a still, level basin on a sloped bed
+       (3 ranks, UTM zone 14N) under rain and evaporation
+       (``Tests/ERADExport``, :ref:`sec:ERADExport`): every gauge line, the
+       peak, and 34 plotfiles at three asset points. Each area's water
+       elevation equals the gauge file and the plotfile to the last digit
+       and the closed-form surface within :math:`10^{-10}` m; depth and
+       bed those of the cell; speed below :math:`10^{-12}` m/s; the
+       polygon is the cell within 1 mm and holds the point. Labels
+       ``regression`` and ``tools``; registered when the packages of
+       ``tools/`` import.
    * - ``asset_levels_basin``, ``_np1_one_box``
      - A still basin raised by two bursts of rain and lowered by constant
        evaporation, so its surface is piecewise linear in time: the times

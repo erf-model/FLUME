@@ -34,6 +34,11 @@ References
   J. C. Warner (2009). *Urban Drainage Design Manual*. Hydraulic Engineering
   Circular No. 22 (HEC-22), third edition, FHWA-NHI-10-009. United States
   Department of Transportation, Federal Highway Administration.
+* A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham and B. Palmintier. *ERAD:
+  Energy Resilience Analysis for electric Distribution systems*, software
+  under the BSD 3-Clause licence. National Laboratory of the Rockies.
+  https://github.com/NLR-Distribution-Suite/erad (read at commit bf6d6a5,
+  4 November 2026).
 * G. Krishnamoorthy, R. Matsuda-Dunn, W. Zhang, A. Latif, A. Poudyal and
   V. Westfallen (2026). *Strategies for Flood Resilience and Grid Investment
   Among Iowa's Electric Distribution Utilities*. National Laboratory of the

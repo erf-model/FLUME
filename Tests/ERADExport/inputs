@@ -1,0 +1,34 @@
+# FLUME results as ERAD flood input (Tests/ERADExport/README.md). The still,
+# level basin of Tests/AssetLevels/inputs_basin, moved to EPSG:26914 (UTM
+# zone 14N, NAD83) at (720000, 4787000) m: 8 x 8 cells of 10 m in 4 boxes,
+# walls on all four sides. The bed is a plane, 300 m at the lower corner,
+# rising 0.0002 in x and 0.0004 in y (0.048 m across the basin), so every
+# cell has its own bed and depth; the water starts still and level at
+# 300.10 m. Rain of
+# 36 mm/h in two bursts (Tests/AssetLevels/hyetograph_two_bursts.txt, given
+# on the command line) and 14.4 mm/h of
+# evaporation: the surface is 300.10 + R(t) - E t in every cell, with no
+# flow (it never falls below 300.10 m, so every cell stays wet).
+flume.n_cell        = 8 8
+flume.prob_lo       = 720000.0 4787000.0
+flume.prob_hi       = 720080.0 4787080.0
+flume.max_grid_size = 4
+flume.plot_file     = plt
+flume.plot_int      = 150
+flume.log_int       = 5
+flume.stop_time     = 12000.0
+flume.max_dt        = 20.0
+
+flume.bed.elevation          = 300.0
+flume.bed.slope              = 0.0002 0.0004
+flume.init.surface_elevation = 300.10
+
+flume.rain.type = hyetograph
+
+flume.evaporation.rate = 14.4
+
+# Three gauges in three boxes (cells (3, 3), (4, 1) and (7, 7)).
+flume.gauges.names         = pad_a pad_b pole
+flume.gauges.pad_a.location = 720035.0 4787035.0
+flume.gauges.pad_b.location = 720045.0 4787015.0
+flume.gauges.pole.location  = 720075.0 4787075.0

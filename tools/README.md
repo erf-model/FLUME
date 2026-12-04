@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD
 
 ## Purpose
 
@@ -61,6 +61,14 @@ table of results, with the spread of each group of runs. Its storms are
 those of `prepare_design_storm.py`. It runs the decks itself, one after
 another, or leaves a shell script for a batch job.
 
+`export_erad.py` writes the water level and speed at the assets of a run as
+the flood input of ERAD, the open-source distribution-grid resilience tool
+of NLR (<https://github.com/NLR-Distribution-Suite/erad>): one polygon per
+cell that holds an asset, in longitude and latitude, with the cell's water
+surface elevation and speed at each time or at the peak. It reads the
+gauge files of the run, or the plotfiles at the points of a list of
+assets.
+
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
 gauges command.
@@ -105,6 +113,9 @@ gauges command.
 | `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
 | `tests/test_run_scenarios.py` | 40 tests of the decks, the runs (with a stand-in for FLUME) and the tables, on hand-made output files. No network. |
+| `export_erad.py` | The ERAD command. Its options are in the table below. |
+| `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
+| `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
@@ -971,6 +982,131 @@ different gauges give different counts in `runs`.
 | `run --again` | off | Run every scenario, including those finished with their present inputs. |
 | `gather --out DIR` | required | The `--out` of `write`, after `run`. |
 
+### Output for ERAD
+
+ERAD (NLR-Distribution-Suite/erad, BSD-3-Clause) takes a flood as a list of
+`FloodModel`s, one per time, each a list of `FloodModelArea`s: a polygon in
+longitude and latitude with one water elevation and one water speed. For an
+asset inside a polygon ERAD takes the depth as that water elevation less
+the asset's ground elevation and its height, and the speed as it is, and
+maps both to a failure probability with its fragility curves.
+
+`export_erad.py` writes one area per FLUME cell that holds an asset:
+
+- with `--run DIR`, the cell of each gauge `gauge_<name>.txt` of the run
+  (`flume.gauges.*`, `Docs/sphinx_doc/Running.rst`), one record per line
+  of the file, that is per line of the water-balance log;
+- with `--plotfiles` and `--assets`, the cell that holds each asset of the
+  CSV file (columns `name`, `lon`, `lat` in degrees, WGS 84; other columns
+  are left out), by FLUME's gauge rule (a point within rounding of a face
+  reads the cell above it, one on the high edge the last cell), one record
+  per plotfile, in time order.
+
+Each area is the cell as a polygon (its four corners taken to lon/lat),
+the cell's `surface_elevation` as the water elevation, in m on the run's
+vertical datum, and $\sqrt{u^2 + v^2}$ as the speed, in m/s. Assets in
+one cell share one area. A cell whose depth is not above `--wet-depth` at
+a time is left out of that time, so ERAD finds no flood at its assets
+then (ERAD's Python path gives them depth -9999 m; its DuckDB engine gives
+them no row). With `--peak` there is one model, stamped at the last
+record, with each cell at the largest surface elevation and the largest
+speed of its wet records, each at its own time (both times are in the
+GeoJSON; `depth_m` and `bed_m` are those at the largest surface). The
+timestamp of a record is `--start` plus its time. ERAD's engine stores
+timestamps without a time zone, so a `--start` with an offset is written
+in UTC without the offset, and one without an offset as given; give every
+hazard of one ERAD system in the same convention (UTC is safest, and an
+offset-free local time does not follow a change to or from daylight
+saving time).
+
+`--out` is a GeoJSON FeatureCollection, one Feature per area and time,
+which GIS software opens; each Feature holds `timestamp`, `time_s`,
+`assets`, `cell`, `water_elevation_m`, `water_velocity_mps`, `depth_m`
+and `bed_m`. The member `flume_erad` holds the source, the coordinate
+system, `--start`, the list of every timestamp (a time with no wet cell
+has no Feature) and `assets_on_a_cell_edge`. `--hazard-system FILE` also
+writes ERAD's own `HazardSystem` JSON with ERAD's classes, which
+`HazardSystem.from_json` reads; it needs the erad package
+(`pip install NREL-erad`, Python 3.10 or later) and stops without it,
+before anything is written. The HazardSystem is written first, so a
+failure there leaves no new GeoJSON. A value that is not finite in a
+plotfile cell of an asset stops the script, naming the plotfile and the
+cell.
+
+Things to know before use:
+
+- **Ground.** ERAD takes the ground elevation of each asset from its own
+  elevation service (the pyhigh package), not from FLUME's bed. Where the
+  two differ, ERAD's depth differs from FLUME's by that amount. `bed_m`
+  and `depth_m` are in the GeoJSON to compare; agree the ground and the
+  vertical datum (FLUME's bed from 3DEP is on NAVD88) with the ERAD user
+  before reading depths there.
+  If pyhigh fails for an asset, ERAD takes its ground as 999 m with only
+  a log warning, and the asset then shows no flood.
+- **ERAD's assets must lie in the cells.** An area is one cell (for
+  example 4 m) around the gauge or asset point. ERAD's own point for the
+  asset must fall in it, or ERAD finds no flood there and gives no
+  warning; with `--run`, put each gauge at the asset's point. With
+  `--assets`, give the lon/lat ERAD holds for each asset.
+- **How ERAD reads the times.** ERAD's DuckDB engine (its default) takes
+  each asset at its worst record, so the series and `--peak` give the
+  same failure probability there, with the failure dated at the worst
+  record (with `--peak`, the last record). ERAD's legacy engine draws one
+  failure trial per timestamp, so with a series its result depends on how
+  many records there are (one per gauge line): use `--peak` with that
+  engine, or plotfiles at a spacing you choose. ERAD's fast path for more
+  than 50,000 assets builds a full asset by time table and is not checked
+  with dry cells left out.
+- **What ERAD does not use.** ERAD's fragility curves take depth and
+  speed, not the time above a level; `asset_levels.txt` and
+  `run_scenarios.py gather` hold that.
+- **Thin water.** The speed of a record is that of its cell when wet, so
+  the largest speed of `--peak` can come from a shallow wetting front
+  rather than the deep peak. A larger `--wet-depth` leaves such films out,
+  and with them every record shallower than it. Gauge files hold a speed
+  of 0 at or below `flume.dry_depth`; the plotfile path computes the speed
+  down to `--wet-depth`, so give the run's `flume.dry_depth` or more.
+- **Size.** Every gauge line is one flood model, so a long run with a
+  small `flume.log_int` gives a large file. Each plotfile is read whole
+  (every variable, in double precision) for the few cells of the assets.
+  Give plotfiles in time order: a shell glob puts `plt100000` before
+  `plt10050`, and the script stops there.
+- **Single precision.** A FLUME built in single precision holds its corner
+  and gauge points rounded to float32 (at UTM coordinates, to 0.25 to
+  0.5 m). The gauge cell and plotfile grid checks accept either the double
+  or the float32-rounded grid of `--lower`.
+- **Restarts.** FLUME rewinds the gauge files on a restart, so their times
+  stay in order. A gauge added or dropped on a restart leaves a file of
+  other times, which stops the script; name the gauges with `--gauges`. A
+  last line cut short by a run that stopped while writing it stops the
+  script, and the message says so.
+- **Between records.** Gauge lines come at `flume.log_int` and plotfiles
+  at `flume.plot_int`; `--peak` is the largest of the records, so a peak
+  between two records is missed. `asset_levels.txt` holds the largest
+  surface of every step.
+- **Edges.** ERAD tests whether the asset's point is strictly inside the
+  polygon. A point on the edge of its cell (in lon/lat after the
+  transform) may be found in neither area. Such assets are printed and
+  listed in `assets_on_a_cell_edge`.
+- **Channels.** In a cell of a sub-grid channel the surface is that of the
+  floodplain (the gauge file's `surface_elevation`), not of the channel.
+
+### Options of export_erad.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--crs`, `--lower X0 Y0`, `--cells NX NY`, `--cell DX` | required | The run's grid, as for `prepare_rasters.py`: a projected system in metres, the corner, the number of cells and the cell. A gauge whose point is not in its cell, or a plotfile on another grid, stops the script. |
+| `--start` | required | Date and time of time 0 of the run, ISO 8601, with an offset (`Z`, `+00:00`, `-05:00`; written in UTC without it) or without one (written as given). On Python 3.9 and 3.10 fractions of a second need 3 or 6 digits. |
+| `--out FILE` | required | The GeoJSON file; its directory must exist. Not the file of `--hazard-system`. |
+| `--run DIR` | none | The run directory with the gauge files. Exactly one of `--run` and `--plotfiles`. |
+| `--gauges NAME ...` | every `gauge_*.txt` | With `--run`: only these gauges, each once. Every gauge must have the same times. |
+| `--plotfiles PLT ...` | none | One-level FLUME plotfiles of the run, in time order (times strictly increasing); each needs `depth`, `surface_elevation`, `discharge_x` and `discharge_y`. Needs `--assets`. |
+| `--assets FILE` | none | With `--plotfiles`: CSV (UTF-8, a byte-order mark allowed) with a header holding `name`, `lon`, `lat`; names unique and not empty, each point inside the domain. |
+| `--peak` | off | One model with the largest surface and speed of each cell's wet records. |
+| `--wet-depth H` | `1e-6` | m, finite, 0 or more: a cell is wet when its depth is above it. Give the run's `flume.dry_depth` (default 1e-6). |
+| `--label NAME` | `flume` | Not empty: the start of the names of the flood models and areas in the HazardSystem. |
+| `--hazard-system FILE` | none | Also write ERAD's HazardSystem JSON (needs erad, Python 3.10 or later); its directory must exist. |
+
 ### What the grids do not hold
 
 - The bed is a cell average. A wall or levee narrower than a cell is
@@ -1039,6 +1175,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
 | Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
 | Precipitation-frequency depths and temporal distributions | NOAA Atlas 14, Precipitation Frequency Data Server (PFDS) of the NOAA National Weather Service, Office of Water Prediction, Hydrometeorological Design Studies Center, <https://hdsc.nws.noaa.gov/pfds/>: depths through `https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv`, temporal distributions of Volume 8 under `https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/`. Volume 8: S. Perica, D. Martin, S. Pavlovic, I. Roy, M. St. Laurent, C. Trypaluk, D. Unruh, M. Yekta and G. Bonnin (2013), *NOAA Atlas 14 Volume 8 Version 2, Precipitation-Frequency Atlas of the United States, Midwestern States*, NOAA, National Weather Service, Silver Spring, MD; the other volumes are cited in the same way. | Information on NWS web pages is in the public domain unless noted otherwise, <https://www.weather.gov/disclaimer>; do not claim it as your own, imply an NWS endorsement, or modify it and present it as official. The hyetographs written here are derived from it, not NOAA products |
+| Flood input format of ERAD | ERAD, *Energy Resilience Analysis for electric Distribution systems*, National Laboratory of the Rockies, <https://github.com/NLR-Distribution-Suite/erad> (read at commit bf6d6a5, 4 November 2026: `erad/models/hazard/flood.py`, `erad/models/asset.py`, `erad/engine/hazard_calcs.py`); docs <https://nlr-distribution-suite.github.io/erad/> | BSD 3-Clause. Only the field names, units and the depth rule are followed; no ERAD code is copied, and erad is not needed except for `--hazard-system` |
 | Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 
@@ -1058,7 +1195,10 @@ open data service, and to Amazon Web Services for hosting it. Thanks to the
 Hydrometeorological Design Studies Center of the NOAA National Weather
 Service and the authors of NOAA Atlas 14 for the precipitation-frequency
 estimates and the PFDS, and to the authors of NEH 630 chapter 4 and NRCS
-for a design-storm procedure documented in enough detail to reproduce. The sewer coupling runs EPA SWMM 5.2 of the U.S.
+for a design-storm procedure documented in enough detail to reproduce.
+Thanks to the ERAD developers at the National Laboratory of the Rockies
+(A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham, B. Palmintier) for ERAD
+and its open flood model. The sewer coupling runs EPA SWMM 5.2 of the U.S.
 Environmental Protection Agency.
 
 The four-PR plan for preprocessing follows the data sources named in the
@@ -1429,3 +1569,32 @@ stop, the record of `run_all.sh`, its `NP` and `FLUME` handling, the row's
 temporal file and the launcher error. The CTests of `Tests/ScenarioRuns`
 run FLUME on four scenarios of the substation and check the tables against
 the files FLUME wrote.
+
+The ERAD tests check each area against hand-made gauge files and
+plotfiles: the water elevation, depth, bed and speed of every wet record,
+the dry records left out (and `--wet-depth` at its edge), the timestamps
+(an offset turned into UTC), the polygon against the cell corners taken
+back to UTM within 1 mm, two gauges or assets in one cell sharing one
+area, the peak with its largest surface and largest speed at different
+times and a fast film below `--wet-depth` left out of it, the cell of an
+asset by FLUME's rule (a face and a hair below it, the high edge, floor in
+x and y), a single-precision gauge and plotfile, an asset on a cell corner
+and one on an edge whose round trip through UTM would hide it, a NaN in a
+plotfile, a CSV with a byte-order mark, the output paths, a gauge file cut
+short, and every check that must stop. `test_erad_reads_the_hazard_system`
+reads the HazardSystem back with ERAD and has ERAD compute the depth at
+an asset; it needs erad (Python 3.10 or later) and is skipped where erad
+is not installed: it is not in the CI and has not been run. 35 one-line
+changes to the code were tried and 33 were caught by at least one test
+(among them the face rule, the high-edge cell, the wet rule, the speed,
+the time unit and zone, the peak time and speed, the corner order, the
+plotfile index order, the gauge cell check in double and single
+precision, the plotfile grid check in both, the NaN check, the time order
+of gauges and plotfiles, the shared times, the edge note and its point,
+the byte-order mark and the output checks). Two survive: the peak
+surface taken over every record instead of the wet ones, which is
+equivalent while the bed does not change in time (a shallower record has
+a lower surface), and the HazardSystem left unwritten, which only the
+skipped ERAD test sees. The CTest `erad_export` (`Tests/ERADExport`) runs
+FLUME and checks the export of its gauge files and plotfiles against the
+closed form of a still basin.
