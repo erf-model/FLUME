@@ -11,8 +11,9 @@ is most likely to meet.
 Run requirements
 ----------------
 
-The run checks these at start-up and stops, naming the input, when one is
-not met. :ref:`sec:InputChecks` lists the checks that apply to every key.
+The run checks these at start-up (or, where a row says so, during the run)
+and stops with a message when one is not met. :ref:`sec:InputChecks`
+lists the checks that apply to every key.
 
 .. list-table::
    :header-rows: 1
@@ -22,44 +23,59 @@ not met. :ref:`sec:InputChecks` lists the checks that apply to every key.
      - Detail
    * - Known keys only
      - An unknown key in the ``flume`` namespace stops the run at start-up;
-       an unused key in another namespace stops it at the end, after the
-       output (:ref:`sec:InputChecks`).
+       in a stand-alone run, an unused key in another namespace stops it at
+       the end, after the output (:ref:`sec:InputChecks`).
    * - Scheme order and CFL
      - ``flume.order`` is 1 or 2. ``flume.cfl`` is in (0, 1], and at most
        0.5 at second order. ``flume.wet_bed_slope`` and
-       ``flume.sources_in_stages`` need second order.
+       ``flume.sources_in_stages``, given at first order, stop the run.
    * - Finite bed and state
-     - The bed and the initial state must be finite in every cell; a raster
-       cell that reads ``NODATA`` stops the run. Before every step the depth
-       must be finite and not negative.
+     - The bed and the initial state must be finite in every cell; a cell
+       that reads a ``NODATA`` raster cell stops the run. Before every step
+       and every plotfile the depth must be finite and not negative.
    * - A stop time for a dry start
      - A dry domain with ``flume.max_step`` alone and no rain ahead needs
        ``flume.stop_time`` (:ref:`sec:DryDomain`).
    * - Segments
      - A boundary segment may not lie on a periodic side. At second order a
-       ``stage``, ``normal_depth`` or ``rating_curve`` segment needs at least
-       two cells along its side. A ``normal_depth`` segment needs a Manning
-       coefficient above 0 in every boundary cell.
+       ``stage``, ``normal_depth`` or ``rating_curve`` segment needs the domain
+       to be at least two cells across, normal to its side. A
+       ``normal_depth`` segment needs a Manning coefficient above 0 in every
+       boundary cell.
    * - Structures on their own cells
      - The two ends of a pump or a culvert are in different cells, and none
-       is a building cell; a culvert invert is at or above both beds. An
+       is a building cell. A culvert invert, a weir crest and a breach base
+       are at or above the beds beside them; a bridge low chord is above
+       them; a pump's off level is at or above its intake bed. An
        inflow, an inlet, a channel cell and a sewer node are not in
-       building cells. Two weirs with one cell between them stop the run. A weir or a
-       bridge may not lie on a side of the domain.
+       building cells. A weir or a bridge may not lie on a side of the
+       domain or beside a building cell. Two weirs or bridges with one cell
+       between them, and a cell beside both a weir and a bridge (unless the
+       two lie end to end on one grid line), stop the run.
    * - No air pressure that varies with weirs, bridges or channels
-     - A pressure gradient, pressure grids or ``flume.surge.erf_pressure = 1``
-       cannot be combined with weirs, bridges or sub-grid channels
-       (:ref:`sec:Weirs`, :ref:`sec:Bridges`, :ref:`sec:Channels`). The wind
-       stress can.
+     - A pressure gradient (``flume.surge.pressure_gradient``, or in the
+       table of ``flume.surge.file``), pressure grids or
+       ``flume.surge.erf_pressure = 1`` cannot be combined with weirs,
+       bridges or sub-grid channels (:ref:`sec:Weirs`, :ref:`sec:Bridges`,
+       :ref:`sec:Channels`). The wind stress can.
    * - Drainage network
      - A build with ``FLUME_WITH_SWMM=ON`` and SWMM 5.2. The ``.inp`` file
        uses CMS flow units and ``ALLOW_PONDING NO``, and has no
-       ``[INLET_USAGE]`` and no ``[EVENTS]`` (:ref:`sec:Sewer`).
+       ``[INLET_USAGE]`` and no ``[EVENTS]``.
+       ``flume.sewer.exchange = head`` needs ``FLOW_ROUTING DYNWAVE``. The
+       SWMM run must last to ``flume.stop_time``; the run stops at start-up
+       otherwise, and during the run if it goes past the SWMM end
+       (:ref:`sec:Sewer`).
    * - Inside ERF
      - ERF sets the grid, the output, the restart and the stop time; FLUME's
-       own keys for them stop the run. ERF's terrain must not move
-       (``erf.terrain_type = None`` or ``StaticFittedMesh``)
-       (:ref:`sec:InsideERF`).
+       own keys for them stop the run. With ``flume.bed.erf_terrain = 1``,
+       ``flume.surge.erf_wind = 1`` or ``flume.surge.erf_pressure = 1``,
+       ERF's terrain must not move (``erf.terrain_type = None`` or
+       ``StaticFittedMesh``). The anchor region is one rectangle, its boxes
+       are not split in z, and a level above 0 is not regridded.
+       ``flume.rain.type = microphysics`` needs a moisture model with
+       surface precipitation (:ref:`sec:InsideERF`,
+       :ref:`sec:CouplingLimits`).
 
 Grid and scheme
 ---------------
@@ -75,12 +91,18 @@ See :doc:`theory/Discretization`, :doc:`theory/WettingDrying` and
 - **Shorelines.** The first-order scheme damps a moving shoreline; the
   second-order scheme much less. A retreating shore leaves a film at or
   below the dry depth, which stays until water flows over it again.
-- **Thin flow down steep beds.** Where the bed steps up by at least the
-  lower depth, the hydrostatic reconstruction drives a thin flow too weakly
-  (:ref:`sec:HydrostaticReconstruction`).
-- **Single precision.** Coordinates of the size of UTM eastings are held to
-  about 0.5 m, and elevations to about :math:`6 \times 10^{-8}|z|`
-  (:doc:`InputFiles`). Use shifted coordinates, or double precision.
+- **Thin flow down steep beds.** Where the bed rises at a face by at least
+  the depth of the lower cell, the hydrostatic reconstruction drives a
+  thin flow too weakly (:ref:`sec:HydrostaticReconstruction`).
+- **First-order friction on slopes.** At first order, uniform flow down a
+  plane of slope :math:`S` is low by about :math:`S \Delta x / (4h)`, and
+  a film thinner than :math:`S \Delta x` is driven much too weakly. The
+  second order is exact on a plane: use ``flume.order = 2`` for thin flow
+  on steep ground (:ref:`sec:Friction`).
+- **Single precision.** Coordinates of the size of UTM northings (4.4e6 m)
+  are 0.5 m apart, and elevations are held to about
+  :math:`6 \times 10^{-8}|z|` (:ref:`sec:Precision`). Use corners near
+  the origin, or double precision.
 
 Terrain and buildings
 ---------------------
@@ -125,13 +147,17 @@ See :ref:`sec:Drains` and :ref:`sec:Sewer`.
   over the grate.
 - **Sag grates only** for ``weir_orifice``: no approach flow, clogging
   factor or curb opening. The ``approach_flow`` law is empirical, meant to
-  be calibrated, and used outside its fitted Froude range of 0.05–0.89.
-- **No backflow through an inlet,** and no limit from the pipes below:
-  an inlet takes its capacity while its cell is wet. With a network, what a
-  full node cannot hold comes back at the node.
-- **Exchange.** With ``exchange = overflow`` (the default) water returns
-  only at overflowing nodes. With ``exchange = head`` the exchange uses the
-  levels at the start of each SWMM step.
+  be calibrated, and used outside its fitted Froude range of 0.05–0.89. It
+  drains nothing from still water unless its exponent is -1.
+- **No backflow through an inlet.** With
+  ``flume.sewer.exchange = overflow`` (the default), or with no network, an
+  inlet takes its capacity while its cell is wet, whatever the pipes below
+  hold; what a full node cannot hold comes back at the node. With
+  ``flume.sewer.exchange = head`` an inlet drains no lower than its node's
+  head, and under a full node takes nothing; the exchange uses the levels
+  at the start of each SWMM step.
+- **Short paths.** SWMM keeps the folder of its ``.inp`` file in a buffer
+  of 260 characters (:doc:`Building`).
 - **One network per run.** SWMM keeps its state in global variables.
   SWMM's subcatchments still run, so rain can be counted twice; their count
   is printed at start-up.
@@ -153,8 +179,9 @@ See :ref:`sec:Pumps`, :ref:`sec:Culverts`, :doc:`theory/Weirs` and
   pieces along x and y; an oblique weir's crest is then longer than the
   line, by up to :math:`\sqrt{2}`.
 - **Heads from the cell beside.** Weirs and bridges take the head of the
-  cell beside them and leave the approach velocity out. Near equal levels
-  the discharge depends on ``flume.cfl``.
+  cell beside them and leave the approach velocity out. Near equal levels,
+  and over the whole drowned range for a crest near the bed, the discharge
+  depends on ``flume.cfl``.
 - **No erosion.** A breach falls linearly once started; it does not widen
   with the flow. Buildings and the bed do not breach.
 - **Bridges** have no piers: below the low chord the opening does not
@@ -182,7 +209,8 @@ See :doc:`theory/Boundaries`.
   one level along its length.
 - **Normal depth and rating curves** let no water in and do not act on
   supercritical flow.
-- **A zero_gradient side can draw water in;** the water balance counts it.
+- **A zero_gradient side can draw water in,** with no bound on what enters;
+  the water balance counts it.
 
 Surge
 -----
@@ -193,8 +221,12 @@ See :doc:`theory/Surge`.
   water. Buildings and terrain do not shelter the water.
 - **Wind over shallow water needs friction.** Without Manning friction a
   thin film under wind gains speed without bound and shortens the step.
+- **Stage levels are not raised for the air pressure.** Add the rise to the
+  level of a ``stage`` segment's file.
 - **Wind from ERF** is that of the lowest cell brought to 10 m by a neutral
-  log law with one roughness length.
+  log law with one roughness length. With ERF's buildings
+  (``erf.buildings_type = ImmersedForcing``) that cell can lie in a
+  building, where the wind is near zero; FLUME does not check this.
 
 Inside ERF
 ----------
@@ -219,11 +251,14 @@ See :ref:`sec:Output` and :ref:`sec:Restart`.
   missed.
 - **Gauges read the nearest cell,** with no interpolation.
 - **Some changes are not checked on restart.** A restart stops when the
-  grid, the sources or the structures change, but not when the CFL, a
-  Manning value, rain, soil or a hydrograph file changes
-  (:ref:`sec:Restart`).
-- **Another rank count** on restart gives a water-balance log equal to
-  round-off, not bit for bit; the state is the same to the last bit.
+  grid, the bed, the list of sources, or the cells of a segment, gauge,
+  inlet, inflow or structure change. It does not check the CFL, Manning
+  values (between values above 0), rain, soil, a structure's rate, crest
+  or size, a stage level or a hydrograph file: a change there changes the
+  result from the checkpoint on (:ref:`sec:Restart`).
+- **Another rank count** on restart gives a water-balance log that agrees
+  with the run without a break to round-off, not to the bit. The state, the
+  maps, the plotfiles and the gauges agree to the last bit.
 
 .. _sec:LimitsBuild:
 
@@ -247,7 +282,9 @@ Preprocessing tools
 
 See :doc:`Preprocessing`.
 
-- **United States data.** The rasters come from 3DEP, NLCD and SSURGO; the
-  design storms from NOAA Atlas 14; radar rain from MRMS.
+- **United States data for terrain and design storms.** The rasters come
+  from 3DEP, NLCD and SSURGO, the design storms from NOAA Atlas 14, radar
+  rain from MRMS. Rain and wind can also come from any CF NetCDF file, and
+  river discharge from GEOGLOWS, which is global.
 - **No datum conversion.** The tools assume NAVD88 and do not convert.
 - **No built-in Manning or soil tables.** The tables are inputs.
