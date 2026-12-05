@@ -1,7 +1,7 @@
 .. _sec:TownExample:
 
-Town example: the storm's rain over buildings
-=============================================
+The storm's rain over buildings
+===============================
 
 This example floods a town of buildings with the rain of the coupled storm
 (:ref:`sec:CoupledExample`). It is a chain of two runs:

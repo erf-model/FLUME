@@ -1,7 +1,7 @@
 .. _sec:UrbanRainLabExample:
 
-Benchmark: rain on a laboratory board with cube buildings
-=========================================================
+Rain on a laboratory board with cube buildings
+==============================================
 
 This example compares FLUME with measurements of rain falling on streets
 between buildings. Zhang et al. (2020) let constant rain fall on an

@@ -12,6 +12,7 @@ language = "en"
 extensions = [
     "sphinx.ext.mathjax",
     "sphinx_copybutton",
+    "sphinx_design",
 ]
 
 master_doc = "index"
@@ -20,7 +21,23 @@ exclude_patterns = ["_build"]
 
 # Number figures and tables, so they can be cited with :numref:`label`.
 numfig = True
-numfig_format = {"figure": "%s", "table": "%s", "code-block": "%s"}
+numfig_format = {"figure": "Figure %s", "table": "Table %s", "code-block": "Listing %s"}
 
-html_theme = "sphinx_rtd_theme"
-html_title = "FLUME documentation"
+html_theme = "furo"
+html_title = "FLUME"
+html_static_path = ["_static"]
+html_css_files = ["flume.css"]
+html_theme_options = {
+    "source_repository": "https://github.com/erf-model/FLUME/",
+    "source_branch": "development",
+    "source_directory": "Docs/sphinx_doc/",
+    "navigation_with_keys": True,
+    "light_css_variables": {
+        "color-brand-primary": "#1f5f99",
+        "color-brand-content": "#1f5f99",
+    },
+    "dark_css_variables": {
+        "color-brand-primary": "#6fb1e8",
+        "color-brand-content": "#6fb1e8",
+    },
+}

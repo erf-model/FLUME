@@ -39,17 +39,17 @@ hydrostatic reconstruction), writing plotfiles.
 
 `Tests/ERFStorm` is a coupled example: a convective cell from ERF's
 microphysics over an urban catchment, with the replay of its rain and the
-same storm as a hyetograph (see the docs, Coupled example).
+same storm as a hyetograph (`Docs/sphinx_doc/CoupledExample.rst`).
 `Tests/ERFStormTown` takes that storm's rain to a town of 100 buildings:
 ERF's immersed forcing for the wind on 10 m cells, FLUME's flood on 2.5 m
-cells (see the docs, Town example).
+cells (`Docs/sphinx_doc/TownExample.rst`).
 `Tests/Gowanus` runs FLUME alone on a real place: 1 km of Gowanus, Brooklyn,
 with lidar terrain and the city's building footprints, under a simplified
-rain (see the docs, Gowanus example). Its data are downloaded, so it has no
+rain (`Docs/sphinx_doc/GowanusExample.rst`). Its data are downloaded, so it has no
 CTest.
 `Tests/Brooklyn` compares FLUME with FloodNet street-flood sensors in the
 validation basin of Annis, Badas and Mascaro (2026): three measured storms,
-with and without stormwater inlets (see the docs, Brooklyn example). Its
+with and without stormwater inlets (`Docs/sphinx_doc/BrooklynExample.rst`). Its
 data are downloaded too.
 
 It is verified against a lake at rest, the wet and dry dam-break solutions,
@@ -80,7 +80,7 @@ from GeoTIFF, any other raster GDAL reads, or CF NetCDF files.
 | ------------------- | ----------------------------------------------------------------- |
 | `Source`            | FLUME's sources.                                                  |
 | `Tests`             | Test decks, the test runner and the check scripts.                |
-| `Docs/sphinx_doc`   | The documentation (Sphinx): user guide, theory, verification.     |
+| `Docs/sphinx_doc`   | The documentation (Sphinx): user guide, examples, theory, V&V.    |
 | `.github/workflows` | Continuous integration: builds and tests, style, documentation.   |
 | `Submodules/ERF`    | ERF, pinned to a commit after tag 26.11. AMReX comes through ERF. |
 

@@ -5,6 +5,10 @@ Each case below is a CTest regression test that compares a run with a closed
 form. The numbers are what the runs give in double precision; the tests bound
 them slightly above. :doc:`TestCatalog` lists every test.
 
+The pages that follow this one compare FLUME with another solver and with
+measurements: :doc:`EATest4Example`, :doc:`UrbanRainLabExample`,
+:doc:`ManholeExample` and :doc:`BrooklynExample`.
+
 Lake at rest
 ------------
 

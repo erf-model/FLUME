@@ -1,0 +1,20 @@
+/* FLUME documentation: small layout adjustments on top of the Furo theme. */
+
+/* Keep wide reference tables readable: wrap cell text, align to top. */
+table.docutils td,
+table.docutils th {
+  vertical-align: top;
+}
+
+table.docutils td p {
+  margin: 0.15rem 0;
+}
+
+/* Cards on the landing and example pages: equal height. */
+.sd-card {
+  height: 100%;
+}
+
+.sd-card-title {
+  font-weight: 600;
+}

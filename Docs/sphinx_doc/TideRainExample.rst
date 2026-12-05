@@ -1,7 +1,7 @@
 .. _sec:TideRainExample:
 
-Example: a king tide and rain on a coastal town
-===============================================
+A king tide and rain on a coastal town
+======================================
 
 This example shows compound coastal flooding: heavy rain that falls at the
 top of a king tide. A low-lying town drains to a tidal creek through

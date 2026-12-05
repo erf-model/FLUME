@@ -13,7 +13,42 @@ inside ERF as its flood engine (``FLUME_WITH_ERF``, :ref:`sec:InsideERF`),
 where its rain can be the surface precipitation of ERF's microphysics
 (``flume.rain.type = microphysics``). The expansion of the name is a draft.
 
-.. list-table:: Capabilities
+.. grid:: 1 2 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Getting started
+      :link: GettingStarted
+      :link-type: doc
+
+      Build FLUME and run a first case, a dam break.
+
+   .. grid-item-card:: Running a flood case
+      :link: Running
+      :link-type: doc
+
+      Terrain, buildings, friction and rain; output, flood maps, gauges, restart; running inside ERF.
+
+   .. grid-item-card:: Examples
+      :link: Examples
+      :link-type: doc
+
+      A coupled storm, a town, Gowanus, a king tide, a substation.
+
+   .. grid-item-card:: Verification and validation
+      :link: Verification
+      :link-type: doc
+
+      Closed-form solutions, a solver benchmark, laboratory and field data.
+
+   .. grid-item-card:: Limitations
+      :link: Limitations
+      :link-type: doc
+
+      What a run requires, what FLUME does not model, and where results need care.
+
+.. rubric:: Capabilities
+
+.. list-table::
    :header-rows: 1
    :widths: 28 72
 
@@ -68,28 +103,35 @@ where its rain can be the surface precipitation of ERF's microphysics
        checks (:doc:`Verification`)
 
 .. toctree::
-   :caption: USER GUIDE
+   :caption: User guide
    :maxdepth: 1
+   :hidden:
 
+   GettingStarted
    Building
    Running
-   CoupledExample
-   TownExample
-   GowanusExample
-   BrooklynExample
-   ManholeExample
-   EATest4Example
-   UrbanRainLabExample
-   TideRainExample
-   SubstationExample
    Inputs
    InputFiles
    Preprocessing
    Testing
+   Limitations
 
 .. toctree::
-   :caption: THEORY
+   :caption: Examples
    :maxdepth: 1
+   :hidden:
+
+   Examples
+   CoupledExample
+   TownExample
+   GowanusExample
+   TideRainExample
+   SubstationExample
+
+.. toctree::
+   :caption: Theory
+   :maxdepth: 1
+   :hidden:
 
    theory/Equations
    theory/Terrain
@@ -105,9 +147,14 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/TimeStep
 
 .. toctree::
-   :caption: VERIFICATION
+   :caption: Verification and validation
    :maxdepth: 1
+   :hidden:
 
    Verification
+   EATest4Example
+   UrbanRainLabExample
+   ManholeExample
+   BrooklynExample
    TestCatalog
    References

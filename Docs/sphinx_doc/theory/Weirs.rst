@@ -191,10 +191,13 @@ the law, and it depends on the step. A weir is drowned while
 unless :math:`n^2 C^2 \nu^2 < 1/16`; with :math:`C` = 0.8 and
 :math:`\nu` = 0.5 it does. For a crest high above the bed
 (:math:`T \ll h`) the limit acts only near equal levels. With cells of 1 m,
-:math:`C` = 0.8, :math:`H` = 1 m and :math:`T` = 0.9 m over a crest at the
-bed the law gives 1.009 m\ :sup:`2`/s and the limit 0.443 m\ :sup:`2`/s
-(``weirs_step_quarter_np1``). Under the limit the level difference of the
-two cells falls by half in a stage through this face. The exchange between
+:math:`C` = 0.8, :math:`H` = 1 m and :math:`T` = 0.9 m over a crest 1 m
+above the bed (depths of 2 m and 1.9 m, :math:`\nu` = 0.5), the law gives
+1.009 m\ :sup:`2`/s and the limit 0.443 m\ :sup:`2`/s
+(``weirs_step_quarter_np1``); over a crest at the bed (depths of 1 m and
+0.9 m) the step is longer and the limit 0.313 m\ :sup:`2`/s. Under the
+limit the level difference of the two cells falls by half in a stage
+through this face. The exchange between
 the two cells is then as fast as the grid allows, and the exchange between
 two basins is set by the flow towards those cells, which the scheme
 computes. The free form is not limited.
