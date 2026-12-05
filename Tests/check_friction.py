@@ -5,7 +5,7 @@ Manning friction against its closed-form solution.
     check_friction.py <prefix> --time T --depth H --slope SX SY
         (--manning N | --manning-rows N0 N1 ...)
         --q-rtol R [--q-rtol-eps E] [--q-rtol-min R0] [--speed0 U0] [--gravity G]
-        [--depth-tol-eps K] [--time-rtol R]
+        [--depth-tol-eps K] [--time-rtol R] [--extra-vars NAME...]
 
 The run has a plane bed with slope S = (SX, SY) (dz/dx, dz/dy), periodic
 sides with flume.bed.continue_slope = 1 along every direction in which S is
@@ -28,6 +28,9 @@ value per row. The slope must then be along x. The water in each row then
 moves along x only, the flux across y of each row's discharge is zero, and
 each row follows the closed form with its own coefficient.
 
+With --extra-vars the plotfiles hold those fields after the five of the
+state (for example burn_severity); they are not checked here.
+
 The run directory must hold exactly two plotfiles of the prefix: <prefix>00000
 and the one of the last step. Checked, in every cell:
 
@@ -49,6 +52,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_dam_break as cd  # noqa: E402
+import check_plotfile as cp  # noqa: E402
 
 
 def exact(t, q0, qn, tr):
@@ -75,14 +79,16 @@ def main():
     p.add_argument("--gravity", type=float, default=9.81)
     p.add_argument("--depth-tol-eps", type=float, default=64.0)
     p.add_argument("--time-rtol", type=float, default=1e-12)
+    p.add_argument("--extra-vars", nargs="+", default=[])
     a = p.parse_args()
 
     found = sorted(d.name for d in Path(".").iterdir()
                    if d.is_dir() and re.fullmatch(re.escape(a.prefix) + r"\d{5,}", d.name))
     if len(found) != 2 or found[0] != f"{a.prefix}00000":
         sys.exit(f"FAIL: expected {a.prefix}00000 and one later plotfile, found {found}")
-    _, first, real_size = cd.read(Path(found[0]))
-    head, last, _ = cd.read(Path(found[1]))
+    variables = cp.VARS + a.extra_vars
+    _, first, real_size = cd.read(Path(found[0]), variables)
+    head, last, _ = cd.read(Path(found[1]), variables)
     eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
     errors = []
 

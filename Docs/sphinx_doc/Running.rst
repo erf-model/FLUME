@@ -113,6 +113,11 @@ last state. An existing plotfile of the same name is first renamed to
      - m, m/s, m\ :sup:`2`/s, s
      - The flood maps, written only with ``flume.flood_maps = 1``
        (:ref:`sec:FloodMaps`).
+   * - ``burn_severity``
+     - none
+     - Burn severity class of each cell: 0 unburned, 1 low, 2 moderate,
+       3 high (:ref:`sec:BurnSeverity`). Written only with
+       ``flume.burn.severity_file``.
 
 The plotfile is three-dimensional with one cell in z, from 0 to 1 m; the z
 extent carries no meaning. ParaView, VisIt and yt read the format.
@@ -121,8 +126,9 @@ The log reports, at start-up, the boundary cells of each segment, the active
 source terms, the rain, the infiltration parameters, each drain inlet with its cell and
 the depth above which it flows as an orifice (or its area, coefficient and
 Froude exponent; for a list file, the number of inlets, of cells and of
-cells with more than one inlet), the range of the Manning map and the
-number of building cells.
+cells with more than one inlet), the range of the Manning map, the
+number of building cells, and the cells of each burn severity class with
+the factors of each class.
 
 .. _sec:FloodMaps:
 
@@ -469,7 +475,9 @@ still carry in their compensated sums, the state and totals of the pumps,
 culverts, weirs, bridges, sub-grid channels and sewer network, the state of
 each replay index, the flood maps with the depths they were made with, the
 cells of the gauges, the records of the asset levels (times above the
-critical level, durations and maxima, :ref:`sec:AssetLevels`), and the
+critical level, durations and maxima, :ref:`sec:AssetLevels`), the burn
+severity class of each cell with the factors of the table
+(:ref:`sec:BurnSeverity`), and the
 water-balance totals with their compensation terms. The fields are AMReX ``VisMF`` files of the valid cells; ``Header``
 is a text file of keys and values, with times and volumes written to 17
 digits.

@@ -58,6 +58,10 @@ lists the checks that apply to every key.
        ``flume.surge.erf_pressure = 1`` cannot be combined with weirs,
        bridges or sub-grid channels (:ref:`sec:Weirs`, :ref:`sec:Bridges`,
        :ref:`sec:Channels`). The wind stress can.
+   * - Burn severity
+     - A severity grid needs its table, every cell of class 0 to 3, and no
+       curve-number infiltration. A factor other than 1 needs the process it
+       acts on (:ref:`sec:BurnSeverity`).
    * - Drainage network
      - A build with ``FLUME_WITH_SWMM=ON`` and SWMM 5.2. The ``.inp`` file
        uses CMS flow units and ``ALLOW_PONDING NO``, and has no
@@ -137,6 +141,11 @@ See :doc:`theory/SourceTerms`.
 - **Evaporation** takes a prescribed rate from surface water only; it does
   not use radiation, wind, humidity or ERF's surface fluxes.
 - **Gridded rain** files must not change during the run.
+- **Burn severity** scales the Green-Ampt conductivity, the Manning
+  coefficient and the canopy capacity by input factors of at most 1; FLUME
+  holds no values for them. It has no factor for the curve number, no
+  recovery with time since the fire, and no ash, sediment or debris flow
+  (:ref:`sec:BurnSeverity`).
 
 Inlets and the drainage network
 -------------------------------

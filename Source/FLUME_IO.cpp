@@ -39,6 +39,9 @@ Flood::write_plotfile (const std::string& name) const
     if (m_maps) {
         for (const auto& f : m_maps->plot_fields()) { extra.push_back(f); }
     }
+    if (m_burn) {
+        for (const auto& f : m_burn->plot_fields()) { extra.push_back(f); }
+    }
     const int i_bed = State::ncomp;
     const int i_surface = State::ncomp + 1;
     const int nvar = State::ncomp + 2 + static_cast<int>(extra.size());
@@ -104,6 +107,7 @@ Flood::write_checkpoint (const std::string& name) const
     chk.put_words("gauges", m_gauges->words());
     if (m_maps) { m_maps->write_checkpoint(chk); }
     if (m_assets) { m_assets->write_checkpoint(chk); }
+    if (m_burn) { m_burn->write_checkpoint(chk); }
     if (m_replay) { m_replay->write_checkpoint(chk); }
     if (m_wind_replay) { m_wind_replay->write_checkpoint(chk); }
     if (m_pressure_replay) { m_pressure_replay->write_checkpoint(chk); }
@@ -165,6 +169,14 @@ Flood::restart (const std::string& dir)
         chk.fail("its gauges (" + list(chk.get_words("gauges")) + ") differ from those of the"
                  " inputs (" + list(m_gauges->words()) + "): name:i:j of the cell of each,"
                  " from flume.gauges.*");
+    }
+    // The burn factors acted on the soil, canopy and friction fields when
+    // they were built; they must be those the checkpoint was run with.
+    if (m_burn) {
+        m_burn->read_checkpoint(chk);
+    } else if (chk.has("burn/factors")) {
+        chk.fail("it holds a burn severity (flume.burn.severity_file), but the inputs have"
+                 " none; give the same severity grid and table to continue it");
     }
     chk.get_multifab("state", m_state);
     {

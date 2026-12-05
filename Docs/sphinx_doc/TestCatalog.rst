@@ -909,6 +909,52 @@ plotfile, independently of the solver.
      - A restart while the stores fill gives every plotfile (one every 5
        steps) to the last bit, on the same and on other ranks and boxes.
 
+Burn severity
+-------------
+
+Decks in ``Tests/Burn`` (:ref:`sec:BurnSeverity`), checked by
+``check_burn.py``, which reads the severity grid and the table on its own,
+or by the checks of friction, restart and plotfile comparison. The tables
+hold synthetic factors, each different from the others, so a factor taken
+from the wrong class or the wrong column changes the answer.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``burn_canopy_mixed``, ``burn_canopy_mixed_columns``
+     - A mixed map of the four classes, read from a raster of 4 m cells, on
+       4 ranks in 9 boxes: ``burn_severity`` of every cell, the store of
+       every cell against :math:`\min(P, f_C C)`, and the intercepted
+       column of the log (7.04 m\ :sup:`3`).
+   * - ``burn_green_ampt_class1``, ``_class2``, ``_class3``
+     - One class everywhere under rain: the Green-Ampt closed form with
+       :math:`f_K K` in every cell (ponding at 1057.5, 590.0 and 270.8 s).
+   * - ``burn_green_ampt_unburned``, ``burn_class0_same_as_unburned``,
+       ``burn_ones_same_as_unburned``
+     - Every cell of class 0, and every factor 1 on the mixed map, give
+       every field of the run without the keys, to the bit.
+   * - ``burn_friction_rows``, ``burn_friction_rows_map``
+     - One class per row of the friction channel: each row follows the
+       closed form with :math:`f_n n`, for :math:`n` from
+       ``flume.friction.manning`` and from a Manning map.
+   * - ``burn_normal_depth``
+     - Class 2 on the ``normal_depth`` channel: uniform flow at the normal
+       depth of :math:`f_n n` up to the outflow, whose law takes the
+       scaled coefficient.
+   * - ``burn_restart_reference``, ``burn_restart_np4_np3``,
+       ``_np2_np1_boxes_8``
+     - A restart gives every plotfile to the last bit, on other ranks and
+       boxes.
+   * - ``abort_burn_restart_*``
+     - A restart with another grid or table, without the keys, or with them
+       from a checkpoint without them, stops.
+   * - ``abort_burn_*``
+     - Each key and each rule of the grid and the table stops the run with
+       its message.
+
 Evaporation
 -----------
 

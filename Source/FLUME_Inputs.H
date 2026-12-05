@@ -703,6 +703,21 @@ struct Inputs
     //! store of a cell before any reaches the ground.
     SoilParameter interception_capacity;
 
+    //! Burn severity class of each cell (flume.burn.severity_file, an ESRI
+    //! ASCII grid; default none: no burn; not empty; needs
+    //! flume.burn.table; not with flume.infiltration.type = curve_number).
+    //! Each cell takes the raster cell that holds its centre, a class 0
+    //! (unburned), 1 (low), 2 (moderate) or 3 (high), else abort
+    //! (FLUME_Burn.H).
+    std::string burn_severity_file;
+
+    //! Factors of the burn severity classes (flume.burn.table; default
+    //! none; not empty; needed by flume.burn.severity_file and read only
+    //! with it): lines of a class 1 to 3, each once, and factors on the
+    //! Green-Ampt conductivity, the Manning coefficient and the canopy
+    //! storage, each above 0 and at most 1 (FLUME_Burn.H).
+    std::string burn_table;
+
     //! Whether the water on the surface evaporates: set when
     //! flume.evaporation.rate or .file is given.
     bool evaporation = false;

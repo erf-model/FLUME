@@ -96,10 +96,13 @@ class GreenAmpt : public Infiltration
 {
 public:
     //! Fill K (m/s), M (m) from flume.infiltration.green_ampt.*; K = 0 in
-    //! the cells where `buildings` (may be null) is above 0. Aborts, naming
+    //! the cells where `buildings` (may be null) is above 0; with `burn`
+    //! (may be null) K times the conductivity factor of each cell's burn
+    //! severity class (FLUME_Burn.H). Aborts, naming
     //! the key and the file, when a cell takes a value out of range.
     GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-               const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings);
+               const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
+               const Burn* burn);
 
     [[nodiscard]] std::string name () const override { return "green_ampt_infiltration"; }
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;

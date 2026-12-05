@@ -1,4 +1,5 @@
 #include "FLUME_Interception.H"
+#include "FLUME_Burn.H"
 #include "FLUME_CellParameter.H"
 #include "FLUME_WaterBalance.H"
 
@@ -12,7 +13,8 @@
 namespace flume {
 
 Interception::Interception (const Inputs& in, const amrex::Geometry& geom,
-                            const amrex::BoxArray& ba, const amrex::DistributionMapping& dm)
+                            const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
+                            const Burn* burn)
     : m_capacity(ba, dm, 1, 0), m_stored(ba, dm, 1, 0), m_stored_carry(ba, dm, 1, 0),
       m_cell_area(cell_area(geom))
 {
@@ -24,6 +26,7 @@ Interception::Interception (const Inputs& in, const amrex::Geometry& geom,
     m_stored.setVal(amrex::Real(0.0));
     m_stored_carry.setVal(amrex::Real(0.0));
     amrex::Print() << "FLUME: interception: capacity " << c << " mm\n";
+    if (burn != nullptr) { burn->scale(m_capacity, Burn::canopy); }
 }
 
 void

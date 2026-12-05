@@ -36,7 +36,8 @@ hydrostatic reconstruction), writing plotfiles.
 |            | inside ERF, the wind of ERF's lowest cell, brought to 10 m, and   |
 |            | ERF's surface pressure, brought to FLUME's datum.                 |
 | Losses     | Infiltration (Green-Ampt, curve number); interception;            |
-|            | evaporation; storm-drain inlets.                                  |
+|            | evaporation; storm-drain inlets; burn severity factors on the     |
+|            | soil, friction and canopy.                                        |
 | Structures | Sewer network (SWMM); pumps, culverts, weirs (with breach),       |
 |            | bridges; sub-grid channels; inflows inside the domain.            |
 | Output     | Plotfiles, flood maps, water-balance log, gauges, asset levels,   |

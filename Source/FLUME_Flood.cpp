@@ -262,9 +262,12 @@ Flood::build (const amrex::MultiFab* host_bed)
                                                 m_buildings.ok() ? &m_buildings : nullptr,
                                                 m_weirs.get(), m_bridges.get());
     }
+    if (!in.burn_severity_file.empty()) {
+        m_burn = std::make_unique<Burn>(in, m_geom, m_ba, m_dm);
+    }
     m_sources = make_sources(in, m_geom, m_ba, m_dm, m_forcing.get(),
                              m_buildings.ok() ? &m_buildings : nullptr, m_surge.get(),
-                             m_weirs.get(), m_bridges.get(), m_channels.get());
+                             m_weirs.get(), m_bridges.get(), m_channels.get(), m_burn.get());
     m_inflow = std::make_unique<Inflow>(in, m_geom);
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
