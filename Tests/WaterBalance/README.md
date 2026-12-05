@@ -93,7 +93,7 @@ file has the exact command line of each test.
 | `balance_periodic` | 12288 m3 stored at every line, residual exactly 0 |
 | `balance_log_interval` | lines at steps 0, 5, 10, 15 and 16 |
 | `balance_log_on`, `balance_log_off` | 401 lines with the log; none, no summary line and the same plotfiles without it |
-| `balance_every_term` | rain, infiltration and outflow together; residual -5.6e-16 m3 after 5315 steps; the log without any one term fails on every pair of lines where it changes |
+| `balance_every_term` | rain, infiltration and outflow together; residual -5.6e-16 m3 after 5315 steps; the log without any one term fails on at least 90 % of the pairs of lines where it changes |
 | `balance_every_term_log_interval` | the same with a line every 25 steps (214 lines) |
 | `flood_maps_dam_break` | 68 cells behind the shock: arrival within 0.024 s of (x - 50 m) / S (0.060 s allowed), maximum depth within 0.40 %, the speed maps within 1.5 %; 108 cells ahead hold -1 |
 | `flood_maps_dam_break_second_order` | the same within 0.014 s, 0.027 % and 0.11 % (bounds 0.05 % and 0.2 %; first order, at 0.40 % and 1.5 %, fails them) |

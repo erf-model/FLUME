@@ -169,8 +169,10 @@ Output
      - none
      - Checkpoint directory to continue from; one value, not empty. The
        grid, domain, periodic sides, sources, bed, water-balance columns,
-       boundary segments other than walls, gauge cells and precision must be
-       those of the run that wrote it; with a log (``flume.log_int > 0``) it must have been
+       boundary segments other than walls, gauge cells, drain inlets,
+       inflow points and lines, the cells of pumps, culverts, weirs, bridges
+       and channels, weir breaches on a head, the drainage network, critical levels and precision must
+       be those of the run that wrote it; with a log (``flume.log_int > 0``) it must have been
        written with a log, and with ``flume.flood_maps = 1`` it must hold
        maps made with the same ``flume.dry_depth`` and
        ``flume.flood_maps.arrival_depth`` (:ref:`sec:Restart`).
@@ -627,8 +629,9 @@ restart and are not checked.
      - Gradient of the air pressure at the surface in x and in y, Pa/m (1
        hPa/km is 0.1 Pa/m), the same at all times. Each finite, from -100
        to 100. Not with ``flume.surge.file``, ``.pressure_grids`` or
-       ``.erf_pressure``, and not with weirs
-       (``flume.weirs.names``) or bridges (``flume.bridges.names``). The head
+       ``.erf_pressure``. A gradient that is not 0 cannot be used with weirs
+       (``flume.weirs.names``), bridges (``flume.bridges.names``) or
+       sub-grid channels (``flume.channels.names``). The head
        :math:`G \Delta x / (\rho_w g)` of one cell must be 100 times the
        rounding of the largest bed elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.file``
@@ -641,8 +644,9 @@ restart and are not checked.
        ``.pressure_gradient``, ``.wind_grids``, ``.pressure_grids`` or
        ``.erf_wind`` (nor with ``.erf_pressure``);
        needs ``flume.surge.drag_coefficient``. A table that holds a
-       pressure gradient cannot be used with weirs (``flume.weirs.names``)
-       or bridges (``flume.bridges.names``).
+       pressure gradient other than 0 cannot be used with weirs
+       (``flume.weirs.names``), bridges (``flume.bridges.names``) or
+       sub-grid channels (``flume.channels.names``).
    * - ``flume.surge.wind_grids``
      - string
      - none
@@ -690,8 +694,9 @@ restart and are not checked.
        (``erf.flood.engine = flume``), with ``erf.terrain_type = None`` or
        ``StaticFittedMesh``; not with ``flume.surge.pressure_gradient``,
        ``.file`` or ``.pressure_grids``, and not with weirs
-       (``flume.weirs.names``) or bridges (``flume.bridges.names``). The
-       pressure at the datum must be from 80000 to 110000 Pa in every cell
+       (``flume.weirs.names``), bridges (``flume.bridges.names``) or
+       sub-grid channels (``flume.channels.names``). The pressure at the
+       datum must be from 80000 to 110000 Pa in every cell
        at every ERF step.
    * - ``flume.surge.pressure_replay_file``
      - string
@@ -713,9 +718,9 @@ restart and are not checked.
        grid that is kept is from 80000 to 110000; each grid holds the domain. Not with
        ``flume.surge.pressure_gradient``, ``flume.surge.file`` or
        ``flume.surge.erf_pressure``, and not
-       with weirs (``flume.weirs.names``) or bridges
-       (``flume.bridges.names``). The
-       largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
+       with weirs (``flume.weirs.names``), bridges
+       (``flume.bridges.names``) or sub-grid channels
+       (``flume.channels.names``). The largest rise of the head :math:`\Delta p / (\rho_w g)` from a cell
        to the next must be 100 times the rounding of the largest bed
        elevation or more (:ref:`sec:Surge`).
    * - ``flume.surge.interpolation``

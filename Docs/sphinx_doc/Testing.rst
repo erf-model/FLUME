@@ -18,7 +18,9 @@ keep its residual within the bound of :doc:`theory/WaterBalance`
 (``Tests/check_balance.py``), and its log must hold a line after step 0,
 unless the run stops at step 0 by design (it prints ``FLUME: 0 step(s)``).
 A run that leaves no log says so in the test output. Without MPI only the
-1-rank tests are registered.
+1-rank tests run: a 1-rank test that needs the output of a run on more ranks
+is either registered as disabled (``ctest`` shows it as ``Not Run
+(Disabled)``, for example ``abort_restart_version``) or not registered.
 
 .. list-table::
    :header-rows: 1
@@ -33,13 +35,27 @@ A run that leaves no log says so in the test output. Without MPI only the
        the input.
    * - ``erf``
      - Runs of ``erf_exec``, registered only with ``FLUME_WITH_ERF=ON``
-       through ERF's CTest helpers (``Tests/ERFTestHelpers.cmake`` of
-       ``FLUME_ERF_DIR``). An ``erf`` test labelled ``abort`` checks the
-       message only, as ERF's helper does, not the exit code.
+       (``Tests/ERF/ERFTests.cmake`` and the other ``Tests/ERF*`` folders),
+       through ``Tests/run_case.py`` as for ``flume``. An ``erf`` test
+       labelled ``abort`` must exit non-zero and print the message.
    * - ``swmm``
-     - The EPA SWMM toolkit test (``Tests/SWMM``) and the drainage network
-       (``Tests/Sewer``), registered only with ``FLUME_WITH_SWMM=ON``. They
-       are also labelled ``regression`` or ``abort``.
+     - The EPA SWMM toolkit test (``Tests/SWMM``), the drainage network
+       (``Tests/Sewer``) and the manhole rig (``Tests/Manhole``), registered
+       only with ``FLUME_WITH_SWMM=ON``. They are also labelled
+       ``regression`` or ``abort``. ``Tests/SewerPrep`` also needs SWMM.
+   * - ``tools``
+     - The Python tests of ``tools/tests`` (``tools_pytest``) and the cases
+       that run FLUME on what the tools write. Most are registered only when
+       ``pytest``, ``numpy``, ``scipy``, ``rasterio``, ``pyproj``,
+       ``shapely``, ``geopandas`` and ``pandas`` import; the design storms
+       and scenario runs need ``numpy`` only. CMake says which were left
+       out.
+   * - ``setup``
+     - Some runs that only prepare the files of later tests (for example
+       ``substation_setup``, ``erf_flume_town_setup``, and the altered ERF
+       checkpoints of ``erf_flume_retitle_checkpoint`` and
+       ``erf_flume_blank_line_checkpoint``); they check nothing of the
+       solver. Other set-up runs carry ``regression`` or no label.
 
 :doc:`Verification` gives the analytical cases and their errors;
 :doc:`TestCatalog` lists every test.
@@ -53,12 +69,16 @@ Adding a test
 
    flume_add_regtest(<name> NPROCS <n> INPUTS <file> [ARGS <key=value>...]
                      [OUTPUT <regular expression>]
+                     [NO_OUTPUT <regular expression>]
                      CHECK <command and its arguments>)
 
    flume_add_abort_test(<name> EXPECT <regular expression> ARGS <key=value>...)
 
 The check command runs in the test's directory. With ``OUTPUT``, the output
-of the run must also match the regular expression. A new test is first shown
+of the run must also match the regular expression; with ``NO_OUTPUT`` it must
+not match. Each takes one expression (join two with ``[\s\S]*``; a second
+``OUTPUT`` replaces the first without a message); an argument a helper
+does not take stops CMake. A new test is first shown
 to fail against the defect it guards, or against a one-line change to the
 code, and only then committed.
 

@@ -196,7 +196,7 @@ flume_add_regtest(stage_dry_bed_late NPROCS 1
 # The level from a file. One entry (level_one.txt, 1.5 m) is the bore above.
 # Two entries, 1.5 m at 0 s and -1 m at 100 s (level_two.txt), held between
 # entries (step): the bore again; linear between them the level falls from
-# the start and the bore check fails (WILL_FAIL).
+# the start, and the test passes only when the bore check fails (--differs).
 flume_add_regtest(stage_bore_file NPROCS 1
     INPUTS ${st_riemann}
     ARGS flume.bc.sea.file=${st_dir}/level_one.txt

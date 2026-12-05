@@ -93,7 +93,7 @@ python3 <repo>/Tests/Bridges/check_bridges.py basins step ../ref --name b --low-
 | `bridges_restart_np2` | a restart at step 500: plotfiles to the last bit, log and gauges byte for byte |
 | `bridges_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
 | `abort_bridges_restart_moved`, `_none` | a restart with a bridge on other faces, or without the bridges, stops |
-| `abort_bridges_*` (39 tests) | each malformed input stops the run with a message naming the key |
+| `abort_bridges_*` (the other 38 tests) | each malformed input stops the run with a message naming the key |
 
 The one-step tests pin the cells beside the bridge to 1e-12 of the largest
 depth, and the discharge of the law and its weight to 1e-6 of its value and

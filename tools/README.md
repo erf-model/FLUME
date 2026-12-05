@@ -1965,8 +1965,10 @@ python3 -m pytest tools/tests
 ```
 
 or, from a build directory where pytest and the packages import,
-`ctest -L tools` (the test `tools_prepare_rasters` runs every test file; it
-is not registered when they do not import). The tests use synthetic rasters and polygons with
+`ctest -L tools` (the test `tools_pytest` runs every test file; it
+is not registered when they do not import, and where only pytest and numpy
+import, `tools_prepare_design_storm` and `tools_run_scenarios` run the tests
+of those two tools). The tests use synthetic rasters and polygons with
 values known in closed form: a plane averaged onto the grid, footprints with
 holes and overlaps, classes on cells that straddle, each check that must
 stop, downloads recorded for another grid, a DEM in feet, an integer DEM

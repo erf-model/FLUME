@@ -98,9 +98,9 @@ python3 <repo>/Tests/Channels/Pseudo2D/check_pseudo2d.py subcritical 1 \
 
 ## Expected Results
 
-- **Second order.** The depth error falls by 25 to 80 from beta = 1 to
+- **Second order.** The depth error falls by 25 to 100 from beta = 1 to
   beta = 10. The first-order runs keep the old scheme reachable
-  (`flume.order = 1`): their depth error is 20 to 90 times larger at
+  (`flume.order = 1`): their depth error is 20 to 102 times larger at
   beta = 10.
 - **Steady state.** Away from the jump every run settles to about 1e-13 m.
   The `--steady` bound is 1e-10 m (1e-3 m in single precision).

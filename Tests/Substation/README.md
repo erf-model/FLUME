@@ -232,8 +232,8 @@ ctest -R substation
 | `substation_overtopped` | rain; yard volume with the weirs; water over the wall under the free weir law; every asset flooded by 0.5 m |
 
 The runs use 4 ranks (an uneven split of the 6 boxes of 25 x 25 cells) and
-need MPI. The box seams lie at x = 100 and 200 m and at y = 100 m, so the
-east, south and north walls cross a seam. The walled run gives the same
+need MPI. The box seams lie at x = 100 and 200 m and at y = 100 m, so
+every wall crosses a seam. The walled run gives the same
 numbers to the last bit on 1, 3 and 4 ranks, with one box per rank and
 with tiles of 8 x 8, with `amrex.init_snan=1`, `fab.do_initval=1` and
 `amrex.fpe_trap_invalid=1`. They are not run in Debug builds.

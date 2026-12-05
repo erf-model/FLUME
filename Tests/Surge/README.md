@@ -89,8 +89,9 @@ In the setup case the stress rises over five periods of the longest wave
 between the walls (722.5 s). A rise over 5.5 periods leaves a wave of 2 % of
 the rise, which the friction damps slowly at second order.
 
-In single precision the two tests on 1 rank hold to 1e-3 (the balance) and
-1e-5 (the integral).
+In single precision the surge tests hold to 1e-3 (the balance) and 1e-5
+(the integral); of the tests with these tolerances, a build without MPI
+runs only the two on 1 rank.
 
 Each check was shown to fail on a changed solver: the pressure head with the
 other sign, a periodic side that does not continue the pressure plane, the
@@ -110,9 +111,9 @@ of the wind and pressure limits widened.
 
 ## CTest
 
-`ctest -R surge` runs 55 regression tests (`surge_rest_*`, `surge_dry`,
+`ctest -R '^(abort_)?surge_'` runs 55 regression tests (`surge_rest_*`, `surge_dry`,
 `surge_limits_*`, `surge_zero`, `surge_wind_friction_*`,
 `surge_pressure_friction_*`, `surge_wind_pressure_friction`,
 `surge_table_*`, `surge_setup_*`, `surge_restart_*`, and the 25 grid tests
-`surge_grid_*`) and 68 abort tests (`abort_surge_*`, 22 of them on grids). The largest runs on 3 ranks. A build without MPI runs
+`surge_grid_*`) and 69 abort tests (`abort_surge_*`, 22 of them on grids). The largest runs on 3 ranks. A build without MPI runs
 the tests on 1 rank.

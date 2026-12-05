@@ -214,12 +214,13 @@ full fills it at the end of the step.
 
 .. math::
 
-   \frac{1}{\Delta t} \ge \left(\frac{|Q|}{w_{\min} H} + \sqrt{g H}\right)
+   \frac{C}{\Delta t} \ge \left(\frac{|Q|}{w_{\min} H} + \sqrt{g H}\right)
    \frac{\max(w_k, w_{f,\mathrm{lo}}, w_{f,\mathrm{hi}})}{w_k}\, \frac{1}{\Delta x} ,
 
-with :math:`w_{\min}` the narrowest of the cell and its neighbours and
-:math:`w_{f}` the widths of its two faces, and an inflow by the speed of
-its depth. **Why the width ratio.** The fluxes of a face are its width
+with :math:`C` the CFL number (``flume.cfl``), :math:`w_{\min}` the
+narrowest of the cell and its neighbours and :math:`w_{f}` the widths of
+its faces (the mean of the two cells; a cell at the end of a reach has one
+face), and an inflow by the speed of its depth. **Why the width ratio.** The fluxes of a face are its width
 times the flux per unit width, and they change the water of a cell of
 width :math:`w_k`. A cell narrower than its faces then changes by
 :math:`w_f / w_k` times as much in one step as a cell of the face width,

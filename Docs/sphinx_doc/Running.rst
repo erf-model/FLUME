@@ -287,6 +287,26 @@ in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
 
+.. _sec:SewerOutput:
+
+Drainage network
+~~~~~~~~~~~~~~~~
+
+A run with a drainage network (``flume.sewer.inp_file``,
+:ref:`sec:Sewer`) also writes SWMM's report (``flume.sewer.report_file``,
+default ``sewer.rpt``) at the end of the run and SWMM's binary results
+(``flume.sewer.output_file``, default ``sewer.out``). With
+``flume.sewer.exchange = head`` it writes ``sewer_exchange.txt``: one line
+per SWMM step, with the start time of the step, then for each node the
+head at the start, the level and bed of its cell, and the flow onto the
+cell over the step (outfalls only, 0 for the other nodes), then the level
+of each coupled inlet cell at the start. A restart in the directory of the
+first part keeps the lines of the SWMM steps before the checkpoint and
+appends to them; elsewhere the file starts again at the checkpoint. In the
+water-balance log the water the network returns to the surface is
+``sewer_return`` (with ``head``, net of what the outfalls take, so it can
+fall), and the water its inlets take is ``drained``.
+
 .. _sec:Gauges:
 
 Gauges
@@ -448,8 +468,9 @@ demand still pending, the depth the rain and the inflows inside the domain
 still carry in their compensated sums, the state and totals of the pumps,
 culverts, weirs, bridges, sub-grid channels and sewer network, the state of
 each replay index, the flood maps with the depths they were made with, the
-cells of the gauges, and the water-balance totals with their compensation
-terms. The fields are AMReX ``VisMF`` files of the valid cells; ``Header``
+cells of the gauges, the records of the asset levels (times above the
+critical level, durations and maxima, :ref:`sec:AssetLevels`), and the
+water-balance totals with their compensation terms. The fields are AMReX ``VisMF`` files of the valid cells; ``Header``
 is a text file of keys and values, with times and volumes written to 17
 digits.
 
@@ -498,10 +519,18 @@ levels at the restart is off, and the restart prints the state of every
 switched pump), a culvert (``flume.culverts.*``) with an end in another
 cell (its width, height, invert and coefficient may change), a weir
 (``flume.weirs.*``) on other faces (its crest and its coefficient may
-change), a bridge (``flume.bridges.*``) on other faces (its chords and its
+change, except that a breach on a head, ``.breach.trigger_head``, may not be
+added or removed and keeps its crest and ``.breach.*``), a bridge (``flume.bridges.*``) on other faces (its chords and its
 coefficients may change), a channel (``flume.channels.*``) whose rows are
 in other cells or have other widths or beds (its Manning coefficient,
-inflow and outlet may change), a build of the other precision, a checkpoint
+inflow and outlet may change), a drainage network (``flume.sewer.*``)
+with another ``inp_file`` (compared by its hash), other node cells,
+another node for an inlet, or another ``flume.sewer.exchange``, or whose
+SWMM run, replayed up to the checkpoint, does not end as it did there,
+critical levels (``flume.gauges.<name>.critical_elevation``) on other
+gauges, cells or elevations, a checkpoint with critical levels when no
+gauge of the inputs has one, or one without them when a gauge has one, a
+build of the other precision, a checkpoint
 written with ``flume.log_int = 0`` when the restart keeps a log, or one
 without maps when ``flume.flood_maps = 1``, or one whose maps were made
 with another ``flume.dry_depth`` or ``flume.flood_maps.arrival_depth``

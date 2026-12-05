@@ -73,9 +73,10 @@ Initial state and water at rest
    * - ``lake_at_rest_dry_depth_at_a_face``
      - The dry depth set to the depth one side of a face presents: the cut
        is decided once per face and the lake stays at rest (64 eps).
-   * - ``lake_at_rest_segments``, ``lake_at_rest_islands_segments``
+   * - ``lake_at_rest_segments``, ``_second_order``,
+       ``lake_at_rest_islands_segments_second_order``
      - The lake with outflow and wall segments, every value a signalling
-       NaN at the start.
+       NaN at the start; the one with islands at second order only.
 
 Wetting and drying
 ------------------
@@ -86,9 +87,11 @@ Wetting and drying
 
    * - Tests
      - What is checked
-   * - ``draining_column_cfl_0.8``, ``_cfl_1.0``
+   * - ``draining_column_cfl_0.8``, ``_cfl_1.0``,
+       ``draining_column_second_order``
      - One column of water between dry cells, to 5 s: no negative depth,
-       mass within 16 eps, no discharge in dry cells.
+       mass within 16 eps, no discharge in dry cells; at second order on 2
+       ranks with CFL 0.5, the mass only.
    * - ``draining_column_first_step``
      - The closed form of the first step at CFL 1: fluxes scaled by
        :math:`3 / (4 n)`, the column ends empty (64 eps).
@@ -161,8 +164,8 @@ Friction
    * - Tests
      - What is checked
    * - ``friction_channel``, ``_steady``, ``_second_order``,
-       ``_second_order_half_step``, ``_steady``, ``_diagonal``, ``_y``,
-       ``_slowing``, ``_walls``, ``_gravity``
+       ``_second_order_half_step``, ``friction_channel_second_order_steady``,
+       ``_diagonal``, ``_y``, ``_slowing``, ``_walls``, ``_gravity``
      - Discharge against :math:`q(t)` in an inclined periodic channel:
        transient and steady, slope along x, y and diagonal, starting above
        the normal discharge, between walls, with another gravity.
@@ -600,6 +603,14 @@ Rasters
      - Each row follows :math:`q(t)` with its own coefficient; a uniform
        map equals the scalar key to the last bit; a centre on a raster edge
        takes the cell above.
+   * - ``tools_pytest``
+     - The pytest tests of ``tools/tests`` (the preprocessing tools, the
+       exports, the site builder and the scenario runner) on synthetic
+       data (``tools/README.md``). Label ``tools``; registered when pytest,
+       numpy, scipy, rasterio, pyproj, shapely, geopandas and pandas
+       import. Where only pytest and numpy import,
+       ``tools_prepare_design_storm`` and ``tools_run_scenarios`` run the
+       tests of those two tools.
 
 Rain
 ----
@@ -853,6 +864,10 @@ independently of the solver.
      - Continued from a checkpoint on 2 ranks, the inlet from a list file
        (in the restart a file of another name, with a byte-order mark and
        line ends of CR and LF): the plotfiles to the last bit.
+   * - ``drains_approach_basin_counts``
+     - Set-up of ``abort_restart_drains_file_counts``: three inlets from a
+       list file in two cells, one with two inlets, and a checkpoint at
+       step 50.
    * - ``abort_restart_drains_file_*``, ``_approach_coefficient``,
        ``_approach_exponent``, ``_law``
      - A restart with another list (more inlets, one inlet in another
@@ -1180,7 +1195,7 @@ forms.
        the lower one has gained it, the other cells are unchanged, to
        1e-12, with :math:`Q` also pinned to a number worked out by hand.
    * - ``culverts_step_half_np1``, ``_np2``, ``_floor_``,
-       ``culverts_step_empty_np1``,
+       ``culverts_step_empty_np1``, ``_np2``,
        ``culverts_step_under_floor_np1``, ``culverts_step_level_np1``
      - The limits of a step: a barrel that asks for more than half the
        level difference leaves the two cells level; one that asks for more
@@ -1755,6 +1770,14 @@ Checkpoint and restart
        value of each column.
    * - ``restart_first_order_np2``
      - The same for Green-Ampt at first order.
+   * - ``restart_maps_without_depths``
+     - A checkpoint from which ``Tests/Restart/drop_checkpoint_key.py``
+       removed the depths the maps were made with restarts with a note
+       that takes them to be those of the inputs, and gives the plotfiles
+       of the run without a break.
+   * - ``restart_bad_checkpoints``, ``_write``
+     - Set-up of the altered checkpoints below: a directory, then
+       ``Tests/Restart/make_bad_checkpoints.py`` writes the copies.
    * - ``abort_restart_*``, ``abort_check_*``
      - Each check of the checkpoint keys, and a checkpoint that does not
        match the inputs: a plotfile, another grid, domain, bed, source
