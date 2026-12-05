@@ -1,0 +1,7 @@
+# Burn severity factors of the tests (Tests/Burn/README.md): synthetic
+# values, each different from the others so that a factor taken from the
+# wrong class or the wrong column changes the answer. Not values for use.
+# class  conductivity  manning  canopy
+1        0.8           0.9      0.7
+2        0.5           0.75     0.4
+3        0.25          0.6      0.1

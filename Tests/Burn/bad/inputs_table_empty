@@ -1,0 +1,3 @@
+# flume.burn.table given as an empty name (Tests/Burn/BurnTests.cmake).
+flume.burn.severity_file = grid.asc
+flume.burn.table         = ""

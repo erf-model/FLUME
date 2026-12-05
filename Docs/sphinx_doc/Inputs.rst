@@ -551,6 +551,46 @@ cell; give 0 there for roofs without canopy.
      - Storage capacity of the canopy :math:`C`, mm. Finite, at least 0; 0 is
        a cell with no canopy. Needs rain (``flume.rain.type``).
 
+Burn severity
+-------------
+
+The model is in :ref:`sec:BurnSeverity`. A grid of severity classes and a
+table of factors, both or neither. Without them nothing changes. The
+factors act once, at start-up, on the Green-Ampt conductivity, the Manning
+coefficient and the canopy capacity that the keys above give; each cell's
+value is multiplied by the factor of its class. Every factor of 1, or every
+cell of class 0, gives the run without the keys, to the bit, with one more
+plotfile field, ``burn_severity``. The table holds no built-in values: its
+factors are inputs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.burn.severity_file``
+     - string
+     - none
+     - ESRI ASCII grid of severity classes. Each cell takes the raster cell
+       that holds its centre (the grid must hold the domain), which must be
+       0 (unburned), 1 (low),
+       2 (moderate) or 3 (high); any other value, or ``NODATA``, stops the
+       run. Needs ``flume.burn.table``. Not with
+       ``flume.infiltration.type = curve_number``.
+   * - ``flume.burn.table``
+     - string
+     - none
+     - A table (:ref:`sec:BurnTable`) of one line for each of the classes 1,
+       2 and 3: the class, then the factors on the Green-Ampt conductivity
+       :math:`K`, the Manning coefficient :math:`n` and the canopy capacity
+       :math:`C`. Each factor is above 0 and at most 1. A factor other than
+       1 needs its process in the run: Green-Ampt infiltration, friction
+       (``flume.friction.manning`` above 0 or a Manning map) or a canopy.
+       Read only with ``flume.burn.severity_file``.
+
 Evaporation
 -----------
 

@@ -4,6 +4,7 @@
 #include "FLUME_Boundary.H"
 #include "FLUME_DryBoxes.H"
 #include "FLUME_AssetLevels.H"
+#include "FLUME_Burn.H"
 #include "FLUME_FloodMaps.H"
 #include "FLUME_Forcing.H"
 #include "FLUME_Gauges.H"
@@ -305,6 +306,8 @@ private:
     //! The critical levels at gauges (flume.gauges.<name>.critical_elevation),
     //! or null when no gauge has one
     std::unique_ptr<AssetLevels> m_assets;
+    //! The burn severity classes (flume.burn.*), or null.
+    std::unique_ptr<Burn> m_burn;
     //! The writer of the host's rain for a replay (flume.rain.replay_file),
     //! or null
     std::unique_ptr<RainReplay> m_replay;

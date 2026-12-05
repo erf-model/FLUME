@@ -27,14 +27,14 @@ std::vector<std::unique_ptr<Source>>
 make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
               const amrex::DistributionMapping& dm, const Forcing* forcing,
               const amrex::MultiFab* buildings, const Surge* surge, Weirs* weirs,
-              Bridges* bridges, Channels* channels)
+              Bridges* bridges, Channels* channels, const Burn* burn)
 {
     std::vector<std::unique_ptr<Source>> sources;
     const Rain* rain = nullptr;
     if (forcing != nullptr) {
         // read_inputs requires rain with the canopy, which the rain calls.
         std::unique_ptr<Interception> canopy;
-        if (in.interception) { canopy = std::make_unique<Interception>(in, geom, ba, dm); }
+        if (in.interception) { canopy = std::make_unique<Interception>(in, geom, ba, dm, burn); }
         auto r = std::make_unique<Rain>(ba, dm, geom, *forcing, canopy.get());
         rain = r.get();
         sources.push_back(std::move(r));
@@ -44,7 +44,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         sources.push_back(std::make_unique<InflowSource>(spec, geom, ba, dm, buildings));
     }
     if (in.infiltration_type == InfiltrationType::green_ampt) {
-        sources.push_back(std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings));
+        sources.push_back(std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings, burn));
     } else if (in.infiltration_type == InfiltrationType::curve_number) {
         // read_inputs requires rain with the curve number.
         AMREX_ALWAYS_ASSERT(rain != nullptr);
@@ -112,10 +112,10 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (!in.friction_manning_file.empty()) {
         sources.push_back(std::make_unique<Friction>(ba, dm, geom, in.friction_manning_file,
-                                                     in.gravity, in.dry_depth));
+                                                     in.gravity, in.dry_depth, burn));
     } else if (in.friction_manning > amrex::Real(0.0)) {
         sources.push_back(std::make_unique<Friction>(ba, dm, in.friction_manning, in.gravity,
-                                                     in.dry_depth));
+                                                     in.dry_depth, burn));
     }
     std::string names;
     for (const auto& s : sources) {

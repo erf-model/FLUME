@@ -88,6 +88,36 @@ Rules:
   of rate 0; a storm that ends needs a last line of rate 0. The run prints a
   note when the first time is after 0 with a rate above 0.
 
+.. _sec:BurnTable:
+
+Burn severity tables
+--------------------
+
+``flume.burn.table`` holds one line for each burn severity class 1, 2 and 3
+(:ref:`sec:BurnSeverity`): the class, then the factors on the Green-Ampt
+conductivity, the Manning coefficient and the canopy capacity:
+
+.. code-block:: text
+
+   # class  conductivity  manning  canopy
+   1        0.8           0.9      0.7
+   2        0.5           0.75     0.4
+   3        0.25          0.6      0.1
+
+The numbers above show the layout only; they are not values for use.
+
+Rules:
+
+* ``#`` starts a comment. Blank lines are skipped.
+* Each line holds four finite decimal numbers.
+* The class is 1, 2 or 3, each on exactly one line, in any order. Class 0
+  (unburned) has no line: it keeps every parameter.
+* Each factor is above 0 and at most 1, and not below the smallest normal
+  number of the build's precision (about 2.2e-308 in double, 1.2e-38 in
+  single). A factor of 1 leaves the parameter as it was.
+* A message names the line of a fault in the numbers, or the entry (the
+  count of lines with numbers) of a fault in a class or a factor.
+
 .. _sec:HydrographFiles:
 
 Hydrograph files

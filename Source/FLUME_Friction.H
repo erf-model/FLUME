@@ -42,16 +42,19 @@ class Friction : public Source
 {
 public:
     //! Allocate the coefficient field on the boxes of the state and fill it
-    //! with `manning` (> 0).
+    //! with `manning` (> 0). With `burn` (may be null) each cell's
+    //! coefficient is then multiplied by the Manning factor of its burn
+    //! severity class (FLUME_Burn.H); so in the other constructor.
     Friction (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
-              amrex::Real manning, amrex::Real gravity, amrex::Real dry_depth);
+              amrex::Real manning, amrex::Real gravity, amrex::Real dry_depth,
+              const Burn* burn);
 
     //! Allocate the coefficient field and fill it from the ESRI ASCII grid
     //! `file` (flume.friction.manning_file): each cell takes the raster cell
     //! that holds its centre. Aborts if a cell takes NODATA or a value below 0.
     Friction (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
               const amrex::Geometry& geom, const std::string& file, amrex::Real gravity,
-              amrex::Real dry_depth);
+              amrex::Real dry_depth, const Burn* burn);
 
     [[nodiscard]] std::string name () const override { return "manning_friction"; }
 

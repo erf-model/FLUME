@@ -1830,6 +1830,26 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // burn.severity_file and burn.table: optional, both or neither. The
+    // classes and the table are checked when they are read (FLUME_Burn.cpp).
+    // Curve-number infiltration has no burn factor.
+    {
+        const bool grid = query_file(pp, "burn.severity_file", in.burn_severity_file);
+        const bool table = query_file(pp, "burn.table", in.burn_table,
+                                      "a table of burn severity factors");
+        if (grid && !table) {
+            defer("flume.burn.severity_file needs flume.burn.table: the factors of each"
+                  " severity class");
+        }
+        if (table && !grid) {
+            defer("flume.burn.table is read only with flume.burn.severity_file");
+        }
+        if (grid && in.infiltration_type == InfiltrationType::curve_number) {
+            defer("flume.burn.severity_file cannot be used with flume.infiltration.type ="
+                  " curve_number: the burn table has factors for Green-Ampt infiltration only");
+        }
+    }
+
     // evaporation.rate (finite, >= 0) or evaporation.file (a table), not
     // both; evaporation.interpolation (step or linear) only with the file.
     {

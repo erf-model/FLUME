@@ -2,7 +2,7 @@
 """Check that the plotfiles of a run are byte for byte those of another run.
 
 Usage (in the directory of the run):
-    compare_plotfiles.py <prefix> <reference directory> [--cells]
+    compare_plotfiles.py <prefix> <reference directory> [--cells [--skip-var NAME]]
 
 Every plotfile <prefix>NNNNN in this directory must also be in the reference
 directory, and the other way round, with at least two of them, and every file
@@ -14,7 +14,11 @@ With --cells the two runs may split the domain into different boxes, so the
 files differ; then the variables, every value of every cell (read with
 Tests/check_plotfile.py) and the time and step must be the same. Any set of
 variables is read, so plotfiles with loss fields (infiltrated_depth and the
-others) compare as those with the five fields of the state.
+others) compare as those with the five fields of the state. With
+--skip-var NAME the plotfiles here hold the variable NAME and those of the
+reference do not; every other variable must be the same, in the same order.
+A run with flume.burn.* writes burn_severity, which a run without it does
+not.
 """
 import filecmp
 import re
@@ -54,8 +58,15 @@ def main():
     args = sys.argv[1:]
     cells = "--cells" in args
     args = [x for x in args if x != "--cells"]
+    skip = None
+    if "--skip-var" in args:
+        k = args.index("--skip-var")
+        if not cells or k + 1 >= len(args):
+            sys.exit("usage: compare_plotfiles.py <prefix> <reference directory> --cells --skip-var NAME")
+        skip = args[k + 1]
+        del args[k:k + 2]
     if len(args) != 2:
-        sys.exit("usage: compare_plotfiles.py <prefix> <reference directory> [--cells]")
+        sys.exit("usage: compare_plotfiles.py <prefix> <reference directory> [--cells [--skip-var NAME]]")
     prefix, ref = args[0], Path(args[1])
     if not ref.is_dir():
         sys.exit(f"FAIL: no reference directory {ref}")
@@ -72,7 +83,13 @@ def main():
         for name in here:
             h_mine, mine = read_cells(Path(name))
             h_theirs, theirs = read_cells(ref / name)
-            if h_mine["vars"] != h_theirs["vars"]:
+            keep = list(range(len(h_mine["vars"])))
+            if skip is not None:
+                if skip not in h_mine["vars"] or skip in h_theirs["vars"]:
+                    sys.exit(f"FAIL: {name}: --skip-var {skip} must be a variable here only; here"
+                             f" {h_mine['vars']}, in {ref} {h_theirs['vars']}")
+                keep = [n for n, v in enumerate(h_mine["vars"]) if v != skip]
+            if [h_mine["vars"][n] for n in keep] != h_theirs["vars"]:
                 sys.exit(f"FAIL: {name} holds the variables {h_mine['vars']} here and {h_theirs['vars']} in {ref}")
             if (h_mine["time"], h_mine["step"]) != (h_theirs["time"], h_theirs["step"]):
                 sys.exit(f"FAIL: {name} is of step {h_mine['step']} at {h_mine['time']!r} here and of step"
@@ -80,6 +97,7 @@ def main():
             if mine.keys() != theirs.keys():
                 sys.exit(f"FAIL: {name} holds other cells here than in {ref}")
             for c, v in mine.items():
+                v = [v[n] for n in keep]
                 # Bytes, so that -0.0 and 0.0 differ and a NaN matches only itself.
                 if len(v) != len(theirs[c]) or struct.pack(f"<{len(v)}d", *v) != struct.pack(f"<{len(v)}d", *theirs[c]):
                     sys.exit(f"FAIL: {name} cell {c}: {list(v)} here, {list(theirs[c])} in {ref}")

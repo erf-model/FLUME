@@ -1177,6 +1177,66 @@ first end to the second, and none comes back.
 * The source is first order in time at both orders of the scheme, like the
   other sources.
 
+.. _sec:BurnSeverity:
+
+Burn severity
+-------------
+
+FLUME can take the land surface after a fire as a static input
+(``flume.burn.severity_file``, ``flume.burn.table``), read once at start-up.
+Nothing in the run changes it. The model scales three parameters by
+factors the user gives; it holds no values for them and makes no claim on
+how a fire changes them.
+
+Each cell has a severity class :math:`c \in \{0, 1, 2, 3\}`: unburned,
+low, moderate and high. The table gives, for each class :math:`c \ge 1`,
+three factors :math:`f_K(c)`, :math:`f_n(c)` and :math:`f_C(c)` in
+:math:`(0, 1]`; class 0 has every factor equal to 1. With :math:`K`, :math:`n`
+and :math:`C` the Green-Ampt conductivity (:ref:`sec:Infiltration`), the
+Manning coefficient (:ref:`sec:Friction`) and the canopy capacity
+(:ref:`sec:Interception`) of a cell, as their keys give them,
+
+.. math::
+
+   K' = f_K(c)\, K , \qquad n' = f_n(c)\, n , \qquad C' = f_C(c)\, C ,
+
+and the run uses :math:`K'`, :math:`n'` and :math:`C'` in place of
+:math:`K`, :math:`n` and :math:`C` in every step.
+
+**Why factors on the inputs.** A factor keeps the run's own soil and
+land-cover maps as the base, so a burned cell differs from the same cell
+unburned by its factors only. The coding 0 to 3 is FLUME's own; a severity
+product with another coding must be mapped to it before the run.
+
+**What it changes, and what not.**
+
+* The factors act on the fields the sources keep; the rest of each model is
+  unchanged. A ``normal_depth`` boundary segment takes :math:`n'` of its
+  cells, as it takes the friction field.
+* The Green-Ampt suction and moisture deficit, and the coefficient of a
+  sub-grid channel (:ref:`sec:Channels`), are not changed.
+* A factor is at most 1: it can lower a parameter, not raise it. This is a
+  choice of the model, not a physical statement.
+* Curve-number infiltration has no factor; a run with it and a severity grid
+  stops.
+* Building cells keep :math:`K = 0`: the factor of their class has nothing
+  to scale.
+
+**Properties.** A factor of 1 multiplies by 1, so it leaves the value as it
+was, to the bit: every factor 1, or every cell of class 0, gives the run
+without the keys. The classes are written to the plotfiles as
+``burn_severity``. The class grid and the factors are in the checkpoint; a
+restart whose grid gives any cell another class, or whose table gives any
+factor another value, stops, and so do a restart with the keys from a
+checkpoint without them and the other way round.
+
+**Limitations.**
+
+* The factors are inputs. FLUME holds no values for them.
+* Clear water only. Ash, sediment, bulking and debris flows are not
+  modelled.
+* No recovery: the factors do not change with the time since the fire.
+
 .. _sec:Evaporation:
 
 Evaporation
