@@ -78,6 +78,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parent
 sys.path.insert(0, str(TESTS))
 import check_balance  # noqa: E402
+from flume_test_io import read_grid  # noqa: E402
 from check_plotfile import read_cell_data, read_cell_h, read_header  # noqa: E402
 
 WIND_MAX = 200.0
@@ -85,21 +86,6 @@ WIND_MAX = 200.0
 
 def fail(msg):
     sys.exit(f"FAIL: {msg}")
-
-
-def read_grid(path):
-    """Header {key: value} and rows (top first) of an ESRI ASCII grid."""
-    head = {}
-    rows = []
-    for line in path.read_text().splitlines():
-        parts = line.split()
-        if not parts:
-            continue
-        if parts[0][0].isalpha():
-            head[parts[0].lower()] = float(parts[1])
-        else:
-            rows.append([float(v) for v in parts])
-    return head, rows
 
 
 def read_index(index, ngrid):

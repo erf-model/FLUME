@@ -3,6 +3,7 @@
 #include "FLUME_RemoveWater.H"
 #include "FLUME_State.H"
 #include "FLUME_WaterBalance.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_Box.H>
@@ -41,15 +42,6 @@ to_double (const std::string& t, double& v)
     char* end = nullptr;
     v = std::strtod(t.c_str(), &end);
     return end == t.c_str() + t.size() && std::isfinite(v);
-}
-
-//! A double as text with every digit.
-std::string
-all_digits (double v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
-    return s.str();
 }
 
 //! Send a string from the I/O rank to every rank.

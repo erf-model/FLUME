@@ -110,22 +110,6 @@ VARS = cp.VARS + ["drained_depth"]
 I_H, I_QX, I_QY, I_D = 0, 1, 2, len(VARS) - 1
 
 
-def read(plotfile):
-    for f in (plotfile / "Header", plotfile / "Level_0" / "Cell_H"):
-        if not f.is_file():
-            sys.exit(f"FAIL: {f} does not exist")
-    h = cp.read_header(plotfile / "Header")
-    if h["vars"] != VARS:
-        sys.exit(f"FAIL: {plotfile}: variables {h['vars']}, expected {VARS}")
-    _, fab_on_disk = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
-    cells, real_size = cp.read_cell_data(plotfile / "Level_0", fab_on_disk)
-    nx = h["domain_hi"][0] + 1
-    ny = h["domain_hi"][1] + 1
-    if len(cells) != nx * ny:
-        sys.exit(f"FAIL: {plotfile}: {len(cells)} cells, expected {nx * ny}")
-    return h, cells, real_size
-
-
 def time_to(h, h0, a, b):
     """Time for the depth to fall from h0 to h (0 < h <= h0)."""
     ds = b / a
@@ -234,7 +218,7 @@ def main():
     first_cells = None
     last_cells = None
     for pf in plotfiles:
-        head, cells, real_size = read(pf)
+        head, cells, real_size = cp.read_plotfile(pf, VARS)
         eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
         t = head["time"]
         s_cell = head["dx"][0] * head["dx"][1]

@@ -78,15 +78,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from check_balance import read_columns  # noqa: E402
 
 G = 9.81
-
-
-def plotfiles(prefix, where=Path(".")):
-    runs = sorted(p for p in where.glob(prefix + "[0-9]*") if p.is_dir())
-    if not runs:
-        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {where.resolve()}")
-    return runs
 
 
 class Plot:
@@ -116,20 +110,6 @@ class Plot:
         for (i, _), v in sorted(self.cells.items()):
             out[0 if i < line else 1] += v[self.h]
         return out
-
-
-def balance():
-    """The columns of water_balance.txt: {name: [values]}."""
-    names = None
-    rows = []
-    for line in Path("water_balance.txt").read_text().splitlines():
-        if line.startswith("# step"):
-            names = line[2:].split()
-        elif line and not line.startswith("#"):
-            rows.append([float(x) for x in line.split()])
-    if names is None or not rows:
-        sys.exit("FAIL: water_balance.txt has no column line or no values")
-    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
 
 
 def close(what, got, want, tol):
@@ -196,8 +176,8 @@ def deck_law(head, tail, c):
 
 
 def check_step(a):
-    runs = plotfiles(a.prefix)
-    refs = plotfiles(a.prefix, Path(a.reference))
+    runs = cp.plotfile_dirs(a.prefix)
+    refs = cp.plotfile_dirs(a.prefix, Path(a.reference))
     if len(runs) != 2 or len(refs) != 2:
         sys.exit(f"FAIL: {runs} {refs}: the check wants the plotfiles of steps 0 and 1")
     swap = a.across == "y"
@@ -305,7 +285,7 @@ def check_step(a):
                 worst[0], 0.0, rtol * scale)
     ok &= close("largest difference of discharge from REFERENCE in the other cells, m2/s",
                 worst[1], 0.0, rtol * 10.0 * scale)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p1.real_size, len(p1.cells))
     col = f"bridge_{a.name}_hi"
     if col not in log:
@@ -316,8 +296,8 @@ def check_step(a):
 
 
 def check_same(a):
-    runs = plotfiles(a.prefix)
-    refs = plotfiles(a.prefix, Path(a.reference))
+    runs = cp.plotfile_dirs(a.prefix)
+    refs = cp.plotfile_dirs(a.prefix, Path(a.reference))
     if [r.name for r in runs] != [r.name for r in refs]:
         print(f"FAIL plotfiles {[r.name for r in runs]}; REFERENCE has {[r.name for r in refs]}")
         return False
@@ -340,7 +320,7 @@ def check_same(a):
 
 
 def check_rest(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 2:
         sys.exit(f"FAIL: {len(runs)} plotfile(s); the check wants at least 2")
     p0 = Plot(runs[0])
@@ -353,7 +333,7 @@ def check_rest(a):
         dq = max(max(abs(v[p.qx]), abs(v[p.qy])) for v in p.cells.values())
         ok &= close(f"largest change of depth at {p.time:.6g} s, m", dh, 0.0, tol)
         ok &= close(f"largest discharge at {p.time:.6g} s, m2/s", dq, 0.0, tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p0.real_size, len(p0.cells))
     for c in sorted(log):
         if c.startswith("bridge_") and c.endswith("_hi"):
@@ -363,14 +343,14 @@ def check_rest(a):
 
 
 def check_volumes(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     p = Plot(runs[-1])
     w_lo, w_hi = p.sides(a.line)
     rtol = a.rtol if a.rtol is not None else (1e-12 if p.real_size == 8 else 1e-5)
     tol = rtol * (w_lo + w_hi)
     ok = close("water of the low side, m3", w_lo, a.lo, tol)
     ok &= close("water of the high side, m3", w_hi, a.hi, tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p.real_size, w_lo + w_hi)
     # The faces of the bridges and weirs on the line, one per row.
     rows = max(c[1] for c in p.cells) + 1

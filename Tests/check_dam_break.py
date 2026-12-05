@@ -108,20 +108,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_plotfile as cp  # noqa: E402
 
 
-def read(plotfile):
-    for f in (plotfile / "Header", plotfile / "Level_0" / "Cell_H"):
-        if not f.is_file():
-            sys.exit(f"FAIL: {f} does not exist")
-    h = cp.read_header(plotfile / "Header")
-    if h["vars"] != cp.VARS:
-        sys.exit(f"FAIL: {plotfile}: variables {h['vars']}")
-    _, fab_on_disk = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
-    cells, real_size = cp.read_cell_data(plotfile / "Level_0", fab_on_disk)
-    nx = h["domain_hi"][0] + 1
-    ny = h["domain_hi"][1] + 1
-    if len(cells) != nx * ny:
-        sys.exit(f"FAIL: {plotfile}: {len(cells)} cells in the data files, expected {nx * ny}")
-    return h, cells, real_size
+#: (header, cells, size of a real) of a plotfile of the five state variables.
+read = cp.read_plotfile
 
 
 def wet_bed_middle(h1, h0, g):

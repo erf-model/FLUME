@@ -11,9 +11,11 @@
 # channel with the normal depth.
 # ---------------------------------------------------------------------------
 set(is_dir ${CMAKE_CURRENT_SOURCE_DIR}/InflowSource)
+# The hydrographs this file shares with Tests/Inflow are read from there.
+set(is_hyd ${CMAKE_CURRENT_SOURCE_DIR}/Inflow)
 set(is_basin ${is_dir}/inputs_basin)
-set(is_files flume.inflows.a.file=${is_dir}/hydrograph_triangle.txt
-             flume.inflows.b.file=${is_dir}/hydrograph_steps.txt)
+set(is_files flume.inflows.a.file=${is_hyd}/hydrograph_triangle.txt
+             flume.inflows.b.file=${is_hyd}/hydrograph_steps.txt)
 set(check_is ${Python3_EXECUTABLE} ${is_dir}/check_inflow_source.py)
 set(check_is_bal ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_balance.py)
 set(check_is_chan ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Inflow/check_inflow.py)
@@ -99,8 +101,8 @@ flume_add_regtest(inflow_source_basin_volume_swapped NPROCS 1
 # Line b takes no discharge (hydrograph_zero.txt) and no note.
 flume_add_regtest(inflow_source_basin_late_start NPROCS 2
     INPUTS ${is_basin}
-    ARGS flume.inflows.a.file=${is_dir}/hydrograph_late.txt
-         flume.inflows.b.file=${is_dir}/hydrograph_zero.txt
+    ARGS flume.inflows.a.file=${is_hyd}/hydrograph_late.txt
+         flume.inflows.b.file=${is_hyd}/hydrograph_zero.txt
     OUTPUT "inflow a: note: the first time of [^\n]*hydrograph_late\\.txt is 50 s; its discharge, 2 m3/s, enters from the start of the run"
     NO_OUTPUT "inflow b: note"
     CHECK ${check_is_bal} --expect-final inflow_a=600 inflow_b=0 stored=1400)
@@ -270,4 +272,4 @@ flume_add_abort_test(abort_inflow_source_line_building
 flume_add_abort_test(abort_inflow_source_zero_dry_without_stop_time
     EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment, an inflow [(]flume\\.inflows\\.names[)] or a sub-grid channel [(]flume\\.channels\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${rok} flume.inflows.names=f flume.inflows.f.location=12\ 12
-         flume.inflows.f.file=${is_dir}/hydrograph_zero.txt flume.max_step=1)
+         flume.inflows.f.file=${is_hyd}/hydrograph_zero.txt flume.max_step=1)

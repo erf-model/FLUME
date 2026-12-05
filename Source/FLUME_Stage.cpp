@@ -1,4 +1,5 @@
 #include "FLUME_Stage.H"
+#include "FLUME_Segment.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -21,13 +22,6 @@
 namespace flume {
 
 namespace {
-
-const char*
-stage_side_name (int d, int high)
-{
-    const char* const n[2][2] = {{"xlo", "xhi"}, {"ylo", "yhi"}};
-    return n[d][high];
-}
 
 /**
  * Fill the ghost layers of `state` outside the boundary cells lo to hi of
@@ -57,11 +51,7 @@ fill_segment (amrex::MultiFab& state, const amrex::MultiFab& bed, const amrex::B
             const bool held = (high == 0) ? ghost >= valid.smallEnd(d) - n_grow
                                           : ghost <= valid.bigEnd(d) + n_grow;
             if (!held) { continue; }
-            amrex::Box strip = valid;
-            strip.setSmall(d, ghost);
-            strip.setBig(d, ghost);
-            strip.setSmall(t, std::max(valid.smallEnd(t), lo));
-            strip.setBig(t, std::min(valid.bigEnd(t), hi));
+            const amrex::Box strip = ghost_strip(valid, d, ghost, lo, hi);
             if (!strip.ok()) { continue; }
             const amrex::IntVect to_face = amrex::IntVect::TheDimensionVector(d) * (face - ghost);
             amrex::ParallelFor(strip,
@@ -97,15 +87,9 @@ segment_rate (const amrex::MultiFab& state, const amrex::MultiFab& bed, const am
               int d, int high, int lo, int hi, amrex::Real level_lo, amrex::Real level_hi,
               amrex::Real g, amrex::Real dry, amrex::Real dni, amrex::Real dti)
 {
-    const int t = 1 - d;
     const amrex::Real out = (high == 0) ? amrex::Real(-1.0) : amrex::Real(1.0);
     const int normal = State::hu + d;
-    amrex::Box cells = domain;
-    const int face = (high == 0) ? domain.smallEnd(d) : domain.bigEnd(d);
-    cells.setSmall(d, face);
-    cells.setBig(d, face);
-    cells.setSmall(t, lo);
-    cells.setBig(t, hi);
+    const amrex::Box cells = segment_cells(domain, d, high, lo, hi);
     amrex::ReduceOps<amrex::ReduceOpMax> op;
     amrex::ReduceData<amrex::Real> data(op);
     for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
@@ -160,10 +144,10 @@ Stage::Stage (const Inputs& in, const amrex::Geometry& geom)
             amrex::Print() << "FLUME: stage " << s.name << ": level from " << s.file << ", "
                            << time.size() << " entries, " << (linear ? "linear" : "step")
                            << " in time, from " << *range.first << " to " << *range.second
-                           << " m on " << stage_side_name(s.direction, s.high) << "\n";
+                           << " m on " << side_name(s.direction, s.high) << "\n";
         } else {
             amrex::Print() << "FLUME: stage " << s.name << ": level " << s.level << " m on "
-                           << stage_side_name(s.direction, s.high) << "\n";
+                           << side_name(s.direction, s.high) << "\n";
         }
         m_segments.push_back(Segment{s.name, s.direction, s.high, s.cell_lo, s.cell_hi,
                                      TimeTable(std::move(time), std::move(level),

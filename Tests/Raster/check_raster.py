@@ -45,26 +45,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_dam_break as cd  # noqa: E402
+import flume_test_io  # noqa: E402
 
 
 def read_asc(path):
     """(header dict, values[j][i] with row 0 the southern one)."""
-    tok = Path(path).read_text().split()
-    head = {}
-    k = 0
-    while tok[k][0].isalpha():
-        head[tok[k].lower()] = float(tok[k + 1])
-        k += 2
-    nx, ny = int(head["ncols"]), int(head["nrows"])
-    dx = head.get("cellsize", head.get("dx"))
-    dy = head.get("cellsize", head.get("dy"))
-    x0 = head["xllcorner"] if "xllcorner" in head else head["xllcenter"] - dx / 2
-    y0 = head["yllcorner"] if "yllcorner" in head else head["yllcenter"] - dy / 2
-    vals = [float(t) for t in tok[k:]]
-    assert len(vals) == nx * ny, path
+    g, vals = flume_test_io.read_asc(path)
+    nx, ny = g["nx"], g["ny"]
     rows = [vals[r * nx:(r + 1) * nx] for r in range(ny)]
     rows.reverse()
-    return dict(nx=nx, ny=ny, x0=x0, y0=y0, dx=dx, dy=dy), rows
+    return g, rows
 
 
 def bilinear(r, v, x, y):

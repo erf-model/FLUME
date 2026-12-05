@@ -10,6 +10,7 @@ import json
 import urllib.parse
 
 from .fetch import _open, check_record, record
+from .files import write_whole
 from .grid import PrepError
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -49,9 +50,7 @@ def download(grid, highways, path, log=print):
     except ValueError:
         raise PrepError(f"Overpass API: the answer is not JSON ({raw[:200]!r})")
     _check(doc, OVERPASS)
-    part = path.with_name(path.name + ".part")
-    part.write_bytes(raw)
-    part.replace(path)
+    write_whole(path, lambda f: f.write(raw), "wb")
     record(path, grid, **request_of(highways))
 
 

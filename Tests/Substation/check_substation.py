@@ -85,6 +85,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import check_plotfile as cp  # noqa: E402
+from flume_test_io import read_table  # noqa: E402
 import prepare_substation as site  # noqa: E402
 
 FLOOD_MARGIN = 0.01    # m above the critical level that counts as flooded
@@ -103,24 +104,6 @@ YARD_GAUGES = [n for n, _, _ in ASSETS] + ["sump"]
 
 def fail(msg):
     sys.exit(f"FAIL: {msg}")
-
-
-def read_table(path):
-    """Column names and rows of a log or gauge file (comment lines skipped)."""
-    if not Path(path).is_file():
-        fail(f"no {path} in {Path('.').resolve()}")
-    names = None
-    rows = []
-    for s in Path(path).read_text().splitlines():
-        if s.startswith("#"):
-            names = s[1:].split()
-        elif s.strip():
-            rows.append([float(v) for v in s.split()])
-    if names is None or not rows or any(len(r) != len(names) for r in rows):
-        fail(f"{path}: no column line, no values or a short line")
-    if any(not math.isfinite(v) for r in rows for v in r):
-        fail(f"{path}: a value that is not a number")
-    return names, rows
 
 
 class Log:

@@ -23,7 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import prepare_site  # noqa: E402
-from flume_prep import sitedata  # noqa: E402
+from flume_prep import files, sitedata  # noqa: E402
 from flume_prep.grid import Grid, PrepError  # noqa: E402
 
 CRS = "EPSG:26914"
@@ -477,8 +477,8 @@ def test_streams_file_of_another_request_missing_or_damaged(tmp_path, monkeypatc
     assert kinds(res)[0] == ("inflow", A, "xlo") and record(f)["crc"] != 0
     assert not list(f.parent.glob("part.*"))
     # two runs at once write under names of their own
-    assert sitedata._tmp(f) != sitedata._tmp(f) and sitedata._tmp(f).suffix == ".gpkg"
-    assert sitedata._tmp(f).parent == f.parent
+    assert files.tmp_path(f) != files.tmp_path(f) and files.tmp_path(f).suffix == ".gpkg"
+    assert files.tmp_path(f).parent == f.parent
     # a record that cannot be written leaves no file without one
     monkeypatch.setattr(sitedata, "record_path", lambda p: p.parent / "no" / "folder" / "r.json")
     with pytest.raises(PrepError, match="--data .*geoglows-streams: .*No such file"):

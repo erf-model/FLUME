@@ -37,7 +37,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import mrms, ncrain  # noqa: E402
-from flume_prep.grid import Grid, PrepError, write_asc  # noqa: E402
+from flume_prep.grid import Grid, PrepError, seconds_text, time_stamp, write_asc  # noqa: E402
 
 DEFAULT_PRODUCT = "MultiSensor_QPE_01H_Pass2"
 
@@ -78,14 +78,9 @@ def _check_source(a):
             raise PrepError(f"{', '.join(given)}: for --netcdf, not with MRMS rain (--data)")
 
 
-def _seconds_text(s):
-    """A time of the index (s): whole seconds as an integer, otherwise in full."""
-    return str(int(s)) if float(s).is_integer() else repr(float(s))
-
-
 def _grid_name(t):
     """The file name of the grid that begins at `t` (UTC)."""
-    return f"rain_{t:%Y%m%d-%H%M%S}{f'-{t.microsecond:06d}' if t.microsecond else ''}.asc"
+    return f"rain_{time_stamp(t)}.asc"
 
 
 class _Mrms:
@@ -222,11 +217,11 @@ def run(a, log=print):
             s0, s1 = max(t0, 0.0), min(t1, T)
             name = _grid_name(start + dt.timedelta(seconds=s0))
             write_asc(part / name, r, rain, "%.6g")
-            index.append(f"{_seconds_text(s0)} {name}\n")
+            index.append(f"{seconds_text(s0)} {name}\n")
             depth += r * ((s1 - s0) / 3600.0)
             peak = max(peak, float(r.max()))
         write_asc(part / "rain_end.asc", np.zeros(rain.shape), rain, "%g")
-        index.append(f"{_seconds_text(T)} rain_end.asc   # no rain after --end\n")
+        index.append(f"{seconds_text(T)} rain_end.asc   # no rain after --end\n")
         (part / "index.txt").write_text("".join(index))
         if (out / "rain").exists():
             shutil.rmtree(out / "rain")

@@ -142,15 +142,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from check_balance import read_columns  # noqa: E402
 
 G = 9.81
-
-
-def plotfiles(prefix):
-    runs = sorted(p for p in Path(".").glob(prefix + "[0-9]*") if p.is_dir())
-    if not runs:
-        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path('.').resolve()}")
-    return runs
 
 
 class Plot:
@@ -183,20 +177,6 @@ class Plot:
         for s in out:
             s[2] /= s[1]
         return out
-
-
-def balance():
-    """The columns of water_balance.txt: {name: [values]}."""
-    names = None
-    rows = []
-    for line in Path("water_balance.txt").read_text().splitlines():
-        if line.startswith("# step"):
-            names = line[2:].split()
-        elif line and not line.startswith("#"):
-            rows.append([float(x) for x in line.split()])
-    if names is None or not rows:
-        sys.exit("FAIL: water_balance.txt has no column line or no values")
-    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
 
 
 def close(what, got, want, tol):
@@ -241,7 +221,7 @@ def limited(q, head, tail, dt, faces=1):
 
 
 def check_step(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) != 2:
         sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
     p0, p1 = Plot(runs[0]), Plot(runs[1])
@@ -292,7 +272,7 @@ def check_step(a):
         worst[1] = max(worst[1], abs(v[p1.qx]), abs(v[p1.qy]))
     ok &= close("largest change of depth in the other cells, m", worst[0], 0.0, rtol * 3.0)
     ok &= close("largest discharge, m2/s", worst[1], 0.0, rtol * 30.0)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p1.real_size, len(p1.cells))
     col = f"weir_{a.name}_hi"
     if col not in log:
@@ -303,7 +283,7 @@ def check_step(a):
 
 
 def check_stream(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) != 2:
         sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
     p = Plot(runs[1])
@@ -329,14 +309,14 @@ def check_stream(a):
         ok &= close(f"depth of cell (15, {j}), m", w[p.h], h_lo, tol)
         ok &= close("its discharge in x, m2/s", w[p.qx], u1 + dt * (u1 * u1 + q * u2), tol)
         ok &= close("its discharge in y, m2/s", w[p.qy], v1 + dt * (u1 * v1 + q * v2), tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p.real_size, len(p.cells))
     ok &= close("weir_w_hi, m3", log["weir_w_hi"][-1], -q * 8.0 * dt, tol)
     return ok
 
 
 def check_rest(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 2:
         sys.exit(f"FAIL: {len(runs)} plotfile(s); the check wants at least 2")
     p0 = Plot(runs[0])
@@ -349,7 +329,7 @@ def check_rest(a):
         dq = max(max(abs(v[p.qx]), abs(v[p.qy])) for v in p.cells.values())
         ok &= close(f"largest change of depth at {p.time:.6g} s, m", dh, 0.0, tol)
         ok &= close(f"largest discharge at {p.time:.6g} s, m2/s", dq, 0.0, tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p0.real_size, len(p0.cells))
     for c in sorted(log):
         if c.startswith("weir_") and c.endswith("_hi") and c[5:-3] not in a.moved:
@@ -360,7 +340,7 @@ def check_rest(a):
 
 def check_drain(a):
     rtol = a.rtol if a.rtol is not None else 0.01
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 4:
         sys.exit(f"FAIL: {len(runs)} plotfiles; the check wants at least 4")
     width = a.rows[1] - a.rows[0] + 1
@@ -388,7 +368,7 @@ def check_drain(a):
         ok &= close(f"water of the two basins at {p.time:.6g} s, m3", w_lo + w_hi, v0,
                     (1e-12 if real_size == 8 else 1e-4) * v0)
     print(f"largest error of the head: {worst:.3e} of its first value")
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, real_size, v0)
     # What the weir counts is what the low-side basin has lost.
     col = f"weir_{a.name}_hi"
@@ -418,7 +398,7 @@ def float_drift(log, real_size, cells, h_max):
 
 
 def check_volumes(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     first = None
     ok = True
     for run in runs:
@@ -436,7 +416,7 @@ def check_volumes(a):
     tol = rtol * (w_lo + w_hi)
     ok &= close("water of the low side, m3", w_lo, a.lo, tol)
     ok &= close("water of the high side, m3", w_hi, a.hi, tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, p.real_size, w_lo + w_hi)
     # The faces of the weir, one per cell along it; a culvert has one cell
     # at each end.
@@ -494,13 +474,13 @@ def crest_at(t, times, values, mode):
 def check_crest(a):
     rtol = a.rtol if a.rtol is not None else 0.01
     times, values = read_crest_table(a.table)
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     p0 = Plot(runs[0])
     (w_lo, a_lo, z_lo), _ = p0.sides(a.direction, a.line)
     level0 = z_lo + w_lo / a_lo
     width = a.rows[1] - a.rows[0] + 1
     k = a.coefficient * width * (2.0 / 3.0) ** 1.5 * math.sqrt(G)
-    log = balance()
+    log = read_columns()
     col = f"weir_{a.name}_hi"
     if col not in log:
         sys.exit(f"FAIL: water_balance.txt has no column {col}")

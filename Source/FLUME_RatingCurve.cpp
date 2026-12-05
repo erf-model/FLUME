@@ -1,5 +1,6 @@
 #include "FLUME_RatingCurve.H"
 #include "FLUME_DryBoxes.H"
+#include "FLUME_Segment.H"
 #include "FLUME_State.H"
 #include "FLUME_TimeTable.H"
 
@@ -27,28 +28,6 @@
 namespace flume {
 
 namespace {
-
-const char*
-rating_side_name (int d, int high)
-{
-    const char* const n[2][2] = {{"xlo", "xhi"}, {"ylo", "yhi"}};
-    return n[d][high];
-}
-
-//! The boundary cells lo to hi of the side (high = 1: the high side) across
-//! direction d.
-amrex::Box
-segment_cells (const amrex::Box& domain, int d, int high, int lo, int hi)
-{
-    const int t = 1 - d;
-    const int face = (high == 0) ? domain.smallEnd(d) : domain.bigEnd(d);
-    amrex::Box cells = domain;
-    cells.setSmall(d, face);
-    cells.setBig(d, face);
-    cells.setSmall(t, lo);
-    cells.setBig(t, hi);
-    return cells;
-}
 
 /**
  * The bed of the boundary cells lo to hi of the side, in order along it, on
@@ -141,11 +120,7 @@ fill_segment (amrex::MultiFab& state, const amrex::MultiFab& bed, const amrex::M
             const bool held = (high == 0) ? ghost >= valid.smallEnd(d) - n_grow
                                           : ghost <= valid.bigEnd(d) + n_grow;
             if (!held) { continue; }
-            amrex::Box strip = valid;
-            strip.setSmall(d, ghost);
-            strip.setBig(d, ghost);
-            strip.setSmall(t, std::max(valid.smallEnd(t), lo));
-            strip.setBig(t, std::min(valid.bigEnd(t), hi));
+            const amrex::Box strip = ghost_strip(valid, d, ghost, lo, hi);
             if (!strip.ok()) { continue; }
             const amrex::IntVect to_face = amrex::IntVect::TheDimensionVector(d) * (face - ghost);
             // From a ghost cell to its mirror in the side.
@@ -301,14 +276,7 @@ void
 close_segment (amrex::MultiFab& flux, const amrex::Box& domain, int d, int high, int lo, int hi)
 {
     const int t = 1 - d;
-    const int face = (high == 1) ? domain.bigEnd(d) + 1 : domain.smallEnd(d);
-    amrex::IntVect a(0, 0, 0);
-    amrex::IntVect b(0, 0, 0);
-    a[d] = face;
-    b[d] = face;
-    a[t] = lo;
-    b[t] = hi;
-    const amrex::Box faces(a, b, amrex::IntVect::TheDimensionVector(d));
+    const amrex::Box faces = segment_faces(domain, d, high, lo, hi);
     const amrex::Real into = (high == 1) ? amrex::Real(-1.0) : amrex::Real(1.0);
     const int along = State::hu + t;
     for (amrex::MFIter mfi(flux); mfi.isValid(); ++mfi) {
@@ -344,7 +312,7 @@ RatingCurve::RatingCurve (const Inputs& in, const amrex::Geometry& geom, const a
         seg.high = s.high;
         seg.lo = s.cell_lo;
         seg.hi = s.cell_hi;
-        const char* const side = rating_side_name(s.direction, s.high);
+        const char* const side = side_name(s.direction, s.high);
         if (s.type == BoundaryType::normal_depth) {
             // read_inputs has checked that the run has Manning friction.
             AMREX_ALWAYS_ASSERT(manning != nullptr);
@@ -534,16 +502,8 @@ RatingCurve::face_cells () const
     const amrex::Box& domain = m_geom.Domain();
     for (const auto& s : m_segments) {
         // The faces of close_segment.
-        const int t = 1 - s.d;
-        const int face = (s.high == 1) ? domain.bigEnd(s.d) + 1 : domain.smallEnd(s.d);
-        amrex::IntVect a(0, 0, 0);
-        amrex::IntVect b(0, 0, 0);
-        a[s.d] = face;
-        b[s.d] = face;
-        a[t] = s.lo;
-        b[t] = s.hi;
-        cells.push_back(cells_beside_faces(
-            amrex::Box(a, b, amrex::IntVect::TheDimensionVector(s.d)), s.d, domain));
+        cells.push_back(cells_beside_faces(segment_faces(domain, s.d, s.high, s.lo, s.hi), s.d,
+                                           domain));
     }
     return cells;
 }

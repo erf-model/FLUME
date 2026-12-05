@@ -27,6 +27,10 @@ the inputs in `Docs/sphinx_doc/Inputs.rst` (Boundaries).
 | `hydrograph_steps.txt` | 1 m3/s from 0 s, 3 from 50 s, 0 from 120 s: 260 m3 held, 205 m3 linear. |
 | `hydrograph_late.txt` | 2 m3/s from 50 s, with no line at 0 s. |
 | `hydrograph_zero.txt` | 0 m3/s. |
+
+`Tests/InflowSource` also reads `hydrograph_triangle.txt`, `hydrograph_steps.txt`,
+`hydrograph_late.txt` and `hydrograph_zero.txt`, and checks its volumes against
+them: a change to one of them changes those tests too.
 | `InflowTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The abort tests reuse the malformed files of `Tests/Rain/bad`, which the same

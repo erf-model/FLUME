@@ -72,6 +72,16 @@ def read_log(path):
     return eps, names, rows
 
 
+def read_columns(path="water_balance.txt"):
+    """The columns of a water-balance log, {name: [values]}, read by read_log.
+    Fails (exits) on a log read_log refuses."""
+    try:
+        _, names, rows = read_log(path)
+    except ValueError as e:
+        sys.exit(f"FAIL: {e}")
+    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
+
+
 def read_terms(path):
     """The columns of water added (with those of the optional '# in:' line, the
     inflow through discharge segments), and of water removed or out, from the

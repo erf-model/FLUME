@@ -1,5 +1,6 @@
 #include "FLUME_Boundary.H"
 #include "FLUME_Reconstruct.H"
+#include "FLUME_Segment.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -67,7 +68,6 @@ fill_sides (amrex::MultiFab& mf, const amrex::Geometry& geom, const Pieces& piec
         const auto& a = mf.array(mfi);
         for (int d = 0; d < 2; ++d) {
             if (geom.isPeriodic(d)) { continue; }
-            const int t = 1 - d; // along the side
             const auto sgn = sign[d];
             const int n_grow = mf.nGrowVect()[d];
             for (int layer = 1; layer <= n_grow; ++layer) {
@@ -83,11 +83,7 @@ fill_sides (amrex::MultiFab& mf, const amrex::Geometry& geom, const Pieces& piec
                     const amrex::IntVect to_mirror = e * ((side == 0) ? 2 * layer - 1 : 1 - 2 * layer);
                     const amrex::IntVect to_face = e * (face - ghost);
                     for (const auto& piece : pieces[d][side]) {
-                        amrex::Box strip = valid;
-                        strip.setSmall(d, ghost);
-                        strip.setBig(d, ghost);
-                        strip.setSmall(t, std::max(valid.smallEnd(t), piece.lo));
-                        strip.setBig(t, std::min(valid.bigEnd(t), piece.hi));
+                        const amrex::Box strip = ghost_strip(valid, d, ghost, piece.lo, piece.hi);
                         if (!strip.ok()) { continue; }
                         if (piece.type == BoundaryType::wall) {
                             amrex::ParallelFor(strip, ncomp,
@@ -176,7 +172,6 @@ for_open_ghosts (const amrex::MultiFab& mf, const amrex::Geometry& geom, const P
         const amrex::Box& valid = mfi.validbox();
         for (int d = 0; d < 2; ++d) {
             if (geom.isPeriodic(d) || domain.length(d) < 3) { continue; }
-            const int t = 1 - d;
             const int n_grow = mf.nGrowVect()[d];
             const amrex::IntVect e = amrex::IntVect::TheDimensionVector(d);
             for (int side = 0; side < 2; ++side) {
@@ -190,11 +185,7 @@ for_open_ghosts (const amrex::MultiFab& mf, const amrex::Geometry& geom, const P
                     const amrex::IntVect to_face = e * (face - ghost);
                     for (const auto& piece : pieces[d][side]) {
                         if (piece.type == BoundaryType::wall) { continue; }
-                        amrex::Box strip = valid;
-                        strip.setSmall(d, ghost);
-                        strip.setBig(d, ghost);
-                        strip.setSmall(t, std::max(valid.smallEnd(t), piece.lo));
-                        strip.setBig(t, std::min(valid.bigEnd(t), piece.hi));
+                        const amrex::Box strip = ghost_strip(valid, d, ghost, piece.lo, piece.hi);
                         if (!strip.ok()) { continue; }
                         f(mfi, strip, to_face, inward, piece.type);
                     }
@@ -264,11 +255,10 @@ type_name (BoundaryType t)
 Boundary::Boundary (const Inputs& in, const amrex::Geometry& geom)
     : m_geom(geom), m_extrapolate_bed(in.bc_extrapolate_bed == 1)
 {
-    const char* const side_name[2][2] = {{"xlo", "xhi"}, {"ylo", "yhi"}};
     const char* const dir_name[2] = {"x", "y"};
     for (const auto& s : in.bc_segments) {
         amrex::Print() << "FLUME: boundary segment " << s.name << ": " << type_name(s.type)
-                       << " on " << side_name[s.direction][s.high] << ", cells " << s.cell_lo
+                       << " on " << side_name(s.direction, s.high) << ", cells " << s.cell_lo
                        << " to " << s.cell_hi << " in " << dir_name[1 - s.direction] << "\n";
     }
     for (int d = 0; d < 2; ++d) {

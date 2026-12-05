@@ -118,8 +118,11 @@ FAB_HEAD = re.compile(rb"FAB \(\((\d+), \(([\d ]+)\)\),\((\d+), \(([\d ]+)\)\)\)
 VARS = ["depth", "discharge_x", "discharge_y", "bed_elevation", "surface_elevation"]
 
 
-def read_cell_data(level_dir, fab_on_disk):
-    """Cell values {(i, j): [one value per component]} and the size of a real, in bytes."""
+def read_cell_data(level_dir, fab_on_disk, keep_k=False):
+    """Cell values {(i, j): [one value per component]} and the size of a real, in bytes.
+
+    The keys are (i, j) of the layer k = lo[2] of each box (the one layer of a
+    FLUME plotfile), or with keep_k (i, j, k) of every layer (an ERF plotfile)."""
     cells = {}
     real_size = None
     for name, offset in fab_on_disk:
@@ -144,11 +147,58 @@ def read_cell_data(level_dir, fab_on_disk):
                 sys.exit(f"{level_dir / name}: the data of box {lo} {hi} are cut short")
             endian = "<" if order[0] == size else ">"
             v = struct.unpack(f"{endian}{n * ncomp}{'d' if size == 8 else 'f'}", raw)
-            for j in range(nj):
-                for i in range(ni):
-                    # x runs fastest; one cell in z
-                    cells[(lo[0] + i, lo[1] + j)] = [v[c * n + j * ni + i] for c in range(ncomp)]
+            if keep_k:
+                for k in range(nk):
+                    for j in range(nj):
+                        for i in range(ni):
+                            # x runs fastest, then y, then z
+                            idx = (k * nj + j) * ni + i
+                            cells[(lo[0] + i, lo[1] + j, lo[2] + k)] = [v[c * n + idx] for c in range(ncomp)]
+            else:
+                for j in range(nj):
+                    for i in range(ni):
+                        # x runs fastest; one cell in z
+                        cells[(lo[0] + i, lo[1] + j)] = [v[c * n + j * ni + i] for c in range(ncomp)]
     return cells, real_size
+
+
+def read_plotfile(plotfile, variables=VARS):
+    """Header, cells {(i, j): [one value per variable]} and the size of a real,
+    in bytes, of a one-level plotfile. Fails unless the Header and Cell_H
+    exist, the variables are those given and the data hold every cell of the
+    domain."""
+    plotfile = Path(plotfile)
+    for f in (plotfile / "Header", plotfile / "Level_0" / "Cell_H"):
+        if not f.is_file():
+            sys.exit(f"FAIL: {f} does not exist")
+    h = read_header(plotfile / "Header")
+    if h["vars"] != variables:
+        sys.exit(f"FAIL: {plotfile}: variables {h['vars']}, expected {variables}")
+    _, fab_on_disk = read_cell_h(plotfile / "Level_0" / "Cell_H")
+    cells, real_size = read_cell_data(plotfile / "Level_0", fab_on_disk)
+    nx = h["domain_hi"][0] + 1
+    ny = h["domain_hi"][1] + 1
+    if len(cells) != nx * ny:
+        sys.exit(f"FAIL: {plotfile}: {len(cells)} cells, expected {nx * ny}")
+    return h, cells, real_size
+
+
+def plotfile_dirs(prefix, where=Path(".")):
+    """The directories <prefix><digits...> in where, sorted by name; fails if none."""
+    runs = sorted(p for p in Path(where).glob(prefix + "[0-9]*") if p.is_dir())
+    if not runs:
+        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path(where).resolve()}")
+    return runs
+
+
+def last_plotfile(prefix):
+    """The plotfile <prefix><step> with the largest step, in the current directory."""
+    pat = re.compile(re.escape(prefix) + r"(\d{5,})$")
+    found = [(int(m.group(1)), f) for f in Path(".").iterdir()
+             if f.is_dir() and (m := pat.match(f.name))]
+    if not found:
+        sys.exit(f"FAIL: no plotfile {prefix}<step> in {Path('.').resolve()}")
+    return max(found)[1]
 
 
 def check_one(a, c, plotfile, step, time):

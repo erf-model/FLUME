@@ -1,5 +1,6 @@
 #include "FLUME_WaterBalance.H"
 #include "FLUME_Checkpoint.H"
+#include "FLUME_Segment.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -60,16 +61,7 @@ WaterBalance::add_outflow (const amrex::Array<amrex::MultiFab, 2>& flux, double 
     for (std::size_t n = 0; n < m_segments.size(); ++n) {
         const Segment& s = m_segments[n];
         const int t = 1 - s.d;  // along the side
-        // The faces of the segment: across direction d, at the low edge of
-        // the domain or one past its last cell.
-        const int face = (s.high == 1) ? domain.bigEnd(s.d) + 1 : domain.smallEnd(s.d);
-        amrex::IntVect lo(0, 0, 0);
-        amrex::IntVect hi(0, 0, 0);
-        lo[s.d] = face;
-        hi[s.d] = face;
-        lo[t] = s.lo;
-        hi[t] = s.hi;
-        const amrex::Box faces(lo, hi, amrex::IntVect::TheDimensionVector(s.d));
+        const amrex::Box faces = segment_faces(domain, s.d, s.high, s.lo, s.hi);
         // Each boundary face belongs to one box only.
         amrex::ReduceOps<amrex::ReduceOpSum> op;
         amrex::ReduceData<double> data(op);
@@ -224,8 +216,8 @@ WaterBalance::segment_words () const
 {
     std::vector<std::string> w;
     for (const auto& s : m_segments) {
-        const std::string side = std::string(s.d == 0 ? "x" : "y") + (s.high != 0 ? "hi" : "lo");
-        w.push_back(s.name + ":" + side + ":" + std::to_string(s.lo) + ":" + std::to_string(s.hi));
+        w.push_back(s.name + ":" + side_name(s.d, s.high) + ":" + std::to_string(s.lo) + ":"
+                    + std::to_string(s.hi));
     }
     return w;
 }

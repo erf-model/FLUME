@@ -495,7 +495,7 @@ def test_output_paths_checked(tmp_path):
         run(cli(*r, out=tmp_path))
     with pytest.raises(PrepError, match="name the same file"):
         run(cli(*r, "--hazard-system", str(tmp_path / "f.geojson"), out=tmp_path / "f.geojson"))
-    assert not list(tmp_path.glob("*.part"))
+    assert not list(tmp_path.glob("*.part")) + list(tmp_path.glob("part.*"))
 
 
 def test_cut_last_line_named(tmp_path):

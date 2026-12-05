@@ -322,6 +322,29 @@ def test_cell_of_follows_the_gauge_rule():
     assert gauges.cell_of(g, 594500.0, 4523599.999) is None
 
 
+def test_cell_of_divides_as_flume_does():
+    """A point 8.7e-10 of a cell below a face, against a tolerance of 9.0e-10:
+    whether it reads the cell above depends on how the quotient is rounded.
+    Source/FLUME_Gauges.cpp gauge_cell computes, in double,
+        f   = (x - lo) / (hi - lo) * n
+        big = max(|x|, |lo|, |hi|)
+        tol = min(4 eps big / (hi - lo) * n, 1e-3)
+        c   = |f - round(f)| <= tol ? round(f) : floor(f),  clamped to [0, n - 1]
+    with hi = prob_hi, which Grid.deck writes as repr(x0 + nx cell). Dividing
+    by the cell instead, (x - lo) / cell, gives a quotient 3.6e-11 nearer the
+    face, within the tolerance, and the cell above (965)."""
+    import math
+    g = Grid("EPSG:26918", 101231.1543480265, 812821.7528498905, 1571, 773, 0.1)
+    x, y = 101327.65434802641, g.y0 + 0.05
+    lo, hi, n = g.x0, float(repr(g.x0 + g.nx * g.cell)), g.nx     # as in the deck
+    eps = np.finfo(np.float64).eps
+    f = (x - lo) / (hi - lo) * n
+    tol = min(4.0 * eps * max(abs(x), abs(lo), abs(hi)) / (hi - lo) * n, 1e-3)
+    want = round(f) if abs(f - round(f)) <= tol else math.floor(f)
+    assert want == 964 and abs((x - lo) / g.cell - 965) <= tol      # the two ways disagree
+    assert gauges.cell_of(g, x, y) == (964, 0)
+
+
 def write_marks(tmp_path, rows, head="id,lon,lat,elev_ft"):
     p = tmp_path / "marks.csv"
     p.write_text(head + "\n" + "".join(",".join(map(str, r)) + "\n" for r in rows))

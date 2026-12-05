@@ -68,7 +68,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import design_storm as ds  # noqa: E402
-from flume_prep.grid import PrepError  # noqa: E402
+from flume_prep.files import write_whole  # noqa: E402
+from flume_prep.grid import PrepError, seconds_text  # noqa: E402
 
 
 def parse(argv):
@@ -141,10 +142,6 @@ def _check(a):
 
 
 MAX_START = 1e9    # s: times up to 1e9 s keep steps of 1 s apart in the file and in FLUME
-
-
-def _seconds(s):
-    return str(int(s)) if float(s).is_integer() else repr(float(s))
 
 
 def _fetch(a, log, open_url):
@@ -251,8 +248,8 @@ def run(a, log=print, open_url=None):
     if a.start > 0.0:
         rows.append("0 0   # no rain before --start\n")
     for s, r in zip(ts[:-1], rate):
-        rows.append(f"{_seconds(a.start + s)} {r:.10g}\n")
-    rows.append(f"{_seconds(a.start + ts[-1])} 0   # the storm ends\n")
+        rows.append(f"{seconds_text(a.start + s)} {r:.10g}\n")
+    rows.append(f"{seconds_text(a.start + ts[-1])} 0   # the storm ends\n")
     today = dt.date.today().isoformat()
     _write(out / "hyetograph.txt", "".join(rows))
     _write(out / "rain.inputs",
@@ -275,10 +272,10 @@ def run(a, log=print, open_url=None):
     else:
         lines += [f"temporal {a.temporal.resolve()}\n", f"temporal_title {tf.title}\n",
                   f"quartile {a.quartile}\n", f"percent {a.percent}\n"]
-    lines += [f"step_s {step:g}\n", f"start_s {_seconds(a.start)}\n",
-              f"end_s {_seconds(a.start + ts[-1])}\n",
+    lines += [f"step_s {step:g}\n", f"start_s {seconds_text(a.start)}\n",
+              f"end_s {seconds_text(a.start + ts[-1])}\n",
               f"rate_max_mm_h {rate[i]:.6g}\n",
-              f"rate_max_from_s {_seconds(a.start + ts[i])}\n"]
+              f"rate_max_from_s {seconds_text(a.start + ts[i])}\n"]
     lines += [f"note {x}\n" for x in notes]
     _write(out / "design_storm.txt", "".join(lines))
     for x in notes:
@@ -288,7 +285,8 @@ def run(a, log=print, open_url=None):
 
 SITE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?")
 # the folder and files of DIR beside the site folders, and the device names
-# of Windows (with or without an extension)
+# of Windows (with or without an extension); sites.csv.part is a file
+# that earlier versions wrote beside sites.csv
 RESERVED = re.compile(r"(?i)(temporal|sites\.csv(\.part)?|(con|prn|aux|nul|com[1-9]|lpt[1-9])"
                       r"(\..*)?)")
 SITE_COLUMNS = ("name", "lon", "lat", "area", "atlas", "ari_years", "duration_h", "depth_in",
@@ -401,15 +399,14 @@ def run_sites(a, log=print, open_url=None):
                      "depth_mm": f["depth_mm"], "rate_max_mm_h": f["rate_max_mm_h"],
                      "pfds_source": f["pfds_source"].split(" ")[0], "folder": str(s.out)})
     table = out / "sites.csv"
-    part = table.with_name(table.name + ".part")
+
+    def write(fh):
+        w = csv.DictWriter(fh, fieldnames=SITE_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
     try:
-        with open(part, "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=SITE_COLUMNS, lineterminator="\n")
-            w.writeheader()
-            w.writerows(rows)
-        part.replace(table)
+        write_whole(table, write, newline="")
     except OSError as e:
-        part.unlink(missing_ok=True)
         raise PrepError(f"--out {a.out}: cannot write {table} ({e})")
     return table
 

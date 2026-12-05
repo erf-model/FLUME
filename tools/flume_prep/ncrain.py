@@ -94,12 +94,7 @@ def _choose(ds, var, what, path, opt):
             raise PrepError(f"{what} {path}: no variable '{var}' (it has "
                             f"{', '.join(sorted(ds.variables)) or 'none'})")
         return ds.variables[var]
-    skip = set(ds.dimensions)
-    for v in ds.variables.values():
-        a = netcdf._attrs(v)
-        skip |= set(netcdf._text(a, "grid_mapping").replace(":", " ").split()[:1])
-        skip |= set(netcdf._text(a, "bounds").split())
-        skip |= set(netcdf._text(a, "coordinates").split())
+    skip = netcdf._skip_names(ds)
     found = []
     for n, v in ds.variables.items():
         if n in skip:

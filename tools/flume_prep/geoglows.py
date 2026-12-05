@@ -43,7 +43,8 @@ import urllib.parse
 from urllib.request import Request, urlopen
 
 from .fetch import AGENT
-from .grid import PrepError
+from .files import write_whole
+from .grid import PrepError, iso_time
 
 API = "https://geoglows.ecmwf.int/api/v2"
 REGISTRY = "https://registry.opendata.aws/geoglows-v2"
@@ -169,10 +170,7 @@ def download(req, path, log=print):
         raise PrepError(f"GEOGLOWS {url}: {_reason(raw)}")
     rec = {"request": req, "api": API,
            "downloaded": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"), "csv": text}
-    part = path.with_name(path.name + ".part")
-    with open(part, "w") as f:
-        json.dump(rec, f, indent=0)
-    part.replace(path)
+    write_whole(path, lambda f: json.dump(rec, f, indent=0))
 
 
 def load(path, req):
@@ -194,7 +192,7 @@ def load(path, req):
 
 def _time(text, path):
     try:
-        t = dt.datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+        t = iso_time(text.strip())
     except ValueError:
         raise PrepError(f"{path}: time {text!r} is not an ISO 8601 time")
     if t.utcoffset() != dt.timedelta(0):

@@ -93,17 +93,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from check_balance import read_columns  # noqa: E402
 
 A_LOW, A_HIGH = 72.0, 40.0
 Z_LOW, Z_HIGH = 0.0, 1.0
 V_LOW0, V_HIGH0 = 144.0, 40.0
-
-
-def plotfiles(prefix):
-    runs = sorted(p for p in Path(".").glob(prefix + "[0-9]*") if p.is_dir())
-    if not runs:
-        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path('.').resolve()}")
-    return runs
 
 
 def basins(plotfile):
@@ -129,20 +123,6 @@ def basins(plotfile):
     return head["time"], low, high, real_size
 
 
-def balance():
-    """The columns of water_balance.txt: {name: [values]}."""
-    names = None
-    rows = []
-    for line in Path("water_balance.txt").read_text().splitlines():
-        if line.startswith("# step"):
-            names = line[2:].split()
-        elif line and not line.startswith("#"):
-            rows.append([float(x) for x in line.split()])
-    if names is None or not rows:
-        sys.exit("FAIL: water_balance.txt has no column line or no values")
-    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
-
-
 def column(log, name):
     if name not in log:
         sys.exit(f"FAIL: water_balance.txt has no column {name}: {sorted(log)}")
@@ -156,12 +136,12 @@ def close(what, got, want, tol):
 
 
 def check_volumes(a):
-    _, low, high, real_size = basins(plotfiles(a.prefix)[-1])
+    _, low, high, real_size = basins(cp.plotfile_dirs(a.prefix)[-1])
     rtol = a.rtol if a.rtol is not None else (1e-12 if real_size == 8 else 1e-5)
     tol = rtol * max(V_LOW0 + V_HIGH0, a.low, a.high)
     ok = close("low basin, m3", low, a.low, tol)
     ok &= close("high basin, m3", high, a.high, tol)
-    log = balance()
+    log = read_columns()
     # A column that holds nothing reads 0 on any rank count, not -0.
     for line in Path("water_balance.txt").read_text().splitlines():
         if not line.startswith("#") and "-0" in line.split():
@@ -199,7 +179,7 @@ def check_restart(a):
 def check_curve(a):
     rtol = a.rtol if a.rtol is not None else 0.003
     k = a.q0 * (1.0 / A_LOW + 1.0 / A_HIGH) / a.shutoff
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 4:
         sys.exit(f"FAIL: {len(runs)} plotfiles; the check wants at least 4")
     ok = True
@@ -221,7 +201,7 @@ def check_curve(a):
 
 def check_switch(a):
     rtol = a.rtol if a.rtol is not None else 0.005
-    log = balance()
+    log = read_columns()
     time = column(log, "time")
     pumped = column(log, "pumped_" + a.pump)
     band = a.on_level - a.off_level
@@ -267,10 +247,10 @@ def check_switch(a):
 
 
 def check_dry(a):
-    log = balance()
+    log = read_columns()
     time = column(log, "time")
     pumped = column(log, "pumped_" + a.pump)
-    t, low, high, real_size = basins(plotfiles(a.prefix)[-1])
+    t, low, high, real_size = basins(cp.plotfile_dirs(a.prefix)[-1])
     ok = True
     asked = a.rate * time[-1]
     eps = 1e-12 if real_size == 8 else 1e-5
@@ -311,11 +291,11 @@ def in_service(outage, t0, t1):
 def check_outage(a):
     if len(a.outage) < 2 or len(a.outage) % 2:
         sys.exit("FAIL: --outage needs pairs of a start and an end time")
-    log = balance()
+    log = read_columns()
     time = column(log, "time")
     pumped = column(log, "pumped_" + a.pump)
     returned = log.get("returned_" + a.pump)
-    _, low, high, real_size = basins(plotfiles(a.prefix)[-1])
+    _, low, high, real_size = basins(cp.plotfile_dirs(a.prefix)[-1])
     tol = (1e-12 if real_size == 8 else 1e-5) * (V_LOW0 + V_HIGH0)
     until = a.until if a.until is not None else time[-1]
     ok = True
@@ -347,7 +327,7 @@ def check_outage(a):
 
 
 def check_stream(a):
-    plotfile = plotfiles(a.prefix)[-1]
+    plotfile = cp.plotfile_dirs(a.prefix)[-1]
     head = cp.read_header(plotfile / "Header")
     _, fabs = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
     cells, real_size = cp.read_cell_data(plotfile / "Level_0", fabs)
@@ -393,7 +373,7 @@ def check_stream(a):
     ok &= close("largest change of discharge_x in the other cells, m2/s", worst[1], 0.0,
                 rtol * u0 * h0)
     ok &= close("largest discharge_y, m2/s", worst[2], 0.0, rtol * u0 * h0)
-    log = balance()
+    log = read_columns()
     ok &= close("pumped, m3", column(log, "pumped_" + a.pump)[-1], taken, rtol * h0)
     return ok
 

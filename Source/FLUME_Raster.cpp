@@ -1,4 +1,5 @@
 #include "FLUME_Raster.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_GpuContainers.H>
@@ -33,15 +34,6 @@ std::string
 where (const std::string& key, const std::string& path)
 {
     return "flume." + key + " (" + path + ")";
-}
-
-//! A double as text with every digit.
-std::string
-all_digits (double v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
-    return s.str();
 }
 
 //! A failed check on the I/O rank: the message is sent to every rank, which
@@ -92,14 +84,6 @@ to_double (const std::string& t, double& v)
     char* end = nullptr;
     v = std::strtod(t.c_str(), &end);
     return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
-}
-
-std::string
-lower (std::string s)
-{
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [] (unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
 }
 
 //! Read and parse the file, keeping the part the domain reads. Runs on the

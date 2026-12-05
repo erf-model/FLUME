@@ -58,6 +58,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import check_plotfile as cp  # noqa: E402
+from flume_test_io import read_table  # noqa: E402
 import prepare_tide_rain as town  # noqa: E402
 
 KERB = 0.15            # m, the depth that counts as flooded
@@ -113,23 +114,6 @@ def lowland_cells(maps, dx):
 
 def flooded_area(low, dx):
     return sum(dx * dx for b, m, p in low.values() if not p and m >= KERB)
-
-
-def read_table(path):
-    """Column names and rows of a log or gauge file (comment lines skipped)."""
-    lines = Path(path).read_text().splitlines()
-    names = None
-    rows = []
-    for s in lines:
-        if s.startswith("#"):
-            names = s[1:].split()
-        elif s.strip():
-            rows.append([float(v) for v in s.split()])
-    if names is None or not rows or any(len(r) != len(names) for r in rows):
-        fail(f"{path}: no column line, no values or a short line")
-    if any(not math.isfinite(v) for r in rows for v in r):
-        fail(f"{path}: a value that is not a number")
-    return names, rows
 
 
 OUTFALLS = [f"o{k + 1}{side}" for k in range(len(town.OUTFALL_X)) for side in "sn"]

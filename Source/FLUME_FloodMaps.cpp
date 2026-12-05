@@ -1,5 +1,6 @@
 #include "FLUME_FloodMaps.H"
 #include "FLUME_State.H"
+#include "FLUME_Text.H"
 
 #include <AMReX_GpuDevice.H>
 #include <AMReX_GpuQualifiers.H>
@@ -17,15 +18,6 @@ namespace flume {
 
 namespace {
 enum : int { max_depth = 0, max_speed, max_depth_speed, arrival_time, n_maps };
-
-//! A real as text with every digit it holds.
-std::string
-all_digits (amrex::Real v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<amrex::Real>::max_digits10) << v;
-    return s.str();
-}
 } // namespace
 
 FloodMaps::FloodMaps (const Inputs& in, const amrex::BoxArray& ba,

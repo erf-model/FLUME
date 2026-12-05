@@ -47,13 +47,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
 
 
-def last_plotfile(prefix):
-    runs = sorted(p for p in Path(".").glob(prefix + "[0-9]*") if p.is_dir())
-    if not runs:
-        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path('.').resolve()}")
-    return runs[-1]
-
-
 def clip_length(x0, y0, x1, y1, xlo, ylo, xhi, yhi, open_x=False, open_y=False):
     """The length of the segment from (x0, y0) to (x1, y1) inside the box.
 
@@ -115,7 +108,7 @@ def main():
     p.add_argument("--rain", type=float, default=0.0)
     a = p.parse_args()
 
-    plt = last_plotfile(a.prefix)
+    plt = cp.plotfile_dirs(a.prefix)[-1]
     h = cp.read_header(plt / "Header")
     if h["vars"][:3] != cp.VARS[:3]:
         sys.exit(f"FAIL: {plt}: variables {h['vars']}")

@@ -90,6 +90,18 @@ def _in_degrees(cv):
             or _text(a, "standard_name") in ("grid_longitude", "grid_latitude"))
 
 
+def _skip_names(ds):
+    """The names that are not data variables: the dimensions, and the
+    grid_mapping, bounds and coordinates that the variables name."""
+    skip = set(ds.dimensions)
+    for v in ds.variables.values():
+        a = _attrs(v)
+        skip |= set(_text(a, "grid_mapping").replace(":", " ").split()[:1])
+        skip |= set(_text(a, "bounds").split())
+        skip |= set(_text(a, "coordinates").split())
+    return skip
+
+
 def _choose(ds, var, what, path, opt):
     """The data variable: `var`, or the only one with two axes of more than one value."""
     if var is not None:
@@ -97,12 +109,7 @@ def _choose(ds, var, what, path, opt):
             raise PrepError(f"{what} {path}: no variable '{var}' (it has "
                             f"{', '.join(sorted(ds.variables)) or 'none'})")
         return ds.variables[var]
-    skip = set(ds.dimensions)
-    for v in ds.variables.values():
-        a = _attrs(v)
-        skip |= set(_text(a, "grid_mapping").replace(":", " ").split()[:1])
-        skip |= set(_text(a, "bounds").split())
-        skip |= set(_text(a, "coordinates").split())
+    skip = _skip_names(ds)
     found = [n for n, v in ds.variables.items()
              if n not in skip and sum(ds.dimensions[d].size > 1 for d in v.dimensions) == 2]
     if len(found) != 1:

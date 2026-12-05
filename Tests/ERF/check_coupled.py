@@ -66,7 +66,6 @@ With --restart-ranks n, the restart's output must report AMReX's "MPI
 initialized with n MPI processes", so that it ran on the ranks it claims.
 """
 import filecmp
-import struct
 import re
 import shutil
 import subprocess
@@ -75,7 +74,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TESTS))
-from check_plotfile import FAB_HEAD, read_cell_data, read_cell_h, read_header  # noqa: E402
+from check_plotfile import read_cell_data, read_cell_h, read_header  # noqa: E402
 from compare_plotfiles import plotfiles  # noqa: E402
 
 
@@ -163,36 +162,10 @@ def check_reference(prefix, ref, logs, rtol=0.0, every=1):
     print(f"PASS: the flood plotfiles{renamed} and {', '.join(exact)} are those of {ref}")
 
 
-def read_layers(level_dir):
-    """Every cell {(i, j, k): [one value per component]} of a level, all layers."""
-    _, fab_on_disk = read_cell_h(level_dir / "Cell_H")
-    cells = {}
-    for name, offset in fab_on_disk:
-        with open(level_dir / name, "rb") as f:
-            f.seek(offset)
-            m = FAB_HEAD.fullmatch(f.readline())
-            if not m:
-                fail(f"{level_dir / name}: cannot read the FAB header")
-            size = int(m.group(3))
-            endian = "<" if int(m.group(4).split()[0]) == size else ">"
-            lo = [int(m.group(k)) for k in (5, 6, 7)]
-            hi = [int(m.group(k)) for k in (8, 9, 10)]
-            ncomp = int(m.group(14))
-            ni, nj, nk = (hi[d] - lo[d] + 1 for d in range(3))
-            n = ni * nj * nk
-            v = struct.unpack(f"{endian}{n * ncomp}{'d' if size == 8 else 'f'}",
-                              f.read(n * ncomp * size))
-            for k in range(nk):
-                for j in range(nj):
-                    for i in range(ni):
-                        idx = (k * nj + j) * ni + i
-                        cells[(lo[0] + i, lo[1] + j, lo[2] + k)] = [v[c * n + idx] for c in range(ncomp)]
-    return cells, size
-
-
 def check_column_mean(erf_plot, flood_plot, ratio):
     he, hf = read_header(Path(erf_plot) / "Header"), read_header(Path(flood_plot) / "Header")
-    erf_cells, size = read_layers(Path(erf_plot) / "Level_0")
+    _, fab = read_cell_h(Path(erf_plot) / "Level_0" / "Cell_H")
+    erf_cells, size = read_cell_data(Path(erf_plot) / "Level_0", fab, keep_k=True)
     _, fab = read_cell_h(Path(flood_plot) / "Level_0" / "Cell_H")
     flood_cells, _ = read_cell_data(Path(flood_plot) / "Level_0", fab)
     eps = 2.0 ** -52 if size == 8 else 2.0 ** -23

@@ -71,7 +71,6 @@ and the outflow above CHANGE[1] = 1.05 times (4.0 and 1.11 in one run). The
 README gives the numbers of one run.
 """
 import math
-import struct
 import sys
 from pathlib import Path
 
@@ -83,7 +82,7 @@ sys.path.insert(0, str(HERE))
 import check_balance  # noqa: E402
 import check_replay  # noqa: E402
 from check_balance import read_log  # noqa: E402
-from check_plotfile import FAB_HEAD, read_cell_h, read_header  # noqa: E402
+from check_plotfile import read_cell_data, read_cell_h, read_header  # noqa: E402
 from prepare_town import ERF_DX, FLOOD_DX, Grid, read_index, square_mean  # noqa: E402
 
 MM_PER_H = 1.0 / 3.6e6  # m/s per mm/h
@@ -106,34 +105,7 @@ def read_plotfile(path):
     p = Path(path)
     h = read_header(p / "Header")
     _, fab_on_disk = read_cell_h(p / "Level_0" / "Cell_H")
-    cells = {}
-    for name, offset in fab_on_disk:
-        with open(p / "Level_0" / name, "rb") as f:
-            f.seek(offset)
-            head = f.readline()
-            m = FAB_HEAD.fullmatch(head)
-            if not m:
-                fail(f"{p / 'Level_0' / name}: cannot read the FAB header {head!r}")
-            size = int(m.group(3))
-            order = [int(x) for x in m.group(4).split()]
-            if size not in (4, 8) or order not in (list(range(size, 0, -1)),
-                                                   list(range(1, size + 1))):
-                fail(f"{p / 'Level_0' / name}: unknown real format in {head!r}")
-            lo = [int(m.group(k)) for k in (5, 6, 7)]
-            hi = [int(m.group(k)) for k in (8, 9, 10)]
-            ncomp = int(m.group(14))
-            ni, nj, nk = (hi[d] - lo[d] + 1 for d in range(3))
-            n = ni * nj * nk
-            raw = f.read(n * ncomp * size)
-            if len(raw) != n * ncomp * size:
-                fail(f"{p / 'Level_0' / name}: the data of box {lo} {hi} are cut short")
-            endian = "<" if order[0] == size else ">"
-            v = struct.unpack(f"{endian}{n * ncomp}{'d' if size == 8 else 'f'}", raw)
-            for k in range(nk):
-                for j in range(nj):
-                    for i in range(ni):
-                        cells[(lo[0] + i, lo[1] + j, lo[2] + k)] = [
-                            v[c * n + (k * nj + j) * ni + i] for c in range(ncomp)]
+    cells, _ = read_cell_data(p / "Level_0", fab_on_disk, keep_k=True)
     return h, cells
 
 

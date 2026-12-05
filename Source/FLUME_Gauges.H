@@ -4,8 +4,13 @@
 #include "FLUME_Inputs.H"
 
 #include <AMReX_Geometry.H>
+#include <AMReX_GpuContainers.H>
+#include <AMReX_GpuDevice.H>
 #include <AMReX_IntVect.H>
+#include <AMReX_MFIter.H>
 #include <AMReX_MultiFab.H>
+#include <AMReX_ParallelDescriptor.H>
+#include <AMReX_Vector.H>
 
 #include <fstream>
 #include <memory>
@@ -82,6 +87,43 @@ amrex::IntVect gauge_cell (double x, double y, const amrex::Geometry& geom);
 inline amrex::IntVect gauge_cell (const amrex::Array<amrex::Real, 2>& p, const amrex::Geometry& geom)
 {
     return gauge_cell(static_cast<double>(p[0]), static_cast<double>(p[1]), geom);
+}
+
+/**
+ * Per cell of `cells`: the sum over the ranks of `nv` values per cell, of
+ * which only the owner of the cell writes its own (the others hold 0), so
+ * the sum is the value. `fill` sets the values of cell `iv`, entry `g` of
+ * `cells`, in box `mfi`, at `p` (on the device). The sum goes to every rank,
+ * or to rank `root` only when root >= 0; it is summed in amrex::Real and
+ * returned as double. Collective.
+ */
+template <typename F>
+std::vector<double>
+gather_cells (const amrex::MultiFab& mf, const std::vector<amrex::IntVect>& cells, int nv, F fill,
+              int root = -1)
+{
+    const int ng = static_cast<int>(cells.size());
+    amrex::Gpu::DeviceVector<amrex::Real> d_vals(static_cast<std::size_t>(nv * ng),
+                                                 amrex::Real(0.0));
+    amrex::Real* p = d_vals.data();
+    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
+        const amrex::Box& vb = mfi.validbox();
+        for (int g = 0; g < ng; ++g) {
+            const amrex::IntVect iv = cells[static_cast<std::size_t>(g)];
+            if (vb.contains(iv)) { fill(mfi, iv, g, p + nv * g); }
+        }
+    }
+    amrex::Vector<amrex::Real> vals(static_cast<std::size_t>(nv * ng));
+    amrex::Gpu::copy(amrex::Gpu::deviceToHost, d_vals.begin(), d_vals.end(), vals.begin());
+    amrex::Gpu::streamSynchronize();
+    if (nv * ng > 0) {
+        if (root >= 0) {
+            amrex::ParallelDescriptor::ReduceRealSum(vals.data(), nv * ng, root);
+        } else {
+            amrex::ParallelDescriptor::ReduceRealSum(vals.data(), nv * ng);
+        }
+    }
+    return {vals.begin(), vals.end()};
 }
 
 } // namespace flume

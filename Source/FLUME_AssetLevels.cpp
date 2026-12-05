@@ -1,6 +1,7 @@
 #include "FLUME_AssetLevels.H"
 #include "FLUME_Gauges.H"
 #include "FLUME_State.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_Array4.H>
@@ -25,40 +26,6 @@ namespace {
 //! Digits that print an amrex::Real, and a double, exactly.
 constexpr int real_digits = std::numeric_limits<amrex::Real>::max_digits10;
 constexpr int double_digits = std::numeric_limits<double>::max_digits10;
-
-std::string
-all_digits (amrex::Real v)
-{
-    std::ostringstream s;
-    s << std::setprecision(real_digits) << v;
-    return s.str();
-}
-
-//! Per gauge cell: the sum over the ranks of `nv` values per cell, of which
-//! only the owner of the cell writes its own (the others hold 0). `fill`
-//! sets the values of cell `iv`, the cell of entry `g`, of box `mfi` at `p`.
-//! Collective.
-template <typename F>
-std::vector<double>
-gather (const amrex::MultiFab& mf, const std::vector<amrex::IntVect>& cells, int nv, F fill)
-{
-    const int ng = static_cast<int>(cells.size());
-    amrex::Gpu::DeviceVector<amrex::Real> d_vals(static_cast<std::size_t>(nv * ng),
-                                                 amrex::Real(0.0));
-    amrex::Real* p = d_vals.data();
-    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
-        const amrex::Box& vb = mfi.validbox();
-        for (int g = 0; g < ng; ++g) {
-            const amrex::IntVect iv = cells[static_cast<std::size_t>(g)];
-            if (vb.contains(iv)) { fill(mfi, iv, g, p + nv * g); }
-        }
-    }
-    amrex::Vector<amrex::Real> vals(static_cast<std::size_t>(nv * ng));
-    amrex::Gpu::copy(amrex::Gpu::deviceToHost, d_vals.begin(), d_vals.end(), vals.begin());
-    amrex::Gpu::streamSynchronize();
-    if (nv * ng > 0) { amrex::ParallelDescriptor::ReduceRealSum(vals.data(), nv * ng); }
-    return {vals.begin(), vals.end()};
-}
 
 // The two kernels below are free functions: nvcc refuses an extended
 // __device__ lambda inside a constructor or a private member function.
@@ -97,7 +64,7 @@ AssetLevels::AssetLevels (const Inputs& in, const Gauges& gauges, const amrex::M
         m_cells.push_back(gauges.cell(n));
         m_level.push_back(*g.critical_elevation);
     }
-    const std::vector<double> zb = gather(bed, m_cells, 1,
+    const std::vector<double> zb = gather_cells(bed, m_cells, 1,
         [&bed] (const amrex::MFIter& mfi, const amrex::IntVect& iv, int /*g*/, amrex::Real* p)
         {
             copy_bed(bed.const_array(mfi), iv, p);
@@ -133,7 +100,7 @@ AssetLevels::sample (const amrex::MultiFab& state, std::vector<double>& depth,
 {
     constexpr int nv = 4;  // depth, surface, hu, hv
     const std::size_t na = m_names.size();
-    const std::vector<double> v = gather(state, m_cells, nv,
+    const std::vector<double> v = gather_cells(state, m_cells, nv,
         [&state, this] (const amrex::MFIter& mfi, const amrex::IntVect& iv, int g, amrex::Real* p)
         {
             const auto& a = state.const_array(mfi);

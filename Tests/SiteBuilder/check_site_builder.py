@@ -25,6 +25,9 @@ of the state) in single.
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from check_balance import read_log  # noqa: E402
+
 CELL = 5.0
 X0, Y0, NX, NY = 719900.0, 4786900.0, 40, 40
 # kind, name, reach, side, x, y: where the reaches of make_site_case.py meet the edge
@@ -110,11 +113,9 @@ def main():
              "flume.gauges.names = usgs_99000001" in deck)
 
     # the run: columns of water_balance.txt by name
-    lines = Path("water_balance.txt").read_text().splitlines()
-    names = [s for s in lines if s.startswith("# step ")][0][2:].split()
-    rows = [dict(zip(names, map(float, s.split()))) for s in lines if s and s[0] != "#"]
+    eps, names, rows = read_log("water_balance.txt")
+    rows = [dict(zip(names, r)) for r in rows]
     last, prev = rows[-1], rows[-2]
-    eps = float([s for s in lines if s.startswith("# epsilon ")][0].split()[2])
     tol = max(1e-9, 1000.0 * eps)
     col_out = "out_" + seg
     need(f"the run ends at {T_END:g} s", abs(last["time"] - T_END) <= 1e-9 * T_END)

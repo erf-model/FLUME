@@ -35,7 +35,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import mrms, ncsurge  # noqa: E402
-from flume_prep.grid import Grid, PrepError, write_asc  # noqa: E402
+from flume_prep.grid import Grid, PrepError, seconds_text, time_stamp, write_asc  # noqa: E402
 
 FIELDS = ("wind", "pressure")
 
@@ -58,22 +58,13 @@ def parse(argv):
     return p.parse_args(argv)
 
 
-def _seconds_text(s):
-    """A time of the index (s): whole seconds as an integer, otherwise in full."""
-    return str(int(s)) if float(s).is_integer() else repr(float(s))
-
-
-def _stamp(t):
-    return f"{t:%Y%m%d-%H%M%S}{f'-{t.microsecond:06d}' if t.microsecond else ''}"
-
-
 def _write_part(out, name, header, rows):
     """Write out/name.part with the grids of `rows` and its index."""
     part = out / f"{name}.part"
     part.mkdir()
     index = list(header)
     for t, files in rows(part):
-        index.append(f"{_seconds_text(t)} {' '.join(files)}\n")
+        index.append(f"{seconds_text(t)} {' '.join(files)}\n")
     (part / "index.txt").write_text("".join(index))
 
 
@@ -115,7 +106,7 @@ def run(a):
                 def wind_rows(part):
                     top = 0.0
                     for t, utc, wx, wy in s.wind_grids():
-                        names = (f"wind_x_{_stamp(utc)}.asc", f"wind_y_{_stamp(utc)}.asc")
+                        names = (f"wind_x_{time_stamp(utc)}.asc", f"wind_y_{time_stamp(utc)}.asc")
                         write_asc(part / names[0], wx, g, "%.6g")
                         write_asc(part / names[1], wy, g, "%.6g")
                         top = max(top, float(np.hypot(wx, wy).max()))
@@ -129,7 +120,7 @@ def run(a):
                 def pressure_rows(part):
                     lo, hi = np.inf, -np.inf
                     for t, utc, p in s.pressure_grids():
-                        name = f"pressure_{_stamp(utc)}.asc"
+                        name = f"pressure_{time_stamp(utc)}.asc"
                         write_asc(part / name, p, g, "%.10g")
                         lo, hi = min(lo, float(p.min())), max(hi, float(p.max()))
                         stats["pressure_range_pa"] = f"{lo:.10g} to {hi:.10g}"

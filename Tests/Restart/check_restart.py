@@ -51,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from compare_plotfiles import plotfiles  # noqa: E402
 
 
 def fail(msg):
@@ -82,11 +83,6 @@ def split(argv):
 PREFIX = "plt"  # flume.plot_file; --prefix sets another
 
 
-def plotfiles(where):
-    pat = re.escape(PREFIX) + r"\d{5,}"
-    return sorted(d.name for d in Path(where).iterdir() if d.is_dir() and re.fullmatch(pat, d.name))
-
-
 def read_plotfile(p):
     h = cp.read_header(p / "Header")
     _, fab_on_disk = cp.read_cell_h(p / "Level_0" / "Cell_H")
@@ -111,7 +107,7 @@ def compare_plotfiles(ref, same_set):
     """Every plotfile of `ref` must be here (and no other with `same_set`),
     with the same variables, step and time, and every value of every cell
     the same to the last bit. Returns the names."""
-    mine, theirs = plotfiles("."), plotfiles(ref)
+    mine, theirs = plotfiles(".", PREFIX), plotfiles(ref, PREFIX)
     missing = sorted(set(theirs) - set(mine))
     if missing or len(theirs) < 2:
         fail(f"plotfiles of {ref} missing here: {missing} (reference has {theirs})")
