@@ -16,7 +16,7 @@ set(erf_rain_sounding erf.input_sounding_file=${erf_rain_dir}/sounding_moist)
 erf_flume_add_regtest(erf_flume_rain_cells NPROCS 2
     INPUTS ${erf_rain_dir}/inputs_kessler
     ARGS FILE=${erf_rain_dir}/flume_cells ${erf_rain_sounding} erf.check_int=-1
-    CHECK ${check_erf_rain} cells 2 60 120 --min-spread 1.5)
+    CHECK ${check_erf_rain} cells 2 60 120 --min-spread 1.5 --substeps 2)
 
 # erf_flume_rain_volume: the same rain on a flat periodic bed with friction,
 # on a dam break of 0.1 m: the water moves. The rain of the water balance (closed to round-off by

@@ -26,8 +26,9 @@ constexpr int digits = std::numeric_limits<amrex::Real>::max_digits10;
 } // namespace
 
 amrex::IntVect
-gauge_cell (const amrex::Array<amrex::Real, 2>& x, const amrex::Geometry& geom)
+gauge_cell (double x0, double x1, const amrex::Geometry& geom)
 {
+    const double x[2] = {x0, x1};
     amrex::IntVect iv(0, 0, 0);
     const amrex::Box& domain = geom.Domain();
     for (int d = 0; d < 2; ++d) {
@@ -36,14 +37,14 @@ gauge_cell (const amrex::Array<amrex::Real, 2>& x, const amrex::Geometry& geom)
         const double lo = static_cast<double>(geom.ProbLo(d));
         const double hi = static_cast<double>(geom.ProbHi(d));
         const int n = domain.length(d);
-        const double f = (static_cast<double>(x[d]) - lo) / (hi - lo) * static_cast<double>(n);
+        const double f = (x[d] - lo) / (hi - lo) * static_cast<double>(n);
         // A point within rounding of a face is on the face: 4 machine
         // epsilons of the build of the largest coordinate involved, in
         // cells, and never more than 1e-3 of a cell (with coordinates far
         // from 0 in single precision the rounding is a large part of a
         // cell, and a point in the upper part of a cell would be moved up).
         const double eps = static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
-        const double big = std::max({std::abs(static_cast<double>(x[d])), std::abs(lo), std::abs(hi)});
+        const double big = std::max({std::abs(x[d]), std::abs(lo), std::abs(hi)});
         const double tol = std::min(4.0 * eps * big / (hi - lo) * static_cast<double>(n), 1e-3);
         const double r = std::round(f);
         const int c = (std::abs(f - r) <= tol) ? static_cast<int>(r)

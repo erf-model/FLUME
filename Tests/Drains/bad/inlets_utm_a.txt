@@ -1,0 +1,3 @@
+# One inlet 0.8 m into cell (2, 10) of the UTM-scale grid of the test
+# abort_drains_utm_same_cell (Tests/Drains/DrainsTests.cmake).
+500002.5 4700010.8

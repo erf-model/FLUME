@@ -64,6 +64,18 @@ def record(path, grid, **request):
         json.dump({"grid": grid.fields(), "request": request}, f, indent=1)
 
 
+def _part(path):
+    """The file a download into `path` is written to, renamed when complete."""
+    return path.with_name(path.name + ".part")
+
+
+def _commit(part, path):
+    """Rename the complete download `part` to `path`. Its old record goes
+    first: a run that stops before record() leaves the new file with none."""
+    record_path(path).unlink(missing_ok=True)
+    part.replace(path)
+
+
 def check_record(path, grid, what, **request):
     """Stop unless `path` was downloaded by --download for this grid and request.
 
@@ -82,6 +94,18 @@ def check_record(path, grid, what, **request):
                         f"({rec.get('grid')}, {rec.get('request')}); run again with --download")
 
 
+def _write_part(part, path, write, mode):
+    """Write `part` with write(file), then rename it to `path` (_commit); on
+    a failure remove it and leave `path` and its record as they were."""
+    try:
+        with open(part, mode) as f:
+            write(f)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    _commit(part, path)
+
+
 def tiles(n, most):
     """Split n pixels into runs of at most `most`: a list of (start, count)."""
     if n < 1 or most < 1:
@@ -97,10 +121,6 @@ def dem_3dep(grid, dem_cell, path, log=print):
     asked for tiles of at most 8000 x 8000 cells, joined into one GeoTIFF on
     the coordinate system of the run, its corner at the grid's corner.
     """
-    import rasterio
-    from rasterio.io import MemoryFile
-    from rasterio.transform import from_origin
-    from rasterio.windows import Window
     k = grid.cell / dem_cell
     if not math.isfinite(k) or k < 1.0 - 1e-9 or abs(k - round(k)) > 1e-9:
         raise PrepError(f"--dem-cell {dem_cell:g}: the grid cell {grid.cell:g} m must be a "
@@ -109,8 +129,23 @@ def dem_3dep(grid, dem_cell, path, log=print):
     code = epsg_of(grid.crs)
     nx, ny = grid.nx * k, grid.ny * k
     parts = [(a, b) for a in tiles(ny, DEM_MAX_PIXELS) for b in tiles(nx, DEM_MAX_PIXELS)]
-    part = path.with_name(path.name + ".part")
-    # each tile is written into the file as it comes, so that memory holds one tile
+    part = _part(path)
+    try:
+        _dem_tiles(part, parts, grid, dem_cell, code, nx, ny, log)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    _commit(part, path)
+    record(path, grid, source="3dep", dem_cell=dem_cell)
+
+
+def _dem_tiles(part, parts, grid, dem_cell, code, nx, ny, log):
+    """The tiles of dem_3dep, each written into `part` as it comes, so that
+    memory holds one tile."""
+    import rasterio
+    from rasterio.io import MemoryFile
+    from rasterio.transform import from_origin
+    from rasterio.windows import Window
     with rasterio.open(part, "w", driver="GTiff", width=nx, height=ny, count=1,
                        dtype="float32", crs=f"EPSG:{code}", nodata=np.nan, tiled=True,
                        BIGTIFF="IF_SAFER",
@@ -139,8 +174,6 @@ def dem_3dep(grid, dem_cell, path, log=print):
             if nodata is not None:
                 a[a == nodata] = np.nan
             w.write(a, 1, window=Window(c0, r0, nc, nr))
-    part.replace(path)
-    record(path, grid, source="3dep", dem_cell=dem_cell)
 
 
 def _bounds_in(grid, code, pad):
@@ -164,8 +197,7 @@ def nlcd(grid, year, path, log=print):
     raw = _open(NLCD_URL + "?" + urllib.parse.urlencode(q))
     if not raw.startswith((b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")):
         raise PrepError(f"NLCD {year}: the service did not return a GeoTIFF ({raw[:200]!r})")
-    with open(path, "wb") as f:
-        f.write(raw)
+    _write_part(_part(path), path, lambda f: f.write(raw), "wb")
     record(path, grid, source="nlcd", year=year)
 
 
@@ -227,6 +259,6 @@ def ssurgo(grid, path, log=print):
         feats.append({"type": "Feature", "geometry": mapping(g),
                       "properties": {"mukey": mk, "key": key, "compname": name,
                                      "comppct": pct}})
-    with open(path, "w") as f:
-        json.dump({"type": "FeatureCollection", "features": feats}, f)
+    _write_part(_part(path), path, lambda f: json.dump({"type": "FeatureCollection",
+                                                        "features": feats}, f), "w")
     record(path, grid, source="ssurgo")

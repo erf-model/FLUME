@@ -288,8 +288,7 @@ Drains::Drains (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxA
         read_inlet_file(key, d.file, geom, x, y, line);
         const std::size_t first = cells.size();
         for (std::size_t m = 0; m < x.size(); ++m) {
-            const amrex::IntVect iv = gauge_cell({static_cast<amrex::Real>(x[m]),
-                                                  static_cast<amrex::Real>(y[m])}, geom);
+            const amrex::IntVect iv = gauge_cell(x[m], y[m], geom);
             const auto it = at.find({iv[0], iv[1]});
             if (it == at.end()) {
                 at[{iv[0], iv[1]}] = cells.size();

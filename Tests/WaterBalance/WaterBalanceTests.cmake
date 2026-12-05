@@ -176,7 +176,10 @@ flume_add_regtest(flood_maps_dam_break_second_order NPROCS 2
     INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DamBreak/inputs
     ARGS flume.order=2 flume.flood_maps=1 flume.flood_maps.arrival_depth=1.25
          flume.gauges.names=behind flume.gauges.behind.location=60\ 0.5
-    CHECK ${check_flood} dam --dam-break 2 1 50 9.81 1.25 --gauge behind 240 2)
+    # Second order holds the maps within 0.027 % (depth) and 0.11 % (speed);
+    # first order's 0.40 % and 1.5 % fail these bounds.
+    CHECK ${check_flood} dam --dam-break 2 1 50 9.81 1.25 --gauge behind 240 2
+          --depth-tol 0.0005 --speed-tol 0.002)
 
 # The inputs.
 flume_add_abort_test(abort_log_int_negative

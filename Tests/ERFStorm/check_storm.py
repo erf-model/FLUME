@@ -168,7 +168,8 @@ def outlet_hydrograph(where):
 def check_hyetograph(command, rows, area):
     """The stand-alone run of hyetograph.txt in hyeto/."""
     here = Path(".").resolve()
-    check_replay.run(command + [f"flume.rain.file={(here / 'hyetograph.txt')}"], here / "hyeto")
+    check_replay.run(command + [f"flume.rain.file={(here / 'hyetograph.txt')}"], here / "hyeto",
+                     balance_factor=BALANCE_FACTOR)
     ok, msg, _ = check_balance.check(here / "hyeto" / "water_balance.txt", BALANCE_FACTOR)
     if not ok:
         fail(f"hyeto/: {msg}")

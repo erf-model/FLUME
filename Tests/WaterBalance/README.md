@@ -29,7 +29,7 @@ inputs in `Docs/sphinx_doc/Inputs.rst`.
 | --- | --- |
 | `inputs_rain_gauges` | The domain and rain of `Tests/Rain/inputs_flat` (24 x 16 cells of 2 m in 6 boxes, walls, 36 mm/h to 600 s) on a bed at 5 m, with the flood maps (arrival depth 3 mm) and three gauges: on a face between two cells, on the high corner and on the low edge. |
 | `inputs_outflow` | Water 1 m deep at 10 m/s on a flat, frictionless bed, 300 x 20 cells of 1 m in boxes of at most 16 cells, to 2 s. The outflow segments are given on the command line. |
-| `check_flood_outputs.py` | Reads the last plotfile of a run and the gauge files. `--rain-basin` checks the maps and gauges of the rain basin against the rain fallen; `--dam-break` checks the maps and a gauge against the exact Riemann solution of the dam break. |
+| `check_flood_outputs.py` | Reads the last plotfile of a run and the gauge files. `--rain-basin` checks the maps and gauges of the rain basin against the rain fallen; `--dam-break` checks the maps and a gauge against the exact Riemann solution of the dam break: the maps within 2 % of the depth and the speed, or within `--depth-tol` and `--speed-tol` (each above 0 and at most 0.02); the gauge within 2 %. |
 | `check_dropped_terms.py` | Checks that a log passes `check_balance.py`, then writes the log again without each added or removed term in turn and checks that each of those fails on at least 90 % of the pairs of lines where that term changes. |
 | `check_gauges.py` | Checks that each gauge read its cell and holds exactly that cell's values in the last plotfile. |
 | `check_no_log.py` | Checks that a run with `flume.log_int = 0` left no log or gauge file, and that its plotfiles are those of a reference run with the log (`Tests/compare_plotfiles.py`). |
@@ -96,7 +96,7 @@ file has the exact command line of each test.
 | `balance_every_term` | rain, infiltration and outflow together; residual -5.6e-16 m3 after 5315 steps; the log without any one term fails on every pair of lines where it changes |
 | `balance_every_term_log_interval` | the same with a line every 25 steps (214 lines) |
 | `flood_maps_dam_break` | 68 cells behind the shock: arrival within 0.024 s of (x - 50 m) / S (0.060 s allowed), maximum depth within 0.40 %, the speed maps within 1.5 %; 108 cells ahead hold -1 |
-| `flood_maps_dam_break_second_order` | the same within 0.014 s, 0.027 % and 0.11 % |
+| `flood_maps_dam_break_second_order` | the same within 0.014 s, 0.027 % and 0.11 % (bounds 0.05 % and 0.2 %; first order, at 0.40 % and 1.5 %, fails them) |
 
 The residual change between two lines stays within 64 machine epsilons of
 the water the steps hold and move (`Tests/check_balance.py`). The largest

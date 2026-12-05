@@ -19,6 +19,9 @@ set(check_dc_balance ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_bal
 #         [SAME_ARGS <options of check_same.py>])
 function(dc_pair name)
     cmake_parse_arguments(T "" "NPROCS;INPUTS;PREFIX" "ARGS;REFERENCE_CHECK;SAME_ARGS" ${ARGN})
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "dc_pair(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     flume_add_regtest(${name}_all NPROCS ${T_NPROCS}
         INPUTS ${T_INPUTS}
         ARGS ${T_ARGS} flume.skip_dry_cells=0

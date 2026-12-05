@@ -28,7 +28,8 @@ if(TEST evaporation_pond)
                 ${FLUME_TEST_RUN_DIR}/evaporation_pond/water_balance.txt
                 --expect-columns stored evaporated
                 --expect-final evaporated=12.8 stored=0 --rtol 1e-14)
-    set_tests_properties(evaporation_pond_columns PROPERTIES FIXTURES_REQUIRED evaporation_pond)
+    set_tests_properties(evaporation_pond_columns PROPERTIES FIXTURES_REQUIRED evaporation_pond
+                         LABELS regression)
 endif()
 # The same pond, 20 mm deep, moving at (0.5, 0.25) m/s on a periodic domain
 # with no friction: the water that evaporates takes its share of the
@@ -109,17 +110,21 @@ flume_add_regtest(evaporation_all_losses NPROCS 2
 # retention and x = T - 0.2 S the throughfall above the initial abstraction,
 # the excess Q = x^2 / (x + S) starts at 1893.3 s and grows slower than the
 # evaporation until dQ/dx = 1.8 / 36, at x = S (0.95^-1/2 - 1) = 2.1995 mm
-# (2113.28 s): to there the ground loses each step's excess, Q = 0.05567 mm,
+# (2113.28 s): to there the ground loses each step's excess, Q = 0.05569 mm,
 # and from there 1.8 mm/h, 0.74336 mm. The sum is 0.79905 mm, 5.11393 m3, in
-# the limit of short steps; the run, whose steps are about 6 s, gives 5.11492.
+# the limit of short steps; the run, in 126 steps of about 29 s, gives 5.11492
+# and stores 13.20882 m3 for 13.20981: both 0.00099 m3 off, from the step
+# (flume.max_dt = 3 s gives 5.113937, 1.5 s gives 5.113926). --rtol is of the
+# largest stored volume (13.2 m3): 3e-4 is 0.0040 m3, which holds both, and
+# a rate 0.1 % high (1.8018 mm/h) evaporates 0.0057 m3 more and fails it.
 if(TEST evaporation_all_losses)
     set_tests_properties(evaporation_all_losses PROPERTIES FIXTURES_SETUP evaporation_all_losses)
     add_test(NAME evaporation_all_losses_evaporated
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_balance.py
                 ${FLUME_TEST_RUN_DIR}/evaporation_all_losses/water_balance.txt
-                --expect-final evaporated=5.11393 stored=13.20981 --rtol 1e-3)
+                --expect-final evaporated=5.11393 stored=13.20981 --rtol 3e-4)
     set_tests_properties(evaporation_all_losses_evaporated PROPERTIES
-                         FIXTURES_REQUIRED evaporation_all_losses)
+                         FIXTURES_REQUIRED evaporation_all_losses LABELS regression)
 endif()
 
 # --- Restart ------------------------------------------------------------------

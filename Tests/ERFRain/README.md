@@ -25,7 +25,7 @@ The coupling is described in `Docs/sphinx_doc/Running.rst` (Inside ERF).
 | `inputs_wdm6` | ERF: a cold, shallow WDM6 moist bubble over ground below freezing, 20 x 0.4 x 5 km in 200 x 4 x 50 cells (two boxes), 200 steps, `erf.flood.grid_ratio = 1`. |
 | `flume_cells` | FLUME's half of the cell-by-cell runs: `flume.rain.type = microphysics` on a flat bed, `flume.dry_depth = 1` so that no water moves, `flume.max_dt = 0.2` so that each ERF step is two FLUME steps. |
 | `flume_basin` | FLUME's half of the volume run: `flume.rain.type = microphysics` on a dam break of 0.1 m over a flat periodic bed (surface 0.1 m for x < 800 m, dry beyond), Manning n = 0.03. |
-| `check_rain.py` | `cells`: each flood cell holds its column's `precip_total_accum` / 1000, with the spread of the precipitation over the columns and its frozen part bounded below. `volume`: the rain of the water balance is the precipitation summed over the grid, and the water moved; with `--restart`, ERF continued from its checkpoint gives the same flood plotfiles and water balance. |
+| `check_rain.py` | `cells`: each flood cell holds its column's `precip_total_accum` / 1000, with the spread of the precipitation over the columns and its frozen part bounded below; with `--substeps K`, each flood plotfile of ERF step n is FLUME's step K n. `volume`: the rain of the water balance is the precipitation summed over the grid, and the water moved; with `--restart`, ERF continued from its checkpoint gives the same flood plotfiles and water balance. |
 | `ERFRainTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` with `FLUME_WITH_ERF=ON`. |
 
 `check_rain.py` reads the plotfiles with `Tests/check_plotfile.py` and
@@ -60,14 +60,14 @@ By hand, from an empty directory:
 mpiexec -n 2 <build>/ERF/Exec/erf_exec <repo>/Tests/ERFRain/inputs_kessler \
     FILE=<repo>/Tests/ERFRain/flume_cells \
     erf.input_sounding_file=<repo>/Tests/ERFRain/sounding_moist erf.check_int=-1
-python3 <repo>/Tests/ERFRain/check_rain.py cells 2 60 120 --min-spread 1.5
+python3 <repo>/Tests/ERFRain/check_rain.py cells 2 60 120 --min-spread 1.5 --substeps 2
 ```
 
 ## Expected Results
 
 | Test | Result |
 | --- | --- |
-| `erf_flume_rain_cells` | 120 ERF steps to 40.5 s, 240 FLUME steps; 1000 x depth within 1.1e-19 kg/m2 of its column's precipitation in every cell (largest 7.6e-4 kg/m2); spread 3.3 over the columns; water-balance residual 1.1e-16 m3 |
+| `erf_flume_rain_cells` | 120 ERF steps to 40.5 s, 240 FLUME steps (2 in each ERF step, checked); 1000 x depth within 1.1e-19 kg/m2 of its column's precipitation in every cell (largest 7.6e-4 kg/m2); spread 3.3 over the columns; water-balance residual 1.1e-16 m3 |
 | `erf_flume_rain_volume` | rain 0.6346442873734 m3 against 0.6346442873737 m3 of precipitation over the grid (difference 3.7e-13 m3: the rain still held in the cells' rounding carry, bound 5.8e-11 m3); the water moved by up to 0.028 m in a cell; after the restart from `chk00060`, the flood plotfile of step 120 and the water balance identical |
 | `erf_flume_rain_frozen` | 200 ERF steps to 72.8 s, 400 FLUME steps; 1000 x depth within 8.7e-19 kg/m2 of its column's precipitation in every cell (largest 6.3e-3 kg/m2); frozen part 1.0 of the total |
 | `abort_erf_flume_rain_no_moisture` | ERF stops at the start: the flood engine takes the precipitation, but `erf.moisture_model = "None"` provides none |

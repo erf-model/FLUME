@@ -205,13 +205,13 @@ def check_curve(a):
     ok = True
     worst = 0.0
     for run in runs[1:]:
-        t, low, high, _ = basins(run)
+        t, low, high, real_size = basins(run)
         head = (Z_HIGH + high / A_HIGH) - (Z_LOW + low / A_LOW)
         want = a.shutoff * (1.0 - math.exp(-k * t))
         worst = max(worst, abs(head - want) / a.shutoff)
         ok &= close(f"level difference at {t:.6g} s, m", head, want, rtol * a.shutoff)
         ok &= close(f"water of the two basins at {t:.6g} s, m3", low + high, V_LOW0 + V_HIGH0,
-                    1e-5 * (V_LOW0 + V_HIGH0))
+                    (1e-12 if real_size == 8 else 1e-5) * (V_LOW0 + V_HIGH0))
     if t * k < 1.0:
         print(f"FAIL the run ends at {t} s, before the time 1 / k = {1.0 / k} s")
         ok = False

@@ -18,7 +18,7 @@ cells in the step) and the input in `Docs/sphinx_doc/Inputs.rst`.
 | File | What it is |
 | --- | --- |
 | `inputs_town` | 40 x 40 cells of 1 m in boxes of 16, the bed and the buildings of `Tests/Raster` (streets between blocks), a dry start, Manning 0.02, to 20 s. Three segments: `north` (discharge, 2 m3/s from `Tests/Inflow/hydrograph_half.txt`), `east` (stage at 0.15 m) and `south` (outflow). |
-| `check_same.py` | Compares the plotfiles of a run with those of a reference run (`Tests/compare_plotfiles.py`, to the last bit), compares `water_balance.txt` byte for byte, and counts the dry, wet and film cells of the last plotfile (`--min-dry`, `--min-wet`, `--min-film`; a film is a depth above 0 and at or below `--dry-depth`). |
+| `check_same.py` | Compares the plotfiles of a run with those of a reference run (`Tests/compare_plotfiles.py`, to the last bit), compares `water_balance.txt` byte for byte (both runs must write it), and counts the dry, wet and film cells of the last plotfile (`--min-dry`, `--min-wet`, `--min-film`; a film is a depth above 0 and at or below `--dry-depth`). |
 | `DryCellsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The other cases reuse `Tests/Bowl/inputs`, `Tests/Raster/inputs_streets` and

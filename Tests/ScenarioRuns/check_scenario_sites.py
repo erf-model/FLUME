@@ -24,6 +24,8 @@ it. So:
    spread over one run writes its value as assets.csv does.
 4. The decks: B/design/scenario.inputs includes outage.inputs, A/design's
    does not, and both name the same deck in scenarios.json.
+5. Each run of SITES closes its water balance to round-off at every line
+   (Tests/check_balance.py).
 
 The tables are read with the csv module, not with tools/flume_prep.
 """
@@ -31,6 +33,9 @@ import csv
 import json
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_balance  # noqa: E402
 
 
 def read(path):
@@ -42,6 +47,11 @@ def read(path):
 def main():
     sites, one = Path(sys.argv[1]), Path(sys.argv[2])
     errors = []
+    for site in ("A", "B"):
+        ok, msg, _ = check_balance.check(sites / site / "design" / "water_balance.txt")
+        if not ok:
+            errors.append(f"{site}/design/water_balance.txt: {msg}")
+        print(f"site {site}: balance: {msg}")
     head1, assets1 = read(one / "assets.csv")
     head, assets = read(sites / "assets.csv")
     after = head1[head1.index("asset"):]

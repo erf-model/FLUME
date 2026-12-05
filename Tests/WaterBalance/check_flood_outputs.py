@@ -28,7 +28,9 @@ that the shock (speed S) has passed by T, with its centre at least 8 cells
 from X0 and from the shock at T, arrival_time is (x - X0) / S within one cell
 divided by S plus the largest step (the run must log every step); max_depth,
 max_speed and max_depth_speed are hm, um and hm um, the state behind the
-shock, within 2 %. Each --gauge NAME I J (in a cell the shock has passed,
+shock, within 2 % (--depth-tol and --speed-tol give other relative bounds,
+for second order, whose errors are an order of magnitude smaller than first
+order's). Each --gauge NAME I J (in a cell the shock has passed,
 on a bed at 0) must have read cell (I, J) and end with that state: depth hm
 and velocity (um, 0) within 2 %, surface elevation equal to the depth. In each
 cell at least 8 cells ahead of the shock at T water has not arrived:
@@ -182,7 +184,8 @@ def dam_break(a, h, cells, eps, errors):
             off_q = abs(v["max_depth_speed"] - hm * um) / (hm * um)
             worst_t, worst_h = max(worst_t, off_t), max(worst_h, off_h)
             worst_u = max(worst_u, off_u, off_q)
-            if not (off_t <= tol_t and off_h <= 0.02 and off_u <= 0.02 and off_q <= 0.02):
+            if not (off_t <= tol_t and off_h <= a.depth_tol and off_u <= a.speed_tol
+                    and off_q <= a.speed_tol):
                 errors.append(f"cell {i}: arrival {v['arrival_time']!r} s (shock {(x - x0) / s!r} s),"
                               f" max_depth {v['max_depth']!r} (hm {hm!r}), max_speed"
                               f" {v['max_speed']!r} (um {um!r}), max_depth_speed"
@@ -221,7 +224,15 @@ def main():
     p.add_argument("--bed", type=float, default=0.0)
     p.add_argument("--gauge", nargs=3, action="append", default=[], metavar=("NAME", "I", "J"))
     p.add_argument("--dam-break", type=float, nargs=5, metavar=("H1", "H0", "X0", "G", "ARRIVAL_DEPTH"))
+    p.add_argument("--depth-tol", type=float)
+    p.add_argument("--speed-tol", type=float)
     a = p.parse_args()
+    if a.dam_break is None and (a.depth_tol is not None or a.speed_tol is not None):
+        sys.exit("FAIL: --depth-tol and --speed-tol are for --dam-break")
+    a.depth_tol = 0.02 if a.depth_tol is None else a.depth_tol
+    a.speed_tol = 0.02 if a.speed_tol is None else a.speed_tol
+    if not (0.0 < a.depth_tol <= 0.02 and 0.0 < a.speed_tol <= 0.02):
+        sys.exit("FAIL: --depth-tol and --speed-tol must be above 0 and at most 0.02")
     if (a.rain_basin is None) == (a.dam_break is None):
         sys.exit("FAIL: give one of --rain-basin and --dam-break")
     if a.rain_basin is not None and not a.gauge:

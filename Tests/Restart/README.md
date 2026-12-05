@@ -31,7 +31,7 @@ described in `Docs/sphinx_doc/Running.rst`, the inputs in
 | --- | --- |
 | `inputs` | A rain cell of 1000 mm/h moving over a tilted, rough bed with a hollow, 48 x 32 cells of 2 m in 6 boxes, second order, to 240 s: curve-number infiltration (CN 95), Manning friction, an outflow segment on the high-x side, the flood maps and two gauges. Every quantity a checkpoint holds changes during the run. |
 | `inputs_first_order` | A dam break with constant rain and Green-Ampt infiltration on the same grid, first order, walls on every side, to 60 s; no maps and no gauges. |
-| `check_restart.py` | Runs the restart in the directory of the first part and compares its plotfiles, gauge files and log with those of the reference (`--reference`, `--restart`); checks that checkpoints were written (`--expect`); or compares the plotfiles of two runs cell by cell (`--compare`). |
+| `check_restart.py` | Runs the restart in the directory of the first part and compares its plotfiles, gauge files and log with those of the reference (`--reference`, `--restart`); checks that checkpoints were written (`--expect`); or compares the plotfiles of two runs cell by cell (`--compare`). Each `--restart-output` regular expression must match the output of the restart. |
 | `make_bad_checkpoints.py` | Copies a checkpoint and alters each copy in one way (version, precision, a key given twice, a negative step, a NaN in the state), for the abort tests. |
 | `drop_checkpoint_key.py` | Removes one key from a checkpoint's `Header`, then runs the restart command: a checkpoint as written before the key was added. |
 | `RestartTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
@@ -74,7 +74,7 @@ command line of each test.
 | `restart_np1_np1_off_interval` | the same from the checkpoint of the last step, 405, which is not a multiple of the log interval |
 | `restart_np1_np2`, `restart_np2_np1_boxes_8`, `restart_np2_np2_boxes_8` | the plotfiles and gauge files to the bit; the log to 4.4e-16 of the largest value of a column (1e-14 allowed) |
 | `restart_first_order_np2` | the first part logs to step 450; the restart from step 300 gives the plotfiles and the log byte for byte |
-| `restart_maps_without_depths` | the checkpoint of step 400 without `flood_maps/depths` (as written before the key was added): the restart prints the note and gives the plotfiles, the gauge files and the log of the reference, byte for byte |
+| `restart_maps_without_depths` | the checkpoint of step 400 without `flood_maps/depths` (as written before the key was added): the restart prints the note (checked with `--restart-output`) and gives the plotfiles, the gauge files and the log of the reference, byte for byte |
 | `abort_restart_maps_dry_depth`, `abort_restart_maps_arrival_depth` | a restart from `chk00400` with `flume.dry_depth = 2e-6` or `flume.flood_maps.arrival_depth = 0.01` stops, naming the depth the maps were made with and the one of the inputs |
 
 The numbers in the table are what the runs give in double precision.

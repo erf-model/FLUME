@@ -356,8 +356,8 @@ flume_add_regtest(surge_grid_mixed NPROCS 3
     INPUTS ${sg_dir}/inputs_channel
     ARGS flume.order=2 flume.surge.wind=12\ -16 flume.surge.drag_coefficient=0.002
          flume.surge.pressure_grids=${sgg}/pressure_flat_channel.txt
-    OUTPUT "FLUME: surge: constant, wind up to 20 m/s"
-           "FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_flat_channel\\.txt, linear in time, from 100000 to 100000 Pa"
+    # One expression: the two lines in the order the run prints them.
+    OUTPUT "FLUME: surge: constant, wind up to 20 m/s[\\s\\S]*FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_flat_channel\\.txt, linear in time, from 100000 to 100000 Pa"
     CHECK ${check_sg} channel --mode uniform --depth 2 --manning 0.03 --wind 12 -16
           --drag 0.002 --rtol ${sg_rtol_balance})
 # Both grids at once, on the channel made a wall in y: a wind of 12 m/s along
@@ -373,8 +373,7 @@ foreach(o 1 2)
              flume.init.surface_slope=0\ -0.01
              flume.surge.wind_grids=${sgg}/wind_along_x.txt flume.surge.drag_coefficient=0.002
              flume.surge.pressure_grids=${sgg}/pressure_rise_y.txt
-        OUTPUT "FLUME: surge: wind from 1 grid pair\\(s\\) of [^ ]*wind_along_x\\.txt"
-               "FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_rise_y\\.txt"
+        OUTPUT "FLUME: surge: wind from 1 grid pair\\(s\\) of [^ ]*wind_along_x\\.txt[\\s\\S]*FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_rise_y\\.txt"
         CHECK ${check_sg} channel --mode field --depth 2 --gradient 0 98.1 --manning 0.03
               --drag 0.002 --fields ${sgg}/wind_along_x_fields.txt --rtol ${sg_rtol_balance})
 endforeach()

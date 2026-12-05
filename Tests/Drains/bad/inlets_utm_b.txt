@@ -1,0 +1,2 @@
+# One inlet 0.2 m into cell (2, 10) of the same grid: the cell of inlet a.
+500002.5 4700010.2

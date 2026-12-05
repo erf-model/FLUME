@@ -26,6 +26,9 @@ set(check_rs ${Python3_EXECUTABLE} ${rs_dir}/check_restart.py)
 function(flume_add_restart_test name)
     cmake_parse_arguments(T "" "REFERENCE;INPUTS;FIRST_NPROCS;RESTART_NPROCS"
                           "FIRST_ARGS;RESTART_ARGS;CHECK_ARGS;RESTART_PREFIX" ${ARGN})
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "flume_add_restart_test(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     if(NOT TEST ${T_REFERENCE})
         return()
     endif()
@@ -114,7 +117,8 @@ flume_add_restart_test(restart_maps_without_depths REFERENCE restart_reference_n
     FIRST_ARGS flume.check_int=400 flume.max_step=400
     RESTART_ARGS flume.check_int=400 flume.restart=chk00400
     RESTART_PREFIX ${Python3_EXECUTABLE} ${rs_dir}/drop_checkpoint_key.py chk00400 flood_maps/depths
-    CHECK_ARGS --gauges 2)
+    CHECK_ARGS --gauges 2
+               --restart-output "flood maps: note: the checkpoint does not hold the depths")
 # The checkpoint of the last step: the first part stops at step 400 with
 # flume.check_int = 1000.
 flume_add_restart_test(restart_np2_np2 REFERENCE restart_reference_np2 INPUTS ${rs_main}
@@ -187,6 +191,9 @@ set(rs_ref_first ${FLUME_TEST_RUN_DIR}/restart_first_order_reference)
 # backslashes in EXPECT.
 function(rs_abort name fixture)
     cmake_parse_arguments(PARSE_ARGV 2 R "" "EXPECT" "ARGS")
+    if(R_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "rs_abort(${name}): arguments not taken: ${R_UNPARSED_ARGUMENTS}")
+    endif()
     flume_add_abort_test(${name} EXPECT "${R_EXPECT}" ARGS ${R_ARGS})
     if(TEST ${name} AND TEST ${fixture})
         set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ${fixture})
@@ -248,7 +255,7 @@ if(TEST restart_first_order_reference)
              COMMAND ${Python3_EXECUTABLE} ${rs_dir}/make_bad_checkpoints.py
                      ${rs_ref_first}/chk00300
              WORKING_DIRECTORY ${rs_bad})
-    set_tests_properties(restart_bad_checkpoints PROPERTIES
+    set_tests_properties(restart_bad_checkpoints PROPERTIES LABELS regression
                          FIXTURES_REQUIRED restart_first_order_reference
                          FIXTURES_SETUP restart_bad_checkpoints)
     set_tests_properties(restart_bad_checkpoints_write PROPERTIES

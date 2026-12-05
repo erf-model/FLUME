@@ -4,7 +4,7 @@
     check_dam_break.py <prefix> --time T --direction x|y --position X
         --surface-lo A --surface-hi B [--gravity G] [--mass-tol-eps K]
         [--time-rtol R]
-        ( --l1-max E --plateau-rtol P --shock-cells C | --l1-max E --front-max F [--front-min G]
+        ( --l1-max E --plateau-rtol P --shock-cells C | --l1-max E [--front-max F] [--front-min G]
         | --first-step-cfl N | --mass-only --min-change D | --initial-only )
         [--velocity-lo U V] [--velocity-hi U V] [--dry-depth D]
 
@@ -90,7 +90,9 @@ reach before T. The exact solution is still that of an unbounded domain: the
 outflow lets the water and the waves out. The mass check becomes: the depths
 sum to less at T than at the start, by more than the tolerance. The shock
 check is made only if the exact shock is still inside the domain, at least C
-cells from its end; the front check holds the cells inside the domain only.
+cells from its end; the front check holds the cells inside the domain only, and
+--front-max may be left out once the front has left the domain (given, it
+fails when no cell lies beyond the front).
 
 With --mass-only the comparison with an exact solution is left out (the bed may be rough and
 the water may move at the start), and the depth must have changed somewhere by
@@ -202,8 +204,9 @@ def main():
     elif a.first_step_cfl is not None or a.initial_only:
         pass
     elif min(a.surface_lo, a.surface_hi) == 0.0:
-        if None in (a.l1_max, a.front_max):
-            sys.exit("check_dam_break.py: a dry side needs --l1-max and --front-max, or --mass-only")
+        if a.l1_max is None or (a.front_max is None and not a.open_side):
+            sys.exit("check_dam_break.py: a dry side needs --l1-max and --front-max (--front-max "
+                     "may be left out with --open-side), or --mass-only")
     elif None in (a.l1_max, a.plateau_rtol, a.shock_cells):
         sys.exit("check_dam_break.py: give --l1-max, --plateau-rtol and --shock-cells, or --mass-only")
 
@@ -325,6 +328,14 @@ def main():
         hm, um = (0.0, 2.0 * c1) if dry else wet_bed_middle(h1, h0, g)
         shock = um if dry else hm * um / (hm - h0)
         sign = 1.0 if deep_is_lo else -1.0
+        # The exact solution is that of a flat bed at 0 and still water.
+        if a.velocity_lo != [0.0, 0.0] or a.velocity_hi != [0.0, 0.0]:
+            sys.exit("check_dam_break.py: the comparison with the exact solution needs still "
+                     "water (no --velocity-lo or --velocity-hi); use --mass-only")
+        rough = [c for c, v in first.items() if v[3] != 0.0]
+        if rough:
+            errors.append(f"the bed is not flat at 0, as the exact solution needs: cell "
+                          f"{rough[0]} holds {first[rough[0]][3]!r}")
 
         def cell(m, t):
             return last[(m, t)] if d == 0 else last[(t, m)]
@@ -353,6 +364,7 @@ def main():
         prev = None
         lowest = math.inf
         ahead = 0.0
+        n_ahead = 0
         for m in range(n):
             x = head["prob_lo"][d] + (m + 0.5) * dx
             xi = sign * (x - a.position) / a.time
@@ -365,6 +377,7 @@ def main():
                 lowest = min(lowest, h)
                 if xi > shock:
                     ahead = max(ahead, h)
+                    n_ahead += 1
                 continue
             if p_lo <= xi <= p_hi:
                 n_plateau += 1
@@ -382,14 +395,20 @@ def main():
         if dry:
             if not lowest >= 0.0:
                 errors.append(f"the lowest depth is {lowest!r}: negative")
+            if a.front_max is None and n_ahead > 0:
+                errors.append(f"{n_ahead} cells lie beyond the exact front: give --front-max "
+                              f"(it may be left out only once the front has left the domain)")
+            if a.front_max is not None and n_ahead == 0:
+                errors.append("no cell lies beyond the exact front: the front check holds "
+                              "nothing (leave --front-max out with --open-side)")
             if a.front_min is not None and not ahead >= a.front_min * h1:
                 errors.append(f"beyond the exact front the depth reaches {ahead:.3g} m, at least"
                               f" {a.front_min * h1:.3g} m expected")
-            if not ahead <= a.front_max * h1:
+            if a.front_max is not None and not ahead <= a.front_max * h1:
                 errors.append(f"beyond the exact front the depth reaches {ahead:.3g} m, at most"
                               f" {a.front_max * h1:.3g} m")
             report += (f"; L1 error {l1_h:.4g} (depth), {l1_q:.4g} (discharge); lowest depth {lowest:.3g} m;"
-                       f" at most {ahead:.3g} m beyond the exact front at"
+                       f" at most {ahead:.3g} m in {n_ahead} cells beyond the exact front at"
                        f" {a.position + sign * shock * a.time:.4f} m; variation along the dam {worst_across:.3g}")
         elif n_plateau < 10:
             errors.append(f"only {n_plateau} cells in the constant state: the test needs at least 10")

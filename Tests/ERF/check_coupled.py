@@ -6,7 +6,7 @@ Usage (in the directory of the run, as the check of Tests/run_case.py):
     check_coupled.py <prefix> --dt <s> [--substeps]
                      [--column-mean <ERF plotfile> <flood plotfile> <ratio>]
     check_coupled.py <prefix> --dt <s> [--substeps] --reference <dir> [--reference-every <k>]
-                     --log <file>...
+                     [--reference-is-copy] --log <file>...
                      [--column-mean <ERF plotfile> <flood plotfile> <ratio>]
                      [--restart-balance-rtol <r>] [--restart-ranks <n>]
                      [--restart <checkpoint> <command...>]
@@ -29,7 +29,10 @@ another such run.
 With --reference, every plotfile here must also be in <dir>, and the other
 way round, with the same value in every cell, the same time and the same step
 (Tests/compare_plotfiles.py --cells); and each log file (water_balance.txt,
-gauge_<name>.txt) must be byte for byte that of <dir>.
+gauge_<name>.txt) must be byte for byte that of <dir>. With
+--reference-is-copy, <dir> is a copy of this run's own files (written by
+Tests/ERFTerrain/check_terrain_bed.py --copy-to): that comparison could not
+fail, so it is made only after --restart, which the option needs.
 
 With --reference-every k, the plotfile <prefix>N here is compared with
 <prefix>M of <dir>, M = k N: the reference is a stand-alone run that names
@@ -260,6 +263,10 @@ def main():
         logs = args[i + 1:]
         args = args[:i]
     substeps = "--substeps" in args
+    is_copy = "--reference-is-copy" in args
+    args = [a for a in args if a != "--reference-is-copy"]
+    if is_copy and not restart:
+        fail("--reference-is-copy needs --restart: the copy is compared after the restart only")
     args = [a for a in args if a != "--substeps"]
     every = 1
     if "--reference-every" in args:
@@ -292,7 +299,13 @@ def main():
         return
     if not ref.is_dir() or ref.resolve() == Path(".").resolve():
         fail(f"no reference directory {ref}, or it is this directory")
-    check_reference(prefix, ref, logs, every=every)
+    # --reference-is-copy: the reference is a copy of this run's files
+    # (check_terrain_bed.py --copy-to); comparing before the restart cannot
+    # fail, so only the comparison after the restart is made.
+    if is_copy:
+        print(f"{ref} is a copy of this run: compared after the restart only")
+    else:
+        check_reference(prefix, ref, logs, every=every)
     if not restart:
         return
 

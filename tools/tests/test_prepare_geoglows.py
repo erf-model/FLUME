@@ -389,7 +389,7 @@ def test_records_are_checked(tmp_path):
     other = geoglows.retro_request(RID, START, END + dt.timedelta(days=3))
     p = write(tmp_path / "data" / "geoglows", geoglows.retro_request(RID, START, END), "x")
     p.write_text(json.dumps({"request": other, "csv": "x", "downloaded": "2026-11-30"}))
-    with pytest.raises(PrepError, match="written for .*run again with --download"):
+    with pytest.raises(PrepError, match="written for .*delete it to fetch it again"):
         cli(tmp_path, sites=sites)
     p.write_text(json.dumps({"request": geoglows.retro_request(RID, START, END), "csv": "x"}))
     with pytest.raises(PrepError, match="no csv or no date"):

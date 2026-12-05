@@ -1821,8 +1821,9 @@ Input checks
        missing, a directory, empty, or holds a line with another number of
        items, a word, a hexadecimal or an infinite number, or a point
        outside the domain; inlets of a list whose areas exceed their cell,
-       in the cell of another name, or in a building cell; a coefficient
-       so small that the rate of the cell is 0 (double precision).
+       in the cell of another name (also at UTM coordinates, in double and
+       single precision), or in a building cell; a coefficient so small
+       that the rate of the cell is 0 (double precision).
    * - ``abort_pumps_*``
      - Each pump key: names (also one that ends in ``_return``), a missing
        intake, a missing rate, a rate and a file together, a rate below 0,
@@ -2462,7 +2463,8 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
    * - ``abort_sewer_*``
      - Each check of the inputs stops the run with a message naming the
        key: the nodes file (missing, empty, a line of 2 items, a node twice,
-       not finite, outside the domain, two nodes in a cell, a node not in
+       not finite, outside the domain, two nodes in a cell (also at UTM
+       coordinates, in double and single precision), a node not in
        the network or in a building cell, an inlet's node not listed); the
        ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``,
        ``[EVENTS]``, a SWMM error, a run shorter than ``flume.stop_time``, a run that goes past

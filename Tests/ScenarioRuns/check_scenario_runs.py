@@ -29,6 +29,8 @@ with tools/flume_prep/scenarios.py:
    to 7200 s, and grows again after 7200 s; in pump_on it grows from 3610
    to 7200 s; pump_out pumps less in all, and its sump stands at least as
    high.
+7. Each run closes its water balance to round-off at every line
+   (Tests/check_balance.py), as run_case.py asks of the runs it starts.
 """
 import argparse
 import csv
@@ -37,6 +39,9 @@ import json
 import statistics
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_balance  # noqa: E402
 
 RAIN_M3 = 2.53 * 25.4e-3 * 300.0 * 200.0   # 3855.72 m3
 OUTAGE = (3600.0, 7200.0)
@@ -98,6 +103,13 @@ def main():
         if not re.search(r"^FLUME: \d+ step\(s\), time 10800 s$",
                          (out / n / "run.out").read_text(), re.M):
             fail(f"{n}: no line 'FLUME: N step(s), time 10800 s' in run.out")
+
+    # 7. the water balance of each run
+    for n in names:
+        ok, msg, _ = check_balance.check(out / n / "water_balance.txt")
+        if not ok:
+            fail(f"{n}/water_balance.txt: {msg}")
+        print(f"{n}: balance: {msg}")
 
     # 2. assets.csv
     rows = csv_rows(out / "assets.csv")

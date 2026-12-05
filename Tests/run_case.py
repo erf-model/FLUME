@@ -10,9 +10,10 @@ earlier run. With --check, the run must exit with 0 and the check command, run
 in the same directory, must exit with 0. With --expect-abort, the run must exit
 with a non-zero code and its output must match the regular expression. With
 --expect-output, the output of a run that is checked must also match that
-regular expression; with --reject-output it must not match that one. A run that is checked and leaves water_balance.txt must
-also close its water balance to round-off (Tests/check_balance.py, with the
-factor 64, or <f> with --balance-factor).
+regular expression; with --reject-output it must not match that one. A run
+that is checked and leaves water_balance.txt must also close its water balance to round-off (Tests/check_balance.py, with the
+factor 64, or <f> with --balance-factor), over at least two lines; a run
+that leaves none is reported as not checked.
 """
 import math
 import re
@@ -32,7 +33,7 @@ def split_args(argv):
            "--balance-factor": [], "--run": [], "--check": []}
     key = None
     for a in argv:
-        if a in out and not (key == "--check" and a != "--run"):
+        if a in out and key != "--check":
             # Once --check starts, everything after it belongs to the check
             # command, which has options of its own.
             key = a
@@ -108,13 +109,15 @@ def main():
     # must close it to round-off at every line (Tests/check_balance.py).
     log = run_dir / "water_balance.txt"
     if log.exists():
-        if factor is None:
-            ok, msg, _ = check_balance.check(log)
-        else:
-            ok, msg, _ = check_balance.check(log, factor)
+        # A run stopped at step 0 (max_step = 0) logs step 0 alone.
+        step0_only = re.search(r"^FLUME: 0 step\(s\)", run.stdout, re.M) is not None
+        ok, msg, _ = check_balance.check(log, check_balance.DEFAULT_FACTOR if factor is None
+                                         else factor, step0_only)
         print(f"balance: {msg}", flush=True)
         if not ok:
             sys.exit(f"FAIL: water balance: {msg}")
+    else:
+        print("balance: no water_balance.txt in the run directory, not checked", flush=True)
 
 
 if __name__ == "__main__":

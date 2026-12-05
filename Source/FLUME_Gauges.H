@@ -73,8 +73,16 @@ private:
     std::vector<std::unique_ptr<std::ofstream>> m_files;  //!< open on the I/O rank only
 };
 
-//! The cell that holds the point `x`, m, on the grid of `geom` (as Gauges).
-amrex::IntVect gauge_cell (const amrex::Array<amrex::Real, 2>& x, const amrex::Geometry& geom);
+//! The cell that holds the point (`x`, `y`), m, on the grid of `geom` (as
+//! Gauges). The coordinates are taken in double, so that those of a file,
+//! read in double, are not rounded to the build's precision first.
+amrex::IntVect gauge_cell (double x, double y, const amrex::Geometry& geom);
+
+//! The same for a point of the inputs, read in the build's precision.
+inline amrex::IntVect gauge_cell (const amrex::Array<amrex::Real, 2>& p, const amrex::Geometry& geom)
+{
+    return gauge_cell(static_cast<double>(p[0]), static_cast<double>(p[1]), geom);
+}
 
 } // namespace flume
 

@@ -20,14 +20,19 @@ flume_launcher(launcher_np2 2)
 # output of the run must match the expression; with BALANCE_FACTOR, the water
 # balance is checked with the factor <f> (at least 64) in place of 64.
 function(erf_flume_add_regtest name)
-    cmake_parse_arguments(T "" "NPROCS;INPUTS;EXPECT_OUTPUT;BALANCE_FACTOR" "ARGS;CHECK" ${ARGN})
+    # PARSE_ARGV keeps a ";" inside an argument (a regular expression).
+    cmake_parse_arguments(PARSE_ARGV 1 T "" "NPROCS;INPUTS;EXPECT_OUTPUT;BALANCE_FACTOR" "ARGS;CHECK")
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "erf_flume_add_regtest(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     if(NOT FLUME_MPI AND NOT T_NPROCS EQUAL 1)
         return()
     endif()
     flume_launcher(launcher ${T_NPROCS})
     set(expect)
     if(T_EXPECT_OUTPUT)
-        set(expect --expect-output ${T_EXPECT_OUTPUT})
+        string(REPLACE ";" "\\;" T_EXPECT_OUTPUT "${T_EXPECT_OUTPUT}")
+        set(expect --expect-output "${T_EXPECT_OUTPUT}")
     endif()
     if(T_BALANCE_FACTOR)
         list(APPEND expect --balance-factor ${T_BALANCE_FACTOR})
@@ -46,6 +51,9 @@ endfunction()
 # stop and print the expression.
 function(erf_flume_add_abort_test name)
     cmake_parse_arguments(PARSE_ARGV 1 T "" "EXPECT" "ARGS")
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "erf_flume_add_abort_test(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     flume_launcher(launcher 1)
     add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${FLUME_RUN_CASE}

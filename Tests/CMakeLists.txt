@@ -35,6 +35,9 @@ endfunction()
 function(flume_add_regtest name)
     # PARSE_ARGV keeps a ";" inside an argument (a regular expression).
     cmake_parse_arguments(PARSE_ARGV 1 T "" "NPROCS;INPUTS;OUTPUT;NO_OUTPUT" "ARGS;CHECK")
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "flume_add_regtest(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     if(NOT T_NPROCS OR NOT T_INPUTS OR NOT T_CHECK)
         message(FATAL_ERROR "flume_add_regtest(${name}): NPROCS, INPUTS and CHECK are required")
     endif()
@@ -67,6 +70,9 @@ endfunction()
 # expression, which a plain ${ARGN} cuts at.
 function(flume_add_abort_test name)
     cmake_parse_arguments(PARSE_ARGV 1 T "" "EXPECT" "ARGS")
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "flume_add_abort_test(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     if(NOT T_EXPECT OR NOT T_ARGS)
         message(FATAL_ERROR "flume_add_abort_test(${name}): EXPECT and ARGS are required")
     endif()
@@ -991,7 +997,8 @@ flume_add_regtest(friction_basin_mass_second_order NPROCS 3
 # The dam breaks of Tests/DamBreak/inputs with an outflow side, run past the
 # time the waves reach it. The exact solution of an unbounded domain still
 # holds: check_dam_break.py --open-side also requires the mass to drop.
-# Over a dry bed the front leaves the domain at 5.64 s and the outflow is
+# Over a dry bed the front leaves the domain at 5.64 s (no --front-max: no
+# cell lies beyond it at 9 s) and the outflow is
 # supercritical; at 9 s the rarefaction has not reached the wall behind it
 # (11.3 s). L1 errors (first order, second order): 0.45 % and 0.10 % of the
 # depth, 0.30 % and 0.07 % of the discharge. With a wall in place of the
@@ -1001,13 +1008,13 @@ flume_add_regtest(dam_break_dry_x_outflow NPROCS 2
     ARGS flume.init.dam_surface_elevation=0 flume.stop_time=9
          flume.bc.segments=out flume.bc.out.side=xhi flume.bc.out.type=outflow
     CHECK ${check_dam_break} dam --time 9 --direction x --position 50
-          --surface-lo 2 --surface-hi 0 --l1-max 0.006 --front-max 0 --open-side)
+          --surface-lo 2 --surface-hi 0 --l1-max 0.006 --open-side)
 flume_add_regtest(dam_break_dry_x_outflow_second_order NPROCS 3
     INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DamBreak/inputs
     ARGS flume.order=2 flume.init.dam_surface_elevation=0 flume.stop_time=9
          flume.bc.segments=out flume.bc.out.side=xhi flume.bc.out.type=outflow
     CHECK ${check_dam_break} dam --time 9 --direction x --position 50
-          --surface-lo 2 --surface-hi 0 --l1-max 0.002 --front-max 0 --open-side)
+          --surface-lo 2 --surface-hi 0 --l1-max 0.002 --open-side)
 # The same along y, with the water running out through the low side.
 flume_add_regtest(dam_break_dry_y_outflow NPROCS 3
     INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DamBreak/inputs
@@ -1015,14 +1022,14 @@ flume_add_regtest(dam_break_dry_y_outflow NPROCS 3
          flume.init.surface_elevation=0 flume.init.dam_surface_elevation=2 flume.stop_time=9
          flume.bc.segments=out flume.bc.out.side=ylo flume.bc.out.type=outflow
     CHECK ${check_dam_break} dam --time 9 --direction y --position 50
-          --surface-lo 0 --surface-hi 2 --l1-max 0.006 --front-max 0 --open-side)
+          --surface-lo 0 --surface-hi 2 --l1-max 0.006 --open-side)
 flume_add_regtest(dam_break_dry_y_outflow_second_order NPROCS 2
     INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/DamBreak/inputs
     ARGS flume.order=2 flume.n_cell=4\ 400 flume.prob_hi=1\ 100 flume.init.dam_direction=y
          flume.init.surface_elevation=0 flume.init.dam_surface_elevation=2 flume.stop_time=9
          flume.bc.segments=out flume.bc.out.side=ylo flume.bc.out.type=outflow
     CHECK ${check_dam_break} dam --time 9 --direction y --position 50
-          --surface-lo 0 --surface-hi 2 --l1-max 0.002 --front-max 0 --open-side)
+          --surface-lo 0 --surface-hi 2 --l1-max 0.002 --open-side)
 # Over a wet bed with the dam at 70 m: the shock leaves at 7.17 s and the flow
 # behind it is subcritical (Froude number 0.35). As the shock crosses the
 # outflow side a weak wave runs back into the constant state: at 10 s the

@@ -287,7 +287,7 @@ def flood2d(where, step):
 
 def check_standalone(nstep, command):
     here = Path(".").resolve()
-    check_replay.run(command, here / "standalone")
+    check_replay.run(command, here / "standalone", balance_factor=BALANCE_FACTOR)
     for n in (nstep // 2, nstep):
         ha, a = flood2d(".", n)
         hb, b = flood2d("standalone", FLUME_PER_ERF * n)
@@ -326,7 +326,7 @@ def street_depth(where, step, buildings):
 
 def check_no_buildings(nstep, command, rain):
     here = Path(".").resolve()
-    check_replay.run(command, here / "no_buildings")
+    check_replay.run(command, here / "no_buildings", balance_factor=BALANCE_FACTOR)
     ok, msg, _ = check_balance.check(here / "no_buildings" / "water_balance.txt",
                                      BALANCE_FACTOR)
     if not ok:
