@@ -175,13 +175,18 @@ def run(a, log=print):
             p, rec, times, v, t_end, vol, peak = recs[(s["site"], "geoglows")]
             rid = rec["request"]["river_id"]
             name = f"inflow_{s['name']}.txt"
-            tables.append((name, f"# GEOGLOWS v2 river {rid}, {what} discharge in m3/s, "
-                           f"each held to the next time (interpolation = step), {stamp}\n"
-                           f"# {geoglows.CREDIT} (see gauges.txt)\n"
-                           "# time (s)  discharge (m3/s)\n", times, v))
+            head = (f"# GEOGLOWS v2 river {rid}, {what} discharge in m3/s, "
+                    f"each held to the next time (interpolation = step), {stamp}\n"
+                    f"# {geoglows.CREDIT} (see gauges.txt)\n")
+            scaled = ""
+            if s["scale"] is not None:
+                v, vol, peak = [x * s["scale"] for x in v], vol * s["scale"], peak * s["scale"]
+                head += f"# times {s['scale']!r} (scale= of the sites file)\n"
+                scaled = f", times {s['scale']!r} (scale=)"
+            tables.append((name, head + "# time (s)  discharge (m3/s)\n", times, v))
             inflows.append((s, name))
-            line = (f"inflow {s['name']} {s['site']} (GEOGLOWS {what}): {len(times)} values "
-                    f"from {times[0]:g} to {t_end:g} s; peak {peak:.6g} m3/s, volume "
+            line = (f"inflow {s['name']} {s['site']} (GEOGLOWS {what}{scaled}): {len(times)} "
+                    f"values from {times[0]:g} to {t_end:g} s; peak {peak:.6g} m3/s, volume "
                     f"{vol:.6g} m3 inside the period")
             report.append(line)
             continue
@@ -202,8 +207,13 @@ def run(a, log=print):
                 raise PrepError(f"{p}: discharge {v[k]:g} m3/s below 0 at {times[k]:g} s "
                                 f"(a tidal site?); FLUME's inflows take discharges of at least 0")
             name = f"inflow_{s['name']}.txt"
-            tables.append((name, f"# USGS {s['site']} discharge (00060) in m3/s, {stamp}\n"
-                           "# time (s)  discharge (m3/s)\n", times, v))
+            head = f"# USGS {s['site']} discharge (00060) in m3/s, {stamp}\n"
+            if s["scale"] is not None:
+                v = v * s["scale"]
+                head += (f"# times {s['scale']!r} (scale= of the sites file: the ratio of the "
+                         f"drainage areas)\n")
+                line += f"; times {s['scale']!r} (scale=)"
+            tables.append((name, head + "# time (s)  discharge (m3/s)\n", times, v))
             inflows.append((s, name))
             line += (f"; peak {v.max():.6g} m3/s, volume {trapezoid(times, v):.6g} m3 from the "
                      f"first to the last value")

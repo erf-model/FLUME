@@ -2,9 +2,9 @@
 "type": "FeatureCollection",
 "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
 "features": [
-{ "type": "Feature", "properties": { "LINKNO": 760000001, "DSLINKNO": 760000002, "strmOrder": 2 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.295671084513643, 43.204000298251827 ], [ -96.292228282260893, 43.203918805577445 ] ] } },
-{ "type": "Feature", "properties": { "LINKNO": 760000002, "DSLINKNO": 760000003, "strmOrder": 3 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.288325563070657, 43.203105971028712 ], [ -96.292228282260893, 43.203918805577445 ] ] } },
-{ "type": "Feature", "properties": { "LINKNO": 760000003, "DSLINKNO": -1, "strmOrder": 3 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.288325563070657, 43.203105971028712 ], [ -96.280948299963967, 43.202930746380019 ] ] } },
-{ "type": "Feature", "properties": { "LINKNO": 760000004, "DSLINKNO": 760000002, "strmOrder": 1 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.292228282260893, 43.203918805577445 ], [ -96.292458273133633, 43.204284417788386 ], [ -96.292322914954326, 43.207342613608631 ] ] } }
+{ "type": "Feature", "properties": { "LINKNO": 760000001, "DSLINKNO": 760000002, "strmOrder": 2, "USContArea": 90000000.0, "DSContArea": 90000000.0 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.295671084513643, 43.204000298251827 ], [ -96.292228282260893, 43.203918805577445 ] ] } },
+{ "type": "Feature", "properties": { "LINKNO": 760000002, "DSLINKNO": 760000003, "strmOrder": 3, "USContArea": 100000000.0, "DSContArea": 100000000.0 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.288325563070657, 43.203105971028712 ], [ -96.292228282260893, 43.203918805577445 ] ] } },
+{ "type": "Feature", "properties": { "LINKNO": 760000003, "DSLINKNO": -1, "strmOrder": 3, "USContArea": 100000000.0, "DSContArea": 100000000.0 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.288325563070657, 43.203105971028712 ], [ -96.280948299963967, 43.202930746380019 ] ] } },
+{ "type": "Feature", "properties": { "LINKNO": 760000004, "DSLINKNO": 760000002, "strmOrder": 1, "USContArea": 10000000.0, "DSContArea": 10000000.0 }, "geometry": { "type": "LineString", "coordinates": [ [ -96.292228282260893, 43.203918805577445 ], [ -96.292458273133633, 43.204284417788386 ], [ -96.292322914954326, 43.207342613608631 ] ] } }
 ]
 }

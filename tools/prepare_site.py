@@ -11,6 +11,8 @@ usage: prepare_site.py --crs EPSG:26914 --cell DX --margin M --out DIR
                          --screen-source iowa-dnr --screen-event E [--screen-huc HUC])
                         [--screen-depth-scale F] [--screen-min-depth H]
                         [--screen-buffer B]]
+                       [--gauges-source usgs [--gauge-ratio R] [--gauge-snap M]
+                        [--gauge-search M] [--gauge-period START END]]
                        [--data DIR [--download]]
 
 The site is a point on --crs (--site), a point in degrees on WGS 84
@@ -43,6 +45,23 @@ record, is fetched; without it the files must be there, and the HUC-8 is
 given with --screen-huc and not checked against the site. A forked
 GEOGLOWS reach is cut to one line, with a note in site.txt.
 
+--gauges-source usgs looks for a USGS stream gauge with a record of
+instantaneous discharge on the river of each inflow, and writes the
+inflow from the gauge where one qualifies (the rule is in
+flume_prep/sitegauges.py): the gauge lies on the inflow reach, upstream
+of it, or downstream of it inside the domain, and the GEOGLOWS
+contributing area at the crossing over that at the gauge lies within
+1/R to R (--gauge-ratio, default 1.25). Its discharge is scaled by that
+ratio (scale= in sites.txt). A gauge inside the domain that qualifies
+also gets a stage line. Gauges are looked for within --gauge-search
+(default 30000 m) of the domain and placed on the reach within
+--gauge-snap (default 500 m) whose area matches the gauge's USGS
+drainage area best, within the same window. With --gauge-period the
+series must cover it. The reaches and their areas come from --rivers
+(it needs the columns USContArea and DSContArea, m2) or are read for the
+search box into DIR/geoglows-network/; the gauges are kept in
+DIR/usgs-gauges/.
+
 A run that stops with an error removes the files below that an earlier run
 left in --out, so --out never holds a layout that is not of the last run.
 
@@ -50,8 +69,9 @@ left in --out, so --out never holds a layout that is not of the last run.
   site.txt       the record: the grid, the site, every crossing, the screen
   site.inputs    the FLUME keys of the domain and of the outflow segments
   sites.txt      the sites file of prepare_gauges.py (when a river enters)
-  site.geojson   the domain, the site, the crossings and the inflow lines,
-                 in longitude and latitude, to look at in GIS
+  site.geojson   the domain, the site, the crossings, the inflow lines and,
+                 with --gauges-source, the gauges in the domain or used (kind
+                 "gauge"), in longitude and latitude, to look at in GIS
   commands.txt   the grid options to give prepare_rasters.py and the others
 """
 import argparse
@@ -65,6 +85,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import site as st  # noqa: E402
 from flume_prep import sitedata  # noqa: E402
+from flume_prep import sitegauges as sg  # noqa: E402
+from flume_prep.gauges import inside  # noqa: E402
+from flume_prep.mrms import parse_time  # noqa: E402
 from flume_prep.geoglows import river_id  # noqa: E402
 from flume_prep.grid import PrepError, check_metric_crs  # noqa: E402
 
@@ -99,6 +122,11 @@ def parse(argv):
     p.add_argument("--screen-depth-scale", type=float)
     p.add_argument("--screen-min-depth", type=float)
     p.add_argument("--screen-buffer", type=float)
+    p.add_argument("--gauges-source", choices=("usgs",))
+    p.add_argument("--gauge-ratio", type=float)
+    p.add_argument("--gauge-snap", type=float)
+    p.add_argument("--gauge-search", type=float)
+    p.add_argument("--gauge-period", nargs=2, metavar=("START", "END"))
     return p.parse_args(argv)
 
 
@@ -189,14 +217,41 @@ def checks(a):
         if a.screen_huc is None and not a.download:
             raise PrepError("--screen-source without --download needs --screen-huc, the HUC-8 "
                             "of the site: its lookup is a download")
-    if a.rivers_source is None and a.screen_source is None:
+    gauge_only = (("--gauge-ratio", a.gauge_ratio), ("--gauge-snap", a.gauge_snap),
+                  ("--gauge-search", a.gauge_search), ("--gauge-period", a.gauge_period))
+    if a.gauges_source is None:
+        for name, v in gauge_only:
+            if v is not None:
+                raise PrepError(f"{name} is only for --gauges-source")
+    else:
+        if a.rivers is None and a.rivers_source is None:
+            raise PrepError("--gauges-source needs --rivers or --rivers-source: the gauges "
+                            "replace the inflows of the rivers")
+        a.gauge_ratio = 1.25 if a.gauge_ratio is None else a.gauge_ratio
+        if not (math.isfinite(a.gauge_ratio) and 1.0 < a.gauge_ratio <= 4.0):
+            raise PrepError(f"--gauge-ratio must be above 1 and at most 4 (got "
+                            f"{a.gauge_ratio!r})")
+        a.gauge_snap = 500.0 if a.gauge_snap is None else a.gauge_snap
+        _positive(a, "--gauge-snap", a.gauge_snap)
+        a.gauge_search = 30000.0 if a.gauge_search is None else a.gauge_search
+        _positive(a, "--gauge-search", a.gauge_search, zero=True)
+        a.period = None
+        if a.gauge_period is not None:
+            a.period = (parse_time(a.gauge_period[0], "--gauge-period START"),
+                        parse_time(a.gauge_period[1], "--gauge-period END"))
+            if a.period[1] <= a.period[0]:
+                raise PrepError(f"--gauge-period: END {a.gauge_period[1]} must be after START "
+                                f"{a.gauge_period[0]}")
+    if a.rivers_source is None and a.screen_source is None and a.gauges_source is None:
         if a.data is not None:
-            raise PrepError("--data is only for --rivers-source or --screen-source")
+            raise PrepError("--data is only for --rivers-source, --screen-source or "
+                            "--gauges-source")
         if a.download:
-            raise PrepError("--download is only for --rivers-source or --screen-source")
+            raise PrepError("--download is only for --rivers-source, --screen-source or "
+                            "--gauges-source")
     elif a.data is None:
-        raise PrepError("--rivers-source and --screen-source need --data, the directory of "
-                        "the downloads")
+        raise PrepError("--rivers-source, --screen-source and --gauges-source need --data, the "
+                        "directory of the downloads")
     elif a.data.exists() and not a.data.is_dir():
         raise PrepError(f"--data {a.data}: not a directory")
     if a.screen_depth is None and a.screen_source is None:
@@ -390,6 +445,80 @@ def fetch_streams(a, grid, log):
     return path, rec["reaches"], lines
 
 
+def fetch_gauges(a, grid, ins, reaches, log):
+    """The USGS gauges for the inflow crossings `ins`: (picks, stages,
+    gauges, record lines). `reaches` are those of the crossings, whose lines
+    (a forked reach cut to one) give the direction of the inflow reaches.
+    See flume_prep/sitegauges.py."""
+    bbox = sg.search_box(grid, a.gauge_search)
+    lines = [f"gauges_source usgs ratio {a.gauge_ratio!r} snap {a.gauge_snap!r} search "
+             f"{a.gauge_search!r} box {' '.join(f'{v:.4f}' for v in bbox)}"
+             + ("" if a.period is None else
+                f" period {a.period[0]:%Y-%m-%dT%H:%M:%S}Z {a.period[1]:%Y-%m-%dT%H:%M:%S}Z")]
+    if a.rivers_source is not None:
+        npath = a.data / "geoglows-network" / sg.network_name(grid, a.gauge_search)
+        nrec = _stored(a, npath, lambda: sg.check_network(npath, grid, a.gauge_search),
+                       lambda: sg.download_network(grid, a.gauge_search, npath, log=log))
+        lines += [f"gauges_network geoglows vpu {' '.join(nrec['vpus'])} downloaded "
+                  f"{nrec['downloaded']}, {nrec['reaches']} reaches"]
+        net, net_notes = sg.read_network(npath, a.crs, "GEOGLOWS network")
+    else:
+        lines.append(f"gauges_network {a.rivers.resolve()}")
+        net, net_notes = sg.read_network(a.rivers, a.crs, "--rivers", a.id_field, a.down_field)
+    gpath = a.data / "usgs-gauges" / sg.gauges_name(grid, a.gauge_search)
+
+    def fetch():
+        sg.download_gauges(grid, a.gauge_search, gpath, log=log)
+    grec = _stored(a, gpath, lambda: sg.check_gauges(gpath, grid, a.gauge_search), fetch)
+    day = sg.downloaded_day(grec)
+    stale = (a.period is not None and day is not None
+             and a.period[1] > day + dt.timedelta(days=1))
+    if stale and a.download:                     # the series' ends are those of that day
+        fetch()
+        grec = sg.check_gauges(gpath, grid, a.gauge_search)
+    gauges, notes = sg.read_gauges(grec, gpath, a.crs)
+    lines += [f"gauges_file {gpath.resolve()} downloaded {grec['downloaded']}, "
+              f"{len(gauges)} discharge gauges", f"gauges_credit {sg.USGS_CREDIT}"]
+    if stale and not a.download:
+        lines.append(f"note the list of gauge series was downloaded on {grec['downloaded']}, "
+                     f"before the end of --gauge-period: a series that has gone on since then "
+                     f"reads as ending that day; give --download to fetch the list again")
+    if a.period is None:
+        lines.append("note no --gauge-period: a gauge is used whatever the span of its record; "
+                     "prepare_gauges.py stops if its record does not reach the run")
+    lines += [f"note {n}" for n in net_notes + notes]
+    by_id, ups = st._links(reaches)
+    own = {}
+    for c in ins:
+        if c.reach in by_id and c.reach not in own:
+            own[c.reach] = st._orient(by_id[c.reach], by_id, ups, a.snap)
+    picks, stages, rec = sg.choose(grid, ins, net, gauges, a.gauge_ratio, a.gauge_snap,
+                                   a.period, tol=a.snap, lines=own,
+                                   downloaded=grec["downloaded"])
+    return picks, stages, gauges, lines + rec
+
+
+def sites_file(ins, lines, picks, stages):
+    """The text of sites.txt."""
+    out = ["# written by tools/prepare_site.py: each river that enters the domain, for",
+           "# tools/prepare_gauges.py --sites"]
+    for c, ln in zip(ins, lines):
+        where = f"line {' '.join(_fmt(v) for v in ln)}"
+        geo = f"{c.name}  GEOGLOWS-{c.reach}  inflow  {where}"
+        pk = picks.get(c.name)
+        if pk is None:
+            out.append(geo)
+            continue
+        g = pk["gauge"]
+        out += [f"# {c.name}: USGS gauge {g.id} ({g.name}), {pk['where']}; discharge times the "
+                f"ratio of the GEOGLOWS areas",
+                f"{c.name}  {g.id}  inflow  {where}  scale={pk['ratio']!r}",
+                f"# without the gauge: {geo}"]
+    for g in stages:
+        out.append(f"{sg.gauge_name(g.id)}  {g.id}  stage")
+    return "\n".join(out) + "\n"
+
+
 def _fmt(v):
     return repr(float(v))
 
@@ -434,6 +563,8 @@ def _run(a, log):
             rec.append("note every cell of the screen raster at the site is no-data: no flood "
                        "there, or the raster's data do not reach the site")
         if not wet:
+            if a.gauges_source is not None:
+                rec.append("gauges_source usgs not run: the site is dry on the screen")
             write(a.out, {"site.txt": "\n".join(rec) + "\n"})
             log(f"prepare_site.py: the site is dry on {a.screen_depth} (largest depth "
                 f"{'none: every cell is no-data' if top is None else format(top, 'g') + ' m'}); "
@@ -441,6 +572,7 @@ def _run(a, log):
             return {"grid": grid, "wet": False, "crossings": []}
 
     found, lines, segs = [], [], []
+    picks, stages, gauges = {}, [], []
     no_reach = False
     if a.rivers_source is not None:
         a.rivers, count, src_lines = fetch_streams(a, grid, log)
@@ -450,6 +582,8 @@ def _run(a, log):
         rec += [f"rivers {a.rivers.resolve()}", "reaches 0", f"snap {a.snap!r}", "inflows 0",
                 "outflows 0",
                 "note the GEOGLOWS model holds no reach at the domain"]
+        if a.gauges_source is not None:
+            rec.append("gauges_source usgs not run: no river enters the domain")
     elif a.rivers is not None:
         reaches = read_reaches(a)
         found, notes = st.crossings(grid, reaches, a.snap, a.min_order)
@@ -486,6 +620,13 @@ def _run(a, log):
             notes.append(f"{len(ins)} river(s) enter and none leaves: every side is a wall, "
                          f"so the water stays in the domain")
         rec += [f"note {n}" for n in notes]
+        if a.gauges_source is not None and not ins:
+            rec.append("gauges_source usgs not run: no river enters the domain")
+        elif a.gauges_source is not None:
+            picks, stages, gauges, glines = fetch_gauges(a, grid, ins, reaches, log)
+            rec += glines
+            rec.append(f"gauges {len(picks)} of {len(ins)} inflow(s) from a USGS gauge, "
+                       f"{len(stages)} stage line(s)")
 
     deck = ["# written by tools/prepare_site.py", grid.deck().rstrip("\n")]
     if segs:
@@ -504,13 +645,10 @@ def _run(a, log):
     ins = [c for c in found if c.kind == "inflow"]
     files = {"site.inputs": "\n".join(deck) + "\n"}
     if ins:
-        files["sites.txt"] = ("# written by tools/prepare_site.py: each river that enters "
-                              "the domain, for\n# tools/prepare_gauges.py --sites\n"
-                              + "".join(f"{c.name}  GEOGLOWS-{c.reach}  inflow  line "
-                                        f"{' '.join(_fmt(v) for v in ln)}\n"
-                                        for c, ln in zip(ins, lines)))
+        files["sites.txt"] = sites_file(ins, lines, picks, stages)
     files.update({
-        "site.geojson": json.dumps(geojson(a, grid, geom, found, lines), indent=1) + "\n",
+        "site.geojson": json.dumps(geojson(a, grid, geom, found, lines, gauges, picks),
+                                   indent=1) + "\n",
         "commands.txt": "# the grid options of this site for tools/prepare_rasters.py, "
                         "prepare_rain.py,\n# prepare_gauges.py (with --sites sites.txt "
                         "when it is written) and the others\n" + opts + "\n",
@@ -518,11 +656,13 @@ def _run(a, log):
     write(a.out, files)
     log(f"prepare_site.py: {grid.nx} x {grid.ny} cells of {grid.cell:g} m from "
         f"({grid.x0:.10g}, {grid.y0:.10g}); {len(ins)} inflow(s), {len(found) - len(ins)} "
-        f"outflow(s): {a.out}")
-    return {"grid": grid, "wet": True, "crossings": found, "lines": lines, "segments": segs}
+        f"outflow(s)" + (f", {len(picks)} from a USGS gauge" if a.gauges_source else "")
+        + f": {a.out}")
+    return {"grid": grid, "wet": True, "crossings": found, "lines": lines, "segments": segs,
+            "picks": picks, "stages": stages}
 
 
-def geojson(a, grid, geom, found, lines):
+def geojson(a, grid, geom, found, lines, gauges=(), picks=None):
     """The layout in longitude and latitude (WGS 84), for GIS."""
     from pyproj import Transformer
     from shapely.geometry import LineString, Point, box, mapping
@@ -537,6 +677,11 @@ def geojson(a, grid, geom, found, lines):
             ln = lines[k]
             k += 1
             feats.append(("inflow_line", LineString([ln[:2], ln[2:]]), {"name": c.name}))
+    used = {pk["gauge"].id: n for n, pk in (picks or {}).items()}
+    for g in gauges:
+        if inside(grid, g.x, g.y) or g.id in used:
+            feats.append(("gauge", Point(g.x, g.y), {"id": g.id, "name": g.name,
+                                                     "inflow": used.get(g.id, "")}))
     return {"type": "FeatureCollection",
             "features": [{"type": "Feature", "properties": {"kind": kind, **props},
                           "geometry": mapping(shp_transform(to, g))}

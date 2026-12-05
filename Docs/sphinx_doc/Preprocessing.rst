@@ -239,7 +239,10 @@ An ``inflow`` becomes a table of time (s) and discharge
 ``interpolation = linear``. A ``stage`` becomes a FLUME gauge
 (``flume.gauges``, :ref:`sec:Gauges`) and a table of the observed water-surface elevation:
 the gauge datum, the site's altitude in NAVD88 or ``datum=M`` of the sites
-file, plus the gage height. The script also writes ``gauges.inputs`` with
+file, plus the gage height. ``scale=F`` after the place of an inflow
+multiplies its discharge by F (above 0, at most 10); the site command writes
+it for a gauge whose drainage area differs from that of the inflow. The
+script also writes ``gauges.inputs`` with
 the keys, and ``gauges.txt`` with the source, the counts, the gaps, the
 values not yet approved and the cell of each gauge. Every record is checked
 for its unit, its times and finite values before any file is written; a
@@ -654,11 +657,43 @@ rasters are a draft and not for regulatory use, in the words of their
 publisher, and hold little water under about 1 ft, so dry on the screen
 means under about 0.3 m in the draft grid.
 
+``--gauges-source usgs`` gives an inflow the discharge of a USGS stream
+gauge on the same river, in place of the GEOGLOWS model, where one
+qualifies. Each gauge with an instantaneous discharge series within
+``--gauge-search`` of the domain is placed on the reach, within
+``--gauge-snap``, whose contributing area there matches the gauge's USGS
+drainage area best. The gauge qualifies for an inflow when its reach is
+the inflow reach, upstream of it, or downstream of it inside the domain,
+and when
+
+.. math::
+
+   \frac{1}{R} \le \frac{A_\mathrm{in}}{A_g} \le R ,
+
+where :math:`A_\mathrm{in}` is the GEOGLOWS contributing area at the
+crossing, :math:`A_g` that at the gauge, and :math:`R` is
+``--gauge-ratio`` (default 1.25; the same window holds for the snap,
+against the USGS area). Of the gauges that qualify, the one whose ratio is
+closest to 1 is used, and its discharge is multiplied by
+:math:`A_\mathrm{in}/A_g` (``scale=`` in ``sites.txt``). **Why the window
+and not a distance:** a large tributary between the gauge and the edge
+changes the area, and so the flow, much more than distance does; the
+window leaves such gauges out. **Why both areas are from GEOGLOWS:** a relative
+bias of the model's areas that is the same at the crossing and at the gauge
+cancels in the ratio. The area along a reach is taken as linear between its
+two ends. A gauge that qualifies and lies inside the domain also gets a
+stage line; when the same gauge drives the inflow, that stage checks the
+channel between the edge and the gauge, not the inflow. There is no lag for
+the travel time between gauge and edge: at 20 km along the river it is
+about 1.9 h at 3 m/s. ``site.txt`` gives the distance along the river for
+each gauge used. The rule and its limits are in ``tools/README.md``.
+
 The river network is that of the GEOGLOWS Hydrological Model Version 2
 (from TDX-Hydro), the depth rasters are the draft 2D Base Level
 Engineering grids of the Iowa Department of Natural Resources with the
 Iowa Flood Center, and the HUC-8 comes from the Watershed Boundary
-Dataset of the U.S. Geological Survey; thanks to all three. Their terms,
+Dataset and the gauges from the Water Data APIs of the U.S. Geological
+Survey; thanks to all of them. Their terms,
 as read on 4 December 2026, are in ``tools/README.md`` (the Iowa DNR page
 names no licence, so no raster is redistributed).
 
@@ -691,5 +726,9 @@ The CTests ``site_builder_prep`` and ``site_builder``, and
 ``--outflow-width`` (``Tests/SiteBuilder``), run the site and gauges
 commands on a synthetic network and FLUME on the keys they write: the
 crossings at their known places, the inflow volumes, the steady outflow
-and the volume stored then. The downloads are tested in
-``tools/tests/test_site_downloads.py`` without a network.
+and the volume stored then. ``site_builder_gauge_prep`` and
+``site_builder_gauge`` take the inflow of one river from a synthetic USGS
+gauge inside the domain, scaled by the area ratio 0.9, and check the same
+volumes and the gauge's stage line. The downloads are tested in
+``tools/tests/test_site_downloads.py`` and ``tools/tests/test_site_gauges.py``
+without a network.

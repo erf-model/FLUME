@@ -2,13 +2,17 @@
 """Check the layout that tools/prepare_site.py wrote and the FLUME run on it
 (Tests/SiteBuilder/README.md).
 
-usage: check_site_builder.py <prep directory> <tools directory> [whole | width]
+usage: check_site_builder.py <prep directory> <tools directory> [whole | width | gauge]
 
 Run in the directory of the FLUME run. The crossings of rivers.geojson
 with the domain edge are known by construction; the run must take 2 and
 1 m3/s in at them and, once steady, let 3 m3/s out through the east side:
 through the whole side (the default), or with `width` through the 60 m
-segment that --outflow-width 60 puts about the river.
+segment that --outflow-width 60 puts about the river. With `gauge` the
+inflow of reach 760000001 comes from the synthetic USGS gauge on reach
+760000002, its 2 / 0.9 m3/s times the area ratio 0.9, so the volumes are
+those of `whole`; reach 760000004 keeps its GEOGLOWS inflow (ratio 0.1),
+and the gauge, inside the domain, is a FLUME gauge.
 
 The 3 m3/s hold for any outflow slope, so the volume stored at the end,
 which the slope sets, is pinned too: a regression value of this code, on
@@ -36,7 +40,9 @@ TOL_STORED = 0.01               # of the volume stored at the end
 MODES = {"whole": ("out_xhi", "segment out_xhi side xhi whole slope 0.005", None, 1430.51),
          "width": ("out_760000002",
                    "segment out_760000002 side xhi range 4786960.0 4787020.0 slope 0.005",
-                   "flume.bc.out_760000002.range = 4786960.0 4787020.0", 1914.92)}
+                   "flume.bc.out_760000002.range = 4786960.0 4787020.0", 1914.92),
+         "gauge": ("out_xhi", "segment out_xhi side xhi whole slope 0.005", None, 1430.51)}
+GAUGE = "USGS-99000001"
 
 failures = []
 
@@ -79,10 +85,29 @@ def main():
          and (range_key is not None or not any(".range" in k for k in deck)))
     sites = [s.split() for s in (prep / "site" / "sites.txt").read_text().splitlines()
              if s and not s.startswith("#")]
-    need("sites.txt: each inflow is its reach's own GEOGLOWS id, along a line",
-         [(s[0], s[1], s[2], s[3]) for s in sites]
-         == [("in_760000001", "GEOGLOWS-760000001", "inflow", "line"),
-             ("in_760000004", "GEOGLOWS-760000004", "inflow", "line")])
+    if mode != "gauge":
+        need("sites.txt: each inflow is its reach's own GEOGLOWS id, along a line",
+             [(s[0], s[1], s[2], s[3]) for s in sites]
+             == [("in_760000001", "GEOGLOWS-760000001", "inflow", "line"),
+                 ("in_760000004", "GEOGLOWS-760000004", "inflow", "line")])
+    else:
+        need(f"sites.txt: in_760000001 from {GAUGE} with scale=0.9, in_760000004 from "
+             f"GEOGLOWS, a stage line for {GAUGE}",
+             [(s[0], s[1], s[2]) + ((s[3], s[-1]) if s[2] == "inflow" else ()) for s in sites]
+             == [("in_760000001", GAUGE, "inflow", "line", "scale=0.9"),
+                 ("in_760000004", "GEOGLOWS-760000004", "inflow", "line", "4787097.5"),
+                 ("usgs_99000001", GAUGE, "stage")])
+        # along the river: 80 m on reach 760000001 from x = 719900 to its end at
+        # 719980, then hypot(70, 17.5) = 72.2 m on reach 760000002 to the gauge
+        need("site.txt: the gauge downstream, 0.152 km along the river, area ratio 0.9; "
+             "760000004 keeps GEOGLOWS",
+             any(s.startswith(f"gauge_choice in_760000001: GEOGLOWS area 90 km2; gauge {GAUGE} "
+                              f"downstream, 0.152 km along the river, area ratio 0.9,")
+                 for s in rec)
+             and any(s.startswith("gauge_choice in_760000004: GEOGLOWS area 10 km2; no gauge passes")
+                     for s in rec))
+        need("run.inputs: a FLUME gauge usgs_99000001",
+             "flume.gauges.names = usgs_99000001" in deck)
 
     # the run: columns of water_balance.txt by name
     lines = Path("water_balance.txt").read_text().splitlines()

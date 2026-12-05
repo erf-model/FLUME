@@ -83,7 +83,9 @@ domain, the rivers that enter it as inflows of their GEOGLOWS reach, and
 the side they leave through as an outflow boundary. It can first screen
 the site against a published flood depth grid and skip it when dry. With
 `--data` and `--download` it fetches the GEOGLOWS reaches at the domain and
-the Iowa DNR depth grid of the site's HUC-8 itself.
+the Iowa DNR depth grid of the site's HUC-8 itself. With `--gauges-source
+usgs` an inflow takes its discharge from a USGS gauge on the same river
+where one qualifies, in place of the GEOGLOWS model.
 
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
@@ -117,7 +119,7 @@ gauges command.
 | `flume_prep/geoglows.py` | GEOGLOWS v2 river discharge: the requests, the record of each download, the time intervals of each product and the step table. |
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
-| `tests/test_prepare_gauges.py` | 78 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
+| `tests/test_prepare_gauges.py` | 88 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
 | `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
@@ -136,6 +138,8 @@ gauges command.
 | `tests/test_prepare_site.py` | 49 tests of the layout on synthetic river networks with known crossings. No network. |
 | `flume_prep/sitedata.py` | The downloads of the site command: the GEOGLOWS reaches at a domain, the HUC-8 of a site, and one depth raster out of an Iowa DNR zip by range requests. |
 | `tests/test_site_downloads.py` | 27 tests of the downloads: a folder laid out as the GEOGLOWS bucket, a local web server that answers range requests, and a stand-in for the HUC-8 answer. No network. |
+| `flume_prep/sitegauges.py` | The gauges of the site command: the USGS discharge gauges and the GEOGLOWS reaches with their areas in a search box, the snap of a gauge to a reach, and the rule that picks a gauge for an inflow. |
+| `tests/test_site_gauges.py` | 42 tests of the rule on a synthetic network with known areas, each condition alone, the distance along the river by hand, the faulty rows left out with notes, the refetch of a stale record, the downloads with a stand-in for the USGS API and a folder laid out as the GEOGLOWS bucket, and the options. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
@@ -552,6 +556,7 @@ trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 | `point X Y` or `line X0 Y0 X1 Y1` | Inflow only, one of them required: where FLUME adds the water. Inside the domain or on its edge; the two ends of a line must differ. |
 | `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
 | `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. |
+| `scale=F` | Inflow only, optional, after the place: the discharge is multiplied by F, above 0 and at most 10. `prepare_site.py --gauges-source usgs` writes it as the ratio of the drainage areas of the inflow and the gauge. `gauges.txt` and the table's header record it. |
 
 **Units and datum.** 1 ft = 0.3048 m exactly, so 1 ft^3/s =
 0.028316846592 m^3/s. The stage is the gauge datum plus the gage height.
@@ -1560,6 +1565,100 @@ Things to know before use:
   can still flood from rain inside the town, a blocked drain or a larger
   flood than the map's.
 
+#### USGS gauges for the inflows
+
+`--gauges-source usgs` (with `--rivers` or `--rivers-source`, and
+`--data`) looks for a USGS stream gauge on the river of each inflow, and
+where one qualifies writes the inflow from its discharge record in place
+of the GEOGLOWS model. The rule, for each inflow crossing:
+
+1. **Gauges.** Every monitoring location with a series of instantaneous
+   discharge (parameter 00060, statistic 00011) in the domain grown by
+   `--gauge-search` (default 30 km), with its USGS drainage area. With
+   `--gauge-period START END` the series must cover the period.
+2. **Snap.** Each gauge goes on the reach, within `--gauge-snap` (default
+   500 m), whose GEOGLOWS contributing area at the point nearest the gauge
+   is closest, as a ratio, to the gauge's USGS drainage area. That ratio
+   must lie within 1/R to R, R = `--gauge-ratio` (default 1.25). A gauge
+   with no such reach is left out, with the reason in `site.txt`: its
+   position is off, or the reaches near it are of another river.
+3. **Same river.** The gauge's reach is the inflow reach, a reach upstream
+   of it by the downstream links, or, for a gauge inside the domain, a
+   reach downstream of it. On the inflow reach itself, the order along the
+   reach decides the side.
+4. **Area window.** A_in / A_g, the GEOGLOWS areas at the crossing and at
+   the gauge, lies within 1/R to R, so no large tributary joins between
+   them.
+5. **Choice.** Of the gauges that pass, the one whose A_in / A_g is
+   closest to 1, as a ratio; on a tie, the first id in text order.
+   `sites.txt` gets the gauge with `scale=` A_in / A_g, and keeps the
+   GEOGLOWS line below it as a comment. An inflow with no gauge keeps its
+   GEOGLOWS line. Its `gauge_choice` line in `site.txt` names the gauges
+   on its river that failed steps 3 and 4 and why; a gauge on another
+   river is not named there, only in its own `gauge` line.
+
+The window of step 4 bounds the change in area between the gauge and the
+crossing, not the distance between them. The distance is bounded only by
+the search box: a gauge more than `--gauge-search` beyond the domain is
+not seen. Each `gauge_choice` line gives the distance along the river
+from the crossing to the chosen gauge, so that the travel time can be
+judged (see the limits below). A gauge that passes for an inflow and lies
+inside the domain also gets a stage line, when it has a gage-height
+series (00065) over `--gauge-period` and a gauge datum on NAVD88, so that
+`compare_gauges.py` can score the run there. When that gauge also drives
+the inflow, its stage is not an independent check of the inflow: it
+checks the routing and the channel between the edge and the gauge.
+
+The areas are the columns `USContArea` and `DSContArea` (m^2) of the
+GEOGLOWS streams, the areas at the upstream and the downstream end of a
+reach, taken as linear in the distance along it. Both areas of A_in / A_g
+come from GEOGLOWS. A relative bias of the GEOGLOWS areas that is the
+same at the crossing and at the gauge cancels in the ratio; a bias that
+differs between them does not. The USGS drainage area serves only the
+snap. The two windows stack: A_in / A_usgs can lie anywhere from 1/R^2
+to R^2 (0.64 to 1.5625 for R = 1.25).
+
+With `--rivers` the file must have the two area columns; a reach whose
+areas are missing, not above 0, or falling downstream is left out with a
+note. With `--rivers-source geoglows` the reaches of the search box, with
+their areas, are read by range requests into
+`DIR/geoglows-network/network_<grid>_s<search>_<hash>.gpkg`, beside the
+file of the reaches at the domain. The gauges are asked of the USGS Water
+Data APIs in three requests (the series of 00060 and of 00065 in the
+box, and the monitoring locations of the discharge gauges), kept in
+`DIR/usgs-gauges/gauges_<grid>_s<search>_<hash>.json`. Both files are
+named by the grid (`x0_y0_nxXny_cell`) and `--gauge-search`, so the
+same options find them again on any machine. A faulty row of the gauge
+record (a series with no span, a location twice) leaves that gauge out
+with a note.
+
+The list of series says when each series ended on the day of the
+download. If `--gauge-period` ends more than a day after that day, a
+series that has gone on since reads as ended. With `--download` the list
+is then fetched again; without it, `site.txt` gets a note. Without
+`--gauge-period` a gauge is chosen whatever the span of its record, and
+`prepare_gauges.py` stops later if the record does not reach the run.
+With no inflow crossing, or a site dry on the screen, no gauge is looked
+for and `site.txt` says so.
+
+Limits:
+
+- **No travel time.** The gauge's record is used at its own times. A
+  gauge upstream leads the flow at the edge, and one below the inflow
+  lags it, by the travel time between them. At 20 km along the river
+  that is about 1.9 h at 3 m/s and 5.6 h at 1 m/s.
+- **Linear scaling.** The discharge is scaled by A_in / A_g with an
+  exponent of 1. If the flow at a site scales as A^b instead, the scaled
+  flow is off by a factor R^(1-b): for a ratio of 1.25 that is 4.6 % at
+  b = 0.8 and 9.3 % at b = 0.6. This PR does not estimate b.
+- **Area along a reach.** The area between the two ends of a reach is
+  taken as linear in the distance. A reach whose direction the network
+  does not tell gets the mean of its two areas, and a gauge on the inflow
+  reach itself is then not used.
+- **What the record holds.** The series list says only that a series
+  exists over its span; gaps inside it and provisional values are
+  reported by `prepare_gauges.py` in `gauges.txt`.
+
 ### Options of prepare_site.py
 
 | Option | Default | Allowed values and effect |
@@ -1585,8 +1684,13 @@ Things to know before use:
 | `--screen-source` | none | `iowa-dnr`: the Iowa DNR draft depth raster of the site's HUC-8, from `--data`. Not with `--screen-depth`. |
 | `--screen-event E` | required with `--screen-source` | One of `10pct`, `04pct`, `02pct`, `01pct`, `01plus`, `0_2pct`. Only with `--screen-source`. |
 | `--screen-huc HUC` | asked of the USGS WBD | 8 digits: the HUC-8 of the site. Required with `--screen-source` when `--download` is not given, and then not checked against the site; with `--download` it must be one of the site's HUC-8s. Only with `--screen-source`. |
-| `--data DIR` | required with a source | The folder of downloaded files; made if missing, not an existing file. Only with `--rivers-source` or `--screen-source`. |
-| `--download` | off | Fetch the files that `--data` does not hold whole and with their record. Only with `--rivers-source` or `--screen-source`. |
+| `--gauges-source` | none | `usgs`: an inflow takes its discharge from a USGS gauge on the same river where one passes the rule above, from `--data`. Needs `--rivers` (with `USContArea` and `DSContArea`) or `--rivers-source`. |
+| `--gauge-ratio R` | `1.25` | Above 1 and at most 4: the window 1/R to R of the area ratios, for the snap and between the inflow and the gauge. Only with `--gauges-source`. |
+| `--gauge-snap M` | `500` | m, finite, above 0: how far a gauge may be from its reach. Only with `--gauges-source`. |
+| `--gauge-search M` | `30000` | m, finite, 0 or more: the domain grown by this is the box where gauges and reaches are read. Only with `--gauges-source`. |
+| `--gauge-period START END` | none | Two times `YYYY-MM-DDTHH:MM[:SS]` in UTC, END after START: a gauge's discharge series must cover them. Only with `--gauges-source`. |
+| `--data DIR` | required with a source | The folder of downloaded files; made if missing, not an existing file. Only with `--rivers-source`, `--screen-source` or `--gauges-source`. |
+| `--download` | off | Fetch the files that `--data` does not hold whole and with their record. Only with `--rivers-source`, `--screen-source` or `--gauges-source`. |
 
 ### What the grids do not hold
 
@@ -1653,9 +1757,9 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Land cover | J. Dewitz (2023), *National Land Cover Database (NLCD) 2021 Products* (ver. 2.0, June 2026), U.S. Geological Survey data release, <https://doi.org/10.5066/P9JZ7AO3>; served by the Multi-Resolution Land Characteristics Consortium, <https://www.mrlc.gov/geoserver/mrlc_download/wcs>. The earlier years are on the same service. | USGS data are in the U.S. public domain |
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
-| Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous` | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
+| Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous`, and for `prepare_site.py --gauges-source usgs` `time-series-metadata` (read on 4 December 2026) | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
-| River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. Nothing is redistributed |
+| River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. With `--gauges-source usgs` a second file holds the reaches of the search box with their contributing areas (`USContArea`, `DSContArea`), not modified. Nothing is redistributed |
 | Flood depth for the screen (`--screen-source iowa-dnr`) | Iowa Department of Natural Resources, with the Iowa Flood Center, *Draft Flood Depth of the 2-Dimensional Base Level Engineering Modeled Annual Chance Flood Events*, <https://geodata.iowa.gov/pages/8789521879b141f284e3c1d4c44a78b3>; one zip per HUC-8 at `https://iowageodata2.s3.us-east-2.amazonaws.com/inlandWaters/floodplains/flood_depth2/depth_<HUC>.zip`. Read on 4 December 2026. | The page names no licence. It says the 2D BLE information is free to the citizens of Iowa, the project partners and other professionals, and that the grids are a draft, not for regulatory use, usable as best available data. With no licence named, nothing is redistributed and no raster is committed; the tests use synthetic rasters |
 | HUC-8 of a site | U.S. Geological Survey, *Watershed Boundary Dataset (WBD)*, map service of The National Map, <https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer> (layer 4, HUC-8) | USGS data are in the U.S. public domain |
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
@@ -2149,7 +2253,19 @@ that crosses itself, links that come back, a reach linked to itself, a
 fault far from the domain, cells of 0.1 to 2.5 m at UTM coordinates, an
 outflow at a corner and an inflow beside one. 85 one-line changes to the
 code were tried; 82 were caught, and the tests were sharpened until the
-other three were. The CTests `site_builder_prep` and `site_builder`, and
-`site_builder_width_prep` and `site_builder_width` (`Tests/SiteBuilder`),
+other three were. The CTests `site_builder_prep` and `site_builder`,
+`site_builder_width_prep` and `site_builder_width`, and
+`site_builder_gauge_prep` and `site_builder_gauge` (`Tests/SiteBuilder`),
 run the site command, the gauges command on the sites file it writes,
 and FLUME on the keys of both.
+
+The gauge rule is tested in `tests/test_site_gauges.py` on a synthetic
+network whose areas are known: the choice among seven gauges (one on an
+upstream reach, one too far up, one inside the domain below the inflow,
+one below it outside, one by a junction that snaps to the tributary, one
+with no reach near, one whose area does not match), then each condition
+alone, ties, the period, two series of one gauge, the stage line, the
+area along a reach in both vertex orders, the downloads with stand-ins,
+and every option. 31 one-line changes to the new code were tried; 24
+were caught at first, and the tests were sharpened until the other seven
+were.
