@@ -77,8 +77,12 @@ flume_add_regtest(burn_ones_same_as_unburned NPROCS 1
     CHECK ${compare_pf} bga ${FLUME_TEST_RUN_DIR}/burn_green_ampt_unburned --cells
           --skip-var burn_severity)
 foreach(t burn_class0_same_as_unburned burn_ones_same_as_unburned)
-    if(TEST ${t})
+    # Without MPI the 2-rank reference is not added: the 1-rank test is
+    # then disabled, as rs_abort does, rather than failing on a missing run.
+    if(TEST ${t} AND TEST burn_green_ampt_unburned)
         set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED burn_green_ampt_unburned)
+    elseif(TEST ${t})
+        set_tests_properties(${t} PROPERTIES DISABLED TRUE)
     endif()
 endforeach()
 
