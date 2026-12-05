@@ -417,9 +417,9 @@ def test_option_checks(tmp_path):
     bad("--site must be two finite numbers", site=("--site", "nan", "1"))
     bad(r"--margin must be at least two cells \(20 m; got 19.0\)", margin="19")
     bad("--margin must be finite and greater than 0", margin="inf")
-    bad("--snap is only for --rivers", "--snap", "1")
-    bad("--outflow-slope is only for --rivers", "--outflow-slope", "0.1")
-    bad("--screen-buffer is only for --screen-depth", "--screen-buffer", "1")
+    bad("--snap is only for --rivers or", "--snap", "1")
+    bad("--outflow-slope is only for --rivers or", "--outflow-slope", "0.1")
+    bad("--screen-buffer is only for --screen-depth or", "--screen-buffer", "1")
     bad("--snap must be finite and at least 0", "--rivers", str(f), "--snap", "-1")
     bad("--min-order must be at least 1", "--rivers", str(f), "--min-order", "0")
     bad(r"--inflow-width must be at least one cell \(10 m", "--rivers", str(f),
@@ -749,7 +749,8 @@ SCREEN_ONLY = [("--screen-depth-scale", "1"), ("--screen-min-depth", "0"),
 
 @pytest.mark.parametrize("opt,value", RIVER_ONLY + SCREEN_ONLY)
 def test_options_that_need_another(tmp_path, opt, value):
-    other = "--rivers" if (opt, value) in RIVER_ONLY else "--screen-depth"
+    other = "--rivers or --rivers-source" if (opt, value) in RIVER_ONLY else \
+        "--screen-depth or --screen-source"
     with pytest.raises(PrepError, match=f"^{opt} is only for {other}$"):
         run(tmp_path, opt, value)
 

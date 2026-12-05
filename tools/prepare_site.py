@@ -3,11 +3,15 @@
 
 usage: prepare_site.py --crs EPSG:26914 --cell DX --margin M --out DIR
                        (--site X Y | --site-lonlat LON LAT | --footprint FILE)
-                       [--rivers FILE [--id-field LINKNO] [--down-field DSLINKNO]
+                       [(--rivers FILE | --rivers-source geoglows)
+                        [--id-field LINKNO] [--down-field DSLINKNO]
                         [--order-field strmOrder] [--min-order N] [--snap M]
                         [--inflow-width W] [--outflow-slope S] [--outflow-width W]]
-                       [--screen-depth FILE [--screen-depth-scale F]
-                        [--screen-min-depth H] [--screen-buffer B]]
+                       [(--screen-depth FILE |
+                         --screen-source iowa-dnr --screen-event E [--screen-huc HUC])
+                        [--screen-depth-scale F] [--screen-min-depth H]
+                        [--screen-buffer B]]
+                       [--data DIR [--download]]
 
 The site is a point on --crs (--site), a point in degrees on WGS 84
 (--site-lonlat) or the features of a vector file (--footprint). The domain
@@ -26,6 +30,18 @@ map). If it shows no depth above --screen-min-depth at the site, the site
 is recorded as dry (the line "screen dry" in site.txt), nothing but
 site.txt is written and the exit status is 0; the river options are not
 read then.
+
+--rivers-source geoglows takes the reaches from the streams files of the
+GEOGLOWS model itself: only those at the domain and their neighbours are
+read, into DIR/geoglows-streams/. --screen-source iowa-dnr takes the
+draft flood depth grid of Iowa DNR's 2D Base Level Engineering for the
+flood --screen-event (10pct, 04pct, 02pct, 01pct, 01plus or 0_2pct annual
+chance) and the HUC-8 of the site, one raster (106 MB for the 1 % flood of
+HUC 10170204) kept in DIR/iowa-dnr/ for every site of that HUC. With
+--download a file that is not in --data, or not there whole with its
+record, is fetched; without it the files must be there, and the HUC-8 is
+given with --screen-huc and not checked against the site. A forked
+GEOGLOWS reach is cut to one line, with a note in site.txt.
 
 A run that stops with an error removes the files below that an earlier run
 left in --out, so --out never holds a layout that is not of the last run.
@@ -48,6 +64,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import site as st  # noqa: E402
+from flume_prep import sitedata  # noqa: E402
 from flume_prep.geoglows import river_id  # noqa: E402
 from flume_prep.grid import PrepError, check_metric_crs  # noqa: E402
 
@@ -64,6 +81,7 @@ def parse(argv):
     p.add_argument("--site-lonlat", nargs=2, type=float, metavar=("LON", "LAT"))
     p.add_argument("--footprint", type=Path)
     p.add_argument("--rivers", type=Path)
+    p.add_argument("--rivers-source", choices=("geoglows",))
     p.add_argument("--id-field")
     p.add_argument("--down-field")
     p.add_argument("--order-field")
@@ -73,6 +91,11 @@ def parse(argv):
     p.add_argument("--outflow-slope", type=float)
     p.add_argument("--outflow-width", type=float)
     p.add_argument("--screen-depth", type=Path)
+    p.add_argument("--screen-source", choices=("iowa-dnr",))
+    p.add_argument("--screen-event", choices=tuple(sitedata.DNR_EVENTS))
+    p.add_argument("--screen-huc")
+    p.add_argument("--data", type=Path)
+    p.add_argument("--download", action="store_true")
     p.add_argument("--screen-depth-scale", type=float)
     p.add_argument("--screen-min-depth", type=float)
     p.add_argument("--screen-buffer", type=float)
@@ -109,11 +132,17 @@ def checks(a):
                   ("--order-field", a.order_field), ("--min-order", a.min_order),
                   ("--snap", a.snap), ("--inflow-width", a.inflow_width),
                   ("--outflow-slope", a.outflow_slope), ("--outflow-width", a.outflow_width))
-    if a.rivers is None:
+    if a.rivers is not None and a.rivers_source is not None:
+        raise PrepError("give --rivers or --rivers-source, not both")
+    if a.rivers is None and a.rivers_source is None:
         for name, v in river_only:
             if v is not None:
-                raise PrepError(f"{name} is only for --rivers")
+                raise PrepError(f"{name} is only for --rivers or --rivers-source")
     else:
+        if a.rivers_source is not None:          # the columns of a download are known
+            for name, v in river_only[:3]:
+                if v is not None:
+                    raise PrepError(f"{name} is only for --rivers")
         a.id_field = a.id_field or "LINKNO"
         a.down_field = a.down_field or "DSLINKNO"
         if a.min_order is None:
@@ -142,12 +171,43 @@ def checks(a):
     screen_only = (("--screen-depth-scale", a.screen_depth_scale),
                    ("--screen-min-depth", a.screen_min_depth),
                    ("--screen-buffer", a.screen_buffer))
-    if a.screen_depth is None:
+    if a.screen_depth is not None and a.screen_source is not None:
+        raise PrepError("give --screen-depth or --screen-source, not both")
+    if a.screen_source is None:
+        for name, v in (("--screen-event", a.screen_event), ("--screen-huc", a.screen_huc)):
+            if v is not None:
+                raise PrepError(f"{name} is only for --screen-source")
+    else:
+        if a.screen_event is None:
+            raise PrepError("--screen-source needs --screen-event, the flood of the depth "
+                            f"grid: one of {', '.join(sitedata.DNR_EVENTS)}")
+        if a.screen_huc is not None and not (len(a.screen_huc) == 8
+                                             and a.screen_huc.isascii()
+                                             and a.screen_huc.isdigit()):
+            raise PrepError(f"--screen-huc must be the 8 digits of a HUC-8 (got "
+                            f"'{a.screen_huc}')")
+        if a.screen_huc is None and not a.download:
+            raise PrepError("--screen-source without --download needs --screen-huc, the HUC-8 "
+                            "of the site: its lookup is a download")
+    if a.rivers_source is None and a.screen_source is None:
+        if a.data is not None:
+            raise PrepError("--data is only for --rivers-source or --screen-source")
+        if a.download:
+            raise PrepError("--download is only for --rivers-source or --screen-source")
+    elif a.data is None:
+        raise PrepError("--rivers-source and --screen-source need --data, the directory of "
+                        "the downloads")
+    elif a.data.exists() and not a.data.is_dir():
+        raise PrepError(f"--data {a.data}: not a directory")
+    if a.screen_depth is None and a.screen_source is None:
         for name, v in screen_only:
             if v is not None:
-                raise PrepError(f"{name} is only for --screen-depth")
+                raise PrepError(f"{name} is only for --screen-depth or --screen-source")
     else:
-        a.screen_depth_scale = 1.0 if a.screen_depth_scale is None else a.screen_depth_scale
+        a.scale_inferred = a.screen_depth_scale is None and a.screen_source is not None
+        if a.screen_depth_scale is None:
+            # the Iowa DNR rasters hold hundredths of a foot
+            a.screen_depth_scale = 1.0 if a.screen_source is None else sitedata.DEPTH_SCALE
         a.screen_min_depth = 0.0 if a.screen_min_depth is None else a.screen_min_depth
         a.screen_buffer = 0.0 if a.screen_buffer is None else a.screen_buffer
         _positive(a, "--screen-depth-scale", a.screen_depth_scale)
@@ -246,6 +306,90 @@ def read_reaches(a):
     return reaches
 
 
+def _stored(a, path, check, fetch):
+    """The record of `path` in --data. With --download a file that is
+    missing, or that its record does not vouch for, is fetched."""
+    if path.exists():
+        try:
+            return check()
+        except PrepError:
+            if not a.download:
+                raise
+    elif not a.download:
+        raise PrepError(f"--data {path.parent}: no {path.name}; give --download")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise PrepError(f"--data {a.data}: {e}")
+    fetch()
+    return check()
+
+
+def fetch_depth(a, geom, log):
+    """The Iowa DNR depth raster of --screen-event for the HUC-8 of the
+    site, from --data or downloaded into it. (path, lines for the record)."""
+    from pyproj import Transformer
+    from shapely.ops import transform as shp_transform
+    huc, how = a.screen_huc, "--screen-huc, not checked against the site"
+    if a.download:                               # the lookup is a download too
+        area = geom.buffer(a.screen_buffer) if a.screen_buffer > 0 else geom
+        to = Transformer.from_crs(a.crs, "EPSG:4326", always_xy=True).transform
+        hucs = sitedata.huc8_of(shp_transform(to, area).bounds, log)
+        listed = ", ".join(f"{h} {n}" for h, n in hucs)
+        if not hucs:
+            raise PrepError("--screen-source: the site with its buffer lies in no HUC-8 "
+                            "subbasin of the USGS Watershed Boundary Dataset")
+        if huc is None:
+            if len(hucs) != 1:
+                raise PrepError(f"--screen-source: the site with its buffer lies in "
+                                f"{len(hucs)} HUC-8 subbasins ({listed}); a depth grid covers "
+                                f"one, so give the one to use with --screen-huc")
+            huc, how = hucs[0][0], "USGS Watershed Boundary Dataset"
+        elif huc not in [h for h, _ in hucs]:
+            raise PrepError(f"--screen-huc {huc}: the site with its buffer lies in {listed} "
+                            f"(USGS Watershed Boundary Dataset)")
+        else:
+            how = "--screen-huc, one of the site's in the USGS Watershed Boundary Dataset"
+    path = a.data / "iowa-dnr" / sitedata.depth_member(huc, a.screen_event)
+    rec = _stored(a, path, lambda: sitedata.check_depth(path, huc, a.screen_event),
+                  lambda: sitedata.download_depth(huc, a.screen_event, path, log=log))
+    lines = [f"screen_source iowa-dnr huc8 {huc} event {a.screen_event} downloaded "
+             f"{rec['downloaded']}", f"screen_huc8_from {how}",
+             f"screen_address {rec['request']['zip']}", f"screen_credit {sitedata.DNR_CREDIT}"]
+    if a.scale_inferred:
+        lines.append(f"note screen_depth_scale {sitedata.DEPTH_SCALE!r} is inferred for "
+                     f"--screen-source iowa-dnr (hundredths of a foot); the rasters name no "
+                     f"unit")
+    return path, lines
+
+
+def fetch_streams(a, grid, log):
+    """The GEOGLOWS reaches at the domain, from --data or downloaded into
+    it. (path, number of reaches, record lines)."""
+    pad = max(a.snap, grid.cell)
+    path = a.data / "geoglows-streams" / sitedata.streams_name(grid, pad)
+    rec = _stored(a, path, lambda: sitedata.check_streams(path, grid, pad),
+                  lambda: sitedata.download_streams(grid, pad, path, log=log))
+    lines = [f"rivers_source geoglows vpu {' '.join(rec['vpus'])} downloaded "
+             f"{rec['downloaded']}", f"rivers_address {rec['source']}",
+             f"rivers_credit {sitedata.GEOGLOWS_CREDIT}"]
+
+    def ids(k):
+        return " ".join(str(i) for i in rec[k])
+    if rec["forked"]:
+        lines.append(f"note {len(rec['forked'])} GEOGLOWS reach(es) fork; the longest path "
+                     f"from the end at a linked reach is kept: {ids('forked')}")
+    if rec["forked_free"]:
+        lines.append(f"note {len(rec['forked_free'])} GEOGLOWS reach(es) fork with no linked "
+                     f"reach read; the longest path is kept: {ids('forked_free')}")
+    if rec["cut_at_domain"]:
+        lines.append(f"note a branch that is left out of GEOGLOWS reach(es) "
+                     f"{ids('cut_at_domain')} meets the domain: the reach's discharge enters "
+                     f"on the kept line only, or not at all when that line does not cross "
+                     f"the edge")
+    return path, rec["reaches"], lines
+
+
 def _fmt(v):
     return repr(float(v))
 
@@ -274,6 +418,9 @@ def _run(a, log):
            f"y0 {grid.y0!r}", f"nx {grid.nx}", f"ny {grid.ny}", f"cell {grid.cell!r}",
            f"site {site_line}", f"margin {a.margin!r}"]
 
+    if a.screen_source is not None:
+        a.screen_depth, lines = fetch_depth(a, geom, log)
+        rec += lines
     if a.screen_depth is not None:
         wet, top, n, valued = st.screen(a.screen_depth, a.crs, geom, a.screen_buffer,
                                         a.screen_depth_scale, a.screen_min_depth)
@@ -294,7 +441,16 @@ def _run(a, log):
             return {"grid": grid, "wet": False, "crossings": []}
 
     found, lines, segs = [], [], []
-    if a.rivers is not None:
+    no_reach = False
+    if a.rivers_source is not None:
+        a.rivers, count, src_lines = fetch_streams(a, grid, log)
+        rec += src_lines
+        no_reach = count == 0
+    if no_reach:
+        rec += [f"rivers {a.rivers.resolve()}", "reaches 0", f"snap {a.snap!r}", "inflows 0",
+                "outflows 0",
+                "note the GEOGLOWS model holds no reach at the domain"]
+    elif a.rivers is not None:
         reaches = read_reaches(a)
         found, notes = st.crossings(grid, reaches, a.snap, a.min_order)
         ins = [c for c in found if c.kind == "inflow"]
