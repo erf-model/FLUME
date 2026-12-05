@@ -25,7 +25,8 @@ printed as run.out). PREP_DIR/<mode> is what prepare_sewer.py wrote.
     inflow, and the volume given to SWMM, less half the last
     step's inflow, is SWMM's External Inflow to the 1 m3 of its report;
   * head mode: the rates of sewer_exchange.txt sum to the net volume out of
-    the rim outfalls.
+    the rim outfalls, and that net volume is between -90 and -75 m3 (the
+    README gives -83.2 m3: the ponded cells feed the manholes).
 """
 import re
 import sys

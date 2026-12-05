@@ -111,7 +111,7 @@ the pool volume is relative to the volume that leaves in the run.
 | Still water below the curve, 200 steps: volume out | within 3e-16 m3 | the same |
 | Flow at 1 m/s towards a curve that starts above it, 20 s: volume out over volume stored | below 1e-19 | below 1e-19 |
 | The same towards a curve of 1 l/s at 3 m, 20 s: volume out over volume stored; steps on which `out_out` falls | 3.9e-5; 0 of 309 | 4.4e-5; 0 of 309 |
-| Still water at the first elevation, 519 steps: volume out | not run | 0 exactly |
+| Still water at the first elevation, 519 steps: volume out | not run | within 4 eps of the stored volume |
 | Velocity along the side shifted by 1 m/s: discharge along y against the shift | not run (shear); 1.6e-5 (front) | 2.3e-15 (shear); 1.8e-5 (front) |
 | First step with a free fall on xlo | 0.10642514280235015 s | not run |
 

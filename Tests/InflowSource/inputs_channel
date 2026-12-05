@@ -2,8 +2,8 @@
 # 200 m long and 4 m wide, 200 x 2 cells of 1 m in 4 boxes, periodic across.
 # Side xlo is a wall; the line runs across the channel through the middle
 # of the first column of cells, x = 0.5 m, and takes the file's discharge
-# (4 m3/s, 1 m2/s). The water leaves through side xhi (segment "out", zero
-# gradient). Bed slope 0.02 down along x, Manning 0.03, dry at the start.
+# (4 m3/s, 1 m2/s). The water leaves through side xhi (segment "out",
+# outflow). Bed slope 0.02 down along x, Manning 0.03, dry at the start.
 flume.n_cell        = 200 2
 flume.prob_hi       = 200.0 4.0
 flume.periodic      = 0 1

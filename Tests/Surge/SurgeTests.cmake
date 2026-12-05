@@ -67,8 +67,9 @@ flume_add_regtest(surge_zero NPROCS 1
     OUTPUT "FLUME: surge: note: the wind and the pressure gradient are zero at every time: nothing acts on the water"
     CHECK ${check_sg} channel --mode uniform --depth 2 --wind 0 0 --drag 0.002 --still)
 
-# The two tests on 1 rank also run in a build without MPI, which may be in
-# single precision: the tolerances are those of the precision of the build.
+# The tolerances are those of the precision of the build. Of the tests that
+# use them, a build without MPI (which may be in single precision) runs only
+# the two on 1 rank.
 # In single precision the balance is within 9.1e-5 (the stress of one step is
 # 3e-4 of the discharge it is added to) and the integral within 1.2e-6.
 if(FLUME_PRECISION STREQUAL "SINGLE")

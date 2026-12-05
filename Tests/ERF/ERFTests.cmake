@@ -306,7 +306,7 @@ if(FLUME_MPI)
         COMMAND ${Python3_EXECUTABLE} ${erf_case_dir}/retitle_checkpoint.py
                 ${FLUME_TEST_RUN_DIR}/erf_flume_start_without_flood/chk00037 ${retitled_chk}
                 "Checkpoint file for something else")
-    set_tests_properties(erf_flume_retitle_checkpoint PROPERTIES LABELS "erf;abort" TIMEOUT 60
+    set_tests_properties(erf_flume_retitle_checkpoint PROPERTIES LABELS "erf;setup" TIMEOUT 60
                          FIXTURES_REQUIRED erf_flume_start_without_flood
                          FIXTURES_SETUP erf_flume_retitled_chk)
     erf_flume_add_abort_test(abort_erf_flume_checkpoint_title
@@ -328,7 +328,7 @@ if(TEST erf_flume_plane_substeps_restart)
     add_test(NAME erf_flume_blank_line_checkpoint
         COMMAND ${Python3_EXECUTABLE} ${erf_case_dir}/blank_line_checkpoint.py
                 ${FLUME_TEST_RUN_DIR}/erf_flume_plane_substeps_restart/chk00017 ${blank_line_chk})
-    set_tests_properties(erf_flume_blank_line_checkpoint PROPERTIES LABELS "erf;abort" TIMEOUT 60
+    set_tests_properties(erf_flume_blank_line_checkpoint PROPERTIES LABELS "erf;setup" TIMEOUT 60
                          FIXTURES_REQUIRED erf_flume_plane_substeps_chk
                          FIXTURES_SETUP erf_flume_blank_line_chk)
     # The steps of the substeps run, although the stop comes before either matters.

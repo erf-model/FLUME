@@ -127,7 +127,9 @@ a closed form as :math:`\mathbf{K}` above. In water of one depth the
 pressure then adds the integral of the table exactly, held or linear
 between the lines, and the scheme keeps its second order. The ghost cells of :math:`z_b + \Phi`
 are filled as those of the bed (:doc:`Boundaries`): the mirror cell beside
-a wall, the boundary cell beside any other segment, and across a periodic
+a wall, the copy of the boundary cell beside a ``zero_gradient`` segment,
+the continued slope beside any other segment (:ref:`sec:GhostBed`; the
+boundary cell with ``flume.bc.extrapolate_bed = 0``), and across a periodic
 side the plane goes on, as with ``flume.bed.continue_slope``. A pressure
 gradient along a periodic direction therefore drives the water as a bed of
 slope :math:`\mathbf{s}` does.
@@ -181,8 +183,10 @@ again only when the weights of the entries change, so a held frame builds
 it once.
 
 **Ghost cells.** The ghost cells of :math:`z_b + \Phi` are filled as
-those of the bed: the mirror cell beside a wall and the boundary cell
-beside any other segment. Across a periodic side the head of the other
+those of the bed: the mirror cell beside a wall, the copy of the boundary
+cell beside a ``zero_gradient`` segment and the continued slope beside any
+other segment (:ref:`sec:GhostBed`; the boundary cell with
+``flume.bc.extrapolate_bed = 0``). Across a periodic side the head of the other
 side is copied: there is no plane to go on with.
 
 .. _sec:SurgeERF:

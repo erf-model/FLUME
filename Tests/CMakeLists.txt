@@ -1909,7 +1909,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/Substation/SubstationTests.cmake)
 # --- flume.max_dt: the longest step, s (finite, > 0) ------------------------
 # max_dt_plane: rain of 50 mm/h on a sloping plane of 64 x 8 cells of 1 m,
 # 600 steps of flume.max_dt = 0.25 s, the CFL and rain steps staying above
-# 0.99 s. The check shows that every step was 0.25 s. It is also the
+# 1.38 s. The check shows that every step was 0.25 s. It is also the
 # stand-alone run the coupled ERF run (Tests/ERF, erf_flume_plane) must give
 # to the last bit, and it uses that case's decks.
 flume_add_regtest(max_dt_plane NPROCS 2
@@ -1956,20 +1956,19 @@ if(FLUME_WITH_SWMM)
 endif()
 
 # --- Python preprocessing (tools/) ---------------------------------------------
-# The tests of tools/prepare_rasters.py, tools/prepare_rain.py,
-# tools/prepare_surge.py, tools/prepare_gauges.py, tools/prepare_sewer.py,
-# tools/prepare_design_storm.py and tools/export_erad.py on synthetic data
-# (tools/README.md).
+# tools_pytest runs every test file of tools/tests (the preprocessing tools,
+# the exports, the site builder and the scenario runner) on synthetic data
+# (tools/README.md); the cases below run FLUME on what the tools write.
 # Registered only when pytest and the packages the tools need import.
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"
     RESULT_VARIABLE flume_prep_import OUTPUT_QUIET ERROR_QUIET)
 if(flume_prep_import EQUAL 0)
-    add_test(NAME tools_prepare_rasters
+    add_test(NAME tools_pytest
              COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                      ${CMAKE_SOURCE_DIR}/tools/tests)
     # no __pycache__ in the source tree
-    set_tests_properties(tools_prepare_rasters PROPERTIES LABELS tools
+    set_tests_properties(tools_pytest PROPERTIES LABELS tools
                          ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # A FLUME run scored by tools/compare_gauges.py (Tests/GaugeScores/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/GaugeScores/GaugeScoresTests.cmake)
@@ -1985,8 +1984,9 @@ if(flume_prep_import EQUAL 0)
         include(${CMAKE_CURRENT_SOURCE_DIR}/SewerPrep/SewerPrepTests.cmake)
     endif()
 else()
-    message(STATUS "FLUME: tools_prepare_rasters, gauge_scores, erad_export and sewer_prep not "
-                   "registered (pytest, rasterio or geopandas missing)")
+    message(STATUS "FLUME: tools_pytest, gauge_scores*, erad_export, flood_map_geotiff, "
+                   "site_builder* and sewer_prep* not registered (one of pytest, numpy, "
+                   "scipy, rasterio, pyproj, shapely, geopandas, pandas missing)")
 endif()
 # Design storms of tools/prepare_design_storm.py, which needs numpy only
 # (Tests/DesignStorm/README.md).
@@ -1996,7 +1996,7 @@ if(flume_numpy_import EQUAL 0)
     include(${CMAKE_CURRENT_SOURCE_DIR}/DesignStorm/DesignStormTests.cmake)
     # Scenario runs of tools/run_scenarios.py (Tests/ScenarioRuns/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/ScenarioRuns/ScenarioRunsTests.cmake)
-    # Its unit tests need pytest and numpy only; tools_prepare_rasters runs
+    # Its unit tests need pytest and numpy only; tools_pytest runs
     # them where the other packages import.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest"
                     RESULT_VARIABLE flume_pytest_import OUTPUT_QUIET ERROR_QUIET)
@@ -2011,5 +2011,6 @@ if(flume_numpy_import EQUAL 0)
                              LABELS tools ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     endif()
 else()
-    message(STATUS "FLUME: design_storm tests not registered (numpy missing)")
+    message(STATUS "FLUME: design_storm_*, scenario_runs_*, tools_prepare_design_storm and "
+                   "tools_run_scenarios not registered (numpy missing)")
 endif()

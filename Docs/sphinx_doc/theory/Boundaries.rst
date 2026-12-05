@@ -353,8 +353,10 @@ coastal surge.
 :math:`h` its depth, :math:`u_n` its velocity along the normal that points
 out of the domain and :math:`u_t` its velocity along the side; a cell at or
 below ``flume.dry_depth`` (:math:`h_{\text{dry}}`) counts as dry,
-:math:`h = u_n = u_t = 0`. The ghost cells of that boundary cell take its
-bed and the depth of the level above it,
+:math:`h = u_n = u_t = 0`. The state outside is built on the bed of that
+boundary cell, with the depth of the level above it (the ghost cells then
+keep that level over the continued bed, :ref:`sec:GhostBed`, as said
+below),
 
 .. math::
 
@@ -560,8 +562,9 @@ and :math:`R / 2`, and bisection on :math:`c_s` finds the crossing, with
 one halving for each bit of the mantissa. Where the share of a face falls
 as the level rises (see the limitations) there can be more than one
 crossing, and bisection finds one of them. The ghost cells then take the state of a ``stage`` segment whose
-level is :math:`z + h_s` (:ref:`sec:Stage`), on the bed of the boundary
-cell, with the discharge :math:`h_g u_t` along the side. Three cases
+level is :math:`z + h_s` (:ref:`sec:Stage`), over the continued bed
+(:ref:`sec:GhostBed`; the bed of the boundary cell with
+``flume.bc.extrapolate_bed = 0``), with the discharge :math:`h_g u_t` along the side. Three cases
 replace the crossing:
 
 .. list-table::

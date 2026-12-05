@@ -27,7 +27,7 @@ surface_elevation column of gauge_<NAME>.txt (logged every step), with
 speed 0. tol_t is the largest gap between S and the logged surfaces of all
 gauges (the round-off of the run) divided by the slowest rate of S other
 than 0 (a level piece holds no crossing), plus
-1e-9 s. In double precision it is about 1e-8 s; a crossing put at the end
+1e-9 s. In double precision it is about 1e-9 s; a crossing put at the end
 of its step is wrong by up to the step (seconds here).
 
     check_asset_levels.py --never NAME [NAME ...]

@@ -150,10 +150,13 @@ depth of the basin.
 `abort_restart_drains_moved`, `abort_restart_drains_coefficient`,
 `drains_approach_uniform`, `drains_approach_merge`,
 `drains_approach_coefficients`, `drains_approach_empty`,
+`drains_approach_empty_small_steps`, `drains_approach_exponent_0`,
+`drains_approach_two_names`, `drains_approach_published`,
 `drains_approach_still`, `drains_approach_exponent_minus_1`,
 `balance_drains_approach`, `drains_basin_type`, `drains_basin_file`,
 `drains_basin_file_halves`, `drains_approach_basin`,
 `drains_approach_basin_file_np3`, `drains_approach_basin_order2`,
-`drains_approach_restart_np4_np2`, `drains_approach_basin_file`, the five
+`balance_drains_approach_basin`, `drains_approach_restart_np4_np2`,
+`drains_approach_basin_file`, `drains_approach_basin_counts`, the seven
 `abort_restart_drains_*` tests of the approach-flow basin, and the
 `abort_drains_*` tests. They run on 1 to 4 ranks.

@@ -53,8 +53,8 @@ lists the checks that apply to every key.
        between them, and a cell beside both a weir and a bridge (unless the
        two lie end to end on one grid line), stop the run.
    * - No air pressure that varies with weirs, bridges or channels
-     - A pressure gradient (``flume.surge.pressure_gradient``, or in the
-       table of ``flume.surge.file``), pressure grids or
+     - A pressure gradient other than 0 (``flume.surge.pressure_gradient``,
+       or in the table of ``flume.surge.file``), pressure grids or
        ``flume.surge.erf_pressure = 1`` cannot be combined with weirs,
        bridges or sub-grid channels (:ref:`sec:Weirs`, :ref:`sec:Bridges`,
        :ref:`sec:Channels`). The wind stress can.

@@ -25,7 +25,8 @@ hydrostatic reconstruction), writing plotfiles.
 | Area       | Available                                                         |
 | ---------- | ----------------------------------------------------------------- |
 | Scheme     | First and second order; wetting and drying; absolute datum.       |
-| Sides      | Walls, outflow, inflow or a water level over segments; periodic.  |
+| Sides      | Walls; over segments: outflow, zero gradient, inflow, a water     |
+|            | level, normal depth or a rating curve; periodic.                  |
 | Bed        | Plane, bowl or raster; building footprints from a raster;         |
 |            | inside ERF, ERF's terrain.                                        |
 | Friction   | Manning, one coefficient or a raster map.                         |
@@ -34,8 +35,12 @@ hydrostatic reconstruction), writing plotfiles.
 | Surge      | Wind stress and air pressure: uniform (constant, table) or grids; |
 |            | inside ERF, the wind of ERF's lowest cell, brought to 10 m, and   |
 |            | ERF's surface pressure, brought to FLUME's datum.                 |
-| Losses     | Infiltration (Green-Ampt, curve number); storm-drain inlets.      |
-| Output     | Plotfiles, flood maps, water-balance log, gauges, checkpoints.    |
+| Losses     | Infiltration (Green-Ampt, curve number); interception;            |
+|            | evaporation; storm-drain inlets.                                  |
+| Structures | Sewer network (SWMM); pumps, culverts, weirs (with breach),       |
+|            | bridges; sub-grid channels; inflows inside the domain.            |
+| Output     | Plotfiles, flood maps, water-balance log, gauges, asset levels,   |
+|            | checkpoints.                                                      |
 
 `Tests/ERFStorm` is a coupled example: a convective cell from ERF's
 microphysics over an urban catchment, with the replay of its rain and the
@@ -82,7 +87,9 @@ from GeoTIFF, any other raster GDAL reads, or CF NetCDF files.
 | `Tests`             | Test decks, the test runner and the check scripts.                |
 | `Docs/sphinx_doc`   | The documentation (Sphinx): user guide, examples, theory, V&V.    |
 | `.github/workflows` | Continuous integration: builds and tests, style, documentation.   |
+| `tools`             | Python tools that prepare inputs, run scenarios and export maps.  |
 | `Submodules/ERF`    | ERF, pinned to a commit after tag 26.11. AMReX comes through ERF. |
+| `Submodules/SWMM`   | EPA SWMM, for the sewer network (`FLUME_WITH_SWMM`).              |
 
 FLUME uses ERF the way [GALE](https://github.com/erf-model/GALE) and FLARE do:
 ERF is a submodule, FLUME holds only its own files, and every change FLUME needs

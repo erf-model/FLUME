@@ -72,8 +72,8 @@ the measurements.
 - **Run.** 120 s; SWMM steps of 0.01 s. Qe is the mean flow out of the
   manhole orifice over the last 30 s. For the tests with Qe of 1 l/s or
   more, the means over 60 to 90 s and over 90 to 120 s differ by less than
-  0.5 %, and a run of 360 s moves the CTest values by 0.4 % or less
-  (NG_3_SF 2.647 l/s). The flow into the manhole of NG_SF tests 8 to 13 is
+  0.5 %, and a run of 360 s moves the CTest values by 0.45 % or less
+  (NG_3_SF 2.647 l/s against 2.659 l/s). The flow into the manhole of NG_SF tests 8 to 13 is
   still growing: -0.160 l/s at 120 s, -0.183 l/s at 360 s.
 - **Storage at the junctions.** SWMM gives each junction its default
   `MIN_SURFAREA`, 1.167 m2, about 26 times the manhole. The volume of the

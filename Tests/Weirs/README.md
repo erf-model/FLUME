@@ -121,7 +121,7 @@ python3 <repo>/Tests/Weirs/check_weirs.py stream stream --crest 0.5 --coefficien
 | `weirs_breach_restart_600_np2`, `_600_np2_np3`, `_900_np2`, `_900_np2_np3` | restarts at step 600 (37.6 s, before the start) and step 900 (56.4 s, after it): plotfiles to the last bit, log byte for byte on 2 ranks and within 1e-14 on 3 |
 | `abort_weirs_restart_moved`, `_none` | a restart with a weir on other faces, or without the weirs, stops |
 | `abort_weirs_breach_restart_other`, `_crest`, `_none`, `_new` | a restart with another trigger head or crest, without the breach on a head, or with one the checkpoint lacks, stops (a breach at a time keeps nothing and may be added or changed) |
-| `abort_weirs_*` (57 tests) | each malformed input stops the run with a message naming the key |
+| `abort_weirs_*` (the other 54 tests) | each malformed input stops the run with a message naming the key |
 
 In single precision the columns of the runs that come level also allow for
 the water the rounding of the depths drops: once the basins are level, a
