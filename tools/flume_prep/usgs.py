@@ -148,7 +148,7 @@ def load(path, site, parameter, start, end):
     want = request_of(site, parameter, start, end)
     if rec.get("request") != want:
         raise PrepError(f"{path}: written for {rec.get('request')}, not {want}; "
-                        f"run again with --download")
+                        f"delete it to fetch it again with --download")
     return rec
 
 

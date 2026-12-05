@@ -466,8 +466,7 @@ Sewer::Sewer (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     m_owned.assign(nn, 0);
     m_cell_first.assign(nn, -1);
     for (std::size_t j = 0; j < nn; ++j) {
-        const amrex::IntVect iv = gauge_cell({static_cast<amrex::Real>(x[j]),
-                                              static_cast<amrex::Real>(y[j])}, geom);
+        const amrex::IntVect iv = gauge_cell(x[j], y[j], geom);
         const auto it = at.find({iv[0], iv[1]});
         if (it != at.end() && m_head) {
             m_cell_first[j] = static_cast<int>(it->second);

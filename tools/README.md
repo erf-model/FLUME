@@ -108,7 +108,7 @@ gauges command.
 | `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
 | `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
-| `tests/test_flume_prep.py` | 52 tests of the rasters on synthetic data. No network. |
+| `tests/test_flume_prep.py` | 54 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
@@ -267,9 +267,9 @@ as one value each in the deck; `rasters.inputs` says so in a comment.
 | `--lower X0 Y0` | required | The lower left corner of the grid (m). Finite. |
 | `--cells NX NY` | required | Whole numbers from 1 to 2^30. |
 | `--cell DX` | required | The cell size (m). Finite, above 0. |
-| `--out DIR` | required | Where the grids, `rasters.inputs` and `rasters.txt` go. |
+| `--out DIR` | required | Where the grids, `rasters.inputs` and `rasters.txt` go. All are written as `.part` files and renamed at the end, `rasters.txt` last: a run that stops leaves `--out` as it was. |
 | `--data DIR` | none | With `--bed 3dep`, `--landcover nlcd` or `--soil ssurgo`, and required there: where downloads go and are read from. Not allowed without them. |
-| `--download` | off | With `--data`: fetch `dem_3dep.tif`, `nlcd_<year>.tif` and `ssurgo.geojson` into `--data` before reading them, each with a `.request.json` record of the grid and the request. Without it, they must already be there, downloaded for the same grid, DEM cell and year; otherwise the script stops. |
+| `--download` | off | With `--data`: fetch `dem_3dep.tif`, `nlcd_<year>.tif` and `ssurgo.geojson` into `--data` before reading them, each with a `.request.json` record of the grid and the request. Each file is written as a `.part` file and renamed when complete; a download that fails leaves the old file and its record as they were. Without it, they must already be there, downloaded for the same grid, DEM cell and year; otherwise the script stops. |
 | `--dem-cell` | `1` | With `--bed 3dep`: the cell (m) asked of 3DEP. Above 0; the grid cell must be a whole multiple of it. |
 | `--bed-z-scale` | none | With `--bed FILE`: multiplies the elevations, for example `0.3048` for feet. Finite, above 0. Required when the DEM's coordinate system or band unit is not in metres. |
 | `--bed-var` | none | With `--bed FILE`, a NetCDF file: the variable that holds the elevations. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `3dep` or a file that is not NetCDF. |
@@ -677,7 +677,7 @@ that of a double-precision run.
 | `--end` | required | The end of the records, as `--start`. After `--start`. |
 | `--sites FILE` | required | The sites file above. |
 | `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period, and from `DIR/geoglows/`, one a reach and request. A record written for another request stops the script. |
-| `--download` | off | Fetch each record not yet in `DIR/usgs/` or `DIR/geoglows/`. An API key in the environment variable `API_USGS_PAT` is sent with each USGS request; without one, the API allows fewer requests an hour. GEOGLOWS needs no key; an error answer of its API (HTTP 400, for an unknown river id or a forecast date it does not hold) stops the script with the API's reason and writes no record. |
+| `--download` | off | Fetch each record not yet in `DIR/usgs/` or `DIR/geoglows/`; a record already there is kept, and one written for another request stops the script: delete it to fetch it again. An API key in the environment variable `API_USGS_PAT` is sent with each USGS request; without one, the API allows fewer requests an hour. GEOGLOWS needs no key; an error answer of its API (HTTP 400, for an unknown river id or a forecast date it does not hold) stops the script with the API's reason and writes no record. |
 | `--out DIR` | required | Where the files above go. The old `gauges.inputs`, `gauges.txt`, `marks.txt`, `inflow_*.txt` and `stage_*.txt` are removed first, once every check has passed. A path with a double quote stops the script, since it cannot go in a FLUME deck. The deck holds absolute paths: write it again if the directory moves. |
 | `--marks CSV` | none | The high-water marks. |
 | `--mark-columns X Y Z [ID]` | none | With `--marks`, and required there: 3 or 4 different column names. This and the two options below stop the script without `--marks`. |

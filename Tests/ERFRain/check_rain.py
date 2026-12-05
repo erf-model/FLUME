@@ -4,6 +4,7 @@
 Usage (in the directory of the run, as the check of Tests/run_case.py):
 
     check_rain.py cells <ratio> <step>... [--min-spread S] [--min-frozen F]
+                  [--substeps K]
     check_rain.py volume <ratio> <step> [--restart <checkpoint> <command...>]
 
 ERF writes the accumulated surface precipitation of each column, kg/m2 (=
@@ -17,7 +18,8 @@ divided by 1000, to 1e-12 of the largest precipitation. The largest
 precipitation over the columns must be at least S times the smallest (above
 0), so that a cell given another column's rain fails; and with
 --min-frozen, the frozen part must be at least F of the total over the grid,
-so that a run that leaves out the frozen part fails.
+so that a run that leaves out the frozen part fails. With --substeps, each
+flood<step> must be FLUME's step K x step: K FLUME steps in each ERF step.
 
 volume: the rain column of the last line of water_balance.txt (time of
 plt2d<step>) must be the precipitation summed over the columns, times the
@@ -84,12 +86,14 @@ def flood(step):
     return cells, h
 
 
-def check_cells(ratio, steps, min_spread, min_frozen):
+def check_cells(ratio, steps, min_spread, min_frozen, substeps):
     for step in steps:
         p, hp = precip(step)
         cells, hf = flood(step)
         if hf["time"] != hp["time"]:
             fail(f"flood{step:05d} at {hf['time']!r} s, plt2d{step:05d} at {hp['time']!r} s")
+        if substeps and hf["step"] != substeps * step:
+            fail(f"flood{step:05d}: FLUME step {hf['step']}, not {substeps} x {step}")
         c = hf["vars"].index("depth")
         if len(cells) != ratio * ratio * len(p):
             fail(f"flood{step:05d} has {len(cells)} cells, {ratio}^2 x {len(p)} columns expected")
@@ -186,19 +190,29 @@ def main():
         i = args.index("--restart")
         restart = args[i + 1:]
         args = args[:i]
-    opts = {"--min-spread": 1.0, "--min-frozen": 0.0}
+    opts = {"--min-spread": 1.0, "--min-frozen": 0.0, "--substeps": 0.0}
+    given = set()
     for key in opts:
         if key in args:
             i = args.index(key)
-            opts[key] = float(args[i + 1])
+            try:
+                opts[key] = float(args[i + 1])
+            except (IndexError, ValueError):
+                fail(f"{key} takes a number")
+            given.add(key)
             del args[i:i + 2]
+    if "--substeps" in given and not (opts["--substeps"] >= 1
+                                      and opts["--substeps"] == int(opts["--substeps"])):
+        fail("--substeps takes a whole number of 1 or more")
     if len(args) < 3 or args[0] not in ("cells", "volume") \
-            or (args[0] == "volume" and len(args) != 3) or (restart and args[0] != "volume"):
-        fail("usage: check_rain.py cells <ratio> <step>... [--min-spread S] [--min-frozen F] | "
+            or (args[0] == "volume" and len(args) != 3) or (restart and args[0] != "volume") \
+            or ("--substeps" in given and args[0] != "cells"):
+        fail("usage: check_rain.py cells <ratio> <step>... [--min-spread S] [--min-frozen F] "
+             "[--substeps K] | "
              "volume <ratio> <step> [--restart <checkpoint> <command...>]")
     ratio, steps = int(args[1]), [int(s) for s in args[2:]]
     if args[0] == "cells":
-        check_cells(ratio, steps, opts["--min-spread"], opts["--min-frozen"])
+        check_cells(ratio, steps, opts["--min-spread"], opts["--min-frozen"], int(opts["--substeps"]))
         return
     check_volume(ratio, steps[0])
     if restart:

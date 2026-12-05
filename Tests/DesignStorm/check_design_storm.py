@@ -9,6 +9,7 @@ time, and the discharges are 0. Then the last plotfile, at or after the end
 of the storm, must hold DEPTH_MM (the Atlas 14 depth, given by the test) in
 every cell within 1e-6 of it in double precision and 1e-3 in single.
 """
+import math
 import re
 import subprocess
 import sys
@@ -34,10 +35,12 @@ def main():
     if head["time"] < end:
         sys.exit(f"FAIL: {last.name} at t = {head['time']} s, before the storm ends at {end} s")
     tol = (1e-6 if size == 8 else 1e-3) * depth_mm
-    worst = max(abs(v[0] * 1e3 - depth_mm) for v in cells.values())
+    # A NaN would not raise max(); math.inf makes it fail the bound.
+    worst = max(abs(v[0] * 1e3 - depth_mm) if v[0] == v[0] else math.inf
+                for v in cells.values())
     print(f"{last.name}: t = {head['time']} s, largest difference from {depth_mm} mm: "
           f"{worst:.3g} mm (tol {tol:.3g})")
-    if worst > tol:
+    if not worst <= tol:
         sys.exit("FAIL: the depth after the storm is not the Atlas 14 depth")
     print("PASS")
 

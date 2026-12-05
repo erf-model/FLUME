@@ -22,7 +22,8 @@ every cell must hold
 whatever the water on the ground does (within --tol-eps epsilons of P, and
 of C once the store is full). This is computed here from the time
 of the plotfile, independently of the solver's steps. In the last plotfile
-the number of cells whose store is full (P >= C > 0) must be --expect-full,
+the number of cells whose store holds C > 0 (within --tol-eps epsilons of
+C, read from the run) must be --expect-full,
 and the number with C = 0 that hold exactly 0 must be --expect-bare.
 
 --flat
@@ -207,7 +208,8 @@ def main():
             if last:
                 if cap == 0.0 and got_s == 0.0:
                     bare += 1
-                if cap > 0.0 and rain >= cap:
+                # Counted from the run's store, not from the rain and the map.
+                if cap > 0.0 and abs(got_s - cap) <= a.tol_eps * eps * cap:
                     full += 1
             lost = got_s
             if a.curve_number is not None:

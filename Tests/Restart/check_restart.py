@@ -6,7 +6,7 @@ Tests/run_case.py):
 
     check_restart.py --reference <dir> --gauges <n> [--balance-rtol <r>]
                      [--prefix <plotfile prefix>] [--rewound] [--cut-line]
-                     --restart <command...>
+                     [--restart-output <regex>...] --restart <command...>
 
 The first part of the run has already run in this directory and written the
 checkpoint that the command's flume.restart=<name> names. The script then
@@ -18,7 +18,8 @@ checkpoint that the command's flume.restart=<name> names. The script then
    leaves (the restart must remove it);
 2. runs the restart command here; it must exit with 0, print
    "restarted from <name> at step <n>", take step n + 1 first, and write no
-   plotfile or checkpoint of step n or before;
+   plotfile or checkpoint of step n or before; each --restart-output
+   regular expression must match its output;
 3. checks that every plotfile of the reference directory (named <prefix>
    and the step; plt by default, --prefix for another) is here, with the
    same step and time and every value of every cell (all variables) the same
@@ -58,7 +59,7 @@ def fail(msg):
 
 def split(argv):
     out = {"--reference": [], "--gauges": [], "--balance-rtol": [], "--restart": [], "--expect": [],
-           "--compare": [], "--prefix": []}
+           "--compare": [], "--prefix": [], "--restart-output": []}
     flags = {"--rewound": False, "--cut-line": False}
     key = None
     for a in argv:
@@ -140,6 +141,8 @@ def main():
         if len(args["--prefix"]) != 1 or not re.fullmatch(r"\w+", args["--prefix"][0]):
             fail("check_restart.py: --prefix takes one plotfile prefix (letters, digits, _)")
         PREFIX = args["--prefix"][0]
+    if (args["--expect"] or args["--compare"]) and args["--restart-output"]:
+        fail("check_restart.py: --restart-output needs --restart")
     if args["--expect"]:
         for name in args["--expect"]:
             if not (Path(name) / "Header").is_file():
@@ -199,6 +202,10 @@ def main():
         fail(f"the restart exited with {run.returncode}")
     if not re.search(rf"restarted from {re.escape(chk)} at step {chk_step}\b", run.stdout):
         fail(f"the restart did not report continuing from {chk} at step {chk_step}")
+    for pattern in args["--restart-output"]:
+        if not re.search(pattern, run.stdout):
+            fail(f"the restart's output does not match {pattern!r}")
+        print(f"PASS: the restart's output matches {pattern!r}")
     steps = [int(s) for s in re.findall(r"^Step (\d+):", run.stdout, re.M)]
     if not steps or steps[0] != chk_step + 1:
         fail(f"the restart's first step is {steps[:1]}, not {chk_step + 1}")

@@ -133,14 +133,14 @@ def main():
             worst = max(worst, abs(p["water_elevation_m"] - surface(rain_file, s)))
             i, j = GAUGES[name][2]
             bed = BED[0] + BED[1] * DX * (i + 0.5) + BED[2] * DX * (j + 0.5)
-            if p["depth_m"] != gs[name][2][k] or abs(p["bed_m"] - bed) > 1e-10:
+            if p["depth_m"] != gs[name][2][k] or not abs(p["bed_m"] - bed) <= 1e-10:
                 fail(f"{name} at {s} s: depth {p['depth_m']!r} m, bed {p['bed_m']!r} m; gauge "
                      f"depth {gs[name][2][k]!r} m, closed-form bed {bed!r} m")
-            if p["water_velocity_mps"] > 1e-12:
+            if not abs(p["water_velocity_mps"]) <= 1e-12:
                 fail(f"{name} at {s} s: speed {p['water_velocity_mps']!r} m/s in still water")
             if k == 0:
                 check_polygon(f, name)
-    if worst > 1e-10:
+    if not worst <= 1e-10:
         fail(f"largest gap to the closed form {worst:.3g} m (bound 1e-10 m)")
     print(f"series: {len(t)} times x 3 areas; largest gap to S(t) {worst:.3g} m")
     # 2. the peak
@@ -156,8 +156,8 @@ def main():
             fail(f"{name}: peak {p['water_elevation_m']!r} m at {p['time_of_max_surface_s']} s, "
                  f"gauge file {zg.max()!r} m at {tg[zg.argmax()]} s")
         top = max(surface(rain_file, s) for s in tg)
-        if (abs(p["time_of_max_surface_s"] - 3600.0) > gap
-                or abs(p["water_elevation_m"] - top) > 1e-10):
+        if not (abs(p["time_of_max_surface_s"] - 3600.0) <= gap
+                and abs(p["water_elevation_m"] - top) <= 1e-10):
             fail(f"{name}: peak {p['water_elevation_m']!r} m at {p['time_of_max_surface_s']} s, "
                  f"largest S over the gauge times {top!r} m")
     if len(g["features"]) != 3:
@@ -195,7 +195,7 @@ def main():
                 fail(f"{p} {name}: {q['water_elevation_m']!r} m deep {q['depth_m']!r} m, gauge "
                      f"{gs[name][1][k]!r} m, plotfile {fields['surface_elevation'][j, i]!r} m "
                      f"deep {fields['depth'][j, i]!r} m")
-            if abs(q["water_velocity_mps"] - gs[name][3][k]) > 1e-15:
+            if not abs(q["water_velocity_mps"] - gs[name][3][k]) <= 1e-15:
                 fail(f"{p} {name}: speed {q['water_velocity_mps']!r} m/s, gauge "
                      f"{gs[name][3][k]!r} m/s")
             check_polygon(f, name)

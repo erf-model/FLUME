@@ -76,7 +76,7 @@ erf_flume_add_regtest(erf_flume_terrain_plane NPROCS 2
     CHECK ${check_terrain_bed} flood --surface 1.0 -0.01 0 0
           --reference ${FLUME_TEST_RUN_DIR}/erf_terrain_plane_standalone --shift 0
           --state-tol 1e-14 --copy-to first_run ${erf_logs}
-          -- ${check_coupled} flood --dt 0.25 --reference first_run --log ${erf_logs}
+          -- ${check_coupled} flood --dt 0.25 --reference first_run --reference-is-copy --log ${erf_logs}
              --column-mean plt00600 flood00600 2
              --restart chk00300 ${launcher_np2} $<TARGET_FILE:erf_exec>
                        ${erf_terrain_dir}/inputs_terrain ${erf_flume_terrain}
@@ -94,6 +94,9 @@ endif()
 # flume_terrain, one rank, one step, with the keys given.
 function(erf_terrain_add_abort_test name)
     cmake_parse_arguments(PARSE_ARGV 1 T "" "EXPECT" "ARGS")
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "erf_terrain_add_abort_test(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     flume_launcher(launcher 1)
     add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${FLUME_RUN_CASE}

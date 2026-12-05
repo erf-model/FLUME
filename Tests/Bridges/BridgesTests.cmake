@@ -24,6 +24,9 @@ set(check_br ${Python3_EXECUTABLE} ${br_dir}/check_bridges.py basins)
 # the directory of <name>_ref (the mode takes it as its first argument).
 function(br_pair name)
     cmake_parse_arguments(T "" "NPROCS;MODE" "ARGS;BRIDGE;CHECK" ${ARGN})
+    if(T_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "br_pair(${name}): arguments not taken: ${T_UNPARSED_ARGUMENTS}")
+    endif()
     flume_add_regtest(${name}_ref NPROCS ${T_NPROCS}
         INPUTS ${br_deck}
         ARGS ${T_ARGS}

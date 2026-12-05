@@ -32,7 +32,8 @@ if(TEST interception_rain)
                 ${FLUME_TEST_RUN_DIR}/interception_rain/water_balance.txt
                 --expect-columns stored rain intercepted
                 --expect-final rain=230.4 intercepted=12.8 stored=217.6 --rtol 1e-14)
-    set_tests_properties(interception_rain_columns PROPERTIES FIXTURES_REQUIRED interception_rain)
+    set_tests_properties(interception_rain_columns PROPERTIES FIXTURES_REQUIRED interception_rain
+                         LABELS regression)
 endif()
 # A canopy the storm does not fill (50 mm): all 36 mm stay in the canopy and
 # the ground stays dry, with no discharge.

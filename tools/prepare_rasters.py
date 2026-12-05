@@ -15,7 +15,9 @@ usage: prepare_rasters.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
 Every raster is written on the grid of the run: NX x NY cells of DX m from
 the lower left corner (X0, Y0) in --crs, a projected system in metres. The
 out directory receives the ESRI ASCII grids, rasters.inputs (the FLUME keys
-that name them) and rasters.txt (the sources, the counts and the date).
+that name them) and rasters.txt (the sources, the counts and the date), all
+written as .part files and renamed at the end: a run that stops changes no
+file of --out.
 
 --download fetches the public data into the data directory first:
 dem_3dep.tif (USGS 3DEP), nlcd_<year>.tif (MRLC NLCD) and ssurgo.geojson
@@ -137,10 +139,35 @@ def run(a, log=print):
     check(a)
     grid = Grid(a.crs, a.lower[0], a.lower[1], a.cells[0], a.cells[1], a.cell)
     out = a.out.resolve()
+    data = None
     if a.data is not None:
         data = a.data.resolve()
         data.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
+    # Every file is written as <name>.part and the set renamed at the end, so
+    # that a run that stops leaves --out as it was: no new grid beside the
+    # rasters.inputs and rasters.txt of an earlier run.
+    parts = {}
+
+    def put(name):
+        parts[name] = out / (name + ".part")
+        return parts[name]
+
+    try:
+        _write(a, grid, out, data, put, log)
+        # rasters.txt last: it is the record that the set is complete
+        (out / "rasters.txt").unlink(missing_ok=True)
+        for name in sorted(parts, key=lambda n: n == "rasters.txt"):
+            parts[name].replace(out / name)
+    except BaseException:
+        for part in parts.values():
+            part.unlink(missing_ok=True)
+        raise
+    return out
+
+
+def _write(a, grid, out, data, put, log):
+    """The grids, rasters.inputs and rasters.txt of run(), each written to put(name)."""
     deck = [f"# Written by tools/prepare_rasters.py on {dt.date.today().isoformat()}\n",
             grid.deck()]
     report = [f"date {dt.date.today().isoformat()}\ncrs {grid.crs}\nx0 {grid.x0!r}\n"
@@ -167,7 +194,7 @@ def run(a, log=print):
                                            a.bed_var)
         if a.bed_z_scale is not None:
             report.append(f"bed_z_scale {a.bed_z_scale!r}\n")
-        write_asc(out / "bed.asc", bed, grid, "%.4f")
+        write_asc(put("bed.asc"), bed, grid, "%.4f")
         deck.append(f"flume.bed.file = \"{out / 'bed.asc'}\"\n")
         report.append(f"bed_method {how}\n" + summary(bed, "bed"))
 
@@ -185,7 +212,7 @@ def run(a, log=print):
         if low:
             raise PrepError(f"--height-field {a.height_field}: {low} building cells are lower "
                             f"than 0.005 m and would be written as 0.00; give --min-height")
-        write_asc(out / "buildings.asc", height, grid, "%d" if mask else "%.2f")
+        write_asc(put("buildings.asc"), height, grid, "%d" if mask else "%.2f")
         deck.append(f"flume.buildings.file = \"{out / 'buildings.asc'}\"\n")
         if mask:
             # FLUME stops on this value until it is set: a mask read as heights is 1 m
@@ -216,14 +243,14 @@ def run(a, log=print):
             report.append(f"landcover_source {src.resolve()}\n")
         classes, how = landcover.classes_on_grid(grid, local(src, "--landcover"),
                                                  a.landcover_var)
-        write_asc(out / "landcover.asc", classes, grid, "%d")
+        write_asc(put("landcover.asc"), classes, grid, "%d")
         u, c = np.unique(classes, return_counts=True)
         report.append(f"landcover_method {how}\n"
                       + "".join(f"landcover_class {k} cells {n}\n" for k, n in zip(u, c)))
         if a.manning_table is not None:
             table = local(a.manning_table, "--manning-table")
             n = landcover.manning_from_table(classes, table)
-            write_asc(out / "manning.asc", n, grid, "%.6g")
+            write_asc(put("manning.asc"), n, grid, "%.6g")
             deck.append(f"flume.friction.manning_file = \"{out / 'manning.asc'}\"\n")
             report.append(f"manning_table {table}\n" + summary(n, "manning"))
 
@@ -241,8 +268,8 @@ def run(a, log=print):
             report.append(f"soil_source {src.resolve()}\n")
         ids, names, empty = soil.keys_on_grid(grid, local(src, "--soil"), field,
                                               a.soil_missing_key)
-        write_asc(out / "soil.asc", ids, grid, "%d")
-        (out / "soil_keys.txt").write_text(
+        write_asc(put("soil.asc"), ids, grid, "%d")
+        put("soil_keys.txt").write_text(
             "# value in soil.asc, then the soil key\n"
             + "".join(f"{n} {k}\n" for n, k in enumerate(names)))
         count = np.bincount(ids.ravel(), minlength=len(names))
@@ -252,16 +279,15 @@ def run(a, log=print):
         if a.conductivity_table is not None:
             table = local(a.conductivity_table, "--conductivity-table")
             k = soil.conductivity_from_table(ids, names, table)
-            write_asc(out / "conductivity.asc", k, grid, "%.6g")
+            write_asc(put("conductivity.asc"), k, grid, "%.6g")
             deck.append("flume.infiltration.type = green_ampt\n"
                         f"flume.infiltration.green_ampt.conductivity_file = "
                         f"\"{out / 'conductivity.asc'}\"\n"
                         "# set flume.infiltration.green_ampt.suction (mm) and .deficit\n")
             report.append(f"conductivity_table {table}\n" + summary(k, "conductivity"))
 
-    (out / "rasters.inputs").write_text("".join(deck))
-    (out / "rasters.txt").write_text("".join(report))
-    return out
+    put("rasters.inputs").write_text("".join(deck))
+    put("rasters.txt").write_text("".join(report))
 
 
 def main(argv=None):

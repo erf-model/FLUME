@@ -41,7 +41,7 @@ cell are added. The model is in `Docs/sphinx_doc/theory/SourceTerms.rst`
 | `inlets_all.txt`, `inlets_twice.txt`, `inlets_west.txt`, `inlets_east.txt` | Lists for `inputs_approach` and `inputs_approach_two`: one inlet at the centre of each cell; two inlets in each cell; the western and the eastern 8 cells. |
 | `inlets_basin.txt`, `inlets_basin_halves.txt`, `inlets_basin_two.txt`, `inlets_basin_moved.txt` | Lists for the basins: the inlet of cell (8, 8); two inlets in that cell; that inlet and one in cell (3, 3); one inlet in cell (3, 3). |
 | `inlets_basin_2_1.txt`, `inlets_basin_1_2.txt` | Two inlets in cell (8, 8) and one in cell (3, 3), and the reverse. |
-| `bad/` | List files that must stop the run: a line of three items, a word, a hexadecimal number, an infinite number, a point outside the domain, no inlet, an inlet in a building cell. |
+| `bad/` | List files that must stop the run: a line of three items, a word, a hexadecimal number, an infinite number, a point outside the domain, no inlet, an inlet in a building cell; `inlets_utm_a.txt` and `inlets_utm_b.txt`, two files with an inlet each in one cell of a grid at UTM coordinates. |
 | `DrainsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The abort test of an inlet in a building cell takes the buildings of
@@ -131,6 +131,7 @@ python3 <repo>/Tests/Drains/check_drains.py plt --uniform 0.5 --approach 0.4 --v
 | `drains_approach_restart_np4_np2` | continued from step 200 on 2 ranks, the list read from a file CMake writes in the build tree, with a byte-order mark, line ends of CR and LF and a tab: the plotfiles to the last bit, the balance within 1e-14 |
 | `abort_restart_drains_file_list`, `_file_moved`, `_file_location`, `_approach_coefficient`, `_approach_exponent`, `_law` | a restart from `drains_approach_basin_file` with a second inlet, the inlet in another cell, a location in place of the list, k = 0.226, alpha = -0.8, or the weir and orifice law, stops |
 | `drains_approach_basin_counts`, `abort_restart_drains_file_counts` | 50 steps with two inlets in cell (8, 8) and one in cell (3, 3); a restart with one and two stops: only the hash of the list differs |
+| `abort_drains_utm_same_cell` | inlets of two files at (500002.5, 4700010.8) and (500002.5, 4700010.2) m stop the run in cell (2, 10) of 1 m, in double and in single precision. The file's coordinates are taken in double; rounded to single precision first (a step of 0.5 m at 4.7e6 m), the first moved to cell (2, 11) and the run went on |
 
 In every plotfile, the depth plus the drained depth summed over the cells
 is that of the first plotfile to 8 epsilons; in the basin runs, where the

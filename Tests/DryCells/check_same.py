@@ -8,7 +8,7 @@ Usage (in the directory of the run):
 The plotfiles <prefix>NNNNN of the two directories must be the same set, with
 at least two of them, and every file of each plotfile must be identical to
 its copy (Tests/compare_plotfiles.py). The water balance logs
-(water_balance.txt) must be identical too.
+(water_balance.txt) must exist in both and be identical too.
 
 The comparison only says something when the run holds both kinds of cell.
 In the last plotfile at least --min-dry cells must have a depth at or below
@@ -45,12 +45,12 @@ def main():
 
     log = Path("water_balance.txt")
     ref_log = a.reference / log.name
-    if log.is_file() != ref_log.is_file():
-        sys.exit(f"FAIL: {log} is in one of the two directories only")
-    if log.is_file():
-        if not filecmp.cmp(log, ref_log, shallow=False):
-            sys.exit(f"FAIL: {log} differs from its copy in {a.reference}")
-        print(f"PASS: {log} is identical to its copy ({len(log.read_text().splitlines())} lines)")
+    for f in (log, ref_log):
+        if not f.is_file():
+            sys.exit(f"FAIL: no {f}: both runs must write the water balance log")
+    if not filecmp.cmp(log, ref_log, shallow=False):
+        sys.exit(f"FAIL: {log} differs from its copy in {a.reference}")
+    print(f"PASS: {log} is identical to its copy ({len(log.read_text().splitlines())} lines)")
 
     last = plotfiles(".", a.prefix)[-1]
     # The variables of the plotfile, which may add those of sub-grid channels

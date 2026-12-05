@@ -309,6 +309,10 @@ def main():
                 if v[I_QX] != 0.0 or v[I_QY] != 0.0:
                     errors.append(f"{pf.name} cell ({i}, {j}): discharge {v[I_QX]!r} {v[I_QY]!r}, expected 0")
                 if not h > 0.0:
+                    # At small depths the weir law governs, dh/dt = -a h^1.5,
+                    # and the closed form never empties the cell.
+                    errors.append(f"{pf.name} cell ({i}, {j}) at t = {t}: depth {h!r}; the "
+                                  f"weir and orifice laws never empty a cell")
                     continue
                 dt_err = abs(time_to(h, h0, ca, cb) - t) if h < h0 else t
                 err = dt_err * rate(h, ca, cb) / h0

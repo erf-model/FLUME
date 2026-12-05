@@ -15,8 +15,10 @@ again at the start of the test. Nothing is written into the source tree.
 ``Tests/run_case.py`` runs the executable and then the check; the test fails
 if either fails. A checked run that leaves ``water_balance.txt`` must also
 keep its residual within the bound of :doc:`theory/WaterBalance`
-(``Tests/check_balance.py``). Without MPI only the 1-rank tests are
-registered.
+(``Tests/check_balance.py``), and its log must hold a line after step 0,
+unless the run stops at step 0 by design (it prints ``FLUME: 0 step(s)``).
+A run that leaves no log says so in the test output. Without MPI only the
+1-rank tests are registered.
 
 .. list-table::
    :header-rows: 1

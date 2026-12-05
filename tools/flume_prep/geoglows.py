@@ -188,7 +188,7 @@ def load(path, req):
                         f"no date)")
     if rec.get("request") != req:
         raise PrepError(f"{path}: written for {rec.get('request')}, not {req}; "
-                        f"run again with --download")
+                        f"delete it to fetch it again with --download")
     return rec
 
 

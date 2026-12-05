@@ -31,6 +31,10 @@ before 'residual'. --expect-final pins the last value of a column against a clos
 relative tolerance --rtol (default 1e-12) of the larger of the value and the
 largest stored volume, plus F * eps of the same. --expect-last-step and
 --expect-lines give the step of the last line and the number of lines.
+
+A log of the step-0 line alone fails (there is no change of the residual to
+check) unless --expect-lines 1 or --expect-last-step 0 says the run takes no
+step.
 """
 import argparse
 import math
@@ -153,12 +157,17 @@ def largest_ratio(path):
     return worst
 
 
-def check(path, factor=DEFAULT_FACTOR):
-    """Return (ok, message, largest ratio of a residual change to its bound)."""
+def check(path, factor=DEFAULT_FACTOR, step0_only=False):
+    """Return (ok, message, largest ratio of a residual change to its bound).
+
+    The log must hold a line after step 0, unless `step0_only` says the run
+    took no step."""
     eps, names, rows = read_log(path)
     i_r = names.index("residual")
     if rows[0][i_r] != 0.0:
         return False, f"the residual of step 0 is {rows[0][i_r]!r}, not 0", math.inf
+    if len(rows) < 2 and not step0_only:
+        return False, "the log holds step 0 only: no change of the residual to check", math.inf
     err = recompute(path, eps, names, rows, factor)
     if err is not None:
         return False, err, math.inf
@@ -196,7 +205,7 @@ def main():
     p.add_argument("--expect-lines", type=int, default=None)
     a = p.parse_args()
 
-    ok, msg, _ = check(a.log, a.factor)
+    ok, msg, _ = check(a.log, a.factor, a.expect_lines == 1 or a.expect_last_step == 0)
     print(f"balance: {msg}")
     if not ok:
         sys.exit(f"FAIL: {msg}")

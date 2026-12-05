@@ -75,6 +75,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TESTS))
+import check_balance  # noqa: E402
 from check_balance import read_log  # noqa: E402
 from check_plotfile import read_cell_data, read_cell_h, read_header  # noqa: E402
 
@@ -136,7 +137,10 @@ def rain_at_time(where, t):
     fail(f"{where}/water_balance.txt has no line at {t!r} s")
 
 
-def run(command, where, expect_abort=None):
+def run(command, where, expect_abort=None, balance_factor=check_balance.DEFAULT_FACTOR):
+    """Run `command` in `where`. A run that is not to abort must exit with 0
+    and, as run_case.py asks of every run, close the water balance of its
+    water_balance.txt with `balance_factor`."""
     where.mkdir(exist_ok=True)
     print(f"in {where.name}/: {' '.join(command)}", flush=True)
     r = subprocess.run(command, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -146,6 +150,12 @@ def run(command, where, expect_abort=None):
         if r.returncode != 0:
             print(r.stdout[-3000:])
             fail(f"the run in {where.name}/ exited with {r.returncode}")
+        log = where / "water_balance.txt"
+        if log.exists():
+            ok, msg, _ = check_balance.check(log, balance_factor)
+            if not ok:
+                fail(f"{where.name}/water_balance.txt: {msg}")
+            print(f"PASS: {where.name}/ balance: {msg}", flush=True)
     else:
         if r.returncode == 0:
             fail(f"the run in {where.name}/ did not stop")

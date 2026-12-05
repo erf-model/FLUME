@@ -515,6 +515,28 @@ def test_cli_end_to_end(tmp_path):
     assert "flume.buildings.height" not in deck
 
 
+def test_cli_that_stops_leaves_out_as_it_was(tmp_path):
+    xs = 100.0 + np.arange(14) + 0.5
+    ys = 200.0 + 12 - np.arange(12) - 0.5
+    x, y = np.meshgrid(xs, ys)
+    dem = geotiff(tmp_path / "dem.tif", plane(x, y), 100.0, 212.0, 1.0)
+    out = run_cli(tmp_path, "--bed", str(dem))
+    before = {f.name: f.read_bytes() for f in out.iterdir()}
+    assert set(before) == {"bed.asc", "rasters.inputs", "rasters.txt"}
+    # a second run on another bed that stops at the soil, after its bed.asc
+    dem2 = geotiff(tmp_path / "dem2.tif", plane(x, y) + 1.0, 100.0, 212.0, 1.0)
+    far = polygons(tmp_path / "f.geojson", [([square(500, 500, 600, 600)], {"tex": "Loam"})])
+    with pytest.raises(PrepError, match="no grid cell is in a polygon"):
+        run_cli(tmp_path, "--bed", str(dem2), "--soil", str(far), "--soil-field", "tex")
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == before
+    # the same run with the soil on the grid replaces the set
+    sl = polygons(tmp_path / "s.geojson", [([square(100, 200, 120, 220)], {"tex": "Loam"})])
+    run_cli(tmp_path, "--bed", str(dem2), "--soil", str(sl), "--soil-field", "tex")
+    assert sorted(f.name for f in out.iterdir()) == ["bed.asc", "rasters.inputs", "rasters.txt",
+                                                     "soil.asc", "soil_keys.txt"]
+    assert (out / "bed.asc").read_bytes() != before["bed.asc"]
+
+
 def test_cli_mask_mode_makes_flume_ask_for_the_height(tmp_path):
     bld = polygons(tmp_path / "b.geojson", [([square(104.5, 203.5, 106.5, 205.5)], {})])
     out = run_cli(tmp_path, "--buildings", str(bld))
@@ -567,6 +589,69 @@ def test_nlcd_download_writes_its_record(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "_open", lambda url, data=None: b"<html>busy</html>")
     with pytest.raises(PrepError, match="did not return a GeoTIFF"):
         fetch.nlcd(g, 2019, tmp_path / "x.tif", log=lambda m: None)
+
+
+def test_failed_downloads_leave_the_old_file_and_record(tmp_path, monkeypatch):
+    g = Grid(CRS, 103.0, 203.0, 4, 3, 2.0)
+    lc = geotiff(tmp_path / "lc.tif", np.array([[21, 22], [23, 24]], np.uint8),
+                 99.0, 213.0, 6.0, nodata=0)
+    monkeypatch.setattr(fetch, "_open", lambda url, data=None: lc.read_bytes())
+    path = tmp_path / "nlcd_2019.tif"
+    fetch.nlcd(g, 2019, path, log=lambda m: None)
+    old = path.read_bytes()
+
+    class Full:      # a disk that fills after a few bytes
+        def __init__(self, f):
+            self.f = f
+
+        def write(self, b):
+            self.f.write(b[:10])
+            raise OSError(28, "No space left on device")
+
+    real_part = fetch._write_part
+    monkeypatch.setattr(fetch, "_write_part",
+                        lambda part, p, write, mode: real_part(part, p, lambda f: write(Full(f)),
+                                                               mode))
+    monkeypatch.setattr(fetch, "_open", lambda url, data=None: b"II*\x00" + b"\x01" * 100)
+    with pytest.raises(OSError, match="No space"):
+        fetch.nlcd(g, 2019, path, log=lambda m: None)
+    assert path.read_bytes() == old and not (tmp_path / "nlcd_2019.tif.part").exists()
+    fetch.check_record(path, g, "t", source="nlcd", year=2019)
+    # a run that stops after the new file, before its record: no record left
+    monkeypatch.setattr(fetch, "_write_part", real_part)
+    monkeypatch.setattr(fetch, "_open", lambda url, data=None: lc.read_bytes())
+    real_record = fetch.record
+    monkeypatch.setattr(fetch, "record", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        fetch.nlcd(g, 2019, path, log=lambda m: None)
+    with pytest.raises(PrepError, match="no record of its download"):
+        fetch.check_record(path, g, "t", source="nlcd", year=2019)
+    monkeypatch.setattr(fetch, "record", real_record)
+    monkeypatch.setattr(fetch, "_write_part",
+                        lambda part, p, write, mode: real_part(part, p, lambda f: write(Full(f)),
+                                                               mode))
+    # SSURGO, the same
+    unit = [{"mukey": "1", "wkt": "POLYGON ((0 0, 1 0, 1 1, 0 0))"}]
+    monkeypatch.setattr(fetch, "_sda", lambda q: unit if "mupolygon" in q else [])
+    s = tmp_path / "s.geojson"
+    s.write_text("old")
+    fetch.record(s, g, source="ssurgo")
+    with pytest.raises(OSError, match="No space"):
+        fetch.ssurgo(g, s, log=lambda m: None)
+    assert s.read_text() == "old" and not (tmp_path / "s.geojson.part").exists()
+    fetch.check_record(s, g, "t", source="ssurgo")
+    monkeypatch.setattr(fetch, "_write_part", real_part)
+    fetch.ssurgo(g, s, log=lambda m: None)
+    assert json.loads(s.read_text())["features"][0]["properties"]["mukey"] == "1"
+    # 3DEP: a tile that is not a GeoTIFF leaves no .part beside the old file
+    d = tmp_path / "dem_3dep.tif"
+    d.write_text("old")
+    fetch.record(d, g, source="3dep", dem_cell=1.0)
+    monkeypatch.setattr(fetch, "_open", lambda url, data=None: b"<html>busy</html>")
+    with pytest.raises(PrepError, match="did not return a GeoTIFF"):
+        fetch.dem_3dep(g, 1.0, d, log=lambda m: None)
+    assert d.read_text() == "old" and not (tmp_path / "dem_3dep.tif.part").exists()
+    fetch.check_record(d, g, "t", source="3dep", dem_cell=1.0)
 
 
 def test_ssurgo_takes_only_whole_number_map_unit_keys(tmp_path, monkeypatch):

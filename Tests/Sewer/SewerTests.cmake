@@ -352,6 +352,13 @@ sw_nodes(abort_sewer_nodes_outside nodes_outside.txt
     "${swn}, line 1: node J1 must be inside the domain: from 0 to 32 in y \\(flume\\.prob_lo and flume\\.prob_hi\\); it is 32\\.5")
 sw_nodes(abort_sewer_nodes_same_cell nodes_same_cell.txt
     "${swn}: nodes J1 and O1 are both in cell \\(24, 24\\): a cell holds one node")
+# The same at UTM scale: (500024.5, 4700010.2) and (500024.5, 4700010.8) m
+# are both in cell (24, 10) of 1 m. The file's coordinates are taken in
+# double: rounded to single precision first, O1 would move to cell (24, 11).
+sw_nodes(abort_sewer_nodes_utm_same_cell nodes_utm_same_cell.txt
+    "${swn}: nodes J1 and O1 are both in cell \\(24, 10\\): a cell holds one node"
+    flume.prob_lo=500000\ 4700000 flume.prob_hi=500032\ 4700032
+    flume.drains.grate.location=500008.5\ 4700008.5)
 sw_nodes(abort_sewer_node_not_in_network nodes_unknown.txt
     "${swn} lists node J9, which is not in the network of [^ ]*pipe\\.inp")
 sw_nodes(abort_sewer_inlet_node_unlisted nodes_k1.txt

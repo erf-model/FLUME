@@ -79,7 +79,7 @@ python3 <repo>/Tests/Evaporation/check_evaporation.py evt \
 | `evaporation_table_late_start` | the first rate acts from the start: 2.4 mm lost of 20 mm, and the note in the log |
 | `evaporation_many_steps` | a pond of 0.5 m on 2 cm cells, 265608 steps to 600 s; 1.2 mm lost; 0.2 epsilons of 0.5 m (the test fails without the demand carried between steps) |
 | `evaporation_all_losses` | 230.4 m3 of rain, 12.8 m3 intercepted, 199.276 m3 infiltrated, 5.115 m3 evaporated, 13.209 m3 stored; residual 8.3e-14 m3 |
-| `evaporation_all_losses_evaporated` | the evaporated volume within 1.9e-4 of the 5.11393 m3 of short steps |
+| `evaporation_all_losses_evaporated` | the evaporated volume within 1.9e-4 of the 5.11393 m3 of short steps (bound 3e-4 of the largest stored volume, 0.0040 m3; a rate 0.1 % high fails it) |
 | `evaporation_restart_np1`, `_np2_np1_boxes_8` | 9 plotfiles identical to those of the run without a break; the log byte for byte on the same rank count, to 7.2e-16 on another |
 
 The numbers are what the runs give in double precision, not the bounds the

@@ -146,7 +146,7 @@ def main():
                 tol = a.tol_eps * eps * want
             for (i, j), v in cells.items():
                 worst = max(worst, abs(v[0] - want))
-                if abs(v[0] - want) > tol:
+                if not abs(v[0] - want) <= tol:
                     errors.append(f"{f.name} cell ({i}, {j}): depth {v[0]!r}, expected {want!r} (tol {tol:.3g})")
                 if v[1] != 0.0 or v[2] != 0.0:
                     errors.append(f"{f.name} cell ({i}, {j}): discharge ({v[1]!r}, {v[2]!r}), expected 0")
@@ -162,7 +162,7 @@ def main():
         want = len(c1) * (rain(h1["time"]) - rain(h0["time"]))
         tol = a.tol_eps * eps * max(v0, v1) * max(h1["step"], 1)
         print(f"sum of depth {v0!r} -> {v1!r}: added {v1 - v0!r}, expected {want!r} (tol {tol:.3g})")
-        if abs(v1 - v0 - want) > tol:
+        if not abs(v1 - v0 - want) <= tol:
             errors.append(f"added depth sum {v1 - v0!r}, expected {want!r}")
 
     else:

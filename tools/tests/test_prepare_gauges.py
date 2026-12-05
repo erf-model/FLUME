@@ -172,7 +172,7 @@ def test_download_follows_pages_and_sends_the_key(tmp_path, monkeypatch):
     rec = usgs.load(p, SITE, usgs.DISCHARGE, START, END)
     assert [v[1] for v in rec["values"]] == ["1", "2"]
     assert rec["location"]["altitude_ft"] == 49.86
-    with pytest.raises(PrepError, match="written for"):
+    with pytest.raises(PrepError, match="written for .*delete it to fetch it again"):
         usgs.load(p, SITE, usgs.GAGE_HEIGHT, START, END)
     monkeypatch.delenv("API_USGS_PAT")
     seen.clear()
@@ -674,6 +674,21 @@ def test_plotfile_read(tmp_path):
     assert np.isnan(plotfile.read(tmp_path / "n")[1]["depth"][2, 3])
     with pytest.raises(PrepError, match="not a FLUME plotfile"):
         plotfile.read(tmp_path / "none")
+    # a FAB file that is missing, and FabOnDisk lines that cannot be read
+    (tmp_path / "a" / "Level_0" / "Cell_D_00000").unlink()
+    with pytest.raises(PrepError, match="Cell_D_00000: cannot be read"):
+        plotfile.read(tmp_path / "a")
+    ch = tmp_path / "b" / "Level_0" / "Cell_H"
+    text = ch.read_text()
+    ch.write_text(text.replace("FabOnDisk: Cell_D_00000 0", "FabOnDisk: Cell_D_00000"))
+    with pytest.raises(PrepError, match="a FabOnDisk line without a file and an offset"):
+        plotfile.read(tmp_path / "b")
+    ch.write_text(text.replace("FabOnDisk: Cell_D_00000 0", "FabOnDisk: Cell_D_00000 x"))
+    with pytest.raises(PrepError, match="a FabOnDisk line without a file and an offset"):
+        plotfile.read(tmp_path / "b")
+    ch.write_text(text.replace("FabOnDisk: Cell_D_00000 0", "FabOnDisk: Cell_D_00000 -8"))
+    with pytest.raises(PrepError, match="negative offset"):
+        plotfile.read(tmp_path / "b")
 
 
 def gauge_file(run, name, cell, t, z):

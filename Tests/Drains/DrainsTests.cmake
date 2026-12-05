@@ -164,6 +164,17 @@ flume_add_abort_test(abort_drains_same_cell
     EXPECT "flume\\.drains\\.h\\.location puts inlet h in cell \\(2, 2\\), which holds inlet g already"
     ARGS ${rok} ${dr} flume.drains.names=g\ h flume.drains.h.location=14\ 14
          flume.drains.h.perimeter=1 flume.drains.h.area=0.1)
+# Two inlets of two files in one cell at UTM scale: (500002.5, 4700010.8) and
+# (500002.5, 4700010.2) m are both in cell (2, 10) of 1 m. The file's
+# coordinates are taken in double: rounded to single precision first (a
+# step of 0.5 m at 4.7e6 m), the first would move to 4700011 m, cell
+# (2, 11), and the run would not stop.
+flume_add_abort_test(abort_drains_utm_same_cell
+    EXPECT "flume\\.drains\\.b\\.file \\([^)]*inlets_utm_b\\.txt\\), line 2 puts an inlet in cell \\(2, 10\\), which holds inlet a already"
+    ARGS flume.n_cell=16\ 16 flume.prob_lo=500000\ 4700000 flume.prob_hi=500016\ 4700016
+         flume.drains.names=a\ b
+         flume.drains.a.file=${dr_dir}/bad/inlets_utm_a.txt flume.drains.a.perimeter=1 flume.drains.a.area=0.1
+         flume.drains.b.file=${dr_dir}/bad/inlets_utm_b.txt flume.drains.b.perimeter=1 flume.drains.b.area=0.1)
 # An inlet in a building cell: cell (12, 30) of the streets of
 # Tests/Raster/inputs_streets.
 flume_add_abort_test(abort_drains_building

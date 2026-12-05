@@ -37,12 +37,22 @@ def read(path):
     if lo[2] != 0 or hi[2] != 0 or hi[0] < lo[0] or hi[1] < lo[1]:
         raise PrepError(f"{path}: the domain {lo} {hi} is not one cell in z")
     ni, nj = hi[0] - lo[0] + 1, hi[1] - lo[1] + 1
-    fabs = [(s.split()[1], int(s.split()[2])) for s in cell_h if s.startswith("FabOnDisk: ")]
+    try:
+        fabs = [(s.split()[1], int(s.split()[2])) for s in cell_h if s.startswith("FabOnDisk: ")]
+    except (IndexError, ValueError):
+        raise PrepError(f"{path / 'Level_0' / 'Cell_H'}: a FabOnDisk line without a file "
+                        f"and an offset")
+    if any(offset < 0 for _, offset in fabs):
+        raise PrepError(f"{path / 'Level_0' / 'Cell_H'}: a FabOnDisk line with a negative offset")
     a = np.zeros((nv, nj, ni))
     seen = np.zeros((nj, ni), dtype=int)
     sizes = set()
     for name, offset in fabs:
-        with open(path / "Level_0" / name, "rb") as f:
+        try:
+            f = open(path / "Level_0" / name, "rb")
+        except OSError as e:
+            raise PrepError(f"{path / 'Level_0' / name}: cannot be read ({e})")
+        with f:
             f.seek(offset)
             h = FAB.fullmatch(f.readline())
             if not h:
