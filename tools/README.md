@@ -81,7 +81,9 @@ speed, and the arrival time.
 `prepare_site.py` lays out a run around a site, such as a substation: the
 domain, the rivers that enter it as inflows of their GEOGLOWS reach, and
 the side they leave through as an outflow boundary. It can first screen
-the site against a published flood depth grid and skip it when dry.
+the site against a published flood depth grid and skip it when dry. With
+`--data` and `--download` it fetches the GEOGLOWS reaches at the domain and
+the Iowa DNR depth grid of the site's HUC-8 itself.
 
 These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
 GEOGLOWS model, for rivers with no gauge, was added after them to the
@@ -132,6 +134,8 @@ gauges command.
 | `prepare_site.py` | The site command. Its options are in the table below. |
 | `flume_prep/site.py` | The domain around a site, the flow direction of each reach from its links, the crossings of the domain edge, the inflow lines, the outflow segments and the screen. |
 | `tests/test_prepare_site.py` | 49 tests of the layout on synthetic river networks with known crossings. No network. |
+| `flume_prep/sitedata.py` | The downloads of the site command: the GEOGLOWS reaches at a domain, the HUC-8 of a site, and one depth raster out of an Iowa DNR zip by range requests. |
+| `tests/test_site_downloads.py` | 27 tests of the downloads: a folder laid out as the GEOGLOWS bucket, a local web server that answers range requests, and a stand-in for the HUC-8 answer. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
@@ -1327,6 +1331,16 @@ python3 tools/prepare_site.py --crs EPSG:26914 --cell 4 --margin 800 \
     --outflow-slope 0.0008 --screen-depth depth_100yr.tif --out site
 ```
 
+With `--data DIR --download` the command fetches the two files itself
+(Downloads for a site, below):
+
+```bash
+python3 tools/prepare_site.py --crs EPSG:26914 --cell 4 --margin 800 \
+    --site-lonlat -96.2936 43.2053 --rivers-source geoglows \
+    --outflow-slope 0.0008 --screen-source iowa-dnr --screen-event 01pct \
+    --screen-buffer 400 --data data --download --out site
+```
+
 **The domain.** The site is a point (`--site` on `--crs`, or
 `--site-lonlat` in degrees on WGS 84) or the features of a vector file
 (`--footprint`, their bounding box). The domain is that box with `--margin`
@@ -1375,8 +1389,8 @@ region first.
 
 **The screen.** `--screen-depth` is a raster of flood depths, in any
 coordinate system: a published flood map, such as the statewide depth
-grids of the 2- to 500-year floods that Iowa DNR publishes by HUC (named
-by the development team; not downloaded or checked here). If no cell that
+grids that Iowa DNR publishes by HUC-8 (`--screen-source iowa-dnr` fetches
+one; Downloads for a site, below). If no cell that
 the site (grown by `--screen-buffer`) touches holds a depth above
 `--screen-min-depth`, the site is dry: `site.txt` holds the line
 `screen dry` and nothing else is written, the files of an earlier run in
@@ -1389,6 +1403,93 @@ depth grids that hold values only where the map is flooded. A site
 outside the mapped area of such a raster, but inside its rectangle, reads
 the same way; `site.txt` then gives `screen_cells_with_a_value 0` and a
 note. A raster without a no-data value has every cell read as a depth.
+
+**Downloads for a site.** `--data DIR` is a folder of downloaded files
+that many sites share. A run reads the files it finds there; with
+`--download` it fetches those that are missing. Each file has a record
+beside it (`<file>.request.json`: what was asked for, the address, the
+date, the credit and the checksum of the file). A file without a record,
+with a record of another request, or with another checksum stops the run;
+with `--download` it is fetched again. A file is written under a name of
+the run's own and renamed, its record first, so two runs that fetch the
+same file do not write into each other. `site.txt` carries the source,
+the address, the date and the credit. A run without `--download` makes no
+folder and asks no service.
+
+`--rivers-source geoglows` takes the place of `--rivers`. It reads, by
+range requests on the public bucket of the GEOGLOWS Hydrological Model
+Version 2, the reaches whose lines meet the domain (grown by `--snap`, or
+one cell if that is more) and the reaches linked to them, and writes them
+to `DIR/geoglows-streams/streams_<grid>.gpkg` on the coordinate system of
+the bucket (EPSG:3857). A neighbour is also looked for in the file of the
+next VPU. The file is of one request: another site, cell, margin, `--crs`
+or `--snap` gets its own. It was 0.15 MB and took about 15 s for the site
+above on 4 December 2026. When the model holds no reach at the domain the
+file is empty, and `site.txt` says so; the domain is then a closed box.
+The columns are those of the bucket, so `--id-field`, `--down-field` and
+`--order-field` are not taken with this source.
+
+Some GEOGLOWS reaches are drawn as several lines. Parts that join end to
+end are one line. A reach that forks (two headwater branches under one
+id, as reach 760408249 near Rock Valley) is cut to one line:
+
+- the longest path from the end that touches the next reach downstream;
+- when that reach is not read, the longest path from an end that a reach
+  draining into it touches. The far end of that path can be a headwater
+  and not the outlet;
+- with no linked reach read, the longest path of all.
+
+"Longest" is a choice by length; it is not the branch with the larger
+catchment. `site.txt` names each such reach in a note. A second note
+names those whose left-out branch meets the domain. GEOGLOWS gives one
+discharge for the reach, both branches together: the inflow where the
+kept line crosses the edge carries all of it, and when only the left-out
+branch crosses, the reach gives no inflow. A reach drawn in pieces that
+do not join, or with a loop, stops the download; edit the network and
+give it with `--rivers`. The same holds for a reach that crosses the edge
+with no neighbour in the model: `--min-order` can leave it out.
+
+`--screen-source iowa-dnr --screen-event E` takes the place of
+`--screen-depth`. The site's HUC-8 is asked of the USGS Watershed Boundary
+Dataset (the site grown by `--screen-buffer`; a site on two HUC-8s, or on
+none, stops the run), or given with `--screen-huc`, which an offline run
+needs. With `--download` a HUC-8 given is checked against that answer.
+Without it the HUC-8 is not checked, and `site.txt` says so: a raster of
+the wrong HUC-8 whose rectangle holds the site reads dry there, since
+these rasters hold 0, not no-data, outside their own basin. The raster of
+the event is read out of the zip of that HUC-8 by
+range requests, so the other members are not downloaded: 106 MB of the
+1.45 GB zip of HUC 10170204 for the 1 % event, in about 25 s on
+4 December 2026. A request that fails is asked three times. It is kept as
+`DIR/iowa-dnr/<HUC>_DraftBLE_Depth_<E>.jp2` and serves every site of the
+HUC-8. The events are `10pct`, `04pct`, `02pct`, `01pct`, `01plus` and
+`0_2pct`, the annual chances as the file names give them.
+
+Four things to know about these rasters:
+
+- **A draft.** Iowa DNR calls them draft, not for regulatory use, usable
+  as best available data.
+- **The unit is inferred.** The DNR page says the depth is in feet; the
+  file holds whole numbers (16 bits, 0 where dry) and names no unit or
+  scale. Over the level flood surface at Rock Valley the number falls by
+  325 per metre of 3DEP ground (quartiles 317 to 328); hundredths of a
+  foot would give 328, tenths of an inch 394, millimetres 1000. A fall a
+  little under 328 fits a flood surface that rises slightly with the
+  ground. The range of the values alone (largest 2170, median of the wet
+  cells 338) would also fit tenths of an inch. So `--screen-depth-scale`
+  defaults to 0.003048 with this source, and `site.txt` notes that the
+  value is inferred. It was checked on one raster (HUC 10170204, 1 %,
+  4 December 2026), not on other HUC-8s or events; give the option to
+  override it.
+- **Little water under about 1 ft.** In that raster 98 % of the wet cells
+  hold 100 or more (1 ft); smaller values are rare and lie at the wet
+  edge. Dry on the screen therefore means under about 0.3 m in the draft
+  grid, not no water. With the default `--screen-min-depth 0` one cell of
+  value 1 (3 mm) makes a site wet.
+- **Not the DNR map service.** The flood layers of the DNR ArcGIS service
+  (`SurfaceWaters`, `FloodRisk100yr`) were 0.45 to 1.0 m deeper than this
+  raster at 24 wet points near Rock Valley, with the scale above. They
+  appear to be another surface; this command does not read them.
 
 `--out` gets:
 
@@ -1438,7 +1539,8 @@ Things to know before use:
   Rain runoff and floodplain water pond against the rest. Ground that
   falls towards a closed side fills there: look at the terrain in
   `site.geojson` before the run. When rivers enter and none leaves, or
-  without `--rivers`, the domain is a closed box; `site.txt` says so.
+  without `--rivers` and `--rivers-source`, the domain is a closed box;
+  `site.txt` says so.
 - **The whole side as outflow** lets floodplain water leave beside the
   river, and drains water at rest against that side. It cannot be used
   when a river also enters through that side: the script stops and asks
@@ -1449,7 +1551,9 @@ Things to know before use:
   `--min-order` leaves the small reaches out on purpose.
 - **A reach alone in the file** that crosses the edge has no link to tell
   its direction, and the script stops; give a file that also holds its
-  neighbour.
+  neighbour. With `--rivers-source` there is no such file: leave the
+  reach out with `--min-order`, or edit the downloaded file and give it
+  with `--rivers`.
 - **Check the layout.** Open `site.geojson` over a map. The margin decides
   how much of the river the run holds; no rule sets it here.
 - **The screen is a first look.** A site that a published map shows dry
@@ -1465,18 +1569,24 @@ Things to know before use:
 | `--margin M` | required | m, finite, at least two cells: the distance kept from the site to every side. |
 | `--site X Y`, `--site-lonlat LON LAT`, `--footprint FILE` | exactly one | The site: a point on `--crs`; a point in degrees (longitude -180 to 180, latitude -90 to 90); or a vector file with a coordinate system and at least one geometry. |
 | `--out DIR` | required | Made if missing; not an existing file. |
-| `--rivers FILE` | none | A vector file of reaches with a coordinate system: one line each (the parts of a multi-line must join), ids whole numbers of 9 digits, each once. Without it the domain has no inflow and every side is a wall. |
+| `--rivers FILE` | none | A vector file of reaches with a coordinate system: one line each (the parts of a multi-line must join), ids whole numbers of 9 digits, each once. Without it and `--rivers-source` the domain has no inflow and every side is a wall. |
 | `--id-field`, `--down-field` | `LINKNO`, `DSLINKNO` | The columns of the reach id and the downstream id. Only with `--rivers`. |
-| `--min-order N` | none | A whole number, at least 1: reaches of an order below N give no crossing; they still tell the flow direction of their neighbours. Only with `--rivers`. |
-| `--order-field` | `strmOrder` | The column of the order, whole numbers. Only with `--min-order`. |
-| `--snap M` | `1` | m, finite, 0 or more: how far apart the ends of two linked reaches may be. Only with `--rivers`. |
-| `--inflow-width W` | 5 cells | m, finite, at least one cell. Cut at half a cell from the ends of the side; a crossing within a cell of a corner stops the script. Only with `--rivers`. |
-| `--outflow-slope S` | none | m/m, above 0 and at most 1. Required when a river leaves the domain. Only with `--rivers`. |
-| `--outflow-width W` | the whole side | m, finite, at least two cells. The segment is centred on the crossing, on cell lines, cut at the ends of the side and never less than two cells; the rest of the side is a wall. An inflow line that overlaps an outflow segment stops the script. Only with `--rivers`. |
+| `--min-order N` | none | A whole number, at least 1: reaches of an order below N give no crossing; they still tell the flow direction of their neighbours. Only with `--rivers` or `--rivers-source`. |
+| `--order-field` | `strmOrder` | The column of the order, whole numbers. Only with `--min-order`, and only with `--rivers`. |
+| `--snap M` | `1` | m, finite, 0 or more: how far apart the ends of two linked reaches may be. Only with `--rivers` or `--rivers-source`. |
+| `--inflow-width W` | 5 cells | m, finite, at least one cell. Cut at half a cell from the ends of the side; a crossing within a cell of a corner stops the script. Only with `--rivers` or `--rivers-source`. |
+| `--outflow-slope S` | none | m/m, above 0 and at most 1. Required when a river leaves the domain. Only with `--rivers` or `--rivers-source`. |
+| `--outflow-width W` | the whole side | m, finite, at least two cells. The segment is centred on the crossing, on cell lines, cut at the ends of the side and never less than two cells; the rest of the side is a wall. An inflow line that overlaps an outflow segment stops the script. Only with `--rivers` or `--rivers-source`. |
 | `--screen-depth FILE` | none | A raster of flood depths with a coordinate system and one band; the site with its buffer must be inside it. |
-| `--screen-depth-scale F` | `1` | Finite, above 0: multiplies the raster to give m (0.3048 for feet). Only with `--screen-depth`. |
-| `--screen-min-depth H` | `0` | m, finite, 0 or more: the site is wet when a depth is above it. Only with `--screen-depth`. |
-| `--screen-buffer B` | `0` | m, finite, 0 or more: grows the site before the screen. Only with `--screen-depth`. |
+| `--screen-depth-scale F` | `1`; `0.003048` with `--screen-source` | Finite, above 0: multiplies the raster to give m (0.3048 for feet). Only with `--screen-depth` or `--screen-source`. |
+| `--screen-min-depth H` | `0` | m, finite, 0 or more: the site is wet when a depth is above it. Only with `--screen-depth` or `--screen-source`. |
+| `--screen-buffer B` | `0` | m, finite, 0 or more: grows the site before the screen. Only with `--screen-depth` or `--screen-source`. |
+| `--rivers-source` | none | `geoglows`: the reaches of the GEOGLOWS model at the domain, from `--data`. Not with `--rivers`. |
+| `--screen-source` | none | `iowa-dnr`: the Iowa DNR draft depth raster of the site's HUC-8, from `--data`. Not with `--screen-depth`. |
+| `--screen-event E` | required with `--screen-source` | One of `10pct`, `04pct`, `02pct`, `01pct`, `01plus`, `0_2pct`. Only with `--screen-source`. |
+| `--screen-huc HUC` | asked of the USGS WBD | 8 digits: the HUC-8 of the site. Required with `--screen-source` when `--download` is not given, and then not checked against the site; with `--download` it must be one of the site's HUC-8s. Only with `--screen-source`. |
+| `--data DIR` | required with a source | The folder of downloaded files; made if missing, not an existing file. Only with `--rivers-source` or `--screen-source`. |
+| `--download` | off | Fetch the files that `--data` does not hold whole and with their record. Only with `--rivers-source` or `--screen-source`. |
 
 ### What the grids do not hold
 
@@ -1531,8 +1641,10 @@ Things to know before use:
 Nothing is redistributed in `tools/`. `--download` fetches the files
 from the services below. They are live services, so a later download can
 differ; `rasters.txt`, `rain.txt`, `gauges.txt`, `sewer.txt` and
-`design_storm.txt` record the date and the address. All were read on
-30 November 2026, NOAA Atlas 14 on 3 December 2026. `Tests/DesignStorm`
+`design_storm.txt`, and `site.txt` for the two site downloads, record the
+date and the address. All were read on 30 November 2026, NOAA Atlas 14 on
+3 December 2026, and the three sources of the site command on
+4 December 2026. `Tests/DesignStorm`
 holds two NOAA Atlas 14 files of one place (its README).
 
 | Data | Source | Terms, as read on that day |
@@ -1543,6 +1655,9 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous` | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
+| River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. Nothing is redistributed |
+| Flood depth for the screen (`--screen-source iowa-dnr`) | Iowa Department of Natural Resources, with the Iowa Flood Center, *Draft Flood Depth of the 2-Dimensional Base Level Engineering Modeled Annual Chance Flood Events*, <https://geodata.iowa.gov/pages/8789521879b141f284e3c1d4c44a78b3>; one zip per HUC-8 at `https://iowageodata2.s3.us-east-2.amazonaws.com/inlandWaters/floodplains/flood_depth2/depth_<HUC>.zip`. Read on 4 December 2026. | The page names no licence. It says the 2D BLE information is free to the citizens of Iowa, the project partners and other professionals, and that the grids are a draft, not for regulatory use, usable as best available data. With no licence named, nothing is redistributed and no raster is committed; the tests use synthetic rasters |
+| HUC-8 of a site | U.S. Geological Survey, *Watershed Boundary Dataset (WBD)*, map service of The National Map, <https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer> (layer 4, HUC-8) | USGS data are in the U.S. public domain |
 | High-water marks | Your own file. The USGS Short-Term Network (STN), <https://stn.wim.usgs.gov>, holds the marks of past floods; it returned HTTP 403 on that day, so nothing is downloaded from it | As given by the source of your file |
 | Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
 | Precipitation-frequency depths and temporal distributions | NOAA Atlas 14, Precipitation Frequency Data Server (PFDS) of the NOAA National Weather Service, Office of Water Prediction, Hydrometeorological Design Studies Center, <https://hdsc.nws.noaa.gov/pfds/>: depths through `https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv`, temporal distributions of Volume 8 under `https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/`. Volume 8: S. Perica, D. Martin, S. Pavlovic, I. Roy, M. St. Laurent, C. Trypaluk, D. Unruh, M. Yekta and G. Bonnin (2013), *NOAA Atlas 14 Volume 8 Version 2, Precipitation-Frequency Atlas of the United States, Midwestern States*, NOAA, National Weather Service, Silver Spring, MD; the other volumes are cited in the same way. | Information on NWS web pages is in the public domain unless noted otherwise, <https://www.weather.gov/disclaimer>; do not claim it as your own, imply an NWS endorsement, or modify it and present it as official. The hyetographs written here are derived from it, not NOAA products |
@@ -1567,6 +1682,10 @@ Hydrometeorological Design Studies Center of the NOAA National Weather
 Service and the authors of NOAA Atlas 14 for the precipitation-frequency
 estimates and the PFDS, and to the authors of NEH 630 chapter 4 and NRCS
 for a design-storm procedure documented in enough detail to reproduce.
+Thanks to the Iowa Department of Natural Resources and the Iowa Flood
+Center for the statewide 2D Base Level Engineering depth grids and for
+publishing them by HUC-8, and to the U.S. Geological Survey for the
+Watershed Boundary Dataset.
 Thanks to the ERAD developers at the National Laboratory of the Rockies
 (A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham, B. Palmintier) for ERAD
 and its open flood model. The sewer coupling runs EPA SWMM 5.2 of the U.S.
@@ -1581,8 +1700,8 @@ Geospatial-Intelligence Agency. Thanks to the GEOGLOWS team for a river
 network whose ids are also the keys of its discharge. On that day the AWS
 registry gave the licence as CC BY 4.0 and the GEOGLOWS catalog page as
 CC BY-NC-SA 4.0; check it before passing on a streams file. No streams
-file is downloaded or redistributed here: the tests use synthetic
-networks. The flood depth grids for the screen are the user's own files.
+file or depth grid is redistributed here: the tests use synthetic
+networks and rasters.
 
 The four-PR plan for preprocessing follows the data sources named in the
 preprint of Z. Li (2026), *Inunda: a GPU-native, differentiable solver for

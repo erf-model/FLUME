@@ -632,6 +632,36 @@ in one band. A site where no cell that it touches, grown by
 recorded as dry in ``site.txt``, and nothing else is written; the exit
 status is 0. A cell of no-data holds no flood.
 
+With ``--data DIR --download`` the script fetches both files itself.
+``--rivers-source geoglows`` reads, from the public bucket of the GEOGLOWS
+model, the reaches that meet the domain and those linked to them, into a
+file of that request. A reach that forks is cut to one line, the longest
+path from its end at a linked reach, with a note in ``site.txt``; the
+discharge of the whole reach then enters on that line.
+``--screen-source iowa-dnr``
+with ``--screen-event`` reads one depth raster out of the Iowa DNR zip of
+the site's HUC-8 (asked of the USGS Watershed Boundary Dataset, or given
+with ``--screen-huc``); the raster serves every site of that HUC-8. Each
+file has a record of its request and its checksum beside it, and a run
+without ``--download`` reads only what ``--data`` holds.
+
+**Why the depth scale is 0.003048 with this source:** the Iowa DNR page
+gives the depth in feet, and the file holds whole numbers without a unit.
+Over a level flood surface at Rock Valley the number falls by 325 per
+metre of ground, against 328 for hundredths of a foot. The scale is
+inferred from that one raster; ``--screen-depth-scale`` overrides it. The
+rasters are a draft and not for regulatory use, in the words of their
+publisher, and hold little water under about 1 ft, so dry on the screen
+means under about 0.3 m in the draft grid.
+
+The river network is that of the GEOGLOWS Hydrological Model Version 2
+(from TDX-Hydro), the depth rasters are the draft 2D Base Level
+Engineering grids of the Iowa Department of Natural Resources with the
+Iowa Flood Center, and the HUC-8 comes from the Watershed Boundary
+Dataset of the U.S. Geological Survey; thanks to all three. Their terms,
+as read on 4 December 2026, are in ``tools/README.md`` (the Iowa DNR page
+names no licence, so no raster is redistributed).
+
 The script writes ``site.inputs`` (the domain and the outflow segments),
 ``sites.txt`` (the inflows), ``commands.txt`` (the grid options for the
 other tools), ``site.geojson`` (the layout, for GIS) and ``site.txt`` (the
@@ -661,4 +691,5 @@ The CTests ``site_builder_prep`` and ``site_builder``, and
 ``--outflow-width`` (``Tests/SiteBuilder``), run the site and gauges
 commands on a synthetic network and FLUME on the keys they write: the
 crossings at their known places, the inflow volumes, the steady outflow
-and the volume stored then.
+and the volume stored then. The downloads are tested in
+``tools/tests/test_site_downloads.py`` without a network.
