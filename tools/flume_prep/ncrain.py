@@ -228,8 +228,9 @@ class Rain:
 
     Inside a with-block: `transform`, `shape` and `crs` of what each slab
     reads, `entries` [(index, t0, t1)] of the intervals that meet the run
-    (s from --start), `kind`, `units`, `how` and `note`; `rate(i)` is the
-    rate in mm/h of the value at time index i, north first, NaN where missing.
+    (s from --start), `kind`, `units`, `how` and `note`; `rate(i, t0, t1)`
+    is the rate in mm/h of the value at time index i over its interval
+    [t0, t1], north first, NaN where missing.
     """
 
     def __init__(self, path, var, grid, start, end, label, what="--netcdf",

@@ -54,7 +54,9 @@ public:
     void write_checkpoint (CheckpointWriter& chk) const;
     //! Read the maps back; aborts if the checkpoint holds none (it was
     //! written with flume.flood_maps = 0) or if its dry or arrival depth
-    //! differs from that of the inputs. Collective.
+    //! differs from that of the inputs. A checkpoint written before the
+    //! depths were kept is read with a note that takes them to be those of
+    //! the inputs. Collective.
     void read_checkpoint (const CheckpointReader& chk);
 
 private:

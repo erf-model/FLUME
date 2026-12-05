@@ -547,8 +547,10 @@ def test_faults_in_the_links():
                     (8, 9, [(5000, 0), (5100, 0)]), (9, -1, [(5200, 0), (5300, 0)])])
     assert [g[0] for g in got] == ["in_1"]
     with pytest.raises(PrepError, match="reach 8 does not touch its downstream reach 9"):
-        st.orient([st.Reach(8, 9, LineString([(5000, 0), (5100, 0)])),
-                   st.Reach(9, -1, LineString([(5200, 0), (5300, 0)]))], 1.0)
+        reaches = [st.Reach(8, 9, LineString([(5000, 0), (5100, 0)])),
+                   st.Reach(9, -1, LineString([(5200, 0), (5300, 0)]))]
+        by_id, ups = st._links(reaches)
+        st._orient(reaches[0], by_id, ups, 1.0)
     # a reach shorter than --snap: the nearer end is the downstream one
     got, _ = cross([(1, 2, [(-50, 100), (99.5, 100)]), (2, 3, [(99.5, 100), (100, 100)]),
                     (3, -1, [(100, 100), (150, 100)])])

@@ -762,7 +762,7 @@ def test_osm_way_without_geometry(case, tmp_path):
     g = grid()
     p = tmp_path / "streets.json"
     p.write_text(json.dumps({"elements": [{"type": "way", "id": 7, "nodes": [1, 2]}]}))
-    fetch.record(p, g, **osm.request_of(g, sewer.HIGHWAYS))
+    fetch.record(p, g, **osm.request_of(sewer.HIGHWAYS))
     with pytest.raises(PrepError, match="way 7 has no geometry"):
         osm.load(p, g, sewer.HIGHWAYS)
 

@@ -30,9 +30,9 @@ namespace flume {
  * holds no discharge. The depth each cell has lost since the start of the run
  * is kept and written to the plotfiles as `infiltrated_depth`. Its volume is
  * the `infiltrated` column of the water balance (FLUME_WaterBalance.H), one
- * of the terms that close it with the columns of the other sources (rain,
- * canopy interception, inflows, inlets, pumps, culverts, weirs, bridges,
- * evaporation) and the water through the boundary segments.
+ * of the terms that close it with the columns of the other sources (in the
+ * order of make_sources, FLUME_Source.H) and the water through the boundary
+ * segments.
  *
  * The soil parameters are per-cell fields, filled from one value or from an
  * ESRI ASCII grid (each cell takes the raster cell that holds its centre).
@@ -47,10 +47,6 @@ public:
     {
         return {{"infiltrated_depth", &m_infiltrated}};
     }
-
-    //! Depth each cell has lost to the soil since the start, m: one
-    //! component, no ghost cells.
-    [[nodiscard]] const amrex::MultiFab& infiltrated () const { return m_infiltrated; }
 
     [[nodiscard]] std::string balance_name () const override { return "infiltrated"; }
     [[nodiscard]] bool balance_removes () const override { return true; }

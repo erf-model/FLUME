@@ -130,12 +130,12 @@ def _read_record(path, what):
     return rec
 
 
-def _whole_record(rec, path, what, crc_of):
+def _whole_record(rec, path, what):
     """The checks every record shares: the day, and the file's checksum."""
     if not (isinstance(rec.get("downloaded"), str) and rec["downloaded"]):
         raise PrepError(f"{what} {path}: its record has no day of download; run again with "
                         f"--download")
-    crc = crc_of(path, what)
+    crc = _crc(path, what)
     if type(rec.get("crc")) is not int or crc != rec["crc"]:
         raise PrepError(f"{what} {path}: its checksum {crc} is not that of its record "
                         f"({rec.get('crc')}): the file is damaged or not the one downloaded; "
@@ -372,7 +372,7 @@ def check_streams(path, grid, pad):
             and isinstance(rec.get("source"), str)):
         raise PrepError(f"{what} {path}: its record has no VPU or no address; run again with "
                         f"--download")
-    _whole_record(rec, path, what, _crc)
+    _whole_record(rec, path, what)
     return rec
 
 
@@ -543,5 +543,5 @@ def check_depth(path, huc, event, zip_url=None):
     if size != rec.get("size"):
         raise PrepError(f"{what} {path}: {size} bytes, its record says {rec.get('size')}; run "
                         f"again with --download")
-    _whole_record(rec, path, what, _crc)
+    _whole_record(rec, path, what)
     return rec

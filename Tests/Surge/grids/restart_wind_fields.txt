@@ -1,5 +1,0 @@
-# Wind that varies in x, y and time over the restart deck
-# time (s)  a0 a1 a2  b0 b1 b2: W_x = a0 + a1 x + a2 y, W_y = b0 + b1 x + b2 y
-0.0 6.0 0.05 -0.03 -3.0 0.02 0.04
-25.0 -4.0 0.08 0.02 5.0 -0.03 0.01
-50.0 2.0 -0.02 0.06 -1.0 0.04 -0.05

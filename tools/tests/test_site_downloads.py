@@ -299,7 +299,7 @@ def test_main_stem_is_the_longest_path_of_random_trees():
     forks = 0
     for _ in range(80):
         ox, oy = -1.07e7, 5.34e6
-        pts, edges = [(ox, oy)], []
+        pts, edges, spine = [(ox, oy)], [], 0
         for k in range(1, int(rng.integers(2, 6))):
             pts.append((ox + 100.0 * k + float(rng.integers(0, 30)), oy))
             edges.append((len(pts) - 2 if k == 1 else spine, len(pts) - 1))

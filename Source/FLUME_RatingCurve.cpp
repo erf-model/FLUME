@@ -374,15 +374,9 @@ RatingCurve::RatingCurve (const Inputs& in, const amrex::Geometry& geom, const a
                 msg << "a rating curve needs at least two lines; the file holds " << level.size();
                 amrex::Abort(msg.str());
             }
-            // read_table already asks for rising elevations; the slope of the
-            // last two lines (above the curve) divides by their difference.
-            for (std::size_t k = 1; k < level.size(); ++k) {
-                if (!(level[k] > level[k - 1])) {
-                    msg << "the surface elevations must rise strictly; line " << k + 1
-                        << " holds " << level[k] << " after " << level[k - 1];
-                    amrex::Abort(msg.str());
-                }
-            }
+            // read_table already stops on elevations that do not rise
+            // strictly, so the slope of the last two lines (above the curve)
+            // divides by a difference above 0.
             if (!(level.front() >= -stage_level_max && level.back() <= stage_level_max)) {
                 msg << "the surface elevations must be from -1e5 to 1e5 m; they run from "
                     << level.front() << " to " << level.back();

@@ -6,8 +6,11 @@ usage: prepare_sewer.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                         --bed BED.asc [--building-grid BUILDINGS.asc]
                         (--streets FILE | --data DIR [--download]) --out DIR
                         --runoff C --intensity MM_H --cover M --min-slope S
-                        --roughness N --inlet-area M2 [--inlet-perimeter M]
-                        [--exchange head --manhole-diameter M --manhole-coefficient C]
+                        --roughness N --inlet-area M2
+                        [--inlet-type weir_orifice --inlet-perimeter M
+                         | --inlet-type approach_flow]
+                        [--exchange head --surcharge-depth M --manhole-diameter M
+                         --manhole-coefficient C]
 
 The run is NX x NY cells of DX m from the lower left corner (X0, Y0) in
 --crs, as for prepare_rasters.py. --bed (and --building-grid) are the grids
@@ -186,7 +189,7 @@ def read_streets(a, grid, highways, log):
         note = (f"--streets {a.streets}: {len(df)} of {n_all} lines kept"
                 + (f" (fields {', '.join(cols)})" if cols else " (no highway, bridge or "
                    "tunnel field: all lines)"))
-        return list(df.geometry), note, False
+        return list(df.geometry), note
     folder = a.data.resolve() / "osm"
     path = folder / OSM_FILE
     fetched = False
@@ -213,7 +216,7 @@ def read_streets(a, grid, highways, log):
     note = (f"OpenStreetMap {path}{' (downloaded from ' + osm.OVERPASS + ')' if fetched else ''}"
             f": {len(geoms)} of {len(ways)} ways kept (no bridges or tunnels); "
             f"(c) OpenStreetMap contributors, ODbL 1.0")
-    return geoms, note, True
+    return geoms, note
 
 
 def build(geoms, grid, bed, building, a, diameters):
@@ -359,7 +362,7 @@ def run(a, log=print):
         if (building < 0.0).any():
             raise PrepError(f"--building-grid {a.building_grid}: values below 0")
     highways = tuple(sorted(set(a.highways))) if a.highways is not None else sewer.HIGHWAYS
-    geoms, note, _ = read_streets(a, grid, highways, log)
+    geoms, note = read_streets(a, grid, highways, log)
     net = build(geoms, grid, bed, building, a, diameters)
 
     manhole = (a.manhole_diameter, a.manhole_coefficient) if a.exchange == "head" else None

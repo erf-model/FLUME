@@ -45,7 +45,8 @@ public:
                 const amrex::DistributionMapping& dm);
 
     //! A run that starts at time `t`, s: write the grid of no wind and an
-    //! index of its closing line at `t`. Collective.
+    //! index of its closing line at `t`, after a line at 0 s when t > 0
+    //! (ReplayIndex::start). Collective.
     void start (double t);
 
     //! A run that continues from the checkpoint `chk`: cut the index back to

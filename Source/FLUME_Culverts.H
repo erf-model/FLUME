@@ -105,7 +105,6 @@ public:
     void write_checkpoint (CheckpointWriter& chk) const override;
     void read_checkpoint (const CheckpointReader& chk) override;
 
-    [[nodiscard]] const std::string& culvert_name () const { return m_name; }
     //! The volume the cell of end `e` (0 or 1) has gained since the start,
     //! m3 (every rank).
     [[nodiscard]] double gained (int e) const { return m_gained[e]; }

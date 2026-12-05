@@ -222,24 +222,24 @@ def check_footprints(nstep):
         fail(f"the flood grid is not ERF's columns refined by {r}")
     solid = 0
     worst_h = 0.0
-    for J in range(nj):
-        for I in range(ni):
-            m0 = erf[(I, J, 0)][im]
-            sub = [height[(r * I + a, r * J + b)] for b in range(r) for a in range(r)]
+    for cj in range(nj):
+        for ci in range(ni):
+            m0 = erf[(ci, cj, 0)][im]
+            sub = [height[(r * ci + a, r * cj + b)] for b in range(r) for a in range(r)]
             built = [h > ROOF for h in sub]
             if (m0 == 1.0) != all(built):
-                fail(f"ERF column ({I}, {J}): terrain_IB_mask {m0!r} at the ground, but "
+                fail(f"ERF column ({ci}, {cj}): terrain_IB_mask {m0!r} at the ground, but "
                      f"{sum(built)} of its {r * r} flood cells are building cells")
             if any(built) and not m0 > 0.0:
-                fail(f"ERF column ({I}, {J}) is open (terrain_IB_mask 0) but holds "
+                fail(f"ERF column ({ci}, {cj}) is open (terrain_IB_mask 0) but holds "
                      f"{sum(built)} building cells of FLUME")
             if m0 == 1.0:
                 solid += 1
-                h_erf = ERF_DX * math.fsum(erf[(I, J, k)][im] for k in range(nk))
+                h_erf = ERF_DX * math.fsum(erf[(ci, cj, k)][im] for k in range(nk))
                 h_fl = math.fsum(sub) / len(sub)
                 worst_h = max(worst_h, abs(h_erf - h_fl))
                 if abs(h_erf - h_fl) > 0.5 * ERF_DX:
-                    fail(f"ERF column ({I}, {J}): the solid is {h_erf:g} m high, FLUME's "
+                    fail(f"ERF column ({ci}, {cj}): the solid is {h_erf:g} m high, FLUME's "
                          f"building {h_fl:g} m")
     if solid == 0:
         fail("ERF has no solid column")

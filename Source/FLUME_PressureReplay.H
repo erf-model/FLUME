@@ -47,7 +47,8 @@ public:
                     const amrex::BoxArray& ba, const amrex::DistributionMapping& dm);
 
     //! A run that starts at time `t`, s: write the grid of the reference
-    //! pressure and an index of its closing line at `t`. Collective.
+    //! pressure and an index of its closing line at `t`, after a line at
+    //! 0 s when t > 0 (ReplayIndex::start). Collective.
     void start (double t);
 
     //! A run that continues from the checkpoint `chk`: cut the index back to

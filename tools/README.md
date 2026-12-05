@@ -87,16 +87,12 @@ the Iowa DNR depth grid of the site's HUC-8 itself. With `--gauges-source
 usgs` an inflow takes its discharge from a USGS gauge on the same river
 where one qualifies, in place of the GEOGLOWS model.
 
-These are PRs 1 to 4 of 4 of the preprocessing work. River inflow from the
-GEOGLOWS model, for rivers with no gauge, was added after them to the
-gauges command.
-
 ## Files
 
 | File | What it is |
 | --- | --- |
 | `prepare_rasters.py` | The command. Run it with `--help` to see every option. |
-| `flume_prep/grid.py` | The grid of the run, the ESRI ASCII writer and the CSV tables. |
+| `flume_prep/grid.py` | The grid of the run, the ESRI ASCII reader and writer and the CSV tables. |
 | `flume_prep/fetch.py` | The downloads: USGS 3DEP, MRLC NLCD and NRCS Soil Data Access. Standard library only. |
 | `flume_prep/terrain.py` | The bed from a GeoTIFF, any raster GDAL reads, or a NetCDF file. |
 | `flume_prep/netcdf.py` | A CF NetCDF file read with netCDF4 (not GDAL) and handed on as an in-memory GeoTIFF. |
@@ -255,9 +251,10 @@ of 1000 x 1000 cells writes about 5 MB a grid with rain (2 MB without):
 120 MB a day of hourly grids, 3.6 GB a day of PrecipRate grids. A coarser
 `--rain-cell` makes them smaller: fewer cells, each up to 8 bytes.
 
-**Suction and deficit.** FLUME's Green-Ampt model also needs
-`flume.infiltration.green_ampt.suction` and `.deficit`. This PR leaves them
-as one value each in the deck; `rasters.inputs` says so in a comment.
+**Suction and deficit** (`prepare_rasters.py`). FLUME's Green-Ampt model
+also needs `flume.infiltration.green_ampt.suction` and `.deficit`. The tool
+leaves them as one value each in the deck; `rasters.inputs` says so in a
+comment.
 
 ### Options
 
@@ -632,7 +629,7 @@ reach against a gauge nearby before trusting its peak.
 id column; without one, the id is the line number. A mark outside the
 domain is left out and counted. The USGS Short-Term Network (STN), which
 holds the marks of past floods, returned HTTP 403 to every request on
-30 November 2026, so this PR does not download marks; export them from STN
+30 November 2026, so the tools do not download marks; export them from STN
 or another source when you can.
 
 **Scores.** `compare_gauges.py` reads `gauge_<name>.txt` of the run for
@@ -1528,7 +1525,7 @@ Things to know before use:
   not write.
 - **The slope is yours.** `--outflow-slope` is the slope of the friction
   line where the river leaves; the bed slope of the reach there is the
-  usual choice. It is not read from the terrain in this PR. One slope
+  usual choice. The tools do not read it from the terrain. One slope
   serves every outflow segment of the run.
 - **The slope reaches upstream.** A slope that differs from the river's
   changes the depth over a backwater length of about the depth divided by
@@ -1650,7 +1647,7 @@ Limits:
 - **Linear scaling.** The discharge is scaled by A_in / A_g with an
   exponent of 1. If the flow at a site scales as A^b instead, the scaled
   flow is off by a factor R^(1-b): for a ratio of 1.25 that is 4.6 % at
-  b = 0.8 and 9.3 % at b = 0.6. This PR does not estimate b.
+  b = 0.8 and 9.3 % at b = 0.6. The tools do not estimate b.
 - **Area along a reach.** The area between the two ends of a reach is
   taken as linear in the distance. A reach whose direction the network
   does not tell gets the mean of its two areas, and a gauge on the inflow
@@ -1696,7 +1693,7 @@ Limits:
 
 - The bed is a cell average. A wall or levee narrower than a cell is
   lowered (1 m wide and 2 m high on a 5 m cell becomes 0.4 m), and a narrow
-  channel is partly filled. Rules that keep crests are not in this PR.
+  channel is partly filled. The tools have no rules that keep crests.
 - 3DEP is bare earth and hydro-flattened: a water body is at its water
   surface, with no bathymetry (the Gowanus Canal is one). Culverts under
   embankments are absent.
@@ -1716,7 +1713,7 @@ Limits:
 - A stage gauge reads one cell. A gauge on a channel narrower than a cell
   reads a cell whose bed is the cell mean, so the modelled stage is
   smoothed there.
-- Datums other than NAVD88 are not converted (VDatum is not in this PR):
+- Datums other than NAVD88 are not converted (the tools do not use VDatum):
   give `datum=M` and marks already on the datum of the bed.
 - An inflow adds water inside the domain and nothing else: it gives no
   momentum, and FLUME does not take water out at a negative discharge.

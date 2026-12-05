@@ -1295,8 +1295,9 @@ read_inputs (const amrex::Geometry* host_grid)
     }
 
     // weirs.names and weirs.<name>.*: two points inside the domain (on its
-    // edge too) that share x or y, a crest elevation and a discharge
-    // coefficient. Nothing has a default.
+    // edge too) that share x or y, a crest elevation (crest, or a table in
+    // crest_file with interpolation, default linear) and a discharge
+    // coefficient, none with a default; an optional breach (breach.*).
     if (pp.contains("weirs.names")) {
         std::vector<std::string> names;
         pp.getarr("weirs.names", names);

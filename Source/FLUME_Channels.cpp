@@ -154,7 +154,7 @@ Channels::Channels (const Inputs& in, const amrex::Geometry& geom, const amrex::
                     const amrex::DistributionMapping& dm, const amrex::MultiFab& bed,
                     amrex::MultiFab& state, const amrex::MultiFab* buildings,
                     const Weirs* weirs, const Bridges* bridges)
-    : m_geom(geom), m_gravity(in.gravity), m_dry_depth(in.dry_depth),
+    : m_gravity(in.gravity), m_dry_depth(in.dry_depth),
       m_order(in.order), m_wet_bed_slope(in.wet_bed_slope != 0)
 {
     const double dx = static_cast<double>(geom.CellSize(0));

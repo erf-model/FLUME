@@ -490,9 +490,10 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
     dry = !(rate > amrex::Real(0.0));
     if (!dry) { dt_max = std::min(dt_max, static_cast<double>(m_in.cfl / rate)); }
     // The largest rain rate over that span bounds the rain of the step, which
-    // is no longer; the inflows inside the domain and the pumps with an
-    // outlet add their fastest rise of a depth (0 for the other sources, so
-    // a run without them is unchanged). A pump moves water that is there: on
+    // is no longer; the inflows inside the domain, the pumps with an outlet
+    // and the drainage network add their fastest change of a depth
+    // (Source::max_depth_rate; 0 for the other sources, so a run without
+    // them is unchanged). A pump moves water that is there: on
     // a dry domain its rate is left out.
     double r_max = (m_forcing != nullptr)
         ? m_forcing->max_rain_rate(m_time, m_time + dt_max) : 0.0;
@@ -512,8 +513,8 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
         if (!target.has_value() && !m_in.max_dt.has_value()) {
             amrex::Abort("No cell has a wave speed above zero (no depth is above flume.dry_depth),"
                          " and no rain falls and no water enters through a discharge segment,"
-                         " a stage segment or an inflow (flume.inflows.names) from this time on,"
-                         " so nothing"
+                         " a stage segment, an inflow (flume.inflows.names) or a sub-grid"
+                         " channel (flume.channels.names) from this time on, so nothing"
                          " sets the time step: set flume.stop_time or flume.max_dt");
         }
         // To the target time, or a step of flume.max_dt.

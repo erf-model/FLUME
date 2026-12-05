@@ -177,7 +177,6 @@ def test_local_file_takes_gz_or_plain_not_both(tmp_path):
 # ---------------------------------------------------------------- weights
 
 def read_values(p):
-    import rasterio
     from rasterio.io import MemoryFile
     with MemoryFile(gzip.decompress(p.read_bytes())) as m, m.open() as r:
         return r.read(1).astype(float)
@@ -427,7 +426,7 @@ def test_cli_mean_depth_is_over_the_domain(tmp_path):
                                 "2023-09-29T12:00", "--end", "2023-09-29T12:15",
                                 "--rain-cell", "300"), log=lambda *_: None)
     _, r = read_asc(read_index(out)[0][1])
-    k, nx, ny = 3, 40, 30
+    k, nx = 3, 40
     fx = np.minimum(k, nx - np.arange(14) * k) / k
     want = (r * 0.25 * fx[None, :]).sum() / (fx.sum() * 10)
     got = float(next(ln.split()[1] for ln in (out / "rain.txt").read_text().splitlines()

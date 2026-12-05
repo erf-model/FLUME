@@ -87,6 +87,7 @@ def main():
     ax = fig.add_subplot(gs[0, :])
     m = ax.pcolormesh(xe, ye, total.T, cmap="Blues", shading="flat")
     fig.colorbar(m, ax=ax, label="rain from ERF, mm", shrink=0.8, pad=0.01)
+
     def rect(box, **kw):
         ax.add_patch(plt.Rectangle((box[0] * km, box[2] * km), (box[1] - box[0]) * km,
                                    (box[3] - box[2]) * km, fill=False, **kw))

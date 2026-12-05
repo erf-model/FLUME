@@ -635,7 +635,9 @@ in one band. A site where no cell that it touches, grown by
 recorded as dry in ``site.txt``, and nothing else is written; the exit
 status is 0. A cell of no-data holds no flood.
 
-With ``--data DIR --download`` the script fetches both files itself.
+With ``--data DIR --download`` the script fetches what it needs itself
+(with ``--gauges-source usgs``, the USGS gauge lists too, and with
+``--rivers-source geoglows`` also the reaches of the gauge search box).
 ``--rivers-source geoglows`` reads, from the public bucket of the GEOGLOWS
 model, the reaches that meet the domain and those linked to them, into a
 file of that request. A reach that forks is cut to one line, the longest

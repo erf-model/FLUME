@@ -62,8 +62,11 @@ series must cover it. The reaches and their areas come from --rivers
 search box into DIR/geoglows-network/; the gauges are kept in
 DIR/usgs-gauges/.
 
-A run that stops with an error removes the files below that an earlier run
-left in --out, so --out never holds a layout that is not of the last run.
+A run that passes the option checks and makes --out, then stops on a
+checked error (a message that names the option or file), removes the
+files below that an earlier run left in --out, so --out holds no layout
+of an earlier run beside the error. An option error, or an --out that
+cannot be made, leaves --out as it was.
 
 --out gets
   site.txt       the record: the grid, the site, every crossing, the screen
@@ -130,7 +133,7 @@ def parse(argv):
     return p.parse_args(argv)
 
 
-def _positive(a, name, value, zero=False):
+def _positive(name, value, zero=False):
     ok = math.isfinite(value) and (value >= 0.0 if zero else value > 0.0)
     if not ok:
         raise PrepError(f"{name} must be finite and {'at least' if zero else 'greater than'} 0 "
@@ -140,8 +143,8 @@ def _positive(a, name, value, zero=False):
 def checks(a):
     """The option checks; fills the defaults. Returns nothing."""
     check_metric_crs(a.crs, "--crs")
-    _positive(a, "--cell", a.cell)
-    _positive(a, "--margin", a.margin)
+    _positive("--cell", a.cell)
+    _positive("--margin", a.margin)
     if a.margin < 2.0 * a.cell:
         raise PrepError(f"--margin must be at least two cells ({2.0 * a.cell:g} m; got "
                         f"{a.margin!r})")
@@ -181,9 +184,9 @@ def checks(a):
             if a.min_order < 1:
                 raise PrepError(f"--min-order must be at least 1 (got {a.min_order})")
         a.snap = 1.0 if a.snap is None else a.snap
-        _positive(a, "--snap", a.snap, zero=True)
+        _positive("--snap", a.snap, zero=True)
         a.inflow_width = 5.0 * a.cell if a.inflow_width is None else a.inflow_width
-        _positive(a, "--inflow-width", a.inflow_width)
+        _positive("--inflow-width", a.inflow_width)
         if a.inflow_width < a.cell:
             raise PrepError(f"--inflow-width must be at least one cell ({a.cell:g} m; got "
                             f"{a.inflow_width!r})")
@@ -192,7 +195,7 @@ def checks(a):
             raise PrepError(f"--outflow-slope must be above 0 and at most 1 (got "
                             f"{a.outflow_slope!r})")
         if a.outflow_width is not None:
-            _positive(a, "--outflow-width", a.outflow_width)
+            _positive("--outflow-width", a.outflow_width)
             if a.outflow_width < 2.0 * a.cell:
                 raise PrepError(f"--outflow-width must be at least two cells "
                                 f"({2.0 * a.cell:g} m; got {a.outflow_width!r})")
@@ -232,9 +235,9 @@ def checks(a):
             raise PrepError(f"--gauge-ratio must be above 1 and at most 4 (got "
                             f"{a.gauge_ratio!r})")
         a.gauge_snap = 500.0 if a.gauge_snap is None else a.gauge_snap
-        _positive(a, "--gauge-snap", a.gauge_snap)
+        _positive("--gauge-snap", a.gauge_snap)
         a.gauge_search = 30000.0 if a.gauge_search is None else a.gauge_search
-        _positive(a, "--gauge-search", a.gauge_search, zero=True)
+        _positive("--gauge-search", a.gauge_search, zero=True)
         a.period = None
         if a.gauge_period is not None:
             a.period = (parse_time(a.gauge_period[0], "--gauge-period START"),
@@ -265,9 +268,9 @@ def checks(a):
             a.screen_depth_scale = 1.0 if a.screen_source is None else sitedata.DEPTH_SCALE
         a.screen_min_depth = 0.0 if a.screen_min_depth is None else a.screen_min_depth
         a.screen_buffer = 0.0 if a.screen_buffer is None else a.screen_buffer
-        _positive(a, "--screen-depth-scale", a.screen_depth_scale)
-        _positive(a, "--screen-min-depth", a.screen_min_depth, zero=True)
-        _positive(a, "--screen-buffer", a.screen_buffer, zero=True)
+        _positive("--screen-depth-scale", a.screen_depth_scale)
+        _positive("--screen-min-depth", a.screen_min_depth, zero=True)
+        _positive("--screen-buffer", a.screen_buffer, zero=True)
     if a.out.exists() and not a.out.is_dir():
         raise PrepError(f"--out {a.out}: not a directory")
 

@@ -55,8 +55,8 @@ namespace flume {
  *
  * The water balance has the column `sewer_return`, the volume returned to
  * the surface; the water the coupled inlets take stays in the column
- * `drained`. The run prints SWMM's continuity errors and the volumes given,
- * returned and held back at the end.
+ * `drained`. The run prints SWMM's flow-routing continuity error and the
+ * volumes given, returned and held back at the end.
  *
  * With flume.sewer.exchange = head (needs FLOW_ROUTING DYNWAVE), at the
  * start of each SWMM step:
@@ -73,7 +73,9 @@ namespace flume {
  *     H of its node (SWMM's, at the end of the step before): no lower than
  *     the depth H - z when H stands above its bed z (Drains::head_limit).
  * Each SWMM step then adds a line to sewer_exchange.txt: per node the head,
- * the level and the bed of its cell, and the rate its cell gains.
+ * the level and the bed of its cell, and the net flow out of its links onto
+ * the cell (outfalls only, 0 otherwise); then the level of each coupled
+ * inlet cell.
  *
  * A restart replays SWMM from its start with the inflows (and outfall
  * stages) of every step the checkpoint holds, and stops unless SWMM reaches
@@ -86,10 +88,12 @@ namespace flume {
 class Sewer : public Source
 {
 public:
-    //! Read the nodes file, open SWMM and start it (collective). Aborts,
-    //! naming the key, when the .inp file does not open or its flow units
-    //! are not CMS, it allows ponding at nodes or uses SWMM's own street
-    //! inlets ([INLET_USAGE]), a node of the nodes file is not in the
+    //! Read the nodes file, open SWMM and start it (collective). Aborts
+    //! when the SWMM built is not 5.2.x, and, naming the key, when the .inp
+    //! file does not open, SWMM cannot open or start it, its flow units are
+    //! not CMS, its routing step or duration is not above 0, it allows
+    //! ponding at nodes or uses SWMM's own street inlets ([INLET_USAGE]) or
+    //! an [EVENTS] section, a node of the nodes file is not in the
     //! network, lies outside the domain or in a building cell (`buildings`
     //! above 0; may be null), two nodes share a cell, or an inlet names a
     //! node the nodes file does not list. With flume.sewer.exchange = head
@@ -195,7 +199,9 @@ private:
     bool m_started = false;  //!< the first SWMM step is taken
     bool m_ended = false;    //!< SWMM has reached the end of its run
     double m_t0 = 0.0;    //!< the time of the start of the SWMM run, s
-    double m_prev = 0.0;  //!< the start of the current SWMM step, s
+    //! The start of the current SWMM step, s: written to the checkpoint and
+    //! read back with the other times of sewer/time, and not used otherwise
+    double m_prev = 0.0;
     double m_next = 0.0;  //!< its end, s
     double m_dt_prev = 0.0;  //!< the last SWMM step, s
     std::vector<double> m_q_out;   //!< overflow rate of each node, m3/s (every rank)

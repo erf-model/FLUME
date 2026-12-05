@@ -160,7 +160,11 @@ public:
     //! then exchange(). Collective.
     void average (amrex::MultiFab& state);
 
-    //! The largest wave rate of the channel cells, 1/s: (|u| + sqrt(g H)) / dx;
+    //! The largest wave rate of the channel cells, 1/s: (|u| + sqrt(g H))
+    //! (w_f / w) / dx, with w the width of the cell, u = Q / (w_min H),
+    //! w_min the narrowest of the cell and its neighbours, and w_f the
+    //! largest of w and its face widths (each the mean of two cells)
+    //! (Docs/sphinx_doc/theory/Channels.rst);
     //! with an inflow from `t0` to `t1`, s, also that of the water entering
     //! at its largest discharge then (at critical depth, or at
     //! .inflow_depth). Collective.
@@ -244,7 +248,6 @@ private:
     //! The channel fluxes from D, Q and m_h.
     void compute_fluxes ();
 
-    amrex::Geometry m_geom;
     amrex::Real m_dx = amrex::Real(0.0);
     amrex::Real m_gravity = amrex::Real(9.81);
     amrex::Real m_dry_depth = amrex::Real(0.0);

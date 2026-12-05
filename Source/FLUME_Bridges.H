@@ -115,7 +115,6 @@ public:
     Bridges (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiFab& bed,
              const amrex::MultiFab* buildings, const Weirs* weirs);
 
-    [[nodiscard]] bool empty () const { return m_bridges.empty(); }
     [[nodiscard]] int size () const { return static_cast<int>(m_bridges.size()); }
     [[nodiscard]] const std::string& name (int b) const { return m_bridges[static_cast<std::size_t>(b)].name; }
     //! The faces of bridge `b` and the cells beside them.

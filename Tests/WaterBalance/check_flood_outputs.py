@@ -42,7 +42,6 @@ Values are compared within 64 machine epsilons of the data's precision,
 relative to the larger of the value and 1e-3 m (depths) unless stated.
 """
 import argparse
-import math
 import struct
 import sys
 from pathlib import Path

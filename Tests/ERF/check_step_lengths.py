@@ -42,7 +42,6 @@ Checked:
      most half of that run's time error (L1 and largest value), so the flood
      inside ERF is the stand-alone flood within FLUME's time error.
 """
-import re
 import sys
 from pathlib import Path
 
