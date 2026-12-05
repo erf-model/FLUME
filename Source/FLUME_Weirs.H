@@ -120,7 +120,6 @@ public:
     Weirs (const Inputs& in, const amrex::Geometry& geom, const amrex::MultiFab& bed,
            const amrex::MultiFab* buildings);
 
-    [[nodiscard]] bool empty () const { return m_weirs.empty(); }
     [[nodiscard]] int size () const { return static_cast<int>(m_weirs.size()); }
     [[nodiscard]] const std::string& name (int w) const { return m_weirs[static_cast<std::size_t>(w)].name; }
     //! The faces of weir `w` and the cells beside them.

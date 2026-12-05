@@ -372,7 +372,7 @@ flume_add_regtest(stage_file_negative_level NPROCS 1
 # A dry domain, no stop time and every level from now on below the bed: nothing
 # sets the step.
 flume_add_abort_test(abort_stage_dry_without_stop_time
-    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
+    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment, an inflow [(]flume\\.inflows\\.names[)] or a sub-grid channel [(]flume\\.channels\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${ok} ${st_seg} flume.bc.a.type=stage flume.bc.a.level=-1 flume.max_step=1)
 
 # The state outside a stage segment bounds the step. Over a dry bed that
@@ -400,7 +400,7 @@ flume_add_regtest(stage_step_level_drop NPROCS 1
 # A level above the bed by less than flume.dry_depth holds no water: the
 # domain stays dry.
 flume_add_abort_test(abort_stage_level_within_dry_depth
-    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
+    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment, an inflow [(]flume\\.inflows\\.names[)] or a sub-grid channel [(]flume\\.channels\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${ok} ${st_seg} flume.bc.a.type=stage flume.bc.a.level=5e-4 flume.dry_depth=1e-3
          flume.max_step=1)
 

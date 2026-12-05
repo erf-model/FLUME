@@ -70,11 +70,8 @@ public:
     SurgeField (Kind kind, const Inputs& in, const amrex::Geometry& geom,
                 const amrex::BoxArray& ba, const amrex::DistributionMapping& dm);
 
-    [[nodiscard]] Kind kind () const { return m_kind; }
     //! Number of entries in the index.
     [[nodiscard]] int size () const { return static_cast<int>(m_time.size()); }
-    //! The index file.
-    [[nodiscard]] const std::string& index () const { return m_index; }
 
     //! Wind: the largest wind speed of any cell at any entry, m/s.
     [[nodiscard]] double max_speed () const { return m_speed_max; }

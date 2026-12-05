@@ -268,6 +268,6 @@ flume_add_abort_test(abort_inflow_source_line_building
 # A dry domain, no stop time, and an inflow of no discharge: nothing sets
 # the step.
 flume_add_abort_test(abort_inflow_source_zero_dry_without_stop_time
-    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
+    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment, an inflow [(]flume\\.inflows\\.names[)] or a sub-grid channel [(]flume\\.channels\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${rok} flume.inflows.names=f flume.inflows.f.location=12\ 12
          flume.inflows.f.file=${is_dir}/hydrograph_zero.txt flume.max_step=1)

@@ -2,7 +2,6 @@
 #include "FLUME_State.H"
 
 #include <AMReX_Gpu.H>
-#include <AMReX_GpuAtomic.H>
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_IntVect.H>
 #include <AMReX_Math.H>

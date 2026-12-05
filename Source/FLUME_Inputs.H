@@ -32,9 +32,9 @@ inline constexpr double normal_depth_slope_max = 1.0;
 //! Where the rain comes from (flume.rain.type).
 enum class RainType : int { none, constant, hyetograph, gridded, moving_cell, microphysics };
 
-//! How a hyetograph's rate, or a gridded rain field, runs between its entries
-//! (flume.rain.interpolation); also the discharge of an inflow hydrograph
-//! (flume.bc.<name>.interpolation).
+//! How a table in time runs between its entries: a hyetograph or gridded
+//! rain (flume.rain.interpolation), and every other table that takes an
+//! .interpolation key (hydrographs, levels, crests, evaporation, surge).
 enum class RainInterpolation : int { step, linear };
 
 //! The capacity law of a storm-drain inlet (flume.drains.<name>.type).
@@ -487,13 +487,15 @@ struct Inputs
     std::optional<int> max_step;
 
     //! Largest time step, s (flume.max_dt; no default: the step is set by the
-    //! CFL number and the rain alone; finite, > 0). In double precision in
+    //! CFL number, the rain and the depth rates of the sources alone; finite,
+    //! > 0). In double precision in
     //! every build, as the time is. A step of max_dt ends at the time plus
     //! max_dt, as a step of a host model that uses the same fixed step does.
     std::optional<double> max_dt;
 
     //! CFL number of the time step, with the rates of the two directions
-    //! added (flume.cfl; default 0.5; > 0 and <= 1)
+    //! added (flume.cfl; default 0.5; > 0 and <= 1; <= 0.5 with
+    //! flume.order = 2)
     amrex::Real cfl = amrex::Real(0.5);
 
     //! Order of the scheme in space and time (flume.order; default 1; 1 or 2).
@@ -504,14 +506,16 @@ struct Inputs
     //! Whether, at second order, the bed of a cell whose two neighbours along
     //! a direction hold water takes the minmod difference of the bed alone,
     //! the depth then following from the surface (flume.wet_bed_slope;
-    //! default 1; 0 or 1). 0: the depth and the surface each take a minmod
-    //! difference and the bed follows from them, as before this key.
+    //! default 1; 0 or 1; given only with flume.order = 2). 0: the depth and
+    //! the surface each take a minmod difference and the bed follows from
+    //! them.
     //! Docs/sphinx_doc/theory/Discretization.rst.
     int wet_bed_slope = 1;
 
     //! Whether, at second order, the Manning friction acts in each of the two
     //! stages and the rain in the first (flume.sources_in_stages; default 1;
-    //! 0 or 1). 0: both act once, after the two stages, as before this key.
+    //! 0 or 1; given only with flume.order = 2). 0: both act once, after the
+    //! two stages.
     //! Docs/sphinx_doc/theory/SourceTerms.rst.
     int sources_in_stages = 1;
 
@@ -598,13 +602,16 @@ struct Inputs
     //! slope x the distance between the two, an endless inclined channel.
     int bed_continue_slope = 0;
 
-    //! Whether the ghost cells outside a side that is neither a wall nor
-    //! periodic continue the slope of the bed (flume.bc.extrapolate_bed;
-    //! default 1; 0 or 1). 1: layer m takes the bed of the boundary cell plus
-    //! m times the minmod of the two differences of the bed next to the side,
-    //! and the depth outside keeps the surface of the state the side gives
-    //! (Docs/sphinx_doc/theory/Boundaries.rst). 0: the ghost cells take the
-    //! bed of the boundary cell, as before this key.
+    //! Whether the ghost cells outside a boundary piece other than a wall or
+    //! a zero_gradient piece continue the slope of the bed
+    //! (flume.bc.extrapolate_bed; default 1; 0 or 1). 1: layer m takes the
+    //! bed of the boundary cell plus m times the minmod of the two
+    //! differences of the bed next to the side; outside an outflow, stage,
+    //! normal_depth or rating_curve piece the depth then keeps the surface of
+    //! the state the side gives, where the ghost and boundary cells hold
+    //! water and as FLUME_Boundary.H details (FLUME_Boundary.H,
+    //! Docs/sphinx_doc/theory/Boundaries.rst). 0: the ghost cells take the
+    //! bed of the boundary cell.
     int bc_extrapolate_bed = 1;
 
     //! Depth of a paraboloid bowl added to the bed, m (flume.bed.bowl_depth;
@@ -734,8 +741,8 @@ struct Inputs
     //! Roughness length of the log law that brings ERF's wind to 10 m, m
     //! (flume.surge.roughness_length; no default: required with
     //! flume.surge.erf_wind = 1; finite, > 0 and < 10; read only with it;
-    //! below the height of the centre of ERF's lowest cell above the ground,
-    //! checked at the first step)
+    //! at most a tenth of the height of the centre of ERF's lowest cell above
+    //! the ground, checked at the first step)
     double surge_roughness_length = 0.0;
 
     //! With flume.surge.erf_wind = 1, the index file to write ERF's wind at

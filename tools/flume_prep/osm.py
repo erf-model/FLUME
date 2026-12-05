@@ -34,7 +34,7 @@ def query(box, highways):
             f"way[\"highway\"~\"^({values})$\"]({s!r},{w!r},{n!r},{e!r});out geom;")
 
 
-def request_of(grid, highways):
+def request_of(highways):
     return {"service": OVERPASS, "highways": sorted(set(highways))}
 
 
@@ -52,7 +52,7 @@ def download(grid, highways, path, log=print):
     part = path.with_name(path.name + ".part")
     part.write_bytes(raw)
     part.replace(path)
-    record(path, grid, **request_of(grid, highways))
+    record(path, grid, **request_of(highways))
 
 
 def _check(doc, what):
@@ -65,7 +65,7 @@ def _check(doc, what):
 
 def load(path, grid, highways):
     """The ways of a download: a list of (lon/lat points, tags). Checks the record."""
-    check_record(path, grid, "--data", **request_of(grid, highways))
+    check_record(path, grid, "--data", **request_of(highways))
     try:
         doc = json.loads(path.read_text())
     except (OSError, ValueError) as e:

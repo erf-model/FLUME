@@ -41,7 +41,9 @@ namespace flume {
  * A negative depth (a correction from a finer level of the host) is not
  * written in its step: it is held per cell and taken from the rain of the
  * steps that follow. The coupled Rain source (FLUME_Rain.H) takes such a
- * deficit from the depth at the next step with rain; a rate cannot be
+ * deficit at the next step whose depth is not negative and after which the
+ * cell is not below 0 (from its rain, or from the water of the cell when
+ * the rain is less); a rate cannot be
  * negative, so the replay takes it from that rain only, and the two agree
  * once the rain has made up the deficit. What is held goes into the
  * checkpoint.
@@ -60,8 +62,9 @@ public:
                 const amrex::DistributionMapping& dm);
 
     //! A run that starts at time `t`, s: write the grid of no rain and an
-    //! index of the one line "t <stem>_zero.asc" (an existing index is
-    //! replaced). Collective.
+    //! index of the line "t <stem>_zero.asc", after the line
+    //! "0 <stem>_zero.asc" when t > 0 (an existing index is replaced).
+    //! Collective.
     void start (double t);
 
     /**

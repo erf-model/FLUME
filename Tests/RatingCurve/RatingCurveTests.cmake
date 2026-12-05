@@ -540,7 +540,7 @@ flume_add_abort_test(abort_rating_curve_one_cell_order2
          flume.bc.a.file=${rc_dir}/curve_flat.txt flume.order=2)
 # A dry domain with no water to come: nothing sets the step, as before.
 flume_add_abort_test(abort_normal_depth_dry_without_stop_time
-    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment or an inflow [(]flume\\.inflows\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
+    EXPECT "and no rain falls and no water enters through a discharge segment, a stage segment, an inflow [(]flume\\.inflows\\.names[)] or a sub-grid channel [(]flume\\.channels\\.names[)] from this time on, so nothing sets the time step: set flume\\.stop_time"
     ARGS ${rc_nd} flume.bc.a.slope=0.001 flume.max_step=1)
 
 # --- Dry cells left out of the step (Tests/DryCells) --------------------------

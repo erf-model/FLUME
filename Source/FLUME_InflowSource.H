@@ -87,9 +87,6 @@ public:
     void write_checkpoint (CheckpointWriter& chk) const override;
     void read_checkpoint (const CheckpointReader& chk) override;
 
-    //! The cells of the inflow, on every rank.
-    [[nodiscard]] const std::vector<InflowCell>& cells () const { return m_cells; }
-
 private:
     std::string m_name;
     TimeTable m_q;                    //!< discharge, m3/s

@@ -50,7 +50,8 @@ def inside(grid, x, y):
 
 
 def read_sites(path, grid):
-    """The sites file: a list of dicts name, site, use, where, at, datum."""
+    """The sites file: a list of dicts name, site, use, where, at, datum,
+    scale and line (the line number in the file)."""
     try:
         lines = path.read_text().splitlines()
     except OSError as e:

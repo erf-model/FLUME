@@ -131,7 +131,7 @@ def test_the_rule_on_the_network(tmp_path, reverse):
     # snaps: each gauge on the reach whose area there is closest to its USGS area
     assert "USGS-00000001 (gauge 1)" in text and f"on reach {A} at 0 m, GEOGLOWS area 95 km2" \
         in text
-    assert f"USGS-00000005 (gauge 5) at" in text and f"on reach {T} at 0 m" in text
+    assert "USGS-00000005 (gauge 5) at" in text and f"on reach {T} at 0 m" in text
     assert "USGS-00000006 (gauge 6)" in text and "left out, no reach within --gauge-snap 500" \
         in text
     assert "USGS-00000007 (gauge 7)" in text and f"the closest in area, {E} at 0 m, holds " \
@@ -498,7 +498,7 @@ def test_prepare_site_geoglows_network_download(tmp_path, monkeypatch):
     assert res["picks"][f"in_{B}"]["gauge"].id == "USGS-00000003"
     assert res["picks"][f"in_{B}"]["ratio"] == pytest.approx(A_IN / 108.0, rel=1e-9)
     rec = (tmp_path / "o" / "site.txt").read_text()
-    assert f"gauges_network geoglows vpu 714 downloaded" in rec
+    assert "gauges_network geoglows vpu 714 downloaded" in rec
     assert len(list((data / "geoglows-network").glob("network_*.gpkg"))) == 1
 
 

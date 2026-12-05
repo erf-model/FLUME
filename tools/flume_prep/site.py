@@ -126,13 +126,6 @@ def _orient(r, by_id, ups, snap):
     return LineString(r.line.coords[::-1]) if flip else r.line
 
 
-def orient(reaches, snap):
-    """{id: LineString running downstream, or None where no neighbour in
-    the file tells the direction}, for every reach."""
-    by_id, ups = _links(reaches)
-    return {r.id: _orient(r, by_id, ups, snap) for r in reaches}
-
-
 def side_of(grid, x, y):
     """The side of the domain nearest to (x, y), and the distance along it."""
     d = {"xlo": abs(x - grid.x0), "xhi": abs(x - grid.x1),

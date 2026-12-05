@@ -128,8 +128,6 @@ public:
     [[nodiscard]] bool has_outlet () const { return m_has_outlet; }
     //! The volume added at the outlet since the start, m3 (every rank).
     [[nodiscard]] double returned () const { return m_returned; }
-    //! Whether the pump is on (always, without on and off levels).
-    [[nodiscard]] bool on () const { return m_on; }
 
 private:
     std::string m_name;

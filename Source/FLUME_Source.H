@@ -176,7 +176,11 @@ public:
  * (flume.infiltration.type), which so sees the rain and the inflows of the
  * step, then the
  * storm-drain inlets (flume.drains.names), which take what the soil left,
- * then one pump per name of flume.pumps.names, in that order (with an outlet
+ * then, in a build with FLUME_WITH_SWMM, the drainage network
+ * (flume.sewer.inp_file; column sewer_return, FLUME_Sewer.H), which returns
+ * the overflow of its nodes (with flume.sewer.exchange = head, also takes
+ * water in at the outfalls), then one pump per name of flume.pumps.names,
+ * in that order (with an outlet
  * also the source of its returned_<name> column, which changes nothing),
  * then one culvert per name of flume.culverts.names, in that order (each
  * with the source of the column of its second end, which changes nothing),

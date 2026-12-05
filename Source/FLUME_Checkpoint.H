@@ -44,8 +44,6 @@ public:
     //! Write the header on the I/O rank. Collective.
     void finish ();
 
-    [[nodiscard]] const std::string& dir () const { return m_dir; }
-
 private:
     void add (const std::string& key, const std::string& line);
 
@@ -88,9 +86,6 @@ public:
      * Collective.
      */
     void get_multifab (const std::string& name, amrex::MultiFab& dst) const;
-
-    //! The rank count the checkpoint was written with.
-    [[nodiscard]] int nprocs () const { return m_nprocs; }
 
     [[nodiscard]] const std::string& dir () const { return m_dir; }
 

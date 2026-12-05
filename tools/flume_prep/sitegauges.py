@@ -41,7 +41,8 @@ and a gauge datum on NAVD88.
 
 Downloads, each once into the data directory with its request:
 - usgs-gauges/: the two series lists (00060 and 00065) in the box, and the
-  monitoring locations of the discharge gauges; three requests.
+  monitoring locations of the discharge gauges; three lists, each one or
+  more requests (pages, and locations 50 ids at a time).
 - geoglows-network/: the GEOGLOWS reaches in the box, with their areas,
   read by range requests from the streams files of the public bucket.
 
@@ -147,7 +148,7 @@ def gauges_name(grid, search):
 
 def _usgs_get(url, log):
     from . import usgs
-    return usgs._get(url, log)
+    return usgs._get(url)
 
 
 def _pages(url, log, get):
@@ -405,7 +406,7 @@ def check_network(path, grid, search):
     if type(rec.get("reaches")) is not int or not isinstance(rec.get("vpus"), list):
         raise PrepError(f"{what} {path}: its record has no count of reaches or no VPU; run "
                         f"again with --download")
-    sitedata._whole_record(rec, path, what, sitedata._crc)
+    sitedata._whole_record(rec, path, what)
     return rec
 
 
@@ -561,7 +562,7 @@ def _below(by_id, start, target):
         k = r.down
 
 
-def _path(by_id, lines, start, target):
+def _path(by_id, start, target):
     """The reaches from `start` down to `target`, both included, or None."""
     seen, k, out = set(), start, []
     while True:
@@ -582,7 +583,7 @@ def along(by_id, lines, up, s_up, down, s_down):
     """The distance (m) along the river from the point s_up of reach `up` to
     the point s_down of reach `down` below it; None if a direction is
     unknown."""
-    path = _path(by_id, lines, up, down)
+    path = _path(by_id, up, down)
     if path is None or s_up is None or s_down is None:
         return None
     if up == down:
@@ -611,10 +612,10 @@ def choose(grid, ins, reaches, gauges, ratio, snap, period=None, tol=1.0, lines=
     forked reach to one line; `downloaded` is the day of the gauge record,
     named when a series does not cover the period.
 
-    Returns (picks, stages, lines): picks {inflow name: dict gauge, ratio,
+    Returns (picks, stages, record): picks {inflow name: dict gauge, ratio,
     where, area, along} for the inflows that get a gauge; stages, the
     gauges inside the domain that pass for some inflow and can give a stage
-    line; lines, the record lines of every gauge and inflow."""
+    line; record, the record lines of every gauge and inflow."""
     from .gauges import inside
     lines_of = orient(reaches, tol)
     for k, v in (lines or {}).items():

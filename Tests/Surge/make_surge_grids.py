@@ -13,7 +13,8 @@ The wind of the shear and frame tests is linear in x and y,
 
 and its grids are coarser than the solver's cells and offset from them, so
 every cell centre is inside the grid and bilinear interpolation gives the
-linear field to round-off. Each such case also gets a field table,
+linear field to round-off. Each such case that check_surge.py compares
+with the formula also gets a field table,
 <name>_fields.txt, of lines "time a0 a1 a2 b0 b1 b2", which check_surge.py
 reads to compute the closed form from the formula, not from the grids.
 """
@@ -49,8 +50,9 @@ def linear(c0, c1, c2):
     return lambda x, y: c0 + c1 * x + c2 * y
 
 
-def wind_case(out, name, frames, box, comment):
-    """frames: [(time, (a0, a1, a2), (b0, b1, b2))]; box: (nx, ny, x0, y0, cell)."""
+def wind_case(out, name, frames, box, comment, fields=True):
+    """frames: [(time, (a0, a1, a2), (b0, b1, b2))]; box: (nx, ny, x0, y0, cell).
+    With `fields`, also <name>_fields.txt for check_surge.py --fields."""
     nx, ny, x0, y0, cell = box
     rows = []
     table = [f"# {comment}", "# time (s)  a0 a1 a2  b0 b1 b2: W_x = a0 + a1 x + a2 y,"
@@ -63,7 +65,8 @@ def wind_case(out, name, frames, box, comment):
         rows.append((t, gx, gy))
         table.append(" ".join(repr(v) for v in (t, *a, *b)))
     write_index(out / f"{name}.txt", comment + "; time (s), grid of W_x, grid of W_y (m/s)", rows)
-    (out / f"{name}_fields.txt").write_text("\n".join(table) + "\n")
+    if fields:
+        (out / f"{name}_fields.txt").write_text("\n".join(table) + "\n")
 
 
 def main():
@@ -86,6 +89,7 @@ def main():
     # A plane: 49.05 Pa/m in x and -19.62 Pa/m in y, as
     # flume.surge.pressure_gradient = 49.05 -19.62 in inputs_rest, on cells
     # of 10 m offset from the solver's.
+
     def plane(offset):
         return lambda x, y: 101325.0 + offset + 49.05 * (x - 50.0) - 19.62 * (y - 30.0)
     write_grid(out / "pressure_plane.asc", 13, 9, -13.0, -17.0, 10.0, plane(0.0))
@@ -135,7 +139,7 @@ def main():
                (150.0, (10.0, 0.0, 0.0), (-5.0, 0.0, 0.0)),
                (250.0, (-8.0, 0.0, 0.0), (12.0, 0.0, 0.0)),
                (400.0, (0.0, 0.0, 0.0), (3.0, 0.0, 0.0))],
-              box, "The wind of wind_turn.txt in every cell")
+              box, "The wind of wind_turn.txt in every cell", fields=False)
     # Both grids on the channel made a wall in y: a wind of 12 m/s along x
     # and a plane of pressure rising 98.1 Pa/m in y, which tilts the surface
     # by -0.01 in y, from 2.4 m to 1.6 m of water across the rows.
@@ -159,7 +163,7 @@ def main():
               [(0.0, (6.0, 0.05, -0.03), (-3.0, 0.02, 0.04)),
                (25.0, (-4.0, 0.08, 0.02), (5.0, -0.03, 0.01)),
                (50.0, (2.0, -0.02, 0.06), (-1.0, 0.04, -0.05))],
-              rbox, "Wind that varies in x, y and time over the restart deck")
+              rbox, "Wind that varies in x, y and time over the restart deck", fields=False)
     rows = []
     for n, (t, cx, cy) in enumerate([(0.0, 20.0, 20.0), (30.0, 50.0, 35.0), (60.0, 80.0, 50.0)]):
         g = f"restart_pressure_{n}.asc"

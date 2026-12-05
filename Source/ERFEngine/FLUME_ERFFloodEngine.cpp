@@ -849,9 +849,10 @@ private:
     FloodGrid m_grid;
     //! This ERF step's precipitation on the flood grid, kg/m2: liquid, frozen
     std::unique_ptr<amrex::MultiFab> m_precip;
-    //! With flume.surge.erf_wind = 1, on the k = 0 slabs of the flood grid's
-    //! level: the height of the ground, m; the factor of the log law; the
-    //! wind at 10 m of this ERF step, m/s, in x and in y
+    //! On the k = 0 slabs of the flood grid's level: the height of the
+    //! ground, m (with flume.surge.erf_wind = 1 or erf_pressure = 1); with
+    //! erf_wind = 1, the factor of the log law and the wind at 10 m of this
+    //! ERF step, m/s, in x and in y
     std::unique_ptr<amrex::MultiFab> m_ground;
     std::unique_ptr<amrex::MultiFab> m_log_factor;
     std::unique_ptr<amrex::MultiFab> m_wind_atm;

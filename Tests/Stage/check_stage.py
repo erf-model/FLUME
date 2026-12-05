@@ -360,6 +360,7 @@ def main():
             x = (hi - x) if high else (x - lo)
             rows = [[float(v) for v in line.split()] for line in path.read_text().splitlines()
                     if line.strip() and not line.startswith("#")]
+
             def exact(t):
                 return a.depth + wave(t - x / c) + wave(t + (x - 2.0 * length) / c)
 

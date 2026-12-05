@@ -352,7 +352,7 @@ def write_inp(path, net, *, title, start, end, routing, routing_step, report_ste
     (diameter m, coefficient) for an ORIFICE from each junction of the nodes
     file to an outfall at its rim.
     """
-    names, cells, rim, invert = net["names"], net["cells"], net["rim"], net["invert"]
+    names, rim, invert = net["names"], net["rim"], net["invert"]
     xy, junctions, outfalls, pipes = net["xy"], net["junctions"], net["outfalls"], net["pipes"]
     w = []
     w.append("[TITLE]\n")

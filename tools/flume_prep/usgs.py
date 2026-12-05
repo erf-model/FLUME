@@ -53,7 +53,7 @@ def check_site_id(site, what):
     return site
 
 
-def _get(url, log):
+def _get(url):
     headers = {}
     key = os.environ.get("API_USGS_PAT", "").strip()
     if key:
@@ -87,7 +87,7 @@ def request_of(site, parameter, start, end):
 def download(site, parameter, start, end, path, log=print):
     """Write the location and the instantaneous values of [start, end] to `path`."""
     loc = _get(f"{API}/collections/monitoring-locations/items/"
-               f"{urllib.parse.quote(site)}?f=json", log)
+               f"{urllib.parse.quote(site)}?f=json")
     props = loc.get("properties") or {}
     geom = loc.get("geometry") or {}
     if loc.get("id") != site or geom.get("type") != "Point":
@@ -109,7 +109,7 @@ def download(site, parameter, start, end, path, log=print):
                             f"{'one already read' if url in seen else 'not on ' + API}")
         seen.add(url)
         log(f"USGS {site} {parameter}: values {len(values) + 1} on")
-        page = _get(url, log)
+        page = _get(url)
         for f in page.get("features") or []:
             p = f.get("properties") or {}
             values.append([p.get("time"), p.get("value"), p.get("unit_of_measure"),

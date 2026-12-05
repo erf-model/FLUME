@@ -8,7 +8,6 @@ Run from the repository: python3 -m pytest tools/tests
 """
 import datetime as dt
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -240,7 +239,7 @@ def test_rate_limit_names_the_key(monkeypatch):
         raise PrepError("download from x failed: HTTP Error 429: Too Many Requests")
     monkeypatch.setattr(usgs, "_open", fake_open)
     with pytest.raises(PrepError, match="API_USGS_PAT"):
-        usgs._get("x", print)
+        usgs._get("x")
 
 
 def test_open_turns_bad_urls_into_messages():

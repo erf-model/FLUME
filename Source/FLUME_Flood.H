@@ -143,8 +143,11 @@ public:
 
     /**
      * The next time step, s: cfl / max_wave_rate(), or with rain falling
-     * during it rain_limited_step() (FLUME_TimeStep.H), and no longer than
-     * flume.max_dt. With discharge
+     * during it, or a source that raises a depth (Source::max_depth_rate:
+     * inflows inside the domain, pumps with an outlet, the drainage
+     * network), rain_limited_step() (FLUME_TimeStep.H), and no longer than
+     * flume.max_dt. The stage, normal_depth and rating_curve segments and
+     * the sub-grid channels also bound the rate. With discharge
      * segments the rate is at least that of their face states
      * (Inflow::max_rate), with the largest discharge from now to the end of
      * the longest step allowed: the target time or flume.max_dt, or sooner
@@ -156,8 +159,10 @@ public:
      * step inside a host model), or falls short of it by round-off only (4
      * machine epsilons of the target, or 1e-6 of the step if larger), is set
      * to end on it. With no wave anywhere
-     * (a dry domain) `dry` is set: the step is the rain-limited one if rain
-     * falls before the target (or ever, without one), and
+     * (a dry domain; an inflow of a sub-grid channel to come makes it wet)
+     * `dry` is set: the step is the rain-limited one if rain falls or a
+     * source has a depth rate (a pump's is left out on a dry domain) before
+     * the target (or ever, without one), and
      * otherwise goes straight to the target, or takes flume.max_dt; with
      * neither rain, a target nor flume.max_dt it aborts. Aborts as
      * check_state() does, and on a step that
@@ -181,11 +186,8 @@ public:
     void write_plotfile (const std::string& name) const;
 
     [[nodiscard]] double time () const { return m_time; }
-    [[nodiscard]] int step () const { return m_step; }
     [[nodiscard]] const amrex::MultiFab& state () const { return m_state; }
     [[nodiscard]] const amrex::MultiFab& bed () const { return m_bed; }
-    [[nodiscard]] const amrex::Geometry& geom () const { return m_geom; }
-    [[nodiscard]] const WaterBalance& balance () const { return *m_balance; }
     //! The rain a host model hands over (flume.rain.type = microphysics), or
     //! nullptr with any other rain.
     [[nodiscard]] HostRain* host_rain () { return dynamic_cast<HostRain*>(m_forcing.get()); }
@@ -318,7 +320,9 @@ private:
     int m_step = 0;
     //! The step of the checkpoint the run continues from, or -1
     int m_restart_step = -1;
-    //! The steps of the last plotfile, log line and checkpoint (-1: none)
+    //! The steps of the last plotfile, log line and checkpoint: step 0 for
+    //! the plotfile and log line (written at the start), -1 (none) for the
+    //! checkpoint; after a restart, its step for all three
     int m_last_plot = 0;
     int m_last_log = 0;
     int m_last_check = -1;

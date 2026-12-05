@@ -121,6 +121,7 @@ def main():
         time, rate = read_table(a.hyetograph)
         linear = a.linear
     # The rain from t = 0: before the first entry the rate is the first one.
+
     def rain(t):
         return integral(time, rate, linear, t) - integral(time, rate, linear, 0.0)
 

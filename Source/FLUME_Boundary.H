@@ -142,14 +142,6 @@ public:
     void keep_surface (amrex::MultiFab& state, const amrex::MultiFab& bed,
                        amrex::Real gravity, amrex::Real dry_depth) const;
 
-    //! The pieces of side `side` (0 low, 1 high) across direction d, in order
-    //! along the side, covering every boundary cell. Empty for a periodic
-    //! direction.
-    [[nodiscard]] const std::vector<Piece>& pieces (int d, int side) const
-    {
-        return m_pieces[d][side];
-    }
-
 private:
     amrex::Geometry m_geom;
     amrex::Array<amrex::Array<std::vector<Piece>, 2>, 2> m_pieces;

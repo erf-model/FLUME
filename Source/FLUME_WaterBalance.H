@@ -121,9 +121,6 @@ public:
     //! Print the totals of the last line logged.
     void print_summary () const;
 
-    //! The residual of the last line logged, m3.
-    [[nodiscard]] double residual () const { return m_residual; }
-
 private:
     //! One segment that is not a wall (outflow, zero_gradient, stage,
     //! normal_depth, rating_curve or discharge): the boundary faces of cells
