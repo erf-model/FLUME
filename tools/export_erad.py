@@ -39,14 +39,13 @@ computes the depth from its own ground elevation, not FLUME's bed: see
 tools/README.md.
 """
 import argparse
-import datetime as dt
 import math
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import erad_export as ex  # noqa: E402
-from flume_prep.grid import Grid, PrepError  # noqa: E402
+from flume_prep.grid import Grid, PrepError, iso_time  # noqa: E402
 
 
 def parse(argv):
@@ -71,9 +70,7 @@ def parse(argv):
 def run(a, log=print):
     grid = Grid(a.crs, a.lower[0], a.lower[1], a.cells[0], a.cells[1], a.cell)
     try:
-        # a trailing Z for UTC, which fromisoformat takes only from Python 3.11
-        start = dt.datetime.fromisoformat(a.start[:-1] + "+00:00" if a.start.endswith("Z")
-                                          else a.start)
+        start = iso_time(a.start)
     except ValueError:
         raise PrepError(f"--start '{a.start}' is not an ISO 8601 date and time")
     if not math.isfinite(a.wet_depth) or a.wet_depth < 0.0:

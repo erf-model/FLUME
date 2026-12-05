@@ -27,10 +27,11 @@ the inputs in `Docs/sphinx_doc/Inputs.rst`.
 | `inputs_basin` | 20 x 20 cells of 2 m in 9 boxes, closed and flat, still water 0.5 m deep, to 300 s. Point `a` at (11, 21) m, in cell (5, 10); line `b` from (3.3, 5.1) to (25.7, 31.9) m, across 25 cells. |
 | `inputs_deep` | One closed cell of 1 m, still water 1 m deep, a point inflow of 1e-15 m3/s, 20000 steps. |
 | `inputs_channel` | 200 x 2 cells of 1 m in 4 boxes, periodic across, bed slope 0.02, Manning 0.03, dry at the start, to 600 s. Side xlo is a wall; line `up` crosses the channel at x = 0.5 m with 4 m3/s (1 m2/s). Side xhi is an outflow segment. |
-| `hydrograph_triangle.txt` | 0 to 2 m3/s in 60 s, back to 0 at 200 s: 200 m3 linear in time, 280 m3 step in time. |
-| `hydrograph_steps.txt` | 1 m3/s for 50 s, 3 m3/s for 70 s, then none: 260 m3 step in time, 205 m3 linear in time. |
-| `hydrograph_late.txt` | 2 m3/s from 50 s on, the first time after the start of the run. |
-| `hydrograph_half.txt`, `hydrograph_steady.txt`, `hydrograph_tiny.txt`, `hydrograph_zero.txt` | Steady 0.5, 4, 1e-15 and 0 m3/s. |
+| `../Inflow/hydrograph_triangle.txt` | 0 to 2 m3/s in 60 s, back to 0 at 200 s: 200 m3 linear in time, 280 m3 step in time. |
+| `../Inflow/hydrograph_steps.txt` | 1 m3/s for 50 s, 3 m3/s for 70 s, then none: 260 m3 step in time, 205 m3 linear in time. |
+| `../Inflow/hydrograph_late.txt` | 2 m3/s from 50 s on, the first time after the start of the run. |
+| `hydrograph_half.txt`, `hydrograph_steady.txt`, `hydrograph_tiny.txt` | Steady 0.5, 4 and 1e-15 m3/s. |
+| `../Inflow/hydrograph_zero.txt` | Steady 0 m3/s. |
 | `InflowSourceTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The channel is compared with the normal depth by
@@ -61,7 +62,7 @@ python3 <repo>/Tests/InflowSource/check_inflow_source.py dry --q 0.5 --line 1.3 
 ```
 
 ```bash
-mpiexec -n 4 <build>/flume <repo>/Tests/InflowSource/inputs_basin flume.inflows.a.file=<repo>/Tests/InflowSource/hydrograph_triangle.txt flume.inflows.b.file=<repo>/Tests/InflowSource/hydrograph_steps.txt
+mpiexec -n 4 <build>/flume <repo>/Tests/InflowSource/inputs_basin flume.inflows.a.file=<repo>/Tests/Inflow/hydrograph_triangle.txt flume.inflows.b.file=<repo>/Tests/Inflow/hydrograph_steps.txt
 python3 <repo>/Tests/check_balance.py --expect-final inflow_a=200 inflow_b=260 stored=1260
 ```
 

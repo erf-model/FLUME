@@ -124,23 +124,25 @@ def read_sites(path, grid):
     return sites
 
 
-def cell_of(grid, x, y):
-    """The cell (i, j) from the south-west that FLUME's gauge rule gives (x, y).
+def _index(x, lo, hi, n, eps=EPS):
+    """FLUME's gauge_cell (Source/FLUME_Gauges.cpp) along one axis: a point
+    within 4 epsilons of the build (of the largest coordinate, at most 1e-3
+    of a cell) of a face is on it and reads the cell above; the high edge
+    reads the last cell."""
+    f = (x - lo) / (hi - lo) * n
+    big = max(abs(x), abs(lo), abs(hi))
+    tol = min(4.0 * float(eps) * big / (hi - lo) * n, 1e-3)
+    r = round(f)
+    c = int(r) if abs(f - r) <= tol else int(math.floor(f))
+    return min(max(c, 0), n - 1)
 
-    A point on a face between two cells, within 4 machine epsilons of the
-    largest coordinate (and at most 1e-3 of a cell), reads the cell above
-    it; a point on the high edge reads the last cell. None outside.
-    """
+
+def cell_of(grid, x, y):
+    """The cell (i, j) from the south-west that FLUME's gauge rule gives
+    (x, y) (_index); None outside the domain."""
     if not inside(grid, x, y):
         return None
-    out = []
-    for v, lo, hi, n in ((x, grid.x0, grid.x1, grid.nx), (y, grid.y0, grid.y1, grid.ny)):
-        f = (v - lo) / grid.cell
-        r = round(f)
-        tol = min(4.0 * EPS * max(abs(lo), abs(hi)) / grid.cell, 1e-3)
-        k = int(r) if abs(f - r) <= tol else int(math.floor(f))
-        out.append(min(max(k, 0), n - 1))
-    return tuple(out)
+    return _index(x, grid.x0, grid.x1, grid.nx), _index(y, grid.y0, grid.y1, grid.ny)
 
 
 def read_marks(path, columns, crs, z_scale, grid):

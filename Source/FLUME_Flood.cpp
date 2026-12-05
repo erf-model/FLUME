@@ -40,6 +40,21 @@ make_geometry (const Inputs& in)
     return amrex::Geometry(domain, real_box, amrex::CoordSys::cartesian, is_periodic);
 }
 
+//! Abort if flume.<list>.names is used with an air pressure that varies:
+//! the `things` read the bed itself, not the bed with the pressure head.
+void
+forbid_varying_pressure (const Surge* surge, const char* list, const char* things)
+{
+    if (surge != nullptr && (surge->has_pressure() || surge->pressure_field() != nullptr
+                             || surge->host_pressure() != nullptr)) {
+        amrex::Abort(std::string("flume.") + list + ".names cannot be used with an air pressure"
+                     " that varies (flume.surge.pressure_gradient, the table of"
+                     " flume.surge.file, flume.surge.erf_pressure = 1 or"
+                     " flume.surge.pressure_grids): the " + things
+                     + " do not take the pressure head");
+    }
+}
+
 } // namespace
 
 Flood::Flood (const Inputs& in) : m_in(in), m_boundary(in, make_geometry(in))
@@ -229,38 +244,20 @@ Flood::build (const amrex::MultiFab* host_bed)
     }
     if (!in.weirs.empty()) {
         // A weir reads the bed itself, not the bed with the pressure head.
-        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
-                        || m_surge->host_pressure() != nullptr)) {
-            amrex::Abort("flume.weirs.names cannot be used with an air pressure that varies"
-                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
-                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
-                         " weirs do not take the pressure head");
-        }
+        forbid_varying_pressure(m_surge.get(), "weirs", "weirs");
         m_weirs = std::make_unique<Weirs>(in, m_geom, m_bed,
                                           m_buildings.ok() ? &m_buildings : nullptr);
     }
     if (!in.bridges.empty()) {
         // A bridge reads the bed itself, not the bed with the pressure head.
-        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
-                        || m_surge->host_pressure() != nullptr)) {
-            amrex::Abort("flume.bridges.names cannot be used with an air pressure that varies"
-                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
-                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
-                         " bridges do not take the pressure head");
-        }
+        forbid_varying_pressure(m_surge.get(), "bridges", "bridges");
         m_bridges = std::make_unique<Bridges>(in, m_geom, m_bed,
                                               m_buildings.ok() ? &m_buildings : nullptr,
                                               m_weirs.get());
     }
     if (!in.channels.empty()) {
         // A channel reads the bed itself, not the bed with the pressure head.
-        if (m_surge && (m_surge->has_pressure() || m_surge->pressure_field() != nullptr
-                        || m_surge->host_pressure() != nullptr)) {
-            amrex::Abort("flume.channels.names cannot be used with an air pressure that varies"
-                         " (flume.surge.pressure_gradient, the table of flume.surge.file,"
-                         " flume.surge.erf_pressure = 1 or flume.surge.pressure_grids): the"
-                         " channels do not take the pressure head");
-        }
+        forbid_varying_pressure(m_surge.get(), "channels", "channels");
         m_channels = std::make_unique<Channels>(in, m_geom, m_ba, m_dm, m_bed, m_state,
                                                 m_buildings.ok() ? &m_buildings : nullptr,
                                                 m_weirs.get(), m_bridges.get());

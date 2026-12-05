@@ -11,6 +11,7 @@ The services are live, so a later download can differ from an earlier one;
 each file holds what the service gave on the day (rasters.txt records it).
 Only the standard library is used for the requests.
 """
+import hashlib
 import http.client
 import json
 import math
@@ -20,6 +21,7 @@ import urllib.request
 
 import numpy as np
 
+from .files import temporary, tmp_path
 from .grid import PrepError
 
 DEM_URL = ("https://elevation.nationalmap.gov/arcgis/rest/services/"
@@ -58,15 +60,16 @@ def record_path(path):
     return path.with_name(path.name + ".request.json")
 
 
+def request_hash(request):
+    """8 hex digits of the SHA-1 of `request` as JSON, for a file name."""
+    return hashlib.sha1(json.dumps(request, sort_keys=True,
+                                   default=str).encode()).hexdigest()[:8]
+
+
 def record(path, grid, **request):
     """Write, beside a download, the grid and the request it was made for."""
     with open(record_path(path), "w") as f:
         json.dump({"grid": grid.fields(), "request": request}, f, indent=1)
-
-
-def _part(path):
-    """The file a download into `path` is written to, renamed when complete."""
-    return path.with_name(path.name + ".part")
 
 
 def _commit(part, path):
@@ -100,10 +103,9 @@ def _write_part(part, path, write, mode):
     try:
         with open(part, mode) as f:
             write(f)
-    except BaseException:
+        _commit(part, path)
+    finally:
         part.unlink(missing_ok=True)
-        raise
-    _commit(part, path)
 
 
 def tiles(n, most):
@@ -129,13 +131,9 @@ def dem_3dep(grid, dem_cell, path, log=print):
     code = epsg_of(grid.crs)
     nx, ny = grid.nx * k, grid.ny * k
     parts = [(a, b) for a in tiles(ny, DEM_MAX_PIXELS) for b in tiles(nx, DEM_MAX_PIXELS)]
-    part = _part(path)
-    try:
+    with temporary(path) as part:
         _dem_tiles(part, parts, grid, dem_cell, code, nx, ny, log)
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
-    _commit(part, path)
+        _commit(part, path)
     record(path, grid, source="3dep", dem_cell=dem_cell)
 
 
@@ -197,7 +195,7 @@ def nlcd(grid, year, path, log=print):
     raw = _open(NLCD_URL + "?" + urllib.parse.urlencode(q))
     if not raw.startswith((b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")):
         raise PrepError(f"NLCD {year}: the service did not return a GeoTIFF ({raw[:200]!r})")
-    _write_part(_part(path), path, lambda f: f.write(raw), "wb")
+    _write_part(tmp_path(path), path, lambda f: f.write(raw), "wb")
     record(path, grid, source="nlcd", year=year)
 
 
@@ -259,6 +257,6 @@ def ssurgo(grid, path, log=print):
         feats.append({"type": "Feature", "geometry": mapping(g),
                       "properties": {"mukey": mk, "key": key, "compname": name,
                                      "comppct": pct}})
-    _write_part(_part(path), path, lambda f: json.dump({"type": "FeatureCollection",
-                                                        "features": feats}, f), "w")
+    _write_part(tmp_path(path), path, lambda f: json.dump({"type": "FeatureCollection",
+                                                           "features": feats}, f), "w")
     record(path, grid, source="ssurgo")

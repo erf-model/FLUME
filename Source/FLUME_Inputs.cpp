@@ -1,4 +1,5 @@
 #include "FLUME_Inputs.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_Geometry.H>
@@ -55,17 +56,6 @@ checked_int (long long v, long long lo, long long hi, const std::string& key,
         amrex::Abort(msg);
     }
     return static_cast<int>(v);
-}
-
-//! A real as text with every digit, so that a value just outside a limit
-//! does not print as the limit.
-template <typename T>
-std::string
-all_digits (T v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<T>::max_digits10) << v;
-    return s.str();
 }
 
 //! Read one finite real (float or double) if the key is given. Returns
@@ -135,6 +125,63 @@ query_file (const amrex::ParmParse& pp, const std::string& key, std::string& val
         amrex::Abort("flume." + key + " must not be empty: the name of " + what);
     }
     return true;
+}
+
+//! Abort unless `name`, listed in flume.<list_key>, is not empty and holds
+//! only letters, digits and _.
+void
+check_name (const std::string& list_key, const std::string& name)
+{
+    const bool ok = !name.empty()
+        && std::all_of(name.begin(), name.end(), [] (char c) {
+               return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+           });
+    if (!ok) {
+        amrex::Abort("flume." + list_key + ": a name may hold only letters, digits and _; "
+                     "it is \"" + name + "\"");
+    }
+}
+
+//! Abort unless the coordinate v of flume.<key> in direction d is inside
+//! the domain (on its edge too).
+void
+check_inside (const Inputs& in, const std::string& key, int d, amrex::Real v)
+{
+    if (!(v >= in.prob_lo[d] && v <= in.prob_hi[d])) {
+        const char* const dir_name[2] = {"x", "y"};
+        std::string msg = "flume." + key + " must be inside the domain: from ";
+        msg += all_digits(in.prob_lo[d]);
+        msg += " to ";
+        msg += all_digits(in.prob_hi[d]);
+        msg += " in ";
+        msg += dir_name[d];
+        msg += " (flume.prob_lo and flume.prob_hi); it is ";
+        msg += all_digits(v);
+        amrex::Abort(msg);
+    }
+}
+
+//! Abort unless the point xy of flume.<key> is inside the domain.
+void
+check_inside (const Inputs& in, const std::string& key, const amrex::Array<amrex::Real, 2>& xy)
+{
+    for (int d = 0; d < 2; ++d) { check_inside(in, key, d, xy[d]); }
+}
+
+//! Read flume.<key>, which is given: step or linear.
+void
+read_interpolation (const amrex::ParmParse& pp, const std::string& key, RainInterpolation& mode)
+{
+    require_count(pp, key, 1);
+    std::string v;
+    pp.get(key, v);
+    if (v == "step") {
+        mode = RainInterpolation::step;
+    } else if (v == "linear") {
+        mode = RainInterpolation::linear;
+    } else {
+        amrex::Abort("flume." + key + " must be step or linear; it is " + v);
+    }
 }
 
 //! The grid of a stand-alone run: flume.n_cell, prob_lo, prob_hi and
@@ -304,14 +351,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("bc.segments", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.bc.segments: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("bc.segments", name);
             for (const auto& s : in.bc_segments) {
                 if (s.name == name) { amrex::Abort("flume.bc.segments lists " + name + " twice"); }
             }
@@ -441,17 +481,7 @@ read_inputs (const amrex::Geometry* host_grid)
                 defer("flume." + key + "interpolation is read only with flume." + key
                       + "file: flume." + key + "level does not change in time");
             } else if (pp.contains(key + "interpolation")) {
-                require_count(pp, key + "interpolation", 1);
-                std::string v;
-                pp.get(key + "interpolation", v);
-                if (v == "step") {
-                    seg.interpolation = RainInterpolation::step;
-                } else if (v == "linear") {
-                    seg.interpolation = RainInterpolation::linear;
-                } else {
-                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
-                                 + v);
-                }
+                read_interpolation(pp, key + "interpolation", seg.interpolation);
             }
 
             const int d = seg.direction;
@@ -694,18 +724,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("gauges.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.gauges.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
-            const auto lower = [] (std::string s) {
-                for (auto& c : s) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-                return s;
-            };
+            check_name("gauges.names", name);
             for (const auto& g : in.gauges) {
                 if (g.name == name) { amrex::Abort("flume.gauges.names lists " + name + " twice"); }
                 if (lower(g.name) == lower(name)) {
@@ -728,19 +747,7 @@ read_inputs (const amrex::Geometry* host_grid)
                       + ": the x and y of the point, m");
                 continue;
             }
-            for (int d = 0; d < 2; ++d) {
-                if (!(g.location[d] >= in.prob_lo[d] && g.location[d] <= in.prob_hi[d])) {
-                    std::string msg = "flume." + key + " must be inside the domain: from ";
-                    msg += all_digits(in.prob_lo[d]);
-                    msg += " to ";
-                    msg += all_digits(in.prob_hi[d]);
-                    msg += " in ";
-                    msg += dir_name[d];
-                    msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                    msg += all_digits(g.location[d]);
-                    amrex::Abort(msg);
-                }
-            }
+            check_inside(in, key, g.location);
             in.gauges.push_back(g);
         }
         if (in.log_int == 0) {
@@ -760,14 +767,7 @@ read_inputs (const amrex::Geometry* host_grid)
                          / static_cast<double>(in.n_cell[d]);
         }
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.drains.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("drains.names", name);
             for (const auto& d : in.drains) {
                 if (d.name == name) { amrex::Abort("flume.drains.names lists " + name + " twice"); }
             }
@@ -806,19 +806,7 @@ read_inputs (const amrex::Geometry* host_grid)
                       + "file: lines of an x and a y in m, one inlet each)");
                 complete = false;
             } else if (has_location) {
-                for (int dd = 0; dd < 2; ++dd) {
-                    if (!(d.location[dd] >= in.prob_lo[dd] && d.location[dd] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + key + "location must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(d.location[dd]);
-                        amrex::Abort(msg);
-                    }
-                }
+                check_inside(in, key + "location", d.location);
             }
             if (!query_finite(pp, key + "area", d.area)) {
                 defer("flume.drains.names lists " + name + ", which needs flume." + key
@@ -980,18 +968,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("inflows.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.inflows.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
-            const auto lower = [] (std::string s) {
-                for (auto& c : s) { c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-                return s;
-            };
+            check_name("inflows.names", name);
             for (const auto& f : in.inflows) {
                 if (f.name == name) { amrex::Abort("flume.inflows.names lists " + name + " twice"); }
                 if (lower(f.name) == lower(name)) {
@@ -1013,20 +990,7 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             // Each coordinate inside the domain, in x (even index) or y.
             const auto inside = [&] (const std::string& k, int n) {
-                for (int c = 0; c < n; ++c) {
-                    const int dd = c % 2;
-                    if (!(f.coords[c] >= in.prob_lo[dd] && f.coords[c] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + k + " must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(f.coords[c]);
-                        amrex::Abort(msg);
-                    }
-                }
+                for (int c = 0; c < n; ++c) { check_inside(in, k, c % 2, f.coords[c]); }
             };
             if (point) {
                 amrex::Array<amrex::Real, 2> xy{{amrex::Real(0.0), amrex::Real(0.0)}};
@@ -1063,17 +1027,7 @@ read_inputs (const amrex::Geometry* host_grid)
                 complete = false;
             }
             if (pp.contains(key + "interpolation")) {
-                require_count(pp, key + "interpolation", 1);
-                std::string v;
-                pp.get(key + "interpolation", v);
-                if (v == "step") {
-                    f.interpolation = RainInterpolation::step;
-                } else if (v == "linear") {
-                    f.interpolation = RainInterpolation::linear;
-                } else {
-                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
-                                 + v);
-                }
+                read_interpolation(pp, key + "interpolation", f.interpolation);
             }
             if (complete) { in.inflows.push_back(f); }
         }
@@ -1086,14 +1040,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("pumps.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.pumps.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("pumps.names", name);
             // Names that differ only in case are two pumps: a pump writes no
             // file of its own.
             for (const auto& f : in.pumps) {
@@ -1101,8 +1048,7 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             // pump_<name>_return is the source of the column returned_<name>.
             const std::string tail = "_return";
-            if (name.size() >= tail.size()
-                && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+            if (ends_with(name, tail)) {
                 amrex::Abort("flume.pumps.names: a name must not end in _return (the source"
                              " pump_<name>_return holds the returned water of pump <name>); it"
                              " is \"" + name + "\"");
@@ -1111,31 +1057,15 @@ read_inputs (const amrex::Geometry* host_grid)
             p.name = name;
             const std::string key = "pumps." + name + ".";
             bool complete = true;
-            // A point inside the domain, in x and y.
-            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
-                for (int dd = 0; dd < 2; ++dd) {
-                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + k + " must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(xy[dd]);
-                        amrex::Abort(msg);
-                    }
-                }
-            };
             if (query_finite_pair(pp, key + "intake", p.intake)) {
-                inside(key + "intake", p.intake);
+                check_inside(in, key + "intake", p.intake);
             } else {
                 defer("flume.pumps.names lists " + name + ", which needs flume." + key
                       + "intake (x y of the point the pump takes water from, m)");
                 complete = false;
             }
             p.has_outlet = query_finite_pair(pp, key + "outlet", p.outlet);
-            if (p.has_outlet) { inside(key + "outlet", p.outlet); }
+            if (p.has_outlet) { check_inside(in, key + "outlet", p.outlet); }
             const bool fixed = query_finite(pp, key + "rate", p.rate);
             const bool curve = query_file(pp, key + "file", p.file,
                                           "a pump curve file (a level difference in m and a"
@@ -1213,14 +1143,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("culverts.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.culverts.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("culverts.names", name);
             for (const auto& f : in.culverts) {
                 if (f.name == name) {
                     amrex::Abort("flume.culverts.names lists " + name + " twice");
@@ -1229,8 +1152,7 @@ read_inputs (const amrex::Geometry* host_grid)
             // culvert_<name>_end1 and culvert_<name>_end2 are the columns of the
             // two ends, and culvert_<name>_end2 is the source of the second.
             for (const std::string tail : {"_end1", "_end2"}) {
-                if (name.size() >= tail.size()
-                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                if (ends_with(name, tail)) {
                     amrex::Abort("flume.culverts.names: a name must not end in " + tail
                                  + " (culvert_<name>" + tail + " is the column of an end of"
                                  " culvert <name>); it is \"" + name + "\"");
@@ -1247,19 +1169,7 @@ read_inputs (const amrex::Geometry* host_grid)
                     complete = false;
                     return;
                 }
-                for (int dd = 0; dd < 2; ++dd) {
-                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + key + k + " must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(xy[dd]);
-                        amrex::Abort(msg);
-                    }
-                }
+                check_inside(in, key + k, xy);
             };
             end("end1", c.end1);
             end("end2", c.end2);
@@ -1302,14 +1212,7 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("weirs.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.weirs.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("weirs.names", name);
             // Names that differ only in case are two weirs: a weir writes no
             // file of its own.
             for (const auto& f : in.weirs) {
@@ -1318,8 +1221,7 @@ read_inputs (const amrex::Geometry* host_grid)
             // weir_<name>_lo and weir_<name>_hi are the two sources of weir
             // <name>.
             for (const std::string tail : {"_lo", "_hi"}) {
-                if (name.size() >= tail.size()
-                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                if (ends_with(name, tail)) {
                     amrex::Abort("flume.weirs.names: a name must not end in _lo or _hi (the"
                                  " sources weir_<name>_lo and weir_<name>_hi hold the two sides"
                                  " of weir <name>); it is \"" + name + "\"");
@@ -1329,25 +1231,9 @@ read_inputs (const amrex::Geometry* host_grid)
             w.name = name;
             const std::string key = "weirs." + name + ".";
             bool complete = true;
-            // A point inside the domain, in x and y.
-            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
-                for (int dd = 0; dd < 2; ++dd) {
-                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + k + " must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(xy[dd]);
-                        amrex::Abort(msg);
-                    }
-                }
-            };
             const bool has_start = query_finite_pair(pp, key + "start", w.start);
             if (has_start) {
-                inside(key + "start", w.start);
+                check_inside(in, key + "start", w.start);
             } else {
                 defer("flume.weirs.names lists " + name + ", which needs flume." + key
                       + "start (x y of one end of the weir, m)");
@@ -1355,7 +1241,7 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             const bool has_end = query_finite_pair(pp, key + "end", w.end);
             if (has_end) {
-                inside(key + "end", w.end);
+                check_inside(in, key + "end", w.end);
             } else {
                 defer("flume.weirs.names lists " + name + ", which needs flume." + key
                       + "end (x y of the other end of the weir, m)");
@@ -1399,17 +1285,7 @@ read_inputs (const amrex::Geometry* host_grid)
                 defer("flume." + key + "interpolation is read only with flume." + key
                       + "crest_file");
             } else if (pp.contains(key + "interpolation")) {
-                require_count(pp, key + "interpolation", 1);
-                std::string v;
-                pp.get(key + "interpolation", v);
-                if (v == "step") {
-                    w.interpolation = RainInterpolation::step;
-                } else if (v == "linear") {
-                    w.interpolation = RainInterpolation::linear;
-                } else {
-                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
-                                 + v);
-                }
+                read_interpolation(pp, key + "interpolation", w.interpolation);
             }
             if (query_finite(pp, key + "discharge_coefficient", w.coefficient)) {
                 if (!(w.coefficient > amrex::Real(0.0))
@@ -1492,22 +1368,14 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("bridges.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.bridges.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("bridges.names", name);
             for (const auto& f : in.bridges) {
                 if (f.name == name) { amrex::Abort("flume.bridges.names lists " + name + " twice"); }
             }
             // bridge_<name>_lo and bridge_<name>_hi are the two sources of
             // bridge <name>.
             for (const std::string tail : {"_lo", "_hi"}) {
-                if (name.size() >= tail.size()
-                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                if (ends_with(name, tail)) {
                     amrex::Abort("flume.bridges.names: a name must not end in _lo or _hi (the"
                                  " sources bridge_<name>_lo and bridge_<name>_hi hold the two"
                                  " sides of bridge <name>); it is \"" + name + "\"");
@@ -1517,24 +1385,9 @@ read_inputs (const amrex::Geometry* host_grid)
             w.name = name;
             const std::string key = "bridges." + name + ".";
             bool complete = true;
-            const auto inside = [&] (const std::string& k, const amrex::Array<amrex::Real, 2>& xy) {
-                for (int dd = 0; dd < 2; ++dd) {
-                    if (!(xy[dd] >= in.prob_lo[dd] && xy[dd] <= in.prob_hi[dd])) {
-                        std::string msg = "flume." + k + " must be inside the domain: from ";
-                        msg += all_digits(in.prob_lo[dd]);
-                        msg += " to ";
-                        msg += all_digits(in.prob_hi[dd]);
-                        msg += " in ";
-                        msg += dir_name[dd];
-                        msg += " (flume.prob_lo and flume.prob_hi); it is ";
-                        msg += all_digits(xy[dd]);
-                        amrex::Abort(msg);
-                    }
-                }
-            };
             const bool has_start = query_finite_pair(pp, key + "start", w.start);
             if (has_start) {
-                inside(key + "start", w.start);
+                check_inside(in, key + "start", w.start);
             } else {
                 defer("flume.bridges.names lists " + name + ", which needs flume." + key
                       + "start (x y of one end of the bridge, m)");
@@ -1542,7 +1395,7 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             const bool has_end = query_finite_pair(pp, key + "end", w.end);
             if (has_end) {
-                inside(key + "end", w.end);
+                check_inside(in, key + "end", w.end);
             } else {
                 defer("flume.bridges.names lists " + name + ", which needs flume." + key
                       + "end (x y of the other end of the bridge, m)");
@@ -1705,16 +1558,7 @@ read_inputs (const amrex::Geometry* host_grid)
                   " writes the rain of ERF's microphysics for a stand-alone replay");
         }
         if (pp.contains("rain.interpolation")) {
-            require_count(pp, "rain.interpolation", 1);
-            std::string v;
-            pp.get("rain.interpolation", v);
-            if (v == "step") {
-                in.rain_interpolation = RainInterpolation::step;
-            } else if (v == "linear") {
-                in.rain_interpolation = RainInterpolation::linear;
-            } else {
-                amrex::Abort("flume.rain.interpolation must be step or linear; it is " + v);
-            }
+            read_interpolation(pp, "rain.interpolation", in.rain_interpolation);
             if (!has_file) {
                 defer("flume.rain.interpolation is read only with flume.rain.type = hyetograph"
                       " or gridded");
@@ -2003,16 +1847,7 @@ read_inputs (const amrex::Geometry* host_grid)
         }
         in.evaporation = rate || file;
         if (pp.contains("evaporation.interpolation")) {
-            require_count(pp, "evaporation.interpolation", 1);
-            std::string v;
-            pp.get("evaporation.interpolation", v);
-            if (v == "step") {
-                in.evaporation_interpolation = RainInterpolation::step;
-            } else if (v == "linear") {
-                in.evaporation_interpolation = RainInterpolation::linear;
-            } else {
-                amrex::Abort("flume.evaporation.interpolation must be step or linear; it is " + v);
-            }
+            read_interpolation(pp, "evaporation.interpolation", in.evaporation_interpolation);
             if (!file) {
                 defer("flume.evaporation.interpolation is read only with flume.evaporation.file");
             }
@@ -2185,16 +2020,7 @@ read_inputs (const amrex::Geometry* host_grid)
                    || in.surge_erf_pressure;
         in.surge_has_wind = wind || file || wind_grids || in.surge_erf_wind;
         if (pp.contains("surge.interpolation")) {
-            require_count(pp, "surge.interpolation", 1);
-            std::string v;
-            pp.get("surge.interpolation", v);
-            if (v == "step") {
-                in.surge_interpolation = RainInterpolation::step;
-            } else if (v == "linear") {
-                in.surge_interpolation = RainInterpolation::linear;
-            } else {
-                amrex::Abort("flume.surge.interpolation must be step or linear; it is " + v);
-            }
+            read_interpolation(pp, "surge.interpolation", in.surge_interpolation);
             if (!file && !wind_grids && !pressure_grids) {
                 defer("flume.surge.interpolation is read only with flume.surge.file,"
                       " flume.surge.wind_grids or flume.surge.pressure_grids");
@@ -2340,22 +2166,14 @@ read_inputs (const amrex::Geometry* host_grid)
         std::vector<std::string> names;
         pp.getarr("channels.names", names);
         for (const auto& name : names) {
-            const bool ok_name = !name.empty()
-                && std::all_of(name.begin(), name.end(), [] (char c) {
-                       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
-                   });
-            if (!ok_name) {
-                amrex::Abort("flume.channels.names: a name may hold only letters, digits and _; "
-                             "it is \"" + name + "\"");
-            }
+            check_name("channels.names", name);
             for (const auto& f : in.channels) {
                 if (f.name == name) { amrex::Abort("flume.channels.names lists " + name + " twice"); }
             }
             // channel_<name>_inflow, _outflow and _storage are the columns of
             // channel <name>: a name ending in one of them would clash.
             for (const std::string tail : {"_inflow", "_outflow", "_storage"}) {
-                if (name.size() >= tail.size()
-                    && name.compare(name.size() - tail.size(), tail.size(), tail) == 0) {
+                if (ends_with(name, tail)) {
                     amrex::Abort("flume.channels.names: a name must not end in _inflow, _outflow"
                                  " or _storage (the water-balance columns channel_<name>_inflow,"
                                  " _outflow and _storage belong to channel <name>); it is \""
@@ -2398,17 +2216,7 @@ read_inputs (const amrex::Geometry* host_grid)
                              " be given: one discharge enters at the upstream end");
             }
             if (pp.contains(key + "interpolation")) {
-                require_count(pp, key + "interpolation", 1);
-                std::string v;
-                pp.get(key + "interpolation", v);
-                if (v == "step") {
-                    c.interpolation = RainInterpolation::step;
-                } else if (v == "linear") {
-                    c.interpolation = RainInterpolation::linear;
-                } else {
-                    amrex::Abort("flume." + key + "interpolation must be step or linear; it is "
-                                 + v);
-                }
+                read_interpolation(pp, key + "interpolation", c.interpolation);
                 if (!has_file) {
                     defer("flume." + key + "interpolation is read only with flume." + key
                           + "inflow_file");

@@ -58,23 +58,13 @@ the interpolation says.
 """
 import argparse
 import math
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_balance as cb  # noqa: E402
 import check_dam_break as cd  # noqa: E402
-
-
-def last_plotfile(prefix):
-    """The plotfile <prefix><step> with the largest step, in the current directory."""
-    pat = re.compile(re.escape(prefix) + r"(\d{5,})$")
-    found = [(int(m.group(1)), f) for f in Path(".").iterdir()
-             if f.is_dir() and (m := pat.match(f.name))]
-    if not found:
-        sys.exit(f"FAIL: no plotfile {prefix}<step> in {Path('.').resolve()}")
-    return max(found)[1]
+import check_plotfile as cp  # noqa: E402
 
 
 def read_table(path):
@@ -161,7 +151,7 @@ def main():
     a = p.parse_args()
     g = a.gravity
 
-    plotfile = last_plotfile(a.prefix)
+    plotfile = cp.last_plotfile(a.prefix)
     h, cells, real_size = cd.read(plotfile)
     time = h["time"]
     eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23

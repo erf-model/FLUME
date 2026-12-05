@@ -50,9 +50,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TESTS))
-sys.path.insert(0, str(TESTS / "ERF"))
 from check_balance import read_log  # noqa: E402
-from check_coupled import read_layers  # noqa: E402
 from check_plotfile import read_cell_data, read_cell_h, read_header  # noqa: E402
 from compare_plotfiles import plotfiles  # noqa: E402
 
@@ -69,7 +67,8 @@ def precip(step):
         if v not in h["vars"]:
             fail(f"{name} has no {v}")
     ct, cf = h["vars"].index("precip_total_accum"), h["vars"].index("precip_frozen_accum")
-    cells, _ = read_layers(Path(name) / "Level_0")
+    _, fab_on_disk = read_cell_h(Path(name) / "Level_0" / "Cell_H")
+    cells, _ = read_cell_data(Path(name) / "Level_0", fab_on_disk, keep_k=True)
     out = {}
     for (i, j, k), v in cells.items():
         if (i, j) in out:

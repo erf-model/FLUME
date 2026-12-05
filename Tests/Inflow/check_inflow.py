@@ -41,12 +41,12 @@ side must stay within R Q (uniform: K epsilons of max(1, Q)) everywhere.
 """
 import argparse
 import math
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_dam_break as cd  # noqa: E402
+import check_plotfile as cp  # noqa: E402
 
 
 def plateau_depth(q, h0, u0, g):
@@ -63,16 +63,6 @@ def plateau_depth(q, h0, u0, g):
         else:
             hi = mid
     return 0.5 * (lo + hi)
-
-
-def last_plotfile(prefix):
-    """The plotfile <prefix><step> with the largest step, in the current directory."""
-    pat = re.compile(re.escape(prefix) + r"(\d{5,})$")
-    found = [(int(m.group(1)), f) for f in Path(".").iterdir()
-             if f.is_dir() and (m := pat.match(f.name))]
-    if not found:
-        sys.exit(f"FAIL: no plotfile {prefix}<step> in {Path('.').resolve()}")
-    return max(found)[1]
 
 
 def main():
@@ -94,7 +84,7 @@ def main():
     a = p.parse_args()
     g = a.gravity
 
-    plotfile = last_plotfile(a.prefix)
+    plotfile = cp.last_plotfile(a.prefix)
     print(f"inflow: {plotfile}, time {cd.cp.read_header(plotfile / 'Header')['time']!r} s")
     h, cells, real_size = cd.read(plotfile)
     eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23

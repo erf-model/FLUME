@@ -23,6 +23,22 @@ namespace flume {
 namespace {
 //! Digits that print an amrex::Real exactly.
 constexpr int digits = std::numeric_limits<amrex::Real>::max_digits10;
+
+//! p[0..3] = depth, bed, hu, hv of cell iv. A free function: nvcc refuses
+//! an extended __device__ lambda inside a lambda.
+void
+copy_gauge (const amrex::Array4<const amrex::Real>& a, const amrex::Array4<const amrex::Real>& z,
+            const amrex::IntVect& iv, amrex::Real* p)
+{
+    amrex::ParallelFor(amrex::Box(iv, iv),
+        [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            p[0] = a(i, j, k, State::h);
+            p[1] = z(i, j, k);
+            p[2] = a(i, j, k, State::hu);
+            p[3] = a(i, j, k, State::hv);
+        });
+}
 } // namespace
 
 amrex::IntVect
@@ -123,40 +139,26 @@ Gauges::log (const amrex::MultiFab& state, const amrex::MultiFab& bed, int step,
     if (m_names.empty()) { return; }
     constexpr int nv = 4;  // depth, bed, hu, hv
     const int ng = static_cast<int>(m_names.size());
-    // Only the rank that owns a gauge's cell writes its values; the others
-    // hold 0, so the sum over the ranks is the value.
-    amrex::Gpu::DeviceVector<amrex::Real> d_vals(static_cast<std::size_t>(nv * ng),
-                                                 amrex::Real(0.0));
-    amrex::Real* p = d_vals.data();
-    for (amrex::MFIter mfi(state); mfi.isValid(); ++mfi) {
-        const amrex::Box& vb = mfi.validbox();
-        const auto& a = state.const_array(mfi);
-        const auto& z = bed.const_array(mfi);
-        for (int g = 0; g < ng; ++g) {
-            const amrex::IntVect iv = m_cells[static_cast<std::size_t>(g)];
-            if (!vb.contains(iv)) { continue; }
-            amrex::ParallelFor(amrex::Box(iv, iv),
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-                {
-                    p[nv * g + 0] = a(i, j, k, State::h);
-                    p[nv * g + 1] = z(i, j, k);
-                    p[nv * g + 2] = a(i, j, k, State::hu);
-                    p[nv * g + 3] = a(i, j, k, State::hv);
-                });
-        }
-    }
-    amrex::Vector<amrex::Real> vals(static_cast<std::size_t>(nv * ng));
-    amrex::Gpu::copy(amrex::Gpu::deviceToHost, d_vals.begin(), d_vals.end(), vals.begin());
-    amrex::Gpu::streamSynchronize();
     const int io = amrex::ParallelDescriptor::IOProcessorNumber();
-    amrex::ParallelDescriptor::ReduceRealSum(vals.data(), nv * ng, io);
+    const std::vector<double> vals = gather_cells(state, m_cells, nv,
+        [&state, &bed] (const amrex::MFIter& mfi, const amrex::IntVect& iv, int /*g*/,
+                        amrex::Real* p)
+        {
+            copy_gauge(state.const_array(mfi), bed.const_array(mfi), iv, p);
+        }, io);
     if (!amrex::ParallelDescriptor::IOProcessor()) { return; }
     for (int g = 0; g < ng; ++g) {
-        const amrex::Real h = vals[nv * g + 0];
-        const amrex::Real zb = vals[nv * g + 1];
+        // The values are those of the build's precision, held in double.
+        const auto h = static_cast<amrex::Real>(vals[nv * g + 0]);
+        const auto zb = static_cast<amrex::Real>(vals[nv * g + 1]);
         const bool wet = h > m_dry_depth;
-        const amrex::Real u = wet ? vals[nv * g + 2] / h : amrex::Real(0.0);
-        const amrex::Real v = wet ? vals[nv * g + 3] / h : amrex::Real(0.0);
+        // A dry cell divides by 1, not by its depth, so that no 0/0 is
+        // formed even when the compiler evaluates both sides of the select.
+        const amrex::Real hd = wet ? h : amrex::Real(1.0);
+        const amrex::Real u = wet ? static_cast<amrex::Real>(vals[nv * g + 2]) / hd
+                                  : amrex::Real(0.0);
+        const amrex::Real v = wet ? static_cast<amrex::Real>(vals[nv * g + 3]) / hd
+                                  : amrex::Real(0.0);
         auto& f = *m_files[static_cast<std::size_t>(g)];
         f << step << " " << std::setprecision(17) << time << " " << std::setprecision(digits) << h
           << " " << zb + h << " " << u << " " << v;

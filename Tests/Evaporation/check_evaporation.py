@@ -49,37 +49,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from flume_test_io import read_rate_table  # noqa: E402
 
 MM = 1.0e-3
 MM_PER_H = 1.0 / 3.6e6
 VARS = cp.VARS + ["evaporated_depth"]
 I_H, I_QX, I_QY, I_E = 0, 1, 2, len(VARS) - 1
-
-
-def read(plotfile):
-    for f in (plotfile / "Header", plotfile / "Level_0" / "Cell_H"):
-        if not f.is_file():
-            sys.exit(f"FAIL: {f} does not exist")
-    h = cp.read_header(plotfile / "Header")
-    if h["vars"] != VARS:
-        sys.exit(f"FAIL: {plotfile}: variables {h['vars']}, expected {VARS}")
-    _, fab_on_disk = cp.read_cell_h(plotfile / "Level_0" / "Cell_H")
-    cells, real_size = cp.read_cell_data(plotfile / "Level_0", fab_on_disk)
-    nx = h["domain_hi"][0] + 1
-    ny = h["domain_hi"][1] + 1
-    if len(cells) != nx * ny:
-        sys.exit(f"FAIL: {plotfile}: {len(cells)} cells, expected {nx * ny}")
-    return cells, real_size, h["time"]
-
-
-def read_table(path):
-    time, rate = [], []
-    for line in Path(path).read_text().splitlines():
-        line = line.split("#", 1)[0].split()
-        if line:
-            time.append(float(line[0]))
-            rate.append(float(line[1]) * MM_PER_H)
-    return time, rate
 
 
 def integral(time, rate, t, linear):
@@ -146,13 +121,13 @@ def main():
     if a.rate is not None:
         e_time, e_rate = [0.0], [a.rate * MM_PER_H]
     else:
-        e_time, e_rate = read_table(a.table)
+        e_time, e_rate = read_rate_table(a.table)
 
     def evaporation(t):
         return integral(e_time, e_rate, t, a.linear) - integral(e_time, e_rate, 0.0, a.linear)
 
     if a.hyetograph:
-        r_time, r_rate = read_table(a.hyetograph)
+        r_time, r_rate = read_rate_table(a.hyetograph)
 
         def rain(t):
             return integral(r_time, r_rate, t, False) - integral(r_time, r_rate, 0.0, False)
@@ -173,7 +148,8 @@ def main():
     final = None
     n_dry = 0
     for plotfile in plotfiles:
-        cells, real_size, t = read(plotfile)
+        hdr, cells, real_size = cp.read_plotfile(plotfile, VARS)
+        t = hdr["time"]
         eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
         water = a.initial_depth + rain(t)
         if a.hyetograph:

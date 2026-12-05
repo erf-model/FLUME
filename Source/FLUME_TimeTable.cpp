@@ -1,4 +1,5 @@
 #include "FLUME_TimeTable.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_ParallelDescriptor.H>
@@ -39,15 +40,6 @@ shown (const std::string& t)
     constexpr std::size_t max_shown = 40;
     if (t.size() <= max_shown) { return "\"" + t + "\""; }
     return "\"" + t.substr(0, max_shown) + "...\" (" + std::to_string(t.size()) + " characters)";
-}
-
-//! A double as text with every digit.
-std::string
-all_digits (double v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
-    return s.str();
 }
 
 //! Parse the file on the I/O rank. Returns the message of the first failed

@@ -64,8 +64,9 @@ def _value(text, where):
     return text.strip()
 
 
-def read_table(path, base):
-    """The rows of a scenario table, checked. `base` resolves relative paths."""
+def _read_csv(path, what):
+    """The rows of a CSV table that are not blank, and its header (stripped).
+    `what` is the option that gave it, for the messages."""
     # comment lines go before the CSV is parsed, so that a quote in a
     # comment cannot open a field that runs over the next lines
     try:
@@ -73,11 +74,16 @@ def read_table(path, base):
             text = [ln for ln in f if not ln.lstrip().startswith("#")]
         rows = list(csv.reader(text))
     except (OSError, UnicodeDecodeError, csv.Error) as e:
-        raise PrepError(f"--scenarios {path}: cannot read it ({e})")
+        raise PrepError(f"{what} {path}: cannot read it ({e})")
     rows = [r for r in rows if any(c.strip() for c in r)]
     if not rows:
-        raise PrepError(f"--scenarios {path}: no header line")
-    head = [c.strip() for c in rows[0]]
+        raise PrepError(f"{what} {path}: no header line")
+    return rows, [c.strip() for c in rows[0]]
+
+
+def read_table(path, base):
+    """The rows of a scenario table, checked. `base` resolves relative paths."""
+    rows, head = _read_csv(path, "--scenarios")
     for c in head:
         if not (c in ("name", "group", "files", "site") or c in STORM or KEY.match(c)
                 or TAG.match(c)):
@@ -148,16 +154,7 @@ SITE_COLUMNS = ("name", "deck", "pfds", "temporal", "files")
 
 def read_sites(path):
     """The rows of a sites table, checked; paths relative to the table, resolved."""
-    try:
-        with open(path, newline="", encoding="utf-8-sig") as f:
-            text = [ln for ln in f if not ln.lstrip().startswith("#")]
-        rows = list(csv.reader(text))
-    except (OSError, UnicodeDecodeError, csv.Error) as e:
-        raise PrepError(f"--sites {path}: cannot read it ({e})")
-    rows = [r for r in rows if any(c.strip() for c in r)]
-    if not rows:
-        raise PrepError(f"--sites {path}: no header line")
-    head = [c.strip() for c in rows[0]]
+    rows, head = _read_csv(path, "--sites")
     for c in head:
         if not (c in SITE_COLUMNS or TAG.match(c)):
             raise PrepError(f"--sites {path}: column {c!r} is not name, deck, pfds, temporal, "

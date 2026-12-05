@@ -2,6 +2,7 @@
 #include "FLUME_RainField.H"
 #include "FLUME_Raster.H"
 #include "FLUME_State.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_GpuDevice.H>
@@ -22,15 +23,6 @@
 namespace flume {
 
 namespace {
-
-//! A double as text with every digit.
-std::string
-all_digits (double v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
-    return s.str();
-}
 
 //! Where the raster cell m of `r` is, for messages.
 std::string

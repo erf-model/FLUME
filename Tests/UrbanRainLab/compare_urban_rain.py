@@ -51,6 +51,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from check_balance import read_log  # noqa: E402
+
 AREA = 2.96 * 1.48  # m2
 RAIN = {"B-77.43": 77.43, "I-79.56": 79.56, "S-73.35": 73.35}  # mm/h
 LENGTH, SLOPE = 2.96, math.tan(math.radians(1.0))  # m, rise over run
@@ -60,14 +63,8 @@ def model_q(d):
     f = Path(d) / "water_balance.txt"
     if not f.is_file():
         sys.exit(f"FAIL: no {f}")
-    names = None
-    rows = []
-    for line in f.read_text().splitlines():
-        if line.startswith("# step"):
-            names = line[1:].split()
-        elif line and not line.startswith("#"):
-            rows.append([float(v) for v in line.split()])
-    if names is None or "out_outlet" not in names:
+    _, names, rows = read_log(f)
+    if "out_outlet" not in names:
         sys.exit(f"FAIL: {f} has no out_outlet column")
     it, iv = names.index("time"), names.index("out_outlet")
     if len(rows) < 2:

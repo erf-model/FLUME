@@ -424,6 +424,22 @@ def test_download_network(tmp_path):
         sg.check_network(p, GRID, 30000.0)
 
 
+def test_download_network_stopped_leaves_no_temporary_file(tmp_path, monkeypatch):
+    # an error or an interrupt while the GeoPackage is written: the file of
+    # the run's own goes, and nothing is put in place
+    base = bucket(tmp_path / "bucket")
+    p = tmp_path / "data" / sg.network_name(GRID, 30000.0)
+    p.parent.mkdir()
+    for err in (OSError("disk full"), KeyboardInterrupt()):
+        def to_file(self, path, **kw):
+            Path(path).write_bytes(b"half")
+            raise err
+        monkeypatch.setattr(gpd.GeoDataFrame, "to_file", to_file)
+        with pytest.raises(PrepError if isinstance(err, OSError) else KeyboardInterrupt):
+            sg.download_network(GRID, 30000.0, p, base=base, log=lambda *a: None)
+        assert list(p.parent.iterdir()) == []
+
+
 # ---------------------------------------------------------------- prepare_site.py
 
 def site(tmp_path, *extra, out="o"):

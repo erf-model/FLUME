@@ -1,5 +1,6 @@
 #include "FLUME_RainField.H"
 #include "FLUME_Raster.H"
+#include "FLUME_Text.H"
 
 #include <AMReX.H>
 #include <AMReX_GpuContainers.H>
@@ -33,15 +34,6 @@ to_double (const std::string& t, double& v)
     char* end = nullptr;
     v = std::strtod(t.c_str(), &end);
     return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
-}
-
-//! A double as text with every digit.
-std::string
-all_digits (double v)
-{
-    std::ostringstream s;
-    s << std::setprecision(std::numeric_limits<double>::max_digits10) << v;
-    return s.str();
 }
 
 //! Parse an index of grids on the I/O rank: lines of a time and `n_grid`

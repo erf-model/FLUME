@@ -5,6 +5,7 @@ corner, the same cell and the same number of cells. FLUME then reads each
 value at its own cell centre, with no interpolation, for the bed (bilinear
 at a raster centre gives the value of that cell) as for the other maps.
 """
+import datetime as dt
 import math
 from dataclasses import dataclass
 
@@ -17,6 +18,23 @@ OPTION = {"x0": "--lower X0", "y0": "--lower Y0", "nx": "--cells NX", "ny": "--c
 
 class PrepError(Exception):
     """A check of an input failed; the message names the option or file."""
+
+
+def iso_time(text):
+    """The time of ISO 8601 text, aware if it has an offset; a trailing Z is
+    UTC, which fromisoformat reads only from Python 3.11. Raises ValueError
+    (TypeError or AttributeError if `text` is not a string)."""
+    return dt.datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+
+
+def seconds_text(s):
+    """A time of an index file (s): whole seconds as an integer, otherwise in full."""
+    return str(int(s)) if float(s).is_integer() else repr(float(s))
+
+
+def time_stamp(t):
+    """`t` in a file name: YYYYMMDD-HHMMSS, and -microseconds if any."""
+    return f"{t:%Y%m%d-%H%M%S}{f'-{t.microsecond:06d}' if t.microsecond else ''}"
 
 
 @dataclass(frozen=True)

@@ -92,7 +92,8 @@ where one qualifies, in place of the GEOGLOWS model.
 | File | What it is |
 | --- | --- |
 | `prepare_rasters.py` | The command. Run it with `--help` to see every option. |
-| `flume_prep/grid.py` | The grid of the run, the ESRI ASCII reader and writer and the CSV tables. |
+| `flume_prep/grid.py` | The grid of the run, the ESRI ASCII reader and writer, the CSV tables, and the times of ISO 8601 text, index files and file names. |
+| `flume_prep/files.py` | Files written whole: under a name of the run's own, renamed when complete, removed on a failure. Standard library only. |
 | `flume_prep/fetch.py` | The downloads: USGS 3DEP, MRLC NLCD and NRCS Soil Data Access. Standard library only. |
 | `flume_prep/terrain.py` | The bed from a GeoTIFF, any raster GDAL reads, or a NetCDF file. |
 | `flume_prep/netcdf.py` | A CF NetCDF file read with netCDF4 (not GDAL) and handed on as an in-memory GeoTIFF. |
@@ -104,7 +105,7 @@ where one qualifies, in place of the GEOGLOWS model.
 | `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
 | `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
-| `tests/test_flume_prep.py` | 54 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
+| `tests/test_flume_prep.py` | 55 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
@@ -115,7 +116,7 @@ where one qualifies, in place of the GEOGLOWS model.
 | `flume_prep/geoglows.py` | GEOGLOWS v2 river discharge: the requests, the record of each download, the time intervals of each product and the step table. |
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
-| `tests/test_prepare_gauges.py` | 88 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
+| `tests/test_prepare_gauges.py` | 89 tests of the gauges and the scores on synthetic records and plotfiles. No network. |
 | `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
@@ -135,7 +136,7 @@ where one qualifies, in place of the GEOGLOWS model.
 | `flume_prep/sitedata.py` | The downloads of the site command: the GEOGLOWS reaches at a domain, the HUC-8 of a site, and one depth raster out of an Iowa DNR zip by range requests. |
 | `tests/test_site_downloads.py` | 27 tests of the downloads: a folder laid out as the GEOGLOWS bucket, a local web server that answers range requests, and a stand-in for the HUC-8 answer. No network. |
 | `flume_prep/sitegauges.py` | The gauges of the site command: the USGS discharge gauges and the GEOGLOWS reaches with their areas in a search box, the snap of a gauge to a reach, and the rule that picks a gauge for an inflow. |
-| `tests/test_site_gauges.py` | 42 tests of the rule on a synthetic network with known areas, each condition alone, the distance along the river by hand, the faulty rows left out with notes, the refetch of a stale record, the downloads with a stand-in for the USGS API and a folder laid out as the GEOGLOWS bucket, and the options. No network. |
+| `tests/test_site_gauges.py` | 43 tests of the rule on a synthetic network with known areas, each condition alone, the distance along the river by hand, the faulty rows left out with notes, the refetch of a stale record, the downloads with a stand-in for the USGS API and a folder laid out as the GEOGLOWS bucket, and the options. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
@@ -266,7 +267,7 @@ comment.
 | `--cell DX` | required | The cell size (m). Finite, above 0. |
 | `--out DIR` | required | Where the grids, `rasters.inputs` and `rasters.txt` go. All are written as `.part` files and renamed at the end, `rasters.txt` last: a run that stops leaves `--out` as it was. |
 | `--data DIR` | none | With `--bed 3dep`, `--landcover nlcd` or `--soil ssurgo`, and required there: where downloads go and are read from. Not allowed without them. |
-| `--download` | off | With `--data`: fetch `dem_3dep.tif`, `nlcd_<year>.tif` and `ssurgo.geojson` into `--data` before reading them, each with a `.request.json` record of the grid and the request. Each file is written as a `.part` file and renamed when complete; a download that fails leaves the old file and its record as they were. Without it, they must already be there, downloaded for the same grid, DEM cell and year; otherwise the script stops. |
+| `--download` | off | With `--data`: fetch `dem_3dep.tif`, `nlcd_<year>.tif` and `ssurgo.geojson` into `--data` before reading them, each with a `.request.json` record of the grid and the request. Each file is written under a temporary name of the run's own (`part.<pid>.<id>.<name>`) and renamed when complete; a download that fails, or is stopped with Ctrl-C, leaves the old file and its record as they were and no temporary file (a process that is killed can leave one; it is never read). Without it, they must already be there, downloaded for the same grid, DEM cell and year; otherwise the script stops. |
 | `--dem-cell` | `1` | With `--bed 3dep`: the cell (m) asked of 3DEP. Above 0; the grid cell must be a whole multiple of it. |
 | `--bed-z-scale` | none | With `--bed FILE`: multiplies the elevations, for example `0.3048` for feet. Finite, above 0. Required when the DEM's coordinate system or band unit is not in metres. |
 | `--bed-var` | none | With `--bed FILE`, a NetCDF file: the variable that holds the elevations. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `3dep` or a file that is not NetCDF. |

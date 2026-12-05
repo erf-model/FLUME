@@ -35,20 +35,18 @@ The services are live, so a later download can differ from an earlier one;
 each record holds the day.
 """
 import datetime as dt
-import hashlib
 import http.client
 import io
 import json
-import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import uuid
 import zipfile
 import zlib
 
-from .fetch import AGENT, _open
+from .fetch import AGENT, _open, record_path, request_hash
+from .files import temporary
 from .grid import PrepError
 
 GEOGLOWS = "https://geoglows-v2.s3-us-west-2.amazonaws.com"
@@ -81,15 +79,6 @@ def _vsi(url):
     return "/vsicurl/" + url if url.startswith(("http://", "https://")) else url
 
 
-def record_path(path):
-    return path.with_name(path.name + ".request.json")
-
-
-def _tmp(path):
-    """A name of this run's own beside `path`, with its extension (GDAL wants it)."""
-    return path.with_name(f"part.{os.getpid()}.{uuid.uuid4().hex[:8]}.{path.name}")
-
-
 def _crc(path, what):
     crc = 0
     try:
@@ -104,17 +93,14 @@ def _crc(path, what):
 def _put(path, tmp, **fields):
     """Rename the finished `tmp` to `path`, its record first."""
     rp = record_path(path)
-    rtmp = _tmp(rp)
     try:
-        with open(rtmp, "w") as f:
-            json.dump(fields, f, indent=1)
-        rtmp.replace(rp)
-        tmp.replace(path)
+        with temporary(rp) as rtmp:
+            with open(rtmp, "w") as f:
+                json.dump(fields, f, indent=1)
+            rtmp.replace(rp)
+            tmp.replace(path)
     except OSError as e:
         raise PrepError(f"--data {path.parent}: {e}")
-    finally:
-        rtmp.unlink(missing_ok=True)
-        tmp.unlink(missing_ok=True)
 
 
 def _read_record(path, what):
@@ -151,8 +137,7 @@ def streams_request(grid, pad):
 def streams_name(grid, pad):
     """The file of one request: the grid to read by eye, and a hash of the
     whole request (the coordinate system and the pad too)."""
-    h = hashlib.sha1(json.dumps(streams_request(grid, pad), sort_keys=True,
-                                default=str).encode()).hexdigest()[:8]
+    h = request_hash(streams_request(grid, pad))
     return (f"streams_{grid.x0:.3f}_{grid.y0:.3f}_{grid.nx}x{grid.ny}_{grid.cell:g}"
             .replace("-", "m") + f"_{h}.gpkg")
 
@@ -333,22 +318,19 @@ def download_streams(grid, pad, path, base=None, log=print):
                     cut.append(int(i))
             lines.append(line)
         out = out.set_geometry(gpd.GeoSeries(lines, index=out.index, crs=crs))
-    tmp = _tmp(path)
-    try:
-        if out is not None:
-            gpd.GeoDataFrame(out, geometry="geometry", crs=crs).to_file(tmp, driver="GPKG")
-        else:
-            tmp.write_bytes(b"")               # the model holds no reach here: an empty file
-    except Exception as e:
-        tmp.unlink(missing_ok=True)
-        raise PrepError(f"--data {path.parent}: writing {path.name} failed: {e}")
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
     n = 0 if out is None else len(out)
-    _put(path, tmp, request=streams_request(grid, pad), source=base, vpus=vpus, reaches=n,
-         forked=sorted(forked), forked_free=sorted(free), cut_at_domain=sorted(cut),
-         crc=_crc(tmp, "GEOGLOWS streams"), downloaded=_today(), credit=GEOGLOWS_CREDIT)
+    with temporary(path) as tmp:
+        try:
+            if out is not None:
+                gpd.GeoDataFrame(out, geometry="geometry", crs=crs).to_file(tmp, driver="GPKG")
+            else:
+                tmp.write_bytes(b"")           # the model holds no reach here: an empty file
+        except Exception as e:
+            raise PrepError(f"--data {path.parent}: writing {path.name} failed: {e}")
+        _put(path, tmp, request=streams_request(grid, pad), source=base, vpus=vpus,
+             reaches=n, forked=sorted(forked), forked_free=sorted(free),
+             cut_at_domain=sorted(cut), crc=_crc(tmp, "GEOGLOWS streams"),
+             downloaded=_today(), credit=GEOGLOWS_CREDIT)
     return n
 
 
@@ -493,38 +475,34 @@ def download_depth(huc, event, path, zip_url=None, log=print):
         if "no file at" in str(e):
             raise PrepError(f"Iowa DNR publishes no depth grids for HUC {huc}: {e}")
         raise
-    tmp = _tmp(path)
-    try:
-        with zipfile.ZipFile(io.BufferedReader(src, BLOCK)) as z:
-            names = z.namelist()
-            if member not in names:
-                raise PrepError(f"Iowa DNR depth grids of HUC {huc}: no {member} in {zip_url}; "
-                                f"it holds {', '.join(names)}")
-            info = z.getinfo(member)
-            log(f"Iowa DNR depth grid {member}: {info.compress_size / 1e6:.0f} MB to download")
-            try:
-                out = open(tmp, "wb")
-            except OSError as e:
-                raise PrepError(f"--data {path.parent}: {e}")
-            with z.open(member) as zin, out:
-                while True:
-                    chunk = zin.read(BLOCK)        # zipfile checks the member's checksum
-                    if not chunk:
-                        break
-                    try:
-                        out.write(chunk)
-                    except OSError as e:
-                        raise PrepError(f"--data {path.parent}: {e}")
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError,
-            OSError, ValueError) as e:
-        tmp.unlink(missing_ok=True)
-        raise PrepError(f"Iowa DNR depth grids of HUC {huc}: {zip_url} did not read as a zip "
-                        f"with a whole {member} ({e})")
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    _put(path, tmp, request=depth_request(huc, event, zip_url), size=info.file_size,
-         crc=info.CRC, downloaded=_today(), credit=DNR_CREDIT)
+    with temporary(path) as tmp:
+        try:
+            with zipfile.ZipFile(io.BufferedReader(src, BLOCK)) as z:
+                names = z.namelist()
+                if member not in names:
+                    raise PrepError(f"Iowa DNR depth grids of HUC {huc}: no {member} in "
+                                    f"{zip_url}; it holds {', '.join(names)}")
+                info = z.getinfo(member)
+                log(f"Iowa DNR depth grid {member}: {info.compress_size / 1e6:.0f} MB to download")
+                try:
+                    out = open(tmp, "wb")
+                except OSError as e:
+                    raise PrepError(f"--data {path.parent}: {e}")
+                with z.open(member) as zin, out:
+                    while True:
+                        chunk = zin.read(BLOCK)        # zipfile checks the member's checksum
+                        if not chunk:
+                            break
+                        try:
+                            out.write(chunk)
+                        except OSError as e:
+                            raise PrepError(f"--data {path.parent}: {e}")
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError,
+                OSError, ValueError) as e:
+            raise PrepError(f"Iowa DNR depth grids of HUC {huc}: {zip_url} did not read as a zip "
+                            f"with a whole {member} ({e})")
+        _put(path, tmp, request=depth_request(huc, event, zip_url), size=info.file_size,
+             crc=info.CRC, downloaded=_today(), credit=DNR_CREDIT)
 
 
 def check_depth(path, huc, event, zip_url=None):

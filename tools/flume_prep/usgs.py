@@ -25,7 +25,8 @@ import re
 import urllib.parse
 
 from .fetch import _open
-from .grid import PrepError
+from .files import write_whole
+from .grid import PrepError, iso_time
 
 API = "https://api.waterdata.usgs.gov/ogcapi/v1"
 PAGE = 50000                 # the largest limit the service accepts
@@ -71,6 +72,23 @@ def _get(url):
         raise PrepError(f"USGS Water Data API: the answer is not JSON ({raw[:200]!r})")
 
 
+def _pages(url, what, log, get):
+    """The features of `url` and of each next page after it, read with
+    get(url, log); every page must be on API and read once."""
+    seen = set()
+    while url:
+        if url in seen or not url.startswith(API + "/"):
+            raise PrepError(f"{what}: the next page {url!r} is "
+                            f"{'one already read' if url in seen else 'not on ' + API}")
+        seen.add(url)
+        page = get(url, log)
+        if not isinstance(page, dict):
+            raise PrepError(f"{what}: the answer to {url.split('?')[0]} is not an object")
+        yield from page.get("features") or []
+        url = next((ln.get("href") for ln in page.get("links") or []
+                    if isinstance(ln, dict) and ln.get("rel") == "next"), None)
+
+
 def _stamp(t):
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -102,20 +120,15 @@ def download(site, parameter, start, end, path, log=print):
          "limit": PAGE,
          "properties": "time,value,unit_of_measure,approval_status,qualifier"}
     url = f"{API}/collections/continuous/items?" + urllib.parse.urlencode(q)
-    values, seen = [], set()
-    while url:
-        if url in seen or not url.startswith(API + "/"):
-            raise PrepError(f"USGS {site} {parameter}: the next page {url!r} is "
-                            f"{'one already read' if url in seen else 'not on ' + API}")
-        seen.add(url)
+    values = []
+
+    def get(u, log):
         log(f"USGS {site} {parameter}: values {len(values) + 1} on")
-        page = _get(url)
-        for f in page.get("features") or []:
-            p = f.get("properties") or {}
-            values.append([p.get("time"), p.get("value"), p.get("unit_of_measure"),
-                           p.get("approval_status"), p.get("qualifier")])
-        url = next((ln.get("href") for ln in page.get("links") or []
-                    if ln.get("rel") == "next"), None)
+        return _get(u)
+    for f in _pages(url, f"USGS {site} {parameter}", log, get):
+        p = f.get("properties") or {}
+        values.append([p.get("time"), p.get("value"), p.get("unit_of_measure"),
+                       p.get("approval_status"), p.get("qualifier")])
     if not values:
         raise PrepError(f"USGS {site} reports no {NAMES[parameter]} ({parameter}) from "
                         f"{_stamp(start)} to {_stamp(end)}; check that the site measures it "
@@ -127,10 +140,7 @@ def download(site, parameter, start, end, path, log=print):
                         "altitude_ft": props.get("altitude"),
                         "vertical_datum": props.get("vertical_datum")},
            "values": values}
-    part = path.with_name(path.name + ".part")
-    with open(part, "w") as f:
-        json.dump(rec, f, indent=0)
-    part.replace(path)
+    write_whole(path, lambda f: json.dump(rec, f, indent=0))
 
 
 def load(path, site, parameter, start, end):
@@ -164,9 +174,7 @@ def series(rec, path, start):
     rows, provisional, qualified = [], 0, {}
     for t_text, v_text, unit, approval, qualifier in rec["values"]:
         try:
-            # Python before 3.11 does not read a trailing Z
-            t = dt.datetime.fromisoformat(t_text[:-1] + "+00:00" if t_text.endswith("Z")
-                                          else t_text)
+            t = iso_time(t_text)
         except (TypeError, ValueError, AttributeError):
             raise PrepError(f"{path}: time {t_text!r} is not an ISO 8601 time")
         if t.tzinfo is None:

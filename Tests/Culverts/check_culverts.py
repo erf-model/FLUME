@@ -89,17 +89,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
+from check_balance import read_columns  # noqa: E402
 
 A_LOW, A_HIGH = 72.0, 40.0
 Z_LOW, Z_HIGH = 0.0, 1.0
 G = 9.81
-
-
-def plotfiles(prefix):
-    runs = sorted(p for p in Path(".").glob(prefix + "[0-9]*") if p.is_dir())
-    if not runs:
-        sys.exit(f"FAIL: no plotfile {prefix}NNNNN in {Path('.').resolve()}")
-    return runs
 
 
 def read(plotfile, n_cells=128, deck="the 16 x 8 cells of 1 m of inputs_basins"):
@@ -130,20 +124,6 @@ def basins(plotfile):
     return t, low, high, real_size
 
 
-def balance():
-    """The columns of water_balance.txt: {name: [values]}."""
-    names = None
-    rows = []
-    for line in Path("water_balance.txt").read_text().splitlines():
-        if line.startswith("# step"):
-            names = line[2:].split()
-        elif line and not line.startswith("#"):
-            rows.append([float(x) for x in line.split()])
-    if names is None or not rows:
-        sys.exit("FAIL: water_balance.txt has no column line or no values")
-    return {n: [r[k] for r in rows] for k, n in enumerate(names)}
-
-
 def close(what, got, want, tol):
     ok = abs(got - want) <= tol
     print(f"{'ok  ' if ok else 'FAIL'} {what}: {got!r}, expected {want!r} within {tol:.3g}")
@@ -169,14 +149,14 @@ def columns_cancel(log, real_size):
 
 
 def check_volumes(a):
-    for run in plotfiles(a.prefix):
+    for run in cp.plotfile_dirs(a.prefix):
         # basins() stops on a depth below 0 and on water on the embankment.
         _, low, high, real_size = basins(run)
     rtol = a.rtol if a.rtol is not None else (1e-12 if real_size == 8 else 1e-5)
     tol = rtol * max(A_LOW + A_HIGH, a.low + a.high)
     ok = close("low basin, m3", low, a.low, tol)
     ok &= close("high basin, m3", high, a.high, tol)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, real_size)
     for item in a.end1:
         name, value = item.split("=")
@@ -199,7 +179,7 @@ def check_orifice(a):
     k = a.count * a.coefficient * a.width * a.height * math.sqrt(2.0 * G) \
         * (1.0 / A_LOW + 1.0 / A_HIGH)
     v0 = A_LOW * (a.low_level - Z_LOW) + A_HIGH * (a.high_level - Z_HIGH)
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 4:
         sys.exit(f"FAIL: {len(runs)} plotfiles; the check wants at least 4")
     ok = True
@@ -215,7 +195,7 @@ def check_orifice(a):
                     (1e-12 if real_size == 8 else 1e-4) * v0)
     print(f"largest error of the level difference: {worst:.3e} of its first value;"
           f" the levels meet at {2.0 * math.sqrt(de0) / k:.6g} s")
-    ok &= columns_cancel(balance(), real_size)
+    ok &= columns_cancel(read_columns(), real_size)
     return ok
 
 
@@ -223,7 +203,7 @@ def check_weir(a):
     rtol = a.rtol if a.rtol is not None else 0.01
     h0 = a.high_level - a.invert
     k = a.coefficient * a.width * (2.0 / 3.0) ** 1.5 * math.sqrt(G) / A_HIGH
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     if len(runs) < 4:
         sys.exit(f"FAIL: {len(runs)} plotfiles; the check wants at least 4")
     ok = True
@@ -245,7 +225,7 @@ def check_weir(a):
         ok &= close(f"water of the two basins at {t:.6g} s, m3", low + high, v0,
                     (1e-12 if real_size == 8 else 1e-4) * v0)
     print(f"largest error of the head: {worst:.3e} of its first value")
-    ok &= columns_cancel(balance(), real_size)
+    ok &= columns_cancel(read_columns(), real_size)
     return ok
 
 
@@ -257,7 +237,7 @@ def law(head, tail, width, height, coefficient):
 
 
 def check_step(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     dt, cells, names, real_size = read(runs[-1])
     if not dt > 0.0 or len(runs) != 2:
         sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
@@ -303,7 +283,7 @@ def check_step(a):
         worst[1] = max(worst[1], abs(v[k_x]), abs(v[k_y]))
     ok &= close("largest change of depth in the other cells, m", worst[0], 0.0, rtol * 3.0)
     ok &= close("largest discharge, m2/s", worst[1], 0.0, rtol * 3.0)
-    log = balance()
+    log = read_columns()
     ok &= columns_cancel(log, real_size)
     col = f"culvert_{a.name}_end1"
     if col not in log:
@@ -314,8 +294,8 @@ def check_step(a):
 
 
 def check_column(a):
-    log = balance()
-    _, _, _, real_size = basins(plotfiles(a.prefix)[-1])
+    log = read_columns()
+    _, _, _, real_size = basins(cp.plotfile_dirs(a.prefix)[-1])
     col = f"culvert_{a.name}_end1"
     if col not in log:
         print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
@@ -325,7 +305,7 @@ def check_column(a):
 
 
 def check_stream(a):
-    runs = plotfiles(a.prefix)
+    runs = cp.plotfile_dirs(a.prefix)
     dt, cells, names, real_size = read(runs[-1], 256, "the 32 x 8 cells of 1 m of inputs_stream")
     if not dt > 0.0 or len(runs) != 2:
         sys.exit(f"FAIL: {runs}: the check wants the plotfiles of steps 0 and 1")
@@ -363,7 +343,7 @@ def check_stream(a):
         else:
             worst = max(worst, abs(w[k_h] - h0), abs(w[k_x] - u * h0), abs(w[k_y] - v * h0))
     ok &= close("largest change in the cells away from the steps of level", worst, 0.0, rtol * 3.0)
-    return ok & columns_cancel(balance(), real_size)
+    return ok & columns_cancel(read_columns(), real_size)
 
 
 def main():

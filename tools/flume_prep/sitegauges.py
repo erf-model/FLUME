@@ -50,20 +50,21 @@ Every check that fails raises PrepError with a message that names the
 option or the file.
 """
 import datetime as dt
-import hashlib
 import json
 import math
 import re
 import urllib.parse
 from dataclasses import dataclass
 
-from .grid import PrepError
+from .fetch import request_hash
+from .files import temporary, write_whole
+from .grid import PrepError, iso_time
+from .site import _links, whole
+from .usgs import API, DISCHARGE, GAGE_HEIGHT, INSTANT, _finite, _pages
 
 MI2 = 2.589988110336              # km2 in a square mile, exact (1.609344 km squared)
 AREA_FIELDS = ("USContArea", "DSContArea")
-API = "https://api.waterdata.usgs.gov/ogcapi/v1"
 PAGE = 10000
-DISCHARGE, GAGE_HEIGHT, INSTANT = "00060", "00065", "00011"
 USGS_CREDIT = ("USGS Water Data for the Nation, monitoring locations and time-series metadata, "
                f"{API} (U.S. public domain)")
 NAME = re.compile(r"[^A-Za-z0-9_]")
@@ -130,7 +131,7 @@ def _name(prefix, request, ext):
     """The file of one request: the grid and the search to read by eye, and a
     hash of the whole request. The name does not depend on the box in
     degrees, which another PROJ version could round otherwise."""
-    h = hashlib.sha1(json.dumps(request, sort_keys=True, default=str).encode()).hexdigest()[:8]
+    h = request_hash(request)
     g = request["grid"]
     return (f"{prefix}_{g['x0']:.3f}_{g['y0']:.3f}_{g['nx']}x{g['ny']}_{g['cell']:g}"
             f"_s{request['search']:g}".replace("-", "m") + f"_{h}.{ext}")
@@ -151,27 +152,10 @@ def _usgs_get(url, log):
     return usgs._get(url)
 
 
-def _pages(url, log, get):
-    out, seen = [], set()
-    while url:
-        if url in seen or not url.startswith(API + "/"):
-            raise PrepError(f"USGS gauges: the next page {url!r} is "
-                            f"{'one already read' if url in seen else 'not on ' + API}")
-        seen.add(url)
-        page = get(url, log)
-        if not isinstance(page, dict):
-            raise PrepError(f"USGS gauges: the answer to {url.split('?')[0]} is not an object")
-        out += page.get("features") or []
-        url = next((ln.get("href") for ln in page.get("links") or []
-                    if isinstance(ln, dict) and ln.get("rel") == "next"), None)
-    return out
-
-
 def download_gauges(grid, search, path, get=None, log=print):
     """Write to `path` the instantaneous discharge and gage-height series in
     the search box of `grid` and the monitoring locations of the discharge
     gauges."""
-    from . import sitedata
     get = get or _usgs_get
     bbox = search_box(grid, search)
     box = ",".join(f"{v:.4f}" for v in bbox)
@@ -183,7 +167,7 @@ def download_gauges(grid, search, path, get=None, log=print):
                                           "statistic_id"}
         rows = []
         for f in _pages(f"{API}/collections/time-series-metadata/items?"
-                        + urllib.parse.urlencode(q), log, get):
+                        + urllib.parse.urlencode(q), "USGS gauges", log, get):
             p = f.get("properties") or {}
             rows.append([p.get("monitoring_location_id"), p.get("begin"), p.get("end"),
                          p.get("parameter_code"), p.get("statistic_id")])
@@ -196,7 +180,7 @@ def download_gauges(grid, search, path, get=None, log=print):
         q = {"f": "json", "id": ",".join(part), "limit": PAGE,
              "properties": "monitoring_location_name,drainage_area,altitude,vertical_datum"}
         for f in _pages(f"{API}/collections/monitoring-locations/items?"
-                        + urllib.parse.urlencode(q), log, get):
+                        + urllib.parse.urlencode(q), "USGS gauges", log, get):
             p, g = f.get("properties") or {}, f.get("geometry") or {}
             locations.append({"id": f.get("id"), "name": p.get("monitoring_location_name"),
                               "coordinates": g.get("coordinates") if g.get("type") == "Point"
@@ -210,19 +194,10 @@ def download_gauges(grid, search, path, get=None, log=print):
     rec = {"request": gauges_request(grid, search), "bbox": list(bbox), "api": API,
            "downloaded": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"),
            "credit": USGS_CREDIT, "series": series, "locations": locations}
-    part = sitedata._tmp(path)
     try:
-        with open(part, "w") as f:
-            json.dump(rec, f, indent=0)
-        part.replace(path)
+        write_whole(path, lambda f: json.dump(rec, f, indent=0))
     except OSError as e:
         raise PrepError(f"--data {path.parent}: {e}")
-    finally:
-        part.unlink(missing_ok=True)
-
-
-def _finite(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 FRACTION = re.compile(r"(T\d{2}:\d{2}:\d{2})\.\d+")
@@ -234,8 +209,7 @@ def _time(text):
     if not isinstance(text, str):
         return None
     try:
-        t = dt.datetime.fromisoformat(FRACTION.sub(r"\1", text[:-1] + "+00:00"
-                                                   if text.endswith("Z") else text))
+        t = iso_time(FRACTION.sub(r"\1", text))
     except ValueError:
         return None
     return t if t.tzinfo is not None else None
@@ -383,16 +357,15 @@ def download_network(grid, search, path, base=None, log=print):
     if not frames:
         raise PrepError("GEOGLOWS network: no reach of the model in the search box")
     out = pd.concat(frames, ignore_index=True).drop_duplicates("LINKNO")
-    tmp = sitedata._tmp(path)
-    try:
-        gpd.GeoDataFrame(out, geometry="geometry", crs=crs).to_file(tmp, driver="GPKG")
-    except Exception as e:
-        tmp.unlink(missing_ok=True)
-        raise PrepError(f"--data {path.parent}: writing {path.name} failed: {e}")
-    sitedata._put(path, tmp, request=network_request(grid, search), bbox=list(bbox),
-                  source=base, vpus=vpus,
-                  reaches=len(out), crc=sitedata._crc(tmp, "GEOGLOWS network"),
-                  downloaded=sitedata._today(), credit=sitedata.GEOGLOWS_CREDIT)
+    with temporary(path) as tmp:
+        try:
+            gpd.GeoDataFrame(out, geometry="geometry", crs=crs).to_file(tmp, driver="GPKG")
+        except Exception as e:
+            raise PrepError(f"--data {path.parent}: writing {path.name} failed: {e}")
+        sitedata._put(path, tmp, request=network_request(grid, search), bbox=list(bbox),
+                      source=base, vpus=vpus,
+                      reaches=len(out), crc=sitedata._crc(tmp, "GEOGLOWS network"),
+                      downloaded=sitedata._today(), credit=sitedata.GEOGLOWS_CREDIT)
     return len(out)
 
 
@@ -432,9 +405,7 @@ def read_network(path, crs, what, id_field="LINKNO", down_field="DSLINKNO"):
     for n, (i, d, us, ds, geom) in enumerate(zip(g[id_field], g[down_field], g[AREA_FIELDS[0]],
                                                  g[AREA_FIELDS[1]], g.geometry), 1):
         try:
-            rid, down = int(i), int(d)
-            if rid != float(i) or down != float(d):
-                raise ValueError
+            rid, down = whole(i), whole(d)
         except (TypeError, ValueError, OverflowError):
             raise PrepError(f"{what} {path} feature {n}: {id_field} and {down_field} must be "
                             f"whole numbers")
@@ -460,15 +431,6 @@ def read_network(path, crs, what, id_field="LINKNO", down_field="DSLINKNO"):
 
 
 # ---------------------------------------------------------------- the rule
-
-def _links(reaches):
-    by_id = {r.id: r for r in reaches}
-    ups = {}
-    for r in reaches:
-        if r.down != r.id:
-            ups.setdefault(r.down, []).append(r.id)
-    return by_id, ups
-
 
 def orient(reaches, snap):
     """{id: LineString running downstream, or None}. The downstream end is

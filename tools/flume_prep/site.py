@@ -77,6 +77,14 @@ class Crossing:
     notes: list = field(default_factory=list)
 
 
+def whole(v):
+    """v as a whole number, or ValueError."""
+    k = int(v)                                   # nan and text: ValueError; inf: OverflowError
+    if k != float(v):
+        raise ValueError
+    return k
+
+
 def _links(reaches):
     """({id: Reach}, {id: [ids of the reaches that drain into it]})."""
     by_id = {r.id: r for r in reaches}

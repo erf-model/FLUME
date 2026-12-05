@@ -68,6 +68,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Stage"))
 import check_dam_break as cd  # noqa: E402
+import check_plotfile as cp  # noqa: E402
 import check_stage as cs  # noqa: E402
 
 
@@ -120,7 +121,7 @@ def main():
     a = p.parse_args()
     g = a.gravity
 
-    plotfile = cs.last_plotfile(a.prefix)
+    plotfile = cp.last_plotfile(a.prefix)
     h, cells, real_size = cd.read(plotfile)
     print(f"rating: {plotfile}, time {h['time']!r} s")
     eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23

@@ -111,16 +111,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_balance as cb  # noqa: E402
 import check_dam_break as cd  # noqa: E402
-
-
-def last_plotfile(prefix):
-    """The plotfile <prefix><step> with the largest step, in the current directory."""
-    pat = re.compile(re.escape(prefix) + r"(\d{5,})$")
-    found = [(int(m.group(1)), f) for f in Path(".").iterdir()
-             if f.is_dir() and (m := pat.match(f.name))]
-    if not found:
-        sys.exit(f"FAIL: no plotfile {prefix}<step> in {Path('.').resolve()}")
-    return max(found)[1]
+import check_plotfile as cp  # noqa: E402
 
 
 def out_column(segment):
@@ -219,7 +210,7 @@ def main():
     g = a.gravity
     rtol_out = a.rtol if a.rtol_out is None else a.rtol_out
 
-    plotfile = last_plotfile(a.prefix)
+    plotfile = cp.last_plotfile(a.prefix)
     h, cells, real_size = cd.read(plotfile)
     time = h["time"] if a.time is None else a.time
     print(f"stage: {plotfile}, time {h['time']!r} s")

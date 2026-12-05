@@ -310,14 +310,6 @@ def _read_vector(path, what, crs):
     return g.to_crs(crs)
 
 
-def _int(v):
-    """v as a whole number, or ValueError."""
-    k = int(v)                                   # nan and text: ValueError; inf: OverflowError
-    if k != float(v):
-        raise ValueError
-    return k
-
-
 def read_reaches(a):
     """Every reach of --rivers on --crs, with its order when --min-order is
     given."""
@@ -335,7 +327,7 @@ def read_reaches(a):
                                             g.geometry), 1):
         what = f"--rivers {a.rivers} feature {n}"
         try:
-            rid, down = _int(i), _int(d)
+            rid, down = st.whole(i), st.whole(d)
         except (TypeError, ValueError, OverflowError):
             raise PrepError(f"{what}: {a.id_field} '{i}' and {a.down_field} '{d}' must be "
                             f"whole numbers")
@@ -346,7 +338,7 @@ def read_reaches(a):
         order = None
         if a.order_field is not None:
             try:
-                order = _int(o)
+                order = st.whole(o)
             except (TypeError, ValueError, OverflowError):
                 raise PrepError(f"{what}: {a.order_field} '{o}' is not a whole number")
         if line is not None and line.geom_type == "MultiLineString":
@@ -710,10 +702,10 @@ def write(out, files):
             if name not in files:
                 (out / name).unlink(missing_ok=True)
     except OSError as e:
-        for p in parts:
-            if p.is_file():
-                p.unlink()
         raise PrepError(f"--out {out}: {e}")
+    finally:                                         # an interrupt too: no .part left
+        for p in parts:
+            p.unlink(missing_ok=True)
 
 
 def main(argv=None):

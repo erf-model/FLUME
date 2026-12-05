@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_dam_break as cd  # noqa: E402
+import flume_test_io  # noqa: E402
 
 MM_PER_H = 1.0 / 3.6e6
 # The overlap, as a fraction of a grid cell, below which a NODATA cell counts
@@ -46,21 +47,8 @@ SLIVER = [16.0 * 2.0 ** -52]
 
 def read_asc(path):
     """(x0, y0, dx, dy, values[j][i] in m/s with the southern row first, nodata[j][i])."""
-    tok = Path(path).read_text().split()
-    head = {}
-    k = 0
-    while tok[k][0].isalpha():
-        head[tok[k].lower()] = float(tok[k + 1])
-        k += 2
-    nx, ny = int(head["ncols"]), int(head["nrows"])
-    dx = head.get("cellsize", head.get("dx"))
-    dy = head.get("cellsize", head.get("dy"))
-    x0 = head["xllcorner"] if "xllcorner" in head else head["xllcenter"] - 0.5 * dx
-    y0 = head["yllcorner"] if "yllcorner" in head else head["yllcenter"] - 0.5 * dy
-    vals = [float(t) for t in tok[k:]]
-    if len(vals) != nx * ny:
-        sys.exit(f"FAIL: {path}: {len(vals)} values, expected {nx * ny}")
-    nod = head.get("nodata_value")
+    g, vals = flume_test_io.read_asc(path)
+    nx, ny, nod = g["nx"], g["ny"], g["nodata"]
     v = [[0.0] * nx for _ in range(ny)]
     bad = [[False] * nx for _ in range(ny)]
     for m, val in enumerate(vals):
@@ -69,7 +57,7 @@ def read_asc(path):
             bad[j][i] = True
         else:
             v[j][i] = val * MM_PER_H
-    return x0, y0, dx, dy, v, bad
+    return g["x0"], g["y0"], g["dx"], g["dy"], v, bad
 
 
 def overlap(a, b, lo, hi):

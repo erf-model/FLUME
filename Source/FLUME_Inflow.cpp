@@ -1,6 +1,7 @@
 #include "FLUME_Inflow.H"
 #include "FLUME_DryBoxes.H"
 #include "FLUME_FaceLine.H"
+#include "FLUME_Segment.H"
 #include "FLUME_State.H"
 
 #include <AMReX.H>
@@ -39,22 +40,6 @@ face_speed (amrex::Real q, amrex::Real hb, amrex::Real tiny) noexcept
 //! The smallest normal number of the build, for face_speed; taken on the
 //! host and passed to the kernels by value.
 constexpr amrex::Real tiny_depth = std::numeric_limits<amrex::Real>::min();
-
-//! The boundary faces of the cells lo to hi along the side, on the low
-//! (high = 0) or high side across direction d.
-amrex::Box
-segment_faces (const amrex::Box& domain, int d, int high, int lo, int hi)
-{
-    const int t = 1 - d;
-    const int face = (high == 1) ? domain.bigEnd(d) + 1 : domain.smallEnd(d);
-    amrex::IntVect a(0, 0, 0);
-    amrex::IntVect b(0, 0, 0);
-    a[d] = face;
-    b[d] = face;
-    a[t] = lo;
-    b[t] = hi;
-    return amrex::Box(a, b, amrex::IntVect::TheDimensionVector(d));
-}
 
 /**
  * The fluxes of the boundary faces `faces` (across direction d, on the
@@ -154,13 +139,6 @@ face_rate (const amrex::MultiFab& state, const amrex::Box& faces, int d, int hig
             });
     }
     return amrex::get<0>(data.value(op));
-}
-
-const char*
-side_name (int d, int high)
-{
-    const char* const n[2][2] = {{"xlo", "xhi"}, {"ylo", "yhi"}};
-    return n[d][high];
 }
 
 } // namespace

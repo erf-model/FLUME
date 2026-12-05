@@ -26,18 +26,13 @@ with none, a flux of momentum along the side kept where no water passes)
 break the shift where the velocity changes across the boundary cells.
 """
 import argparse
-import re
 import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_dam_break as cd  # noqa: E402
-
-
-def plotfiles(where, prefix):
-    pattern = re.escape(prefix) + r"\d{5,}"
-    return sorted(d.name for d in Path(where).iterdir() if d.is_dir() and re.fullmatch(pattern, d.name))
+from compare_plotfiles import plotfiles  # noqa: E402
 
 
 def main():

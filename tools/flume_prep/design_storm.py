@@ -33,6 +33,8 @@ import re
 
 import numpy as np
 
+from .fetch import record_path
+from .files import temporary
 from .grid import PrepError
 
 PFDS_URL = "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
@@ -318,13 +320,9 @@ def _percent(text, path, n):
     return int(m.group(1))
 
 
-def request_record(path):
-    return path.with_name(path.name + ".request.json")
-
-
 def check_record(path, what, request):
     """Stop unless `path` was downloaded by --download for this request."""
-    rp = request_record(path)
+    rp = record_path(path)
     try:
         with open(rp) as f:
             rec = json.load(f)
@@ -351,40 +349,41 @@ def server_error(data):
 def download(path, what, url, request, open_url, log, check):
     """Write `url` to `path` once, with a record of the request beside it.
 
-    The answer is written to `path`.part and read by `check` first: an
-    answer that is not the file (an error page) is removed, not kept.
+    The answer is written to a temporary file beside `path` (files.temporary)
+    and read by `check` first: an answer that is not the file (an error
+    page) is removed, not kept.
     """
     if path.exists():
         check_record(path, what, request)
         return False
     log(f"download {url}")
     data = open_url(url, timeout=120)
-    part = path.with_name(path.name + ".part")
     made = []                          # the folders this call makes, deepest first
     d = path.parent
     while not d.exists():
         made.append(d)
         d = d.parent
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        part.write_bytes(data)
-    except OSError as e:
-        raise PrepError(f"{what} {path}: cannot write it ({e})")
-    try:
-        check(part)
-    except PrepError as e:
-        part.unlink()
-        for d in made:                 # folders made for this file only (one per site)
-            try:
-                d.rmdir()
-            except OSError:
-                break
-        said = server_error(data)
-        if said is not None:
-            raise PrepError(f"{what}: the server answered '{said}' to {url}, nothing kept")
-        raise PrepError(f"{what}: the download from {url} is not the file, nothing kept: "
-                        f"{str(e).replace(str(part), 'it')}")
-    part.replace(path)
-    with open(request_record(path), "w") as f:
+    with temporary(path) as part:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part.write_bytes(data)
+        except OSError as e:
+            raise PrepError(f"{what} {path}: cannot write it ({e})")
+        try:
+            check(part)
+        except PrepError as e:
+            part.unlink()
+            for d in made:             # folders made for this file only (one per site)
+                try:
+                    d.rmdir()
+                except OSError:
+                    break
+            said = server_error(data)
+            if said is not None:
+                raise PrepError(f"{what}: the server answered '{said}' to {url}, nothing kept")
+            raise PrepError(f"{what}: the download from {url} is not the file, nothing kept: "
+                            f"{str(e).replace(str(part), 'it')}")
+        part.replace(path)
+    with open(record_path(path), "w") as f:
         json.dump({"request": request, "url": url}, f, indent=1)
     return True

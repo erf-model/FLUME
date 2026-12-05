@@ -13,7 +13,7 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
-from flume_prep import buildings, fetch, landcover, soil, terrain  # noqa: E402
+from flume_prep import buildings, fetch, files, landcover, soil, terrain  # noqa: E402
 from flume_prep.grid import Grid, PrepError, read_asc, read_table, write_asc  # noqa: E402
 
 import prepare_rasters  # noqa: E402
@@ -615,7 +615,7 @@ def test_failed_downloads_leave_the_old_file_and_record(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "_open", lambda url, data=None: b"II*\x00" + b"\x01" * 100)
     with pytest.raises(OSError, match="No space"):
         fetch.nlcd(g, 2019, path, log=lambda m: None)
-    assert path.read_bytes() == old and not (tmp_path / "nlcd_2019.tif.part").exists()
+    assert path.read_bytes() == old and not list(tmp_path.glob("part.*"))
     fetch.check_record(path, g, "t", source="nlcd", year=2019)
     # a run that stops after the new file, before its record: no record left
     monkeypatch.setattr(fetch, "_write_part", real_part)
@@ -638,20 +638,37 @@ def test_failed_downloads_leave_the_old_file_and_record(tmp_path, monkeypatch):
     fetch.record(s, g, source="ssurgo")
     with pytest.raises(OSError, match="No space"):
         fetch.ssurgo(g, s, log=lambda m: None)
-    assert s.read_text() == "old" and not (tmp_path / "s.geojson.part").exists()
+    assert s.read_text() == "old" and not list(tmp_path.glob("part.*"))
     fetch.check_record(s, g, "t", source="ssurgo")
     monkeypatch.setattr(fetch, "_write_part", real_part)
     fetch.ssurgo(g, s, log=lambda m: None)
     assert json.loads(s.read_text())["features"][0]["properties"]["mukey"] == "1"
-    # 3DEP: a tile that is not a GeoTIFF leaves no .part beside the old file
+    # 3DEP: a tile that is not a GeoTIFF leaves no part.* beside the old file
     d = tmp_path / "dem_3dep.tif"
     d.write_text("old")
     fetch.record(d, g, source="3dep", dem_cell=1.0)
     monkeypatch.setattr(fetch, "_open", lambda url, data=None: b"<html>busy</html>")
     with pytest.raises(PrepError, match="did not return a GeoTIFF"):
         fetch.dem_3dep(g, 1.0, d, log=lambda m: None)
-    assert d.read_text() == "old" and not (tmp_path / "dem_3dep.tif.part").exists()
+    assert d.read_text() == "old" and not list(tmp_path.glob("part.*"))
     fetch.check_record(d, g, "t", source="3dep", dem_cell=1.0)
+
+
+def test_write_whole_leaves_no_temporary_file(tmp_path):
+    # a write that fails, or is interrupted, leaves the old file and no other
+    p = tmp_path / "a.json"
+    p.write_text("old")
+    for err in (OSError(28, "No space left on device"), KeyboardInterrupt()):
+        def write(f):
+            f.write("half")
+            raise err
+        with pytest.raises(type(err)):
+            files.write_whole(p, write)
+        assert p.read_text() == "old" and [q.name for q in tmp_path.iterdir()] == ["a.json"]
+    files.write_whole(p, lambda f: f.write("new"))
+    assert p.read_text() == "new" and [q.name for q in tmp_path.iterdir()] == ["a.json"]
+    # two runs at once write under names of their own, beside the file
+    assert files.tmp_path(p) != files.tmp_path(p) and files.tmp_path(p).parent == tmp_path
 
 
 def test_ssurgo_takes_only_whole_number_map_unit_keys(tmp_path, monkeypatch):

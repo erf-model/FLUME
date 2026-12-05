@@ -29,6 +29,7 @@ import zlib
 import numpy as np
 from affine import Affine
 
+from .files import write_whole
 from .grid import Grid, PrepError
 
 BUCKET = "https://noaa-mrms-pds.s3.amazonaws.com/CONUS"
@@ -108,9 +109,7 @@ def download(product, t, path):
         gzip.decompress(raw)
     except (OSError, EOFError, zlib.error) as e:
         raise PrepError(f"{url(product, t)}: not a whole gzip file ({e}; {raw[:200]!r})")
-    part = path.with_name(path.name + ".part")
-    part.write_bytes(raw)
-    part.replace(path)
+    write_whole(path, lambda f: f.write(raw), "wb")
 
 
 def read(path, product, t, weights=None):

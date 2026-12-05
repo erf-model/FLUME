@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import plotfile
+from .files import write_whole
+from .gauges import _index, cell_of
 from .grid import PrepError
 
 F32 = np.finfo(np.float32).eps
@@ -49,27 +51,6 @@ class Cell:
     depth: np.ndarray = field(default=None)
     surface: np.ndarray = field(default=None)
     speed: np.ndarray = field(default=None)
-
-
-def _index(x, lo, hi, n, eps=np.finfo(np.float64).eps):
-    """FLUME's gauge_cell (Source/FLUME_Gauges.cpp): a point within 4
-    epsilons of the build (of the largest coordinate, at most 1e-3 of a
-    cell) of a face is on it and reads the cell above; the high edge reads
-    the last cell."""
-    f = (x - lo) / (hi - lo) * n
-    big = max(abs(x), abs(lo), abs(hi))
-    tol = min(4.0 * float(eps) * big / (hi - lo) * n, 1e-3)
-    r = round(f)
-    c = int(r) if abs(f - r) <= tol else int(math.floor(f))
-    return min(max(c, 0), n - 1)
-
-
-def cell_of(grid, x, y):
-    """(i, j) of the cell that holds (x, y), as FLUME's gauges choose it;
-    None outside the domain."""
-    if not (grid.x0 <= x <= grid.x1 and grid.y0 <= y <= grid.y1):
-        return None
-    return _index(x, grid.x0, grid.x1, grid.nx), _index(y, grid.y0, grid.y1, grid.ny)
 
 
 def read_gauge(path, grid):
@@ -298,13 +279,10 @@ def geojson(models, meta):
 
 
 def write_json(path, obj, what="--out"):
-    tmp = path.with_name(path.name + ".part")
+    text = json.dumps(obj, indent=1, allow_nan=False) + "\n"
     try:
-        tmp.write_text(json.dumps(obj, indent=1, allow_nan=False) + "\n")
-        tmp.replace(path)
+        write_whole(path, lambda f: f.write(text))
     except OSError as e:
-        if tmp.is_file():
-            tmp.unlink()
         raise PrepError(f"{what} {path}: {e}")
 
 
