@@ -18,7 +18,7 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
-from flume_prep import gauges, plotfile, usgs  # noqa: E402
+from flume_prep import gauges, geoglows, plotfile, usgs  # noqa: E402
 from flume_prep.grid import Grid, PrepError  # noqa: E402
 
 import compare_gauges  # noqa: E402
@@ -766,3 +766,59 @@ def test_compare_checks(tmp_path):
                                 "bed_elevation": np.zeros((50, 100))})
     with pytest.raises(PrepError, match="no max_depth"):
         go("--plotfile", str(run / "p3"))
+
+
+# --- scale= of an inflow (written by prepare_site.py --gauges-source) ------------
+
+@pytest.mark.parametrize("line,match", [
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=0", "above 0 and at most 10"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=-1", "above 0 and at most 10"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=10.5", "above 0 and at most 10"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=nan", "not finite"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=x", "'x' is not a number"),
+    ("q1 USGS-01302020 inflow scale=0.9 point 594500 4523700", "needs 'point X Y' or 'line"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=1 scale=1", "needs 'point X Y'"),
+    ("q1 USGS-01302020 stage scale=0.9", "not 'at X Y' or 'datum=M'"),
+])
+def test_read_sites_scale_checks(tmp_path, line, match):
+    with pytest.raises(PrepError, match=match):
+        gauges.read_sites(sites_file(tmp_path, line + "\n"), grid())
+
+
+def test_cli_scales_an_inflow(tmp_path):
+    data = tmp_path / "data" / "usgs"
+    write_record(data, SITE, usgs.DISCHARGE,
+                 values([0, 900, 1800, 3600], [100, 200, 400, 0], "ft^3/s"))
+    sites = sites_file(tmp_path, f"a {SITE} inflow line 594500 4523700 594500 4523800 "
+                                 f"scale=0.75\nb {SITE} inflow point 594600 4523700 scale=10\n"
+                                 f"c {SITE} inflow point 594700 4523700\n")
+    s = gauges.read_sites(sites, grid())
+    assert [x["scale"] for x in s] == [0.75, 10.0, None]
+    out = cli(tmp_path, sites=sites)
+    plain = table(out / "inflow_c.txt")[:, 1]
+    assert table(out / "inflow_a.txt")[:, 1].tolist() == (plain * 0.75).tolist()
+    assert table(out / "inflow_b.txt")[:, 1].tolist() == (plain * 10.0).tolist()
+    assert "# times 0.75 (scale=" in (out / "inflow_a.txt").read_text()
+    rec = (out / "gauges.txt").read_text()
+    vol = 0.028316846592 * (150 * 900 + 300 * 900 + 200 * 1800)
+    assert f"times 0.75 (scale=); peak {400 * 0.028316846592 * 0.75:.6g} m3/s, volume " \
+           f"{vol * 0.75:.6g} m3" in rec
+    assert "inflow c USGS-01302020 (TEST): 4 values" in rec
+
+
+def test_cli_scales_a_geoglows_inflow(tmp_path):
+    rid = 760021611
+    start = dt.datetime(2021, 9, 1, 18, tzinfo=UTC)
+    req = geoglows.retro_request(rid, start, END)
+    folder = tmp_path / "data" / "geoglows"
+    folder.mkdir(parents=True)
+    rows = [f"time,{rid}"] + [f"2021-09-01 {h:02d}:00:00+00:00,{4.0}" for h in range(24)]
+    (folder / geoglows.record_name(req)).write_text(json.dumps(
+        {"request": req, "api": geoglows.API, "downloaded": "2026-12-04",
+         "csv": "\n".join(rows) + "\n"}))
+    sites = sites_file(tmp_path, f"g GEOGLOWS-{rid} inflow point 594500 4523700 scale=0.5\n")
+    out = cli(tmp_path, sites=sites)
+    q = table(out / "inflow_g.txt")
+    assert set(q[:, 1].tolist()) == {2.0}
+    assert "times 0.5 (scale=)" in (out / "gauges.txt").read_text()
+    assert f"volume {2.0 * 21600:.6g} m3" in (out / "gauges.txt").read_text()

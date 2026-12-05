@@ -1681,7 +1681,7 @@ Water balance, flood maps and gauges
        its cell; without a coordinate system the tool stops. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
-   * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``
+   * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``, ``site_builder_gauge_prep``, ``site_builder_gauge``
      - ``tools/prepare_site.py`` on a synthetic river network (four
        reaches, two stored with their vertices running upstream), then
        ``tools/prepare_gauges.py`` on the sites file it writes and
@@ -1693,7 +1693,10 @@ Water balance, flood maps and gauges
        the volume stored then within 1 % of its regression value (the
        outflow slope sets it). The ``_width`` pair gives
        ``--outflow-width 60``, so FLUME reads the range the tool writes
-       for the segment. Labels
+       for the segment. The ``_gauge`` pair gives ``--gauges-source
+       usgs``: the inflow of one river comes from a synthetic USGS gauge
+       inside the domain, its discharge times the area ratio 0.9, with the
+       same volumes, and the gauge gets a stage line. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
    * - ``asset_levels_basin``, ``_np1_one_box``

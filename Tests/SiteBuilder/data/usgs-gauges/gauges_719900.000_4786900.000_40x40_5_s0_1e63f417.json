@@ -1,0 +1,56 @@
+{
+ "request": {
+  "source": "usgs-water-data",
+  "grid": {
+   "crs": "EPSG:26914",
+   "x0": 719900.0,
+   "y0": 4786900.0,
+   "nx": 40,
+   "ny": 40,
+   "cell": 5.0
+  },
+  "search": 0.0
+ },
+ "bbox": [
+  -96.2933,
+  43.2028,
+  -96.2907,
+  43.2047
+ ],
+ "api": "https://api.waterdata.usgs.gov/ogcapi/v1",
+ "downloaded": "synthetic, written for Tests/SiteBuilder",
+ "credit": "USGS Water Data for the Nation, monitoring locations and time-series metadata, https://api.waterdata.usgs.gov/ogcapi/v1 (U.S. public domain)",
+ "series": {
+  "00060": [
+   [
+    "USGS-99000001",
+    "2024-06-01T00:00:00+00:00",
+    "2024-07-01T00:00:00+00:00",
+    "00060",
+    "00011"
+   ]
+  ],
+  "00065": [
+   [
+    "USGS-99000001",
+    "2024-06-01T00:00:00+00:00",
+    "2024-07-01T00:00:00+00:00",
+    "00065",
+    "00011"
+   ]
+  ]
+ },
+ "locations": [
+  {
+   "id": "USGS-99000001",
+   "name": "Synthetic gauge on reach 760000002",
+   "coordinates": [
+    -96.29137455304645,
+    43.20374100917987
+   ],
+   "drainage_area_mi2": 38.61,
+   "altitude_ft": 30.0,
+   "vertical_datum": "NAVD88"
+  }
+ ]
+}

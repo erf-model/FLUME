@@ -1,0 +1,56 @@
+{
+ "request": {
+  "site": "USGS-99000001",
+  "parameter": "00065",
+  "statistic": "00011",
+  "start": "2024-06-22T00:00:00Z",
+  "end": "2024-06-22T01:00:00Z"
+ },
+ "api": "https://api.waterdata.usgs.gov/ogcapi/v1",
+ "downloaded": "synthetic, written for Tests/SiteBuilder",
+ "location": {
+  "id": "USGS-99000001",
+  "name": "Synthetic gauge on reach 760000002",
+  "lon": -96.29137455304645,
+  "lat": 43.20374100917987,
+  "altitude_ft": 30.0,
+  "vertical_datum": "NAVD88"
+ },
+ "values": [
+  [
+   "2024-06-22T00:00:00+00:00",
+   "1.0",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2024-06-22T00:15:00+00:00",
+   "1.0",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2024-06-22T00:30:00+00:00",
+   "1.0",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2024-06-22T00:45:00+00:00",
+   "1.0",
+   "ft",
+   "Approved",
+   null
+  ],
+  [
+   "2024-06-22T01:00:00+00:00",
+   "1.0",
+   "ft",
+   "Approved",
+   null
+  ]
+ ]
+}

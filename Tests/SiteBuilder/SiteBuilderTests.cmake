@@ -10,15 +10,21 @@
 # that 3 m3/s leave through the east side once the flow is steady, and the
 # volume stored then (check_site_builder.py). The _width pair does the same
 # with --outflow-width 60, so that FLUME reads the range the tool writes.
+# The _gauge pair takes the inflow of reach 760000001 from a synthetic USGS
+# gauge (--gauges-source usgs), scaled by the area ratio 0.9 to the same
+# 2 m3/s, and adds the gauge's stage line.
 # ---------------------------------------------------------------------------
 set(sb_dir ${CMAKE_CURRENT_SOURCE_DIR}/SiteBuilder)
-foreach(sb_mode whole width)
+foreach(sb_mode whole width gauge)
     if(sb_mode STREQUAL "whole")
         set(sb_name site_builder)
         set(sb_width "")
-    else()
+    elseif(sb_mode STREQUAL "width")
         set(sb_name site_builder_width)
         set(sb_width 60)
+    else()
+        set(sb_name site_builder_gauge)
+        set(sb_width gauge)
     endif()
     set(sb_prep ${FLUME_TEST_RUN_DIR}/${sb_name}_prep)
     add_test(NAME ${sb_name}_prep

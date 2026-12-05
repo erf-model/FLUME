@@ -11,7 +11,10 @@ The sites file lists the gauges of a run, one per line:
 writes a FLUME gauge (flume.gauges) and the observed water-surface
 elevation; the gauge is at the site's own position unless `at X Y` is
 given. `datum=M` gives the gauge datum (m, on the datum of the bed) of a
-stage site in place of the USGS altitude.
+stage site in place of the USGS altitude. `scale=F` after the place of an
+inflow multiplies its discharge by F (above 0, at most 10), for a gauge
+whose drainage area differs from that of the inflow (prepare_site.py
+writes it as the ratio of the two areas).
 
 A site GEOGLOWS-<river id> (9 digits) is a reach of the GEOGLOWS model, for
 a river with no gauge; it is an inflow only (flume_prep/geoglows.py).
@@ -28,6 +31,7 @@ from .usgs import check_site_id
 
 NAME = re.compile(r"[A-Za-z0-9_]+")
 EPS = np.finfo(float).eps
+MAX_SCALE = 10.0          # largest scale= of an inflow
 
 
 def _number(text, what):
@@ -74,8 +78,14 @@ def read_sites(path, grid):
         else:
             check_site_id(site, what)
         s = {"name": name, "site": site, "use": use, "where": None, "at": None, "datum": None,
-             "line": n}
+             "scale": None, "line": n}
         if use == "inflow":
+            if rest and rest[-1].startswith("scale="):
+                s["scale"] = _number(rest[-1][6:], what)
+                if not 0.0 < s["scale"] <= MAX_SCALE:
+                    raise PrepError(f"{what}: scale={rest[-1][6:]} must be above 0 and at most "
+                                    f"{MAX_SCALE:g}")
+                rest = rest[:-1]
             if rest[:1] == ["point"] and len(rest) == 3:
                 s["where"] = ("point", [_number(w, what) for w in rest[1:]])
             elif rest[:1] == ["line"] and len(rest) == 5:
@@ -84,7 +94,8 @@ def read_sites(path, grid):
                 if x0 == x1 and y0 == y1:
                     raise PrepError(f"{what}: the two ends of the line are the same point")
             else:
-                raise PrepError(f"{what}: an inflow needs 'point X Y' or 'line X0 Y0 X1 Y1'")
+                raise PrepError(f"{what}: an inflow needs 'point X Y' or 'line X0 Y0 X1 Y1', "
+                                f"then at most 'scale=F'")
             pts = s["where"][1]
             for x, y in zip(pts[0::2], pts[1::2]):
                 if not inside(grid, x, y):
