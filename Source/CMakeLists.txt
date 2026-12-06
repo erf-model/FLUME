@@ -67,8 +67,10 @@ add_executable(flume main.cpp)
 target_link_libraries(flume PRIVATE flume_lib)
 
 # Warning flags for FLUME's own sources only (AMReX is a SYSTEM subdirectory).
+# GPU builds get none, on every platform. With CUDA the sources compile as
+# CUDA, and nvcc reads a bare /W4 as a second input file.
 foreach(tgt flume_lib flume)
-    if(MSVC)
+    if(MSVC AND FLUME_GPU_BACKEND STREQUAL "NONE")
         target_compile_options(${tgt} PRIVATE /W4)
         if(FLUME_WERROR)
             target_compile_options(${tgt} PRIVATE /WX)
