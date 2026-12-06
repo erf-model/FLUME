@@ -15,7 +15,6 @@ keys, and the same values (whitespace aside; the file paths with @DIR@ the
 test's directory of the scratch directory; stop_time as a number).
 """
 import argparse
-import filecmp
 import shutil
 import sys
 from pathlib import Path
@@ -107,14 +106,15 @@ def main():
                                    prepare_manhole.LOSS)
         for f in ("rig.inp", "q1.txt"):
             a, b = here / "ctest" / n / f, scratch / n / f
-            if a.exists() != b.exists() or (a.exists() and not filecmp.cmp(a, b, shallow=False)):
+            # read_text: the same lines whatever the line endings of the checkout
+            if a.exists() != b.exists() or (a.exists() and a.read_text() != b.read_text()):
                 bad.append(f"{n}/{f}")
         if args.keys is None:
             continue
         items = list(args.keys)
         if (here / "ctest" / n / "q1.txt").exists():
             items += args.bc_keys
-        d = str((scratch / n).resolve())
+        d = (scratch / n).resolve().as_posix()
         want = parse_pairs([i.replace("@DIR@", d) for i in items], "ManholeTests.cmake")
         want["flume.stop_time"] = stop
         bad += check_keys(n, read_keys(scratch / n / "case.inputs"), want)

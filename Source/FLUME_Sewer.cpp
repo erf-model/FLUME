@@ -198,7 +198,7 @@ parse_nodes (const std::string& path, const amrex::Geometry& geom, std::vector<s
         std::string msg = w + ": the file cannot be opened";
         if (std::filesystem::path(path).is_relative()) {
             const auto cwd = std::filesystem::current_path(ec);
-            if (!ec) { msg += " (a relative path, taken from " + cwd.string() + ")"; }
+            if (!ec) { msg += " (a relative path, taken from " + cwd.generic_string() + ")"; }
         }
         return msg;
     }

@@ -210,7 +210,7 @@ flume_add_abort_test(abort_rain_file_not_found
 # A relative path is taken from the directory the run starts in, which the
 # message names.
 flume_add_abort_test(abort_rain_file_not_found_relative
-    EXPECT "flume\\.rain\\.file \\(no_such_file\\.txt\\): the file cannot be opened \\(a relative path, taken from /"
+    EXPECT "flume\\.rain\\.file \\(no_such_file\\.txt\\): the file cannot be opened \\(a relative path, taken from ([A-Za-z]:)?/"
     ARGS ${ok} flume.rain.type=hyetograph flume.rain.file=no_such_file.txt)
 flume_add_abort_test(abort_rain_file_directory
     EXPECT "flume\\.rain\\.file \\([^)]*bad\\): the path is not a regular file"

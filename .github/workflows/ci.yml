@@ -352,6 +352,32 @@ jobs:
           ctest --test-dir build-ci --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Temporary, for PR #100: the *_many_steps tests take 6 s on Linux and
+      # time out here. 20000 steps of their case, timed with the step lines
+      # to a file or to NUL, and with the water-balance log on or off.
+      - name: Time per step (diagnostic)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $run = "build-ci\Tests\run\diag_steps"
+          New-Item -ItemType Directory -Force $run | Out-Null
+          Push-Location $run
+          $exe = "$env:GITHUB_WORKSPACE\build-ci\flume.exe"
+          $deck = "$env:GITHUB_WORKSPACE\Tests\Infiltration\inputs_curve_number"
+          $common = "flume.n_cell=4 4 flume.prob_hi=0.08 0.08 flume.plot_int=100000 flume.max_step=20000 flume.plot_file=diag"
+          foreach ($c in @(
+              @{ name = "stdout to file, log on";  extra = "";               out = "out.txt" },
+              @{ name = "stdout to NUL, log on";   extra = "";               out = "NUL" },
+              @{ name = "stdout to file, log off"; extra = "flume.log_int=0"; out = "out.txt" },
+              @{ name = "stdout to NUL, log off";  extra = "flume.log_int=0"; out = "NUL" })) {
+            Remove-Item -Recurse -Force diag*, water_balance.txt -ErrorAction SilentlyContinue
+            $t = Measure-Command { cmd /c "`"$exe`" `"$deck`" $common $($c.extra) > $($c.out) 2>&1" }
+            Write-Output ("{0,-26} {1,8:N1} s" -f $c.name, $t.TotalSeconds)
+          }
+          Pop-Location
+          Remove-Item -Recurse -Force $run
+
       - name: Working tree stays clean
         shell: pwsh
         run: |

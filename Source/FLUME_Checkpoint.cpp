@@ -9,13 +9,14 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
-#include <cstdio>
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <limits>
 #include <sstream>
+#include <system_error>
 #include <utility>
 
 namespace flume {
@@ -332,8 +333,12 @@ rewind_log (const std::string& path, int step, bool keep_step)
         out.close();
         if (!out) { amrex::Abort("FLUME: cannot write " + tmp); }
     }
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
-        amrex::Abort("FLUME: cannot rename " + tmp + " to " + path);
+    // std::filesystem::rename replaces an existing file on every platform;
+    // std::rename does not on Windows, where it fails if path exists.
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        amrex::Abort("FLUME: cannot rename " + tmp + " to " + path + " (" + ec.message() + ")");
     }
     return true;
 }
