@@ -38,7 +38,8 @@ own cell centre.
        ``--landcover-var``), and the user's table of Manning's
        n for each class. On a grid finer than the raster, the class of the
        raster cell that holds the centre (FLUME's rule for a centre on an
-       edge); on a coarser grid, the most common class.
+       edge); on a coarser grid, the class that covers the largest part of
+       the cell (a tie to the lowest class).
    * - ``conductivity.asc``
      - ``flume.infiltration.green_ampt.conductivity_file``
      - SSURGO map units through Soil Data Access, or polygons with a key,
@@ -598,6 +599,72 @@ on another grid or vertical datum is resampled in GIS. The CTest
 ``flood_map_geotiff`` (``Tests/FloodMapGeoTIFF``) runs FLUME on a lake at
 rest on a sloped bed and checks every cell of the five files, the grid and
 the coordinate system against the closed form.
+
+.. _sec:BurnPrep:
+
+Burn severity from an observed map
+----------------------------------
+
+``tools/prepare_burn.py`` writes ``burn_severity.asc``, the class of every
+cell of the run's grid for ``flume.burn.severity_file``
+(:ref:`sec:BurnSeverity`): 0 unburned, 1 low, 2 moderate, 3 high. It reads
+a severity map the user has; nothing is downloaded.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 30 56
+
+   * - ``--source``
+     - Raster
+     - Classes
+   * - ``mtbs``
+     - MTBS thematic burn severity (``_dnbr6.tif`` of a fire bundle, or a
+       state or national mosaic).
+     - Codes of the MTBS FAQ (https://www.mtbs.gov/faqs): 0 (background,
+       outside the burned area boundary), 1 (unburned to low) and
+       5 (increased greenness) to class 0; 2, 3 and 4 (low, moderate,
+       high) to 1, 2 and 3. Code 6 (non-processing mask) and any code
+       outside 0 to 6 stop the run where a grid cell reads them. Treating
+       code 1 as unburned is a choice; ``--source barc`` with a class map
+       changes it.
+   * - ``barc``
+     - Whole-number codes of any thematic map, BARC4 among them.
+     - ``--class-map``, a CSV ``code,class``. The BAER pages name the BARC
+       classes but not their pixel values, so none are built in. A code
+       with a row is read even where the file tags it as no data; a code
+       with no row stops the run.
+   * - ``dnbr``
+     - A continuous index: dNBR, RdNBR, BARC256.
+     - ``--thresholds T1 T2 T3`` in the raster's units: below
+       :math:`T_1` class 0, below :math:`T_2` class 1, below :math:`T_3`
+       class 2, else 3; a value on a threshold takes the higher class (a
+       float raster is compared in its own type). None are built in.
+
+Each raster cell is classed first; the classes are then put on the grid by
+the rule of the land cover above: on a finer grid the class of the raster
+cell that holds the centre, on a coarser one the class that covers the
+largest part of the cell. The raster may be in any projected system in
+metres. A grid cell outside the raster, on no data or on a refused code
+stops the run; a coarse cell stops if it covers one or reaches past the
+raster's edge. On a coarser grid a class that is scattered among others is
+under-counted: in synthetic tests on a 30 m raster the burned fraction fell
+by 1 to 9 points at cells of 60 to 150 m, and scattered high severity
+almost vanished; use a grid as fine as the raster where the burned area
+matters.
+``burn.inputs`` names the grid and leaves ``flume.burn.table`` to set;
+``burn.txt`` records the source, the codes or thresholds and the cells of
+each class.
+
+**Why:** a proof of concept on a real scar can start from the maps of past
+fires before a fire model has written a severity field. **What:** the classes only; the factors
+of each class stay the user's table.
+
+The CTests ``burn_prep_mtbs`` and ``burn_prep_dnbr`` (``Tests/BurnPrep``)
+write a synthetic MTBS raster and a synthetic dNBR raster, run the tool,
+check the grid against classes written by hand, and run FLUME on it (on 4
+and 3 ranks; without MPI only the ``_prep`` tests run). The
+options and limits are in ``tools/README.md`` (Burn severity from an
+observed map).
 
 .. _sec:SiteBuilder:
 

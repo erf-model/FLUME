@@ -366,8 +366,21 @@ def test_classes_mode_on_a_coarse_grid(tmp_path):
     src = geotiff(tmp_path / "lc.tif", a, 0.0, 120.0, 30.0, nodata=0)
     g = Grid(CRS, 0.0, 0.0, 2, 2, 60.0)
     cls, how = landcover.classes_on_grid(g, src)
-    assert how.startswith("most common")
+    assert how.startswith("class of the largest area")
     assert (cls == np.array([[11, 21], [41, 82]])).all()
+
+
+def test_classes_largest_area_on_a_grid_moved_off_the_raster(tmp_path):
+    # 2 x 2 cells of 30 m moved 0.1 m north-west over a 2 x 2 block of
+    # class 42 in class 11: each grid cell is 99.3 % (or more) class 42.
+    # GDAL's mode, used until PF-02, counted each touched raster cell once
+    # and gave [[11, 11], [11, 42]].
+    a = np.full((6, 6), 11, np.uint8)
+    a[1:3, 2:4] = 42
+    src = geotiff(tmp_path / "lc.tif", a, 0.0, 180.0, 30.0, nodata=0)
+    cls, how = landcover.classes_on_grid(Grid(CRS, 59.9, 90.1, 2, 2, 30.0), src)
+    assert how == "class of the largest area"
+    assert cls.tolist() == [[42, 42], [42, 42]]
 
 
 def test_classes_stop_on_no_data_and_outside(tmp_path):

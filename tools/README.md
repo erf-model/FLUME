@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; scenario runs; output for ERAD and GIS; a site builder
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; burn severity from observed maps; scenario runs; output for ERAD and GIS; a site builder
 
 ## Purpose
 
@@ -87,6 +87,12 @@ the Iowa DNR depth grid of the site's HUC-8 itself. With `--gauges-source
 usgs` an inflow takes its discharge from a USGS gauge on the same river
 where one qualifies, in place of the GEOGLOWS model.
 
+`prepare_burn.py` writes the burn severity grid of a run
+(`flume.burn.severity_file`, classes 0 unburned to 3 high) from an observed
+severity map the user has: the MTBS thematic severity, a thematic map
+such as BARC4 with the user's code-to-class table, or a continuous index
+such as dNBR with the user's three thresholds. It reads local files only.
+
 ## Files
 
 | File | What it is |
@@ -140,6 +146,9 @@ where one qualifies, in place of the GEOGLOWS model.
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
+| `prepare_burn.py` | The burn severity command. Its options are in the table below. |
+| `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds and the classes on the grid. |
+| `tests/test_prepare_burn.py` | 60 tests of the classes on hand-made rasters, each grid cell's class written out by hand: the centre rule, the class of the largest area (a grid moved 0.1 m, a tie), thresholds at their edges (float32 too), refused codes under and beside the grid, cells past the raster's edge, a mosaic in another coordinate system (a refused cell found across it, finer or coarser measured where the grid lies), NetCDF codes, no-data tags, the options, and failures while writing and renaming. No network. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
@@ -155,7 +164,7 @@ otherwise).
 | --- | --- | --- |
 | `--bed 3dep` or `--bed FILE` | `bed.asc` (m) | The mean of the DEM cells inside it, when the DEM is on the run's coordinate system and its cells tile the grid cell. Otherwise GDAL's area-weighted average, or, when the DEM is coarser than the grid, GDAL's bilinear interpolation (an average would copy one DEM cell onto several grid cells and make steps). A cell that touches missing data stops the script. |
 | `--buildings FILE` | `buildings.asc` | A building when its centre is inside a footprint or on its edge, and not inside a hole. With `--height-field`, the height (m) above the ground of the tallest footprint there; without it, a mask of 0 and 1 for `flume.buildings.height`. In mask mode `rasters.inputs` sets that key to `SET_BUILDING_HEIGHT`, which FLUME cannot read as a number, so the run stops until you set it. |
-| `--landcover nlcd` or `--landcover FILE` | `landcover.asc` (class) | The class of the raster cell that holds its centre, when the grid is finer than the raster; a centre on a raster edge takes the cell east or north of it, as FLUME does. Otherwise the most common class among the raster cells it covers (GDAL's mode; a tie goes to the class GDAL meets first). A cell that covers any no-data stops the script. |
+| `--landcover nlcd` or `--landcover FILE` | `landcover.asc` (class) | The class of the raster cell that holds its centre, when the grid is finer than the raster; a centre on a raster edge takes the cell east or north of it, as FLUME does. Otherwise the class that covers the largest part of the cell (each class's area fraction from GDAL's average of a 0/1 mask; a tie goes to the lowest class). A cell that covers any no-data, or reaches past the raster's edge, stops the script; across coordinate systems the no-data is first widened by one raster cell, since GDAL's footprint of a cell is approximate there. Whether the grid is finer is measured on the raster's cells where the grid lies. |
 | `--manning-table CSV` | `manning.asc` (s/m^(1/3)) | The `manning` value of its class. |
 | `--soil ssurgo` or `--soil FILE` | `soil.asc`, `soil_keys.txt` | The key of the polygon that holds its centre (GDAL's rasterize; it decides a centre on an edge between two polygons). A polygon with no key stops the script, and so does a grid with no cell in any polygon. |
 | `--conductivity-table CSV` | `conductivity.asc` (mm/h) | The `conductivity` value of its key. |
@@ -1322,6 +1331,101 @@ Things to know before use:
 | `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
 | `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
 
+### Burn severity from an observed map
+
+FLUME takes burn severity as a class per cell, 0 unburned, 1 low,
+2 moderate, 3 high, read from `flume.burn.severity_file`
+(`Docs/sphinx_doc/Inputs.rst`, Burn severity). `prepare_burn.py` writes
+that grid from a severity map the user already has, before a fire model
+has written one:
+
+```bash
+python3 tools/prepare_burn.py --crs EPSG:26911 \
+    --lower 384000 3780000 --cells 400 300 --cell 10 \
+    --severity my_fire/my_fire_dnbr6.tif \
+    --source mtbs --out burn
+```
+
+`--out` gets `burn_severity.asc`, `burn.inputs` (the
+`flume.burn.severity_file` line, and `flume.burn.table = SET_BURN_TABLE`,
+which FLUME stops on until the line names a table) and `burn.txt` (the
+grid, the source, how it was read, the codes or thresholds, the raster
+cells inside the domain of each code (mtbs, barc) or class (dnbr), and
+the grid cells of each class). The three are written as `.part` files
+first, so a run that stops before they are all written changes no file
+of `--out`. The old `burn.txt` is then removed and the parts renamed,
+`burn.txt` last: a `burn.txt` is there only beside a complete set.
+
+Three kinds of source:
+
+| `--source` | Raster | Classes |
+| --- | --- | --- |
+| `mtbs` | The MTBS thematic burn severity: the `_dnbr6.tif` of a fire bundle, or a state or national mosaic, which use the same codes (FAQ). Whole numbers. | By the codes of the MTBS FAQ (<https://www.mtbs.gov/faqs>): 0 Background/No Data (outside the burned area boundary) and 1 Unburned to Low go to class 0; 2 Low to 1; 3 Moderate to 2; 4 High to 3; 5 Increased Greenness to 0. A grid cell on code 6 (Non-Processing Mask: clouds, smoke, shadow, snow, sensor problems) stops the run, since its severity is unknown, and so does a code outside 0 to 6. Code 0 is class 0 even when the file tags it as no data: a domain wider than the fire holds it. Any other no-data tag stops where a grid cell reads it. |
+| `barc` | Whole-number codes of any thematic map, BARC4 among them. | By `--class-map`, a CSV `code,class` with classes 0 to 3. The BAER pages (<https://burnseverity.cr.usgs.gov/baer/>) name the four BARC classes but not their pixel values, so none are built in: read them from the attribute table of the file. A code with a row is read even where the file tags it as no data; a grid cell on a code with no row, or on a no-data tag with no row, stops. |
+| `dnbr` | A continuous index: dNBR, RdNBR, BARC256 or any other, integer or float. | By `--thresholds T1 T2 T3`, in the raster's own units: below T1 class 0, from T1 to below T2 class 1, from T2 to below T3 class 2, from T3 class 3. A value on a threshold takes the higher class; a float raster is compared in its own type, so a float32 value written as 0.7 is on a threshold of 0.7. None are built in: the thresholds of a fire are chosen for that fire. |
+
+Each raster cell is turned into a class first, and the classes are then
+put on the grid with the rule of the land cover of `prepare_rasters.py`:
+on a grid finer than the raster (its cell measured where the grid lies),
+each cell takes the class of the raster cell that holds its centre, with
+FLUME's rule for a centre on a raster edge (the cell east or north of it);
+on a grid as coarse or coarser, the class that covers the largest part of
+the cell, a tie going to the lower class. The class is taken before the
+areas, so codes 1 and 5 of MTBS count together as class 0. The raster may
+be in any projected system in metres (a national mosaic in an Albers
+projection, for example); it is read where it covers the grid. A grid
+cell outside the raster, on its no-data value or on a refused code stops
+the run with the number of such cells; a coarse cell stops if it covers
+any of them or reaches past the raster's edge. Across coordinate systems
+GDAL's footprint of a cell is approximate, so the refused and no-data
+cells are first widened by one raster cell: a cell next to one may stop,
+none on one is let through. A refused code beside the grid, where no grid
+cell reads it, does not stop.
+
+Things to know before use:
+
+- **The table.** The factors of each class are the user's
+  (`flume.burn.table`, `Docs/sphinx_doc/InputFiles.rst`); this tool writes
+  only the classes.
+- **Classes, not physics.** An MTBS or BARC class is a measure of the
+  change seen from space. How a class changes the soil, the roughness and
+  the canopy of a site is the table's, not this tool's.
+- **Unburned to Low.** MTBS code 1 is "Unburned to Low"; it is class 0
+  here. A study that wants it as low severity gives the codes as a
+  thematic map with `--source barc` and its own `--class-map` (for
+  example `0,0` `1,1` `2,1` `3,2` `4,3` `5,0`; a code 0 tagged as no data
+  is then read by its row).
+- **Coarse grids lose scattered classes.** On a grid coarser than the
+  raster each cell takes one class, so a class that is scattered or split
+  among others is under-counted. In synthetic tests on a 30 m raster the
+  burned fraction (classes 1 to 3) fell by 1 to 7 points for patchy fires
+  and by 4 to 9 points for rings of severity at cells of 60 to 150 m, and
+  high severity scattered over 10 % of the area almost vanished at 60 m.
+  `burn.txt` gives the raster cells of each code or class inside the
+  domain, to set beside the grid cells of each class. Where the burned
+  area matters, use a grid as fine as the raster.
+- **Single precision.** FLUME built in single precision places the
+  corners of the run in float32. With corners on whole metres the grid is
+  read cell for cell; otherwise the cells should be 0.5 m or more at
+  northings of 2 to 4 million metres (1 m above that).
+- **Only local files.** Nothing is downloaded; get the MTBS bundle or
+  mosaic, or the BAER files, from their sites.
+
+### Options of prepare_burn.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--crs` | required | The run's coordinate system, a projected system in metres. |
+| `--lower X0 Y0` | required | m: the lower left corner of the grid, `flume.prob_lo`. |
+| `--cells NX NY` | required | The cells of the grid, `flume.n_cell`; each at least 1. |
+| `--cell DX` | required | m, above 0: the cell size. |
+| `--out DIR` | required | The directory of the three files; made if missing. Not an existing file, and no double quote in its path (it goes in `burn.inputs`). Files of the same names are replaced. |
+| `--severity FILE` | required | A raster GDAL reads (GeoTIFF and others) or a CF NetCDF file, in a projected system in metres, over the whole grid; north up when the grid is finer than the raster. Whole numbers (not uint64) for `mtbs` and `barc`, with a whole-number no-data value if any. |
+| `--source` | required | `mtbs`, `barc` or `dnbr` (table above). |
+| `--class-map CSV` | none | Only with, and needed by, `--source barc`: lines `code,class` after the header `code,class`; whole-number codes, each once; classes 0, 1, 2 or 3. Lines starting with `#` are skipped. |
+| `--thresholds T1 T2 T3` | none | Only with, and needed by, `--source dnbr`: finite, T1 < T2 < T3, in the raster's units. |
+| `--var V` | none | For a NetCDF file that holds more than one variable: its name, not empty. |
+
 ### A site: domain and river boundaries
 
 Running FLUME for many sites needs each run laid out without hand work.
@@ -1704,8 +1808,11 @@ Limits:
 - The bed keeps the vertical datum of its source; `rasters.txt` records it
   (NAVD88 for 3DEP). Tide, boundary and sewer invert levels must use the
   same datum.
-- On a grid coarser than the land cover, a cell takes the most common
-  class, so smaller classes do not count in its Manning's n.
+- On a grid coarser than the land cover, a cell takes the class of the
+  largest area, so smaller classes do not count in its Manning's n. Until
+  PF-02 it took GDAL's mode, which counts every raster cell a grid cell
+  touches once, however small the overlap: a cell moved 0.1 m off the
+  raster could take a class that covers 0.7 % of it.
 - MRMS rain is on cells of about 1 km. A rain cell finer than that does not
   add detail: it splits the depth of one MRMS cell, or of the few it meets.
 - `MultiSensor_QPE_01H_Pass2` is out about 2 hours after the hour and the
@@ -1766,6 +1873,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Flood input format of ERAD | ERAD, *Energy Resilience Analysis for electric Distribution systems*, National Laboratory of the Rockies, <https://github.com/NLR-Distribution-Suite/erad> (read at commit bf6d6a5, 4 November 2026: `erad/models/hazard/flood.py`, `erad/models/asset.py`, `erad/engine/hazard_calcs.py`); docs <https://nlr-distribution-suite.github.io/erad/> | BSD 3-Clause. Only the field names, units and the depth rule are followed; no ERAD code is copied, and erad is not needed except for `--hazard-system` |
 | Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
+| Burn severity codes (`prepare_burn.py --source mtbs`) | The class definitions of the *Monitoring Trends in Burn Severity (MTBS)* program of the U.S. Geological Survey and the USDA Forest Service, FAQ "What are the MTBS thematic burn severity data class descriptions?", <https://www.mtbs.gov/faqs>; the BARC classes of the USGS BAER Imagery Support program, <https://burnseverity.cr.usgs.gov/baer/>. Both read on 5 December 2026. | Only the code definitions are used; nothing is downloaded or redistributed. The tests use synthetic rasters |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
 tables, and to the NOAA Open Data Dissemination program and Amazon Web
@@ -1787,7 +1895,10 @@ for a design-storm procedure documented in enough detail to reproduce.
 Thanks to the Iowa Department of Natural Resources and the Iowa Flood
 Center for the statewide 2D Base Level Engineering depth grids and for
 publishing them by HUC-8, and to the U.S. Geological Survey for the
-Watershed Boundary Dataset.
+Watershed Boundary Dataset. Thanks to the Monitoring Trends in Burn
+Severity program (U.S. Geological Survey and USDA Forest Service) and the
+USGS BAER Imagery Support program for burn severity maps of every large US
+fire and for documenting their classes.
 Thanks to the ERAD developers at the National Laboratory of the Rockies
 (A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham, B. Palmintier) for ERAD
 and its open flood model. The sewer coupling runs EPA SWMM 5.2 of the U.S.
@@ -1977,6 +2088,17 @@ centre rules, the gap size and edge rule, the class sampling, the no-data
 guards, the table check, the tie of components, the download record, the
 units check, the header and the tile split) were each caught by at least
 one test.
+
+The burn severity tests (`tests/test_prepare_burn.py`) build each raster
+by hand with the class of every grid cell written out: MTBS codes on the
+centre rule, a code 6 under the grid and beside it, codes 1 and 5 against
+code 2 under one coarse cell (the class is taken before the areas), a
+coarse cell moved 0.1 m (GDAL's mode gave the class of 0.7 % of it), a
+mosaic in CONUS Albers around a UTM grid, dNBR on each threshold and on
+the next float below it, and every option that must stop. 30 one-line
+changes to the code were each caught by at least one test. The CTests
+`burn_prep_mtbs` and `burn_prep_dnbr` (`Tests/BurnPrep`) run FLUME on the
+grid the tool writes.
 
 The NetCDF tests write each GeoTIFF of the bed and class tests as a NetCDF
 file as well, in every order of rows and columns, packed with

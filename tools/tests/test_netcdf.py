@@ -396,7 +396,7 @@ def test_cli_with_netcdf_bed_and_land_cover(tmp_path):
     assert np.abs(b - want).max() <= 5e-5   # written with 4 decimals
     report = (out / "rasters.txt").read_text()
     assert "bed_method mean of 2 x 2 raster cells; NetCDF variable 'elevation'" in report
-    assert "landcover_method most common class (mode); NetCDF variable 'class'" in report
+    assert "landcover_method class of the largest area; NetCDF variable 'class'" in report
     assert (out / "manning.asc").is_file()
 
 
