@@ -353,9 +353,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Temporary, for PR #100: the *_many_steps tests take 6 s on Linux and
-      # time out here. 20000 steps of their case, timed with the step lines
-      # to a file or to NUL, and with the water-balance log on or off.
-      - name: Time per step (diagnostic)
+      # time out here, while 20000 steps take 0.3 s. The whole case (279217
+      # steps, one flushed line each), with the output written to a file and
+      # read through a Python pipe as Tests/run_case.py reads it.
+      - name: Output to a file or a pipe (diagnostic)
         if: always()
         continue-on-error: true
         shell: pwsh
@@ -365,16 +366,19 @@ jobs:
           Push-Location $run
           $exe = "$env:GITHUB_WORKSPACE\build-ci\flume.exe"
           $deck = "$env:GITHUB_WORKSPACE\Tests\Infiltration\inputs_curve_number"
-          $common = "flume.n_cell=4 4 flume.prob_hi=0.08 0.08 flume.plot_int=100000 flume.max_step=20000 flume.plot_file=diag"
-          foreach ($c in @(
-              @{ name = "stdout to file, log on";  extra = "";               out = "out.txt" },
-              @{ name = "stdout to NUL, log on";   extra = "";               out = "NUL" },
-              @{ name = "stdout to file, log off"; extra = "flume.log_int=0"; out = "out.txt" },
-              @{ name = "stdout to NUL, log off";  extra = "flume.log_int=0"; out = "NUL" })) {
-            Remove-Item -Recurse -Force diag*, water_balance.txt -ErrorAction SilentlyContinue
-            $t = Measure-Command { cmd /c "`"$exe`" `"$deck`" $common $($c.extra) > $($c.out) 2>&1" }
-            Write-Output ("{0,-26} {1,8:N1} s" -f $c.name, $t.TotalSeconds)
-          }
+          $keys = "flume.n_cell=4 4 flume.prob_hi=0.08 0.08 flume.plot_int=100000 flume.plot_file=diag"
+          $t = Measure-Command { cmd /c "`"$exe`" `"$deck`" $keys > out.txt 2>&1" }
+          Write-Output ("to a file:      {0,8:N1} s, exit {1}, {2} lines" -f $t.TotalSeconds, $LASTEXITCODE, (Get-Content out.txt).Count)
+          Remove-Item -Recurse -Force diag*
+          $py = @"
+          import subprocess, sys, time
+          t = time.perf_counter()
+          r = subprocess.run(sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             encoding="utf-8", errors="backslashreplace", timeout=900)
+          print(f"a Python pipe: {time.perf_counter() - t:8.1f} s, exit {r.returncode}, {r.stdout.count(chr(10))} lines")
+          "@
+          $py | Out-File -Encoding utf8 pipe.py
+          python pipe.py $exe $deck flume.n_cell=4 4 flume.prob_hi=0.08 0.08 flume.plot_int=100000 flume.plot_file=diag
           Pop-Location
           Remove-Item -Recurse -Force $run
 
