@@ -29,15 +29,18 @@ env:
 jobs:
   # ---------------------------------------------------------------------
   # CPU with MPI, double precision: build, then every test. The tests run
-  # on 1, 2 and 4 ranks, so Open MPI gets --oversubscribe. GCC on Linux
-  # traps invalid floating-point operations (amrex.fpe_trap_invalid=1 in
+  # on 1, 2 and 4 ranks, so Open MPI gets --oversubscribe. ctest runs as
+  # many tests at once as the runner has cores, counting each test's ranks
+  # (PROCESSORS); --bind-to none stops Open MPI from pinning two runs to the
+  # same cores. GCC on Linux traps invalid floating-point operations (amrex.fpe_trap_invalid=1 in
   # every test). The Debug row also turns on AMReX's assertions and
   # signalling-NaN fills (FLUME_TESTING=ON).
   # The two gcc rows also build EPA SWMM (FLUME_WITH_SWMM=ON,
   # Submodules/SWMM), link it into flume and run its tests (label swmm).
   # The clang row keeps the default configuration (SWMM off).
-  # Time limits per row: the Release rows take about 15 min. The Debug row
-  # ran 1308 of 1394 tests in 44 min on Nov 30 and needs more than 45.
+  # Time limits per row: the Release rows take about 15 min. One at a
+  # time, the Debug row's 1748 tests took 79 min on Dec 6 and passed its
+  # 90 min limit in the next run; hence the tests run in parallel.
   # ---------------------------------------------------------------------
   cpu:
     name: CPU ${{ matrix.name }}
@@ -99,7 +102,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DFLUME_MPI=ON \
             -DFLUME_WERROR=ON \
-            -DFLUME_MPIEXEC_PREFLAGS=--oversubscribe \
+            -DFLUME_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             ${{ matrix.flags }}
@@ -108,7 +111,7 @@ jobs:
         run: cmake --build build-ci --parallel
 
       - name: Tests
-        run: ctest --test-dir build-ci --output-on-failure
+        run: ctest --test-dir build-ci --output-on-failure --parallel "$(nproc)"
 
       # Tests write only under build-ci/, which is ignored; anything else
       # they leave behind would land in a commit.
@@ -168,7 +171,7 @@ jobs:
             -DFLUME_WITH_ERF=ON \
             -DFLUME_MPI=ON \
             -DFLUME_WERROR=ON \
-            -DFLUME_MPIEXEC_PREFLAGS=--oversubscribe \
+            -DFLUME_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -176,7 +179,7 @@ jobs:
         run: cmake --build build-ci --parallel
 
       - name: Tests
-        run: ctest --test-dir build-ci --output-on-failure
+        run: ctest --test-dir build-ci --output-on-failure --parallel "$(nproc)"
 
       - name: Working tree stays clean
         run: |
@@ -236,7 +239,7 @@ jobs:
           cmake --build build-ci --parallel
 
       - name: Tests
-        run: ctest --test-dir build-ci --output-on-failure
+        run: ctest --test-dir build-ci --output-on-failure --parallel "$(nproc)"
 
   # ---------------------------------------------------------------------
   # CUDA: compile only. Hosted runners have no GPU. A device lambda that

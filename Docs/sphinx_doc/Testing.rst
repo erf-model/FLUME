@@ -9,9 +9,15 @@ Running the tests
    ctest --test-dir build-rel --output-on-failure
    ctest --test-dir build-rel -L regression
    ctest --test-dir build-rel -R dam_break
+   ctest --test-dir build-rel --output-on-failure --parallel 4
 
 Every test runs in its own directory, ``<build>/Tests/run/<name>``, made
-again at the start of the test. Nothing is written into the source tree.
+again at the start of the test, so tests can run in parallel
+(``--parallel``). Each test counts its MPI ranks as its processors, and
+``ctest`` starts no more at once than the level given. With Open MPI, also
+pass ``--bind-to none`` in ``FLUME_MPIEXEC_PREFLAGS``, so that two runs are
+not pinned to the same cores; the CI does both. Nothing is written into the
+source tree.
 ``Tests/run_case.py`` runs the executable and then the check; the test fails
 if either fails. A checked run that leaves ``water_balance.txt`` must also
 keep its residual within the bound of :doc:`theory/WaterBalance`
