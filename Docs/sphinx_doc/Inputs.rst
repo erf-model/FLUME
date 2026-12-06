@@ -561,7 +561,8 @@ coefficient and the canopy capacity that the keys above give; each cell's
 value is multiplied by the factor of its class. Every factor of 1, or every
 cell of class 0, gives the run without the keys, to the bit, with one more
 plotfile field, ``burn_severity``. The table holds no built-in values: its
-factors are inputs.
+factors are inputs. ``tools/prepare_burn.py`` writes the grid from an
+observed severity map (MTBS, BARC or dNBR; :ref:`sec:BurnPrep`).
 
 .. list-table::
    :header-rows: 1
