@@ -380,10 +380,14 @@ foreach(o 1 2)
 endforeach()
 # Order 2 runs about 9 to 15 s in the Release jobs of the CI and 96 s to
 # beyond 120 s in the Debug job (two timeouts on Nov 30; order 1 takes 28 to
-# 48 s there), against the 120 s that flume_add_regtest allows. It gets 300 s.
-if(TEST surge_grid_both_order2)
-    set_tests_properties(surge_grid_both_order2 PROPERTIES TIMEOUT 300)
-endif()
+# 48 s there), against the 120 s that flume_add_regtest allows. It gets 300 s,
+# as do surge_grid_shear_{x,y}_order2: 93 s in the Debug job on Dec 6 and
+# a timeout at 120 s in the next run.
+foreach(t surge_grid_both_order2 surge_grid_shear_x_order2 surge_grid_shear_y_order2)
+    if(TEST ${t})
+        set_tests_properties(${t} PROPERTIES TIMEOUT 300)
+    endif()
+endforeach()
 # Restart under wind and pressure grids that vary in x, y and time
 # (restart_wind, restart_pressure) on Tests/Restart/inputs_first_order: the
 # restart from step 300 gives every plotfile of the run without a break to
