@@ -18,6 +18,10 @@ again at the start of the test, so tests can run in parallel
 pass ``--bind-to none`` in ``FLUME_MPIEXEC_PREFLAGS``, so that two runs are
 not pinned to the same cores; the CI does both. Nothing is written into the
 source tree.
+Most tests have a time limit of 120 s. On a slow machine or in a Debug
+build, configure with ``FLUME_TEST_TIMEOUT_SCALE`` (:doc:`Building`) to
+multiply the limit of every FLUME test that sets one (the few with none
+keep none); ``test_timeout_scale`` checks that it did.
 ``Tests/run_case.py`` runs the executable and then the check; the test fails
 if either fails. A checked run that leaves ``water_balance.txt`` must also
 keep its residual within the bound of :doc:`theory/WaterBalance`
@@ -107,7 +111,9 @@ Three workflows run on every pull request to ``development``.
      - GCC and Clang with MPI, and GCC Debug with AMReX's testing mode:
        build with warnings as errors, then every test. The Release rows
        run the tests in parallel; the Debug tests run one at a time, split
-       in two halves on two runners (``ctest -I 1,,2`` and ``-I 2,,2``).
+       in two halves on two runners (``ctest -I 1,,2`` and ``-I 2,,2``),
+       with every test's time limit multiplied by 3
+       (``FLUME_TEST_TIMEOUT_SCALE=3``).
        The GCC rows also build EPA SWMM and run its test
        (``FLUME_WITH_SWMM=ON``); the Clang row builds the default
        configuration. No MPI with single

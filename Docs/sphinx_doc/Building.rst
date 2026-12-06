@@ -160,6 +160,12 @@ CMake options
      - empty
      - Extra ``mpiexec`` flags for the tests, for example
        ``--oversubscribe``.
+   * - ``FLUME_TEST_TIMEOUT_SCALE``
+     - ``1``
+     - Multiply the time limit (``TIMEOUT``) of every FLUME test that sets
+       one by this whole number,
+       from 1 to 100; any other value stops the configure step. The CI's
+       Debug rows use 3.
    * - ``FLUME_WITH_ERF``
      - ``OFF``
      - Also build ERF (``erf_exec``) from ``FLUME_ERF_DIR`` as a subproject,
