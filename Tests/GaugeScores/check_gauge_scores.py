@@ -17,7 +17,15 @@ from pathlib import Path
 FT = 0.3048
 CELL = 25.0
 SURFACE = 10.0
-TOL = 1e-9                      # the lake at rest: the surface stays at 10 m to round-off
+# The lake at rest keeps its surface at 10 m to round-off. FLUME forms the bed
+# 9 + 0.001 x + 0.002 y in the precision of the build (fill_plane_bed): the two
+# sums near z_b < S round by at most eps S / 2 each, the slope terms (below 2 m)
+# by less. The depth S - z_b and the surface h + z_b round once more each, so
+# both stay within 2 eps S of the closed form. The bound is TOL_EPS eps S, eps
+# that of the plotfile's reals (2^-23 in single precision, 2^-52 in double):
+# 4.8e-6 m and 8.9e-15 m. The runs are within 5.7e-7 m and 0 m (the depth of
+# cell (6, 3); the surface is 10 m exactly in both).
+TOL_EPS = 4
 
 # the synthetic record: gage height (ft) at 0, 10, ..., 50 s, on a datum of 30 ft
 GAGE_FT = [2.5, 2.8, 3.1, 3.4, 3.0, 0.5]
@@ -61,9 +69,13 @@ def number(pattern, text, what):
 
 def main():
     prep, tools = Path(sys.argv[1]), Path(sys.argv[2])
-    plots = sorted(Path(".").glob("plt[0-9]*"))
+    plots = sorted(p for p in Path(".").glob("plt?????") if p.is_dir())
     if not plots:
         sys.exit("check_gauge_scores.py: no plotfile in the run directory")
+    sys.path.insert(0, str(tools))
+    from flume_prep import plotfile
+    eps = 2.0 ** -52 if plotfile.read(plots[-1])[0]["real_size"] == 8 else 2.0 ** -23
+    tol = TOL_EPS * eps * SURFACE
     r = subprocess.run([sys.executable, str(tools / "compare_gauges.py"), "--prep", str(prep),
                         "--run", ".", "--plotfile", str(plots[-1])],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -148,9 +160,9 @@ def main():
     lines = [s.split() for s in Path("gauge_g.txt").read_text().splitlines()
              if s.strip() and not s.startswith("#")]
     need("gauge_g.txt: the surface stays at 10 m",
-         len(lines) > 2 and all(abs(float(w[3]) - SURFACE) <= TOL for w in lines))
+         len(lines) > 2 and all(abs(float(w[3]) - SURFACE) <= tol for w in lines))
     check("gauge_g.txt: the depth of cell (6, 3)", float(lines[0][2]),
-          SURFACE - bed(*GAUGE_CELL), TOL)
+          SURFACE - bed(*GAUGE_CELL), tol)
 
     if failures:
         sys.exit(f"check_gauge_scores.py: {len(failures)} check(s) failed: {', '.join(failures)}")
