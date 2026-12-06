@@ -117,7 +117,8 @@ parse_columns (const std::string& key, const std::string& path,
     std::string layout = has_time ? "a time in s" : "";
     for (const auto& c : columns) {
         if (!layout.empty()) { layout += ", "; }
-        layout += "the " + c.quantity + " in " + c.unit;
+        // A quantity without a unit (an empty unit) is named alone.
+        layout += "the " + c.quantity + (c.unit.empty() ? "" : " in " + c.unit);
     }
     const std::size_t n_tok = columns.size() + (has_time ? 1 : 0);
     const std::size_t first = has_time ? 1 : 0;

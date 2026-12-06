@@ -1,4 +1,5 @@
 #include "FLUME_Friction.H"
+#include "FLUME_Burn.H"
 #include "FLUME_Buildings.H"
 #include "FLUME_Raster.H"
 #include "FLUME_State.H"
@@ -13,17 +14,19 @@
 namespace flume {
 
 Friction::Friction (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
-                    amrex::Real manning, amrex::Real gravity, amrex::Real dry_depth)
+                    amrex::Real manning, amrex::Real gravity, amrex::Real dry_depth,
+                    const Burn* burn)
     : m_manning(ba, dm, 1, 0), m_gravity(gravity), m_dry_depth(dry_depth)
 {
     AMREX_ALWAYS_ASSERT(manning > amrex::Real(0.0));
     m_manning.setVal(manning);
     amrex::Print() << "FLUME: Manning friction, n = " << manning << " s/m^(1/3)\n";
+    if (burn != nullptr) { burn->scale(m_manning, Burn::manning); }
 }
 
 Friction::Friction (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
                     const amrex::Geometry& geom, const std::string& file, amrex::Real gravity,
-                    amrex::Real dry_depth)
+                    amrex::Real dry_depth, const Burn* burn)
     : m_manning(ba, dm, 1, 0), m_gravity(gravity), m_dry_depth(dry_depth)
 {
     const Raster r = read_raster("friction.manning_file", file, geom);
@@ -35,6 +38,7 @@ Friction::Friction (const amrex::BoxArray& ba, const amrex::DistributionMapping&
     }
     amrex::Print() << "FLUME: Manning friction from " << file << ", n from "
                    << m_manning.min(0) << " to " << m_manning.max(0) << " s/m^(1/3)\n";
+    if (burn != nullptr) { burn->scale(m_manning, Burn::manning); }
 }
 
 void

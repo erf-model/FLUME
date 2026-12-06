@@ -1,4 +1,5 @@
 #include "FLUME_Infiltration.H"
+#include "FLUME_Burn.H"
 #include "FLUME_CellParameter.H"
 #include "FLUME_Forcing.H"
 #include "FLUME_RemoveWater.H"
@@ -95,7 +96,8 @@ CurveNumber::read_checkpoint (const CheckpointReader& chk)
 }
 
 GreenAmpt::GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-                      const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings)
+                      const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
+                      const Burn* burn)
     : Infiltration(ba, dm, geom, in.dry_depth), m_conductivity(ba, dm, 1, 0), m_storage(ba, dm, 1, 0)
 {
     const amrex::Real zero = amrex::Real(0.0);
@@ -119,6 +121,7 @@ GreenAmpt::GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex
                    << psi << " mm, deficit " << theta;
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) impervious"; }
     amrex::Print() << "\n";
+    if (burn != nullptr) { burn->scale(m_conductivity, Burn::conductivity); }
 }
 
 void

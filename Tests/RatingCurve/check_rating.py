@@ -58,6 +58,9 @@ discharge per unit width along the normal that points out of the domain.
             so that the water is not simply at rest. With --rtol-out the
             bound is that fraction of the stored volume instead, for a
             curve that passes little.
+
+With --extra-vars the plotfile holds those fields after the five of the
+state (for example burn_severity); they are not checked here.
 """
 import argparse
 import bisect
@@ -118,11 +121,12 @@ def main():
     p.add_argument("--curve")
     p.add_argument("--min-speed", type=float, default=0.0)
     p.add_argument("--range", type=float, nargs=2, default=[-math.inf, math.inf])
+    p.add_argument("--extra-vars", nargs="+", default=[])
     a = p.parse_args()
     g = a.gravity
 
     plotfile = cp.last_plotfile(a.prefix)
-    h, cells, real_size = cd.read(plotfile)
+    h, cells, real_size = cd.read(plotfile, cp.VARS + a.extra_vars)
     print(f"rating: {plotfile}, time {h['time']!r} s")
     eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
     d = 0 if a.side[0] == "x" else 1

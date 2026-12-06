@@ -42,10 +42,12 @@ namespace flume {
 class Interception : public Source
 {
 public:
-    //! Fill C from flume.interception.capacity or .capacity_file (mm). Aborts,
-    //! naming the key and the file, when a cell takes a value out of range.
+    //! Fill C from flume.interception.capacity or .capacity_file (mm); with
+    //! `burn` (may be null) C times the canopy factor of each cell's burn
+    //! severity class (FLUME_Burn.H). Aborts, naming the key and the file,
+    //! when a cell takes a value out of range.
     Interception (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-                  const amrex::DistributionMapping& dm);
+                  const amrex::DistributionMapping& dm, const Burn* burn);
 
     [[nodiscard]] std::string name () const override { return "interception"; }
 

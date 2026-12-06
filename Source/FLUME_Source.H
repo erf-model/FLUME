@@ -37,6 +37,7 @@ class Surge;
 class Weirs;
 class Bridges;
 class Channels;
+class Burn;
 
 /**
  * Where a source acts in a second-order step (Flood::step_to,
@@ -199,7 +200,11 @@ public:
  * the discharge with the stress added.
  * `forcing`, `surge`, `weirs`, `bridges` and `channels` (may be null) must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
- * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert. Prints the names, or "none", at start-up.
+ * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert.
+ * `burn` (may be null) scales the Green-Ampt conductivity, the canopy
+ * storage and the Manning coefficient by the factors of each cell's burn
+ * severity class (flume.burn.*, FLUME_Burn.H). Prints the names, or
+ * "none", at start-up.
  */
 std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex::Geometry& geom,
                                                    const amrex::BoxArray& ba,
@@ -209,7 +214,8 @@ std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex
                                                    const Surge* surge = nullptr,
                                                    Weirs* weirs = nullptr,
                                                    Bridges* bridges = nullptr,
-                                                   Channels* channels = nullptr);
+                                                   Channels* channels = nullptr,
+                                                   const Burn* burn = nullptr);
 
 } // namespace flume
 

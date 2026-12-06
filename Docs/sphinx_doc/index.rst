@@ -78,7 +78,9 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Infiltration: Green-Ampt and the runoff curve number; storm-drain
        inlets (weir and orifice capacity, or capacity from the approach
        flow), one by one or from a list file; canopy interception (a storage
-       capacity, one value or a map); evaporation at a prescribed rate
+       capacity, one value or a map); evaporation at a prescribed rate;
+       burn severity classes that scale the Green-Ampt conductivity, the
+       Manning coefficient and the canopy capacity by input factors
    * - Surge
      - Wind stress and a gradient of the air pressure, the same in every
        cell, constant or from a table in time; or a wind and an air
