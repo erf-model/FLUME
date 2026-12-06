@@ -39,20 +39,40 @@ The checks:
 1. Every gauge line: one flood model per line at `--start` plus its time,
    three areas each; each area's water elevation equals the gauge file's
    `surface_elevation` at that line to the last digit and $S(t)$ within
-   $10^{-10}$ m, its depth equals the gauge file's, its bed equals $z_b$ of
-   its cell within $10^{-10}$ m, its speed is below $10^{-12}$ m/s; its
+   $4 \epsilon Z$, its depth equals the gauge file's, its bed equals $z_b$ of
+   its cell within $4 \epsilon Z$, its speed is below $4 \epsilon c$; its
    polygon, taken back to UTM, is the gauge's cell within 1 mm and holds
    the gauge point.
 2. `--peak`: one model at the last time; each area at the largest surface
    of its gauge file, within one log interval of 3600 s, and within
-   $10^{-10}$ m of the largest $S$ over the gauge times.
+   $4 \epsilon Z$ of the largest $S$ over the gauge times.
 3. Plotfiles: one model per plotfile; each area's water elevation equals
    the gauge file's at the same step and the plotfile's
    `surface_elevation` of the cell, its depth the plotfile's `depth` of
    the cell (a cell read as $(j, i)$ gives another depth), and its speed
-   that of the gauge file within $10^{-15}$ m/s. The water is still, so
-   the speeds are round-off; the speed formula is pinned by
-   `tools/tests/test_export_erad.py`.
+   that of the gauge file within 4 epsilons of the speed. The water is
+   still, so the speeds are round-off; the speed formula is pinned by
+   `tools/tests/test_export_erad.py`. A plotfile holds its time in the
+   precision of the build, a gauge file in double: the two are matched
+   in the precision of the build, and so are the values. In single
+   precision this hides a tool error below half a float32 spacing (for
+   example a surface rebuilt in double as bed + depth); the double build
+   still catches it.
+
+The bounds are in machine epsilons $\epsilon$ of the plotfile's reals
+($2^{-23}$ in single precision, $2^{-52}$ in double), as in
+`Tests/check_balance.py`. $Z = 300.13$ m is above the highest surface:
+the bed and the surface are formed near 300 m, so each rounding there is
+up to $\epsilon Z / 2$; $4 \epsilon Z$ is $1.4 \times 10^{-4}$ m in single
+and $2.7 \times 10^{-13}$ m in double, and the runs are within $0.85
+\epsilon Z$. Rain and evaporation are added to the depth as compensated
+sums, so it drifts by about one rounding of $h$ over the run.
+$c = \sqrt{g h} = 1.08$ m/s is the gravity-wave speed at the largest depth
+(0.119 m). The scheme is well balanced, so the rounding at 300 m drives no
+flow, and a disturbance of about one rounding of $h$ moves the water at
+$u = c\,\eta / h \approx \epsilon c$. $4 \epsilon c$ is $5.1 \times
+10^{-7}$ m/s in single and $9.6 \times 10^{-16}$ m/s in double, and the
+runs are at $0.64 \epsilon c$ and $0.69 \epsilon c$.
 
 ## Data and acknowledgements
 
@@ -94,9 +114,19 @@ On 3 December 2026 (Release, double precision, 3 ranks, about 1.5 s):
 | Peak | $S$ 300.1216 m at 3600 s; log interval up to 12.8 s |
 | Plotfiles | 34 times x 3 areas, the values of the gauge files |
 
+On 5 December 2026, single precision (same machine): largest gap to $S(t)$
+2.2e-5 m (bound 1.4e-4 m), largest bed gap 3.0e-5 m, largest speed
+8.3e-8 m/s (bound 5.1e-7 m/s); 4944 steps, 34 plotfiles.
+
 One-line changes to the tool that this test catches (each checked): the
 surface read from the depth column, the depth taken as the surface less
 300 m, the cell corners from $(j, i)$, the plotfile cell read as $(j, i)$.
+One-line changes to `inputs` that it catches in both precisions (each
+checked): `flume.evaporation.rate = 14.5` (gap 3.4e-4 m),
+`flume.bed.slope = 0.00021 0.0004` (bed 3.5e-4 m off at `pad_a`),
+`flume.init.velocity = 2e-6 0`. `flume.init.surface_elevation =
+300.1000000001` (gap 1e-10 m) fails in double only: in single it is below
+the rounding of a surface at 300 m.
 
 ## CTest
 

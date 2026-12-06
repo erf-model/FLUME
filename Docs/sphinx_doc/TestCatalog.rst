@@ -1726,8 +1726,10 @@ Water balance, flood maps and gauges
        (``Tests/ERADExport``, :ref:`sec:ERADExport`): every gauge line, the
        peak, and 34 plotfiles at three asset points. Each area's water
        elevation equals the gauge file and the plotfile to the last digit
-       and the closed-form surface within :math:`10^{-10}` m; depth and
-       bed those of the cell; speed below :math:`10^{-12}` m/s; the
+       and the closed-form surface within :math:`4 \epsilon \times 300.13`
+       m, :math:`\epsilon` the machine epsilon of the build; depth and bed
+       those of the cell; speed below :math:`4 \epsilon \times 1.08` m/s
+       (the gravity-wave speed at the largest depth); the
        polygon is the cell within 1 mm and holds the point. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.

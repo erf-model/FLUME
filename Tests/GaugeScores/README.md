@@ -74,13 +74,18 @@ python3 <repo>/Tests/GaugeScores/check_gauge_scores.py prep <repo>/tools
 | Test | Result |
 | --- | --- |
 | `gauge_scores_prep` | `gauges.txt` places `g` in cell (6, 3); `marks.txt` holds 5 marks, 1 left out |
-| `gauge_scores` | stage `g`: n 6, NSE -0.0729, RMSE 0.3021 m, bias +0.07876 m, observed peak 10.1803 m at 30 s, cell bed 9.3375 m, 1 observation below it. Marks: n 5, dry 2, MAE 0.03333 m, mean error -0.01333 m, largest error 0.05 m, a dry mark up to 0.2125 m above its bed, 1 below the bed of its cell. The surface stays at 10 m to round-off. |
+| `gauge_scores` | stage `g`: n 6, NSE -0.0729, RMSE 0.3021 m, bias +0.07876 m, observed peak 10.1803 m at 30 s, cell bed 9.3375 m, 1 observation below it. Marks: n 5, dry 2, MAE 0.03333 m, mean error -0.01333 m, largest error 0.05 m, a dry mark up to 0.2125 m above its bed, 1 below the bed of its cell. The surface stays at 10 m and the depth of the gauge cell at its closed form within 4 epsilons of 10 m (4.8e-6 m in single precision, 8.9e-15 m in double; the runs are within 5.7e-7 m and 0 m). |
 
 `compare_gauges.py` prints 4 significant digits; the check allows half a
 unit of the last digit. Nine mutants of `tools/` (the cell index of the
 bed, the surface and the wet mask of a mark, the bed and the count below it
 of a gauge, the surface of the flood map, the order of a plotfile box, the
 gauge datum and the foot) each fail this test.
+The one-line change `flume.init.surface_elevation = 10.000006` of `inputs`
+fails the two checks of `gauge_g.txt` alone, in both precisions (in single
+the depth is 5.2e-6 m off, against 4.8e-6 m; the scores stay within their
+own bounds). `flume.init.surface_elevation = 10.000000000001` fails it in
+double only (in single it is below the rounding of a surface at 10 m).
 
 ## CTest
 
