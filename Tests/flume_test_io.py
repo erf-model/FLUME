@@ -17,6 +17,26 @@ def fail(msg):
     sys.exit(f"FAIL: {msg}")
 
 
+#: Lines of a run's output echoed from each end (echo_run_output).
+ECHO_LINES = 500
+
+
+def echo_run_output(text, saved):
+    """Print what a run printed, for ctest's log, and keep all of it in the
+    file `saved`. Past 2 * ECHO_LINES lines only the first and last
+    ECHO_LINES are printed: a run of 279217 steps prints a line per step, and
+    ctest on Windows took more than 800 s to read that output, against the
+    6 s the run takes."""
+    Path(saved).write_text(text, encoding="utf-8")
+    lines = text.splitlines()
+    if len(lines) <= 2 * ECHO_LINES:
+        print(text, flush=True)
+        return
+    print("\n".join(lines[:ECHO_LINES]))
+    print(f"... {len(lines) - 2 * ECHO_LINES} lines not shown; all {len(lines)} are in {saved}")
+    print("\n".join(lines[-ECHO_LINES:]), flush=True)
+
+
 def read_asc(path):
     """An ESRI ASCII grid as ({nx, ny, x0, y0, dx, dy, nodata}, values in file
     order: the northern row first, x fastest). x0 and y0 are the lower-left
