@@ -365,7 +365,7 @@ flume_add_abort_test(abort_pumps_rate_and_file
     EXPECT "flume\\.pumps\\.p\\.rate and flume\\.pumps\\.p\\.file cannot both be given"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.file=${pu_dir}/curve_linear.txt)
 flume_add_abort_test(abort_pumps_rate_negative
-    EXPECT "flume\\.pumps\\.p\\.rate must be >= 0 \\(m3/s\\); it is -0\\.5 "
+    EXPECT "flume\\.pumps\\.p\\.rate must be >= 0 \\(m3/s\\); it is -0\\.5(?![\\w.])"
     ARGS ${pu_base} flume.pumps.p.rate=-0.5)
 flume_add_abort_test(abort_pumps_rate_not_finite
     EXPECT "flume\\.pumps\\.p\\.rate must be finite"
@@ -395,11 +395,11 @@ flume_add_abort_test(abort_pumps_off_without_on
     EXPECT "only flume\\.pumps\\.p\\.off_level is given"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.off_level=2.0)
 flume_add_abort_test(abort_pumps_off_not_below_on
-    EXPECT "flume\\.pumps\\.p\\.off_level must be below flume\\.pumps\\.p\\.on_level; they are 2\\.5 and 2\\.5 "
+    EXPECT "flume\\.pumps\\.p\\.off_level must be below flume\\.pumps\\.p\\.on_level; they are 2\\.5 and 2\\.5(?![\\w.])"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.on_level=2.5
          flume.pumps.p.off_level=2.5)
 flume_add_abort_test(abort_pumps_off_above_on
-    EXPECT "flume\\.pumps\\.p\\.off_level must be below flume\\.pumps\\.p\\.on_level; they are 2\\.5 and 2\\.25 "
+    EXPECT "flume\\.pumps\\.p\\.off_level must be below flume\\.pumps\\.p\\.on_level; they are 2\\.5 and 2\\.25(?![\\w.])"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.on_level=2.25
          flume.pumps.p.off_level=2.5)
 flume_add_abort_test(abort_pumps_on_not_finite
@@ -409,7 +409,7 @@ flume_add_abort_test(abort_pumps_on_not_finite
 # The levels are surface elevations: the intake cell (13, 5) has its bed at
 # 1 m, and an off level of 0.5 m, a depth, would never stop the pump.
 flume_add_abort_test(abort_pumps_off_below_bed
-    EXPECT "flume\\.pumps\\.p\\.off_level must be at or above the bed of the intake cell \\(13, 5\\), 1 m: the on and off levels are surface elevations, not depths; it is 0\\.5 "
+    EXPECT "flume\\.pumps\\.p\\.off_level must be at or above the bed of the intake cell \\(13, 5\\), 1 m: the on and off levels are surface elevations, not depths; it is 0\\.5(?![\\w.])"
     ARGS ${pu_none} flume.pumps.names=p "flume.pumps.p.intake=13.5 5.5"
          "flume.pumps.p.outlet=2.5 3.5" flume.pumps.p.rate=0.05 flume.pumps.p.on_level=0.75
          flume.pumps.p.off_level=0.5)
