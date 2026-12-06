@@ -105,9 +105,12 @@ Three workflows run on every pull request to ``development``.
      - Jobs
    * - ``ci.yml``
      - GCC and Clang with MPI, and GCC Debug with AMReX's testing mode:
-       build with warnings as errors, then every test. The two GCC rows
-       also build EPA SWMM and run its test (``FLUME_WITH_SWMM=ON``); the
-       Clang row builds the default configuration. No MPI with single
+       build with warnings as errors, then every test. The Release rows
+       run the tests in parallel; the Debug tests run one at a time, split
+       in two halves on two runners (``ctest -I 1,,2`` and ``-I 2,,2``).
+       The GCC rows also build EPA SWMM and run its test
+       (``FLUME_WITH_SWMM=ON``); the Clang row builds the default
+       configuration. No MPI with single
        precision: build and the 1-rank tests. GCC with MPI and ERF built
        with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. Windows
        with MSVC, no MPI, double precision and SWMM: build with warnings

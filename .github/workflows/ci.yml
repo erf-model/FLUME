@@ -29,18 +29,22 @@ env:
 jobs:
   # ---------------------------------------------------------------------
   # CPU with MPI, double precision: build, then every test. The tests run
-  # on 1, 2 and 4 ranks, so Open MPI gets --oversubscribe. ctest runs as
-  # many tests at once as the runner has cores, counting each test's ranks
-  # (PROCESSORS); --bind-to none stops Open MPI from pinning two runs to the
-  # same cores. GCC on Linux traps invalid floating-point operations (amrex.fpe_trap_invalid=1 in
-  # every test). The Debug row also turns on AMReX's assertions and
+  # on 1, 2 and 4 ranks, so Open MPI gets --oversubscribe; --bind-to none
+  # stops Open MPI from pinning two runs to the same cores. GCC on Linux
+  # traps invalid floating-point operations (amrex.fpe_trap_invalid=1 in
+  # every test). The Debug rows also turn on AMReX's assertions and
   # signalling-NaN fills (FLUME_TESTING=ON).
   # The two gcc rows also build EPA SWMM (FLUME_WITH_SWMM=ON,
   # Submodules/SWMM), link it into flume and run its tests (label swmm).
   # The clang row keeps the default configuration (SWMM off).
-  # Time limits per row: the Release rows take about 15 min. One at a
-  # time, the Debug row's 1748 tests took 79 min on Dec 6 and passed its
-  # 90 min limit in the next run; hence the tests run in parallel.
+  # The Release rows run as many tests at once as the runner has cores,
+  # counting each test's ranks (PROCESSORS): 22 min instead of 33 on Dec 6.
+  # The Debug tests are compute-bound: run 4 at a time on the 4 vCPUs, each
+  # took about 2.5 times as long, 8 passed their 120 s limit and the row took
+  # 87 min, against 79 min one at a time. So the Debug tests run one at a
+  # time, split in two halves on two runners (ctest -I <n>,,2: every second
+  # test). ctest adds a test's fixture setup to its half if the setup is in
+  # the other half.
   # ---------------------------------------------------------------------
   cpu:
     name: CPU ${{ matrix.name }}
@@ -54,17 +58,26 @@ jobs:
             compiler: gcc
             build_type: Release
             flags: "-DFLUME_WITH_SWMM=ON"
+            tests: --parallel "$(nproc)"
             timeout: 45
           - name: clang Release
             compiler: clang
             build_type: Release
             flags: ""
+            tests: --parallel "$(nproc)"
             timeout: 45
-          - name: gcc Debug with AMReX testing
+          - name: gcc Debug with AMReX testing (1 of 2)
             compiler: gcc
             build_type: Debug
             flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
-            timeout: 90
+            tests: "-I 1,,2"
+            timeout: 75
+          - name: gcc Debug with AMReX testing (2 of 2)
+            compiler: gcc
+            build_type: Debug
+            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
+            tests: "-I 2,,2"
+            timeout: 75
 
     steps:
       - name: Checkout
@@ -111,7 +124,7 @@ jobs:
         run: cmake --build build-ci --parallel
 
       - name: Tests
-        run: ctest --test-dir build-ci --output-on-failure --parallel "$(nproc)"
+        run: ctest --test-dir build-ci --output-on-failure ${{ matrix.tests }}
 
       # Tests write only under build-ci/, which is ignored; anything else
       # they leave behind would land in a commit.
