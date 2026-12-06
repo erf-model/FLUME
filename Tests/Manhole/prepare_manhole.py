@@ -117,12 +117,12 @@ def write_test(t, case, coef, loss):
         q3=f"{q3:.7f}", coef=f"{coef:.4f}", manhole_d=f"{MANHOLE_D:.3f}",
         loss=f"{loss:.4f}"))
     lines = [f"flume.stop_time = {STOP}",
-             f"flume.sewer.inp_file = {(d / 'rig.inp').resolve()}"]
+             f"flume.sewer.inp_file = {(d / 'rig.inp').resolve().as_posix()}"]
     if q1 > 0.0:
         (d / "q1.txt").write_text(f"0 {q1:.7f}\n")
         lines += ["flume.bc.segments = in out", "flume.bc.in.side = xlo",
                   "flume.bc.in.type = discharge",
-                  f"flume.bc.in.file = {(d / 'q1.txt').resolve()}"]
+                  f"flume.bc.in.file = {(d / 'q1.txt').resolve().as_posix()}"]
     (d / "case.inputs").write_text("\n".join(lines) + "\n")
 
 

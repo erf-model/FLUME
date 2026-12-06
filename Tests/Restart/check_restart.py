@@ -52,6 +52,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_plotfile as cp  # noqa: E402
 from compare_plotfiles import plotfiles  # noqa: E402
+import flume_test_io  # noqa: E402
 
 
 def fail(msg):
@@ -193,7 +194,7 @@ def main():
     print("restart:", " ".join(args["--restart"]), flush=True)
     run = subprocess.run(args["--restart"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          encoding="utf-8", errors="backslashreplace")
-    print(run.stdout, flush=True)
+    flume_test_io.echo_run_output(run.stdout, "restart.out")
     if run.returncode != 0:
         fail(f"the restart exited with {run.returncode}")
     if not re.search(rf"restarted from {re.escape(chk)} at step {chk_step}\b", run.stdout):

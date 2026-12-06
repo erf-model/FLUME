@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_balance  # noqa: E402
+import flume_test_io  # noqa: E402
 
 
 def split_args(argv):
@@ -82,9 +83,9 @@ def main():
     print("run:", " ".join(args["--run"]), flush=True)
     run = subprocess.run(args["--run"], cwd=run_dir, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, encoding="utf-8", errors="backslashreplace")
-    print(run.stdout, flush=True)
-    # Kept for the checks that read what the run prints (Tests/Sewer).
-    (run_dir / "run.out").write_text(run.stdout, encoding="utf-8")
+    # run.out is also read by the checks that read what the run prints
+    # (Tests/Sewer).
+    flume_test_io.echo_run_output(run.stdout, run_dir / "run.out")
 
     if expect:
         if run.returncode == 0:

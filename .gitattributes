@@ -4,3 +4,6 @@ copyright.txt -whitespace
 # A seven-character RST title has a ======= underline, which git diff --check
 # would read as a conflict marker.
 *.rst conflict-marker-size=40
+# abort_raster_huge_header names the file's size in bytes: no CRLF on a
+# Windows checkout.
+Tests/Raster/bad/huge_header.asc -text

@@ -48,7 +48,7 @@ parse_index (const std::string& key, const std::string& path, const std::string&
         std::string msg = w + ": the file cannot be opened";
         if (std::filesystem::path(path).is_relative()) {
             const auto cwd = std::filesystem::current_path(ec);
-            if (!ec) { msg += " (a relative path, taken from " + cwd.string() + ")"; }
+            if (!ec) { msg += " (a relative path, taken from " + cwd.generic_string() + ")"; }
         }
         return msg;
     }
@@ -84,7 +84,7 @@ parse_index (const std::string& key, const std::string& path, const std::string&
         time.push_back(tv);
         for (std::size_t c = 1; c < n_item; ++c) {
             const std::filesystem::path g(tok[c]);
-            grid.push_back(g.is_relative() ? (dir / g).string() : g.string());
+            grid.push_back(g.is_relative() ? (dir / g).generic_string() : g.string());
         }
     }
     if (f.bad()) { return w + ": the file cannot be read"; }

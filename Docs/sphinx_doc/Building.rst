@@ -120,9 +120,10 @@ flags. The tests are
 of the network (:doc:`TestCatalog`, Drainage network). With
 ``FLUME_ENABLE_TESTS=OFF`` only the library and ``flume`` are built.
 
-The continuous integration builds SWMM and runs its test with gcc, MPI and
-double precision on Linux. Other combinations (Clang, single precision, no
-MPI, MSVC, GPU backends, ``FLUME_WITH_ERF``) are not tested with SWMM.
+The continuous integration builds SWMM and runs its tests with gcc on
+Linux (MPI with double precision, and no MPI with single precision) and
+with MSVC on Windows (no MPI, double precision). Other combinations (Clang,
+GPU backends, ``FLUME_WITH_ERF``) are not tested with SWMM.
 
 CMake options
 -------------
