@@ -288,6 +288,150 @@ jobs:
           cmake --build build-ci --parallel
 
   # ---------------------------------------------------------------------
+  # Windows CPU (MSVC, no MPI, double precision): build with warnings as
+  # errors (/W4 /WX), then the tests that need one rank, as in STEER's
+  # Windows job (erf-model/steer). SWMM is on, so EPA SWMM is built with
+  # MSVC and its tests run. MSVC does not trap floating-point exceptions;
+  # that check stays with the Linux GCC rows. No Python packages beyond the
+  # standard library are installed, as in the Linux jobs.
+  # ---------------------------------------------------------------------
+  windows:
+    name: Windows MSVC Release
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: AMReX from the ERF submodule
+        run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Set up MSVC
+        # vcvarsall in place of ilammy/msvc-dev-cmd, which has no Node 24 release.
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -ne $Matches[2]) {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B build-ci -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl `
+            -DFLUME_MPI=OFF `
+            -DFLUME_WITH_SWMM=ON `
+            -DFLUME_WERROR=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build build-ci --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build-ci --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Working tree stays clean
+        shell: pwsh
+        run: |
+          $left = git status --porcelain
+          if ($left) {
+            Write-Output "The build or the tests left files behind:"
+            Write-Output $left
+            exit 1
+          }
+
+  # ---------------------------------------------------------------------
+  # CUDA on Windows (MSVC host compiler): compile only, as in STEER's CI.
+  # Hosted runners have no GPU. The Windows SDK is pinned to 10.0.22621.0:
+  # CUDA 12.6 with the newer SDK and C++20 fails on CRT header
+  # redefinitions. A `this` capture is an error, as in the Linux CUDA job.
+  # ---------------------------------------------------------------------
+  windows-cuda:
+    name: Windows CUDA sm_90 (compile only)
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: AMReX from the ERF submodule
+        run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
+
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.6.1'
+          sub-packages: '["nvcc", "cudart", "cuda_profiler_api", "cusparse_dev", "curand_dev"]'
+          method: 'network'
+          use-github-cache: 'false'
+
+      - name: Install Ninja
+        shell: pwsh
+        run: |
+          curl.exe -L -o ninja-win.zip https://github.com/ninja-build/ninja/releases/download/v1.11.1/ninja-win.zip
+          Expand-Archive -Path ninja-win.zip -DestinationPath ninja
+          "$pwd\ninja" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Set up MSVC
+        # vcvarsall in place of ilammy/msvc-dev-cmd, which has no Node 24 release.
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 10.0.22621.0 && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -ne $Matches[2]) {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Configure and build
+        shell: pwsh
+        run: |
+          cmake -S . -B build-ci -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_SYSTEM_VERSION=10.0.22621.0 `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl `
+            -DCMAKE_CUDA_COMPILER=nvcc `
+            -DFLUME_MPI=OFF `
+            -DFLUME_GPU_BACKEND=CUDA `
+            -DCMAKE_CUDA_ARCHITECTURES=90 `
+            -DAMReX_CUDA_ERROR_CAPTURE_THIS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-ci --parallel 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # ---------------------------------------------------------------------
   # HIP (AMD, gfx90a) and SYCL (Intel): compile only.
   # ---------------------------------------------------------------------
   hip:

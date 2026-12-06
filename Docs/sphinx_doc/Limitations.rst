@@ -280,9 +280,11 @@ See :doc:`Building` and :doc:`Testing`.
   MPI ranks and GPUs.
 - **GPU builds are compiled, not run, in CI.** CUDA, HIP and SYCL compile
   and link only; the hosted runners have no GPU.
-- **CI runs on Linux only.** macOS, Windows and MSVC are not tested.
+- **CI runs on Linux and Windows.** macOS is not tested. Windows is tested
+  with MSVC on one rank, without MPI; MSVC does not trap invalid
+  floating-point operations.
 - **Single precision is tested on one rank only,** without MPI.
-- **SWMM is tested with GCC, MPI and double precision only.**
+- **SWMM is tested with GCC and MSVC on CPUs only.**
 - **The preprocessing tools' tests do not run in CI;** they need Python
   packages the CI does not install.
 

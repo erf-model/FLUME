@@ -103,8 +103,10 @@ Three workflows run on every pull request to ``development``.
        also build EPA SWMM and run its test (``FLUME_WITH_SWMM=ON``); the
        Clang row builds the default configuration. No MPI with single
        precision: build and the 1-rank tests. GCC with MPI and ERF built
-       with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. CUDA, HIP
-       and SYCL: compile only.
+       with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. Windows
+       with MSVC, no MPI, double precision and SWMM: build with warnings
+       as errors, then the 1-rank tests. CUDA (Linux and Windows), HIP and
+       SYCL: compile only.
    * - ``style.yml``
      - ``codespell``, no tabs, no trailing whitespace, ``actionlint``.
    * - ``docs.yml``
