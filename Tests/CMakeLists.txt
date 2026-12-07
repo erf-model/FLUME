@@ -2018,3 +2018,28 @@ else()
     message(STATUS "FLUME: design_storm_*, scenario_runs_*, tools_prepare_design_storm and "
                    "tools_run_scenarios not registered (numpy missing)")
 endif()
+
+# FLUME_TEST_TIMEOUT_SCALE (CMakeLists.txt) multiplies every time limit set
+# above. This block stays last, so that it also sees the limits the
+# Tests/*/*Tests.cmake files set after the helpers. test_timeout_scale
+# checks the result through ctest --show-only=json-v1.
+add_test(NAME test_timeout_scale
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_timeout_scale.py
+                 ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR} ${FLUME_TEST_TIMEOUT_SCALE}
+                 $<CONFIG>)
+set_tests_properties(test_timeout_scale PROPERTIES LABELS "regression" TIMEOUT 60)
+if(FLUME_TEST_TIMEOUT_SCALE GREATER 1)
+    get_property(flume_all_tests DIRECTORY PROPERTY TESTS)
+    foreach(t IN LISTS flume_all_tests)
+        get_test_property(${t} TIMEOUT limit)
+        if(limit STREQUAL "NOTFOUND")
+            continue()   # no limit: none unless ctest --timeout is given
+        endif()
+        if(NOT limit MATCHES "^[0-9]+$")
+            message(FATAL_ERROR "${t}: TIMEOUT ${limit} is not a whole number of seconds, "
+                                "so FLUME_TEST_TIMEOUT_SCALE cannot scale it")
+        endif()
+        math(EXPR limit "${limit} * ${FLUME_TEST_TIMEOUT_SCALE}")
+        set_tests_properties(${t} PROPERTIES TIMEOUT ${limit})
+    endforeach()
+endif()

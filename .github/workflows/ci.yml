@@ -44,7 +44,11 @@ jobs:
   # 87 min, against 79 min one at a time. So the Debug tests run one at a
   # time, split in two halves on two runners (ctest -I <n>,,2: every second
   # test). ctest adds a test's fixture setup to its half if the setup is in
-  # the other half.
+  # the other half. Hosted runners differ about 2.3 times in speed on average (half 2
+  # of #102's run took 1.7 times as long per test as the Dec 6 serial run,
+  # half 1 0.74 times; channels_neal_fine_np1 2.5 times), so the Debug rows multiply every test's time limit
+  # by 3 (FLUME_TEST_TIMEOUT_SCALE=3). On the slow runner a half took 71 min,
+  # 2 tests stopped early, against 75 min; each half now has 90 min.
   # ---------------------------------------------------------------------
   cpu:
     name: CPU ${{ matrix.name }}
@@ -69,15 +73,15 @@ jobs:
           - name: gcc Debug with AMReX testing (1 of 2)
             compiler: gcc
             build_type: Debug
-            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
+            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON -DFLUME_TEST_TIMEOUT_SCALE=3"
             tests: "-I 1,,2"
-            timeout: 75
+            timeout: 90
           - name: gcc Debug with AMReX testing (2 of 2)
             compiler: gcc
             build_type: Debug
-            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON"
+            flags: "-DFLUME_TESTING=ON -DFLUME_WITH_SWMM=ON -DFLUME_TEST_TIMEOUT_SCALE=3"
             tests: "-I 2,,2"
-            timeout: 75
+            timeout: 90
 
     steps:
       - name: Checkout

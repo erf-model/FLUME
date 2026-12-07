@@ -54,6 +54,18 @@ set_property(CACHE FLUME_GPU_BACKEND PROPERTY STRINGS NONE CUDA HIP SYCL)
 # so 4-rank tests run on runners with fewer cores).
 set(FLUME_MPIEXEC_PREFLAGS "" CACHE STRING "Extra mpiexec flags for the tests")
 
+# The time limit (TIMEOUT) of every FLUME test that sets one is multiplied
+# by this whole number. The CI's Debug rows use 3: hosted runners differ
+# about 2.3x in speed on average (2.5x for one test), and the slowest Debug
+# tests take up to 80 s of their 120 s.
+set(FLUME_TEST_TIMEOUT_SCALE 1 CACHE STRING
+    "Multiply every test's time limit (TIMEOUT) by this whole number, 1 to 100")
+if(NOT FLUME_TEST_TIMEOUT_SCALE MATCHES "^[0-9]+$"
+   OR FLUME_TEST_TIMEOUT_SCALE LESS 1 OR FLUME_TEST_TIMEOUT_SCALE GREATER 100)
+    message(FATAL_ERROR "FLUME_TEST_TIMEOUT_SCALE=${FLUME_TEST_TIMEOUT_SCALE} must be a "
+                        "whole number from 1 to 100")
+endif()
+
 foreach(opt PRECISION GPU_BACKEND)
     get_property(allowed CACHE FLUME_${opt} PROPERTY STRINGS)
     if(NOT FLUME_${opt} IN_LIST allowed)

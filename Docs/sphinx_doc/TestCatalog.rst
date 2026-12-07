@@ -18,6 +18,11 @@ Grid, output and time loop
      - Plotfile headers and every cell against a closed form: names, step,
        time, domain, cell size, box coverage, one data file per rank. The
        defaults of the grid and output keys.
+   * - ``test_timeout_scale``
+     - Each test's time limit is the one set in ``Tests/`` times
+       ``FLUME_TEST_TIMEOUT_SCALE``: pinned for four tests set in different
+       places, and no limit below the smallest one (60 s) times the scale,
+       which a test left unscaled would show.
    * - ``skeleton_parmparse_*``
      - A run given ``amrex.parmparse.verbose`` (``= 1``, ``= 0``) or
        ``amrex.parmparse.v`` ends with exit code 0 and reports no unused
