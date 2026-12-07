@@ -8,7 +8,8 @@
 The directory is removed and made again, so a test never reads the output of an
 earlier run. With --check, the run must exit with 0 and the check command, run
 in the same directory, must exit with 0. With --expect-abort, the run must exit
-with a non-zero code and its output must match the regular expression. With
+with a non-zero code and its stdout or its stderr, each read on its own, must
+match the regular expression. With
 --expect-output, the output of a run that is checked must also match that
 regular expression; with --reject-output it must not match that one. A run
 that is checked and leaves water_balance.txt must also close its water balance to round-off (Tests/check_balance.py, with the
@@ -81,16 +82,27 @@ def main():
     run_dir.mkdir(parents=True)
 
     print("run:", " ".join(args["--run"]), flush=True)
+    # An abort run's stderr is read through its own pipe. AMReX writes the
+    # abort message and its " !!!" suffix to stderr in separate writes, and an
+    # MPI launcher forwards a rank's stdout and stderr on their own: in one
+    # pipe a stdout line can land inside the message (CI run 47698809445).
     run = subprocess.run(args["--run"], cwd=run_dir, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, encoding="utf-8", errors="backslashreplace")
+                         stderr=subprocess.PIPE if expect else subprocess.STDOUT,
+                         encoding="utf-8", errors="backslashreplace")
+    printed = run.stdout
+    if expect and run.stderr:
+        if printed and not printed.endswith("\n"):
+            printed += "\n"
+        printed += "run_case.py: what the run wrote to stderr follows\n" + run.stderr
     # run.out is also read by the checks that read what the run prints
-    # (Tests/Sewer).
-    flume_test_io.echo_run_output(run.stdout, run_dir / "run.out")
+    # (Tests/Sewer). For an abort run it holds stdout, then stderr.
+    flume_test_io.echo_run_output(printed, run_dir / "run.out")
 
     if expect:
         if run.returncode == 0:
             sys.exit("FAIL: the run was expected to abort but exited with 0")
-        if not re.search(expect[0], run.stdout):
+        # Each stream on its own, so the message is matched as it was written.
+        if not (re.search(expect[0], run.stderr) or re.search(expect[0], run.stdout)):
             sys.exit(f"FAIL: the run aborted without the expected message /{expect[0]}/")
         print(f"PASS: aborted (exit code {run.returncode}) with the expected message")
         return
