@@ -4,23 +4,26 @@
 # Tests/CMakeLists.txt, so only when the packages of tools/ import, and
 # after Tests/Burn/BurnTests.cmake, whose deck, table and check it takes.
 #
-# burn_prep_<mode>_prep writes a synthetic MTBS or dNBR raster, runs
-# prepare_burn.py on it and checks the grid against classes written by hand
-# (run_burn_prep.py). burn_prep_<mode> runs the canopy deck of Tests/Burn on
+# burn_prep_<mode>_prep writes a synthetic MTBS or dNBR raster, or two FLARE
+# fire plotfiles, runs prepare_burn.py on it and checks the grid against
+# classes written by hand (run_burn_prep.py). burn_prep_<mode> runs the canopy deck of Tests/Burn on
 # that grid, moved to its place in EPSG:26911, and checks with
 # Tests/Burn/check_burn.py that burn_severity holds the class of every cell
 # and that each cell's canopy fills to 2 mm times the factor of its class.
 # ---------------------------------------------------------------------------
 set(bp_dir ${CMAKE_CURRENT_SOURCE_DIR}/BurnPrep)
-foreach(bp_mode mtbs dnbr)
+foreach(bp_mode mtbs dnbr flare)
     set(bp_name burn_prep_${bp_mode})
     set(bp_prep ${FLUME_TEST_RUN_DIR}/${bp_name}_prep)
     if(bp_mode STREQUAL "mtbs")
         set(bp_counts 24 16 12 12)
         set(bp_np 4)
-    else()
+    elseif(bp_mode STREQUAL "dnbr")
         set(bp_counts 16 16 16 16)
         set(bp_np 3)
+    else()
+        set(bp_counts 16 16 16 16)
+        set(bp_np 2)
     endif()
     add_test(NAME ${bp_name}_prep
              COMMAND ${Python3_EXECUTABLE} ${bp_dir}/run_burn_prep.py ${CMAKE_SOURCE_DIR}/tools

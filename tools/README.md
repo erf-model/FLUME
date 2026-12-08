@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; burn severity from observed maps; scenario runs; output for ERAD and GIS; a site builder
+# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; burn severity from observed maps or a FLARE run; scenario runs; output for ERAD and GIS; a site builder
 
 ## Purpose
 
@@ -91,7 +91,9 @@ where one qualifies, in place of the GEOGLOWS model.
 (`flume.burn.severity_file`, classes 0 unburned to 3 high) from an observed
 severity map the user has: the MTBS thematic severity, a thematic map
 such as BARC4 with the user's code-to-class table, or a continuous index
-such as dNBR with the user's three thresholds. It reads local files only.
+such as dNBR with the user's three thresholds. It also reads a FLARE run:
+the fraction of fuel each fire cell lost between two fire plotfiles, with
+the user's three thresholds. It reads local files only.
 
 ## Files
 
@@ -147,7 +149,8 @@ such as dNBR with the user's three thresholds. It reads local files only.
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
 | `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
 | `prepare_burn.py` | The burn severity command. Its options are in the table below. |
-| `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds and the classes on the grid. |
+| `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds, the fraction consumed of a FLARE run, and the classes on the grid. |
+| `tests/test_prepare_burn_flare.py` | 32 tests of `--source flare` on hand-made FLARE fire plotfiles, each grid cell's class written out by hand: the fraction of each cell, a fraction on each threshold, cells with no fuel, the centre rule and the class of the largest area, cells longer in y than in x, strips longer than a grid cell in one direction (the class of the largest area), only `fire_fuel_load` kept in memory, another VisMF header version, `--offset`, a fire grid away from its origin, boxes in 4-byte reals, and every check that must stop (a load that grew, negative or not finite, no `fire_fuel_load`, two fire grids, plotfiles out of order, the options). No network. |
 | `tests/test_prepare_burn.py` | 60 tests of the classes on hand-made rasters, each grid cell's class written out by hand: the centre rule, the class of the largest area (a grid moved 0.1 m, a tie), thresholds at their edges (float32 too), refused codes under and beside the grid, cells past the raster's edge, a mosaic in another coordinate system (a refused cell found across it, finer or coarser measured where the grid lies), NetCDF codes, no-data tags, the options, and failures while writing and renaming. No network. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
@@ -1331,13 +1334,13 @@ Things to know before use:
 | `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
 | `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
 
-### Burn severity from an observed map
+### Burn severity from an observed map or a FLARE run
 
 FLUME takes burn severity as a class per cell, 0 unburned, 1 low,
 2 moderate, 3 high, read from `flume.burn.severity_file`
 (`Docs/sphinx_doc/Inputs.rst`, Burn severity). `prepare_burn.py` writes
-that grid from a severity map the user already has, before a fire model
-has written one:
+that grid from a severity map the user already has, or from the fire
+plotfiles of a FLARE run (`--source flare`, below):
 
 ```bash
 python3 tools/prepare_burn.py --crs EPSG:26911 \
@@ -1351,18 +1354,22 @@ python3 tools/prepare_burn.py --crs EPSG:26911 \
 which FLUME stops on until the line names a table) and `burn.txt` (the
 grid, the source, how it was read, the codes or thresholds, the raster
 cells inside the domain of each code (mtbs, barc) or class (dnbr), and
-the grid cells of each class). The three are written as `.part` files
+the grid cells of each class; for `flare`, the two plotfiles, their
+times, the fire grid, the offset, the fire cells with no fuel over the
+whole fire grid, and the fire cells of each class whose centre lies inside
+the domain). The three are written as `.part` files
 first, so a run that stops before they are all written changes no file
 of `--out`. The old `burn.txt` is then removed and the parts renamed,
 `burn.txt` last: a `burn.txt` is there only beside a complete set.
 
-Three kinds of source:
+Four kinds of source:
 
 | `--source` | Raster | Classes |
 | --- | --- | --- |
 | `mtbs` | The MTBS thematic burn severity: the `_dnbr6.tif` of a fire bundle, or a state or national mosaic, which use the same codes (FAQ). Whole numbers. | By the codes of the MTBS FAQ (<https://www.mtbs.gov/faqs>): 0 Background/No Data (outside the burned area boundary) and 1 Unburned to Low go to class 0; 2 Low to 1; 3 Moderate to 2; 4 High to 3; 5 Increased Greenness to 0. A grid cell on code 6 (Non-Processing Mask: clouds, smoke, shadow, snow, sensor problems) stops the run, since its severity is unknown, and so does a code outside 0 to 6. Code 0 is class 0 even when the file tags it as no data: a domain wider than the fire holds it. Any other no-data tag stops where a grid cell reads it. |
 | `barc` | Whole-number codes of any thematic map, BARC4 among them. | By `--class-map`, a CSV `code,class` with classes 0 to 3. The BAER pages (<https://burnseverity.cr.usgs.gov/baer/>) name the four BARC classes but not their pixel values, so none are built in: read them from the attribute table of the file. A code with a row is read even where the file tags it as no data; a grid cell on a code with no row, or on a no-data tag with no row, stops. |
 | `dnbr` | A continuous index: dNBR, RdNBR, BARC256 or any other, integer or float. | By `--thresholds T1 T2 T3`, in the raster's own units: below T1 class 0, from T1 to below T2 class 1, from T2 to below T3 class 2, from T3 class 3. A value on a threshold takes the higher class; a float raster is compared in its own type, so a float32 value written as 0.7 is on a threshold of 0.7. None are built in: the thresholds of a fire are chosen for that fire. |
+| `flare` | Two fire plotfiles of one FLARE run (`erf.fire.plot_file`): `--severity` the last, `--initial` an earlier one: the step-0 plotfile of the first segment of the run (a restarted run writes no step-0 plotfile). | Each fire cell's fraction of fuel consumed, f = 1 - w_end / w_0, from the variable `fire_fuel_load` (kg/m²) of the two plotfiles (f = 0 where w_0 = 0: rock, road, a non-burnable cell, structures burned or not, masked firebreaks), by `--thresholds T1 T2 T3` with 0 < T1 < T2 < T3 < 1, as for `dnbr`. f is computed in double precision from the plotfile's reals. None are built in. Read the limits below: f says how long ago a cell burned more than how severely. |
 
 Each raster cell is turned into a class first, and the classes are then
 put on the grid with the rule of the land cover of `prepare_rasters.py`:
@@ -1375,12 +1382,33 @@ areas, so codes 1 and 5 of MTBS count together as class 0. The raster may
 be in any projected system in metres (a national mosaic in an Albers
 projection, for example); it is read where it covers the grid. A grid
 cell outside the raster, on its no-data value or on a refused code stops
-the run with the number of such cells; a coarse cell stops if it covers
+the run with the number of such cells (for `flare`, a grid cell outside
+the fire grid); a coarse cell stops if it covers
 any of them or reaches past the raster's edge. Across coordinate systems
 GDAL's footprint of a cell is approximate, so the refused and no-data
 cells are first widened by one raster cell: a cell next to one may stop,
 none on one is let through. A refused code beside the grid, where no grid
 cell reads it, does not stop.
+
+For `flare` the fire grid stands in for the raster. A FLARE plotfile is in
+FLARE's model frame (metres from the atmosphere's lower corner; a fire
+grid on a refined level starts at that level's region), with no
+coordinate system. `--offset OX OY` gives where FLARE's origin lies in
+`--crs`: the fire cell centred at (x, y) in FLARE is at (x + OX, y + OY)
+in the run's grid. With both runs in one frame, as inside ERF, the offset
+is `0 0`. The fire cells may be longer in one direction than the other.
+The tool stops when the two plotfiles are not on one fire grid, when
+`--initial` is not earlier than `--severity`, when `fire_fuel_load` is
+missing, negative or not finite, or when a cell's load is higher at the
+end than at the start (FLARE only takes fuel away, so the two are not
+from one run).
+
+```bash
+python3 tools/prepare_burn.py --crs EPSG:26911 \
+    --lower 384000 3780000 --cells 64 32 --cell 5 \
+    --severity flare_run/plt_fire_00480 --initial flare_run/plt_fire_00000 \
+    --source flare --offset 384000 3780000 --thresholds 0.5 0.9 0.99 --out burn
+```
 
 Things to know before use:
 
@@ -1410,6 +1438,30 @@ Things to know before use:
   northings of 2 to 4 million metres (1 m above that).
 - **Only local files.** Nothing is downloaded; get the MTBS bundle or
   mosaic, or the BAER files, from their sites.
+- **FLARE: a clock, not a grade.** FLARE takes fuel away only by
+  burnout, w = w_0 exp(-age / tau), age being the time since the front
+  reached the cell and tau its residence time (about 7 s for grass, 100 to
+  180 s for brush, 900 s for timber with WRF-SFIRE burn times). Every
+  burned cell goes towards f = 1, so the low and moderate classes are the
+  cells still burning at the `--severity` time. In the FLARE run below
+  (thresholds 0.5, 0.9, 0.99) they were the ring about 5 to 30 s behind the
+  front. The same fire gives other classes at another `--severity` time,
+  and with a mixed fuel map timber reads as less burned than grass that
+  burned at the same moment. Taken long after the last arrival (age much
+  longer than tau), the grid is a burned/unburned mask: unburned and the
+  top class. f never reaches 1 (a residual load is left; FLARE itself
+  counts a cell as burned out below 1 % of w_0), so T3 must be below 1.
+  The class is a stand-in, as an MTBS class is; how hot the soil got is
+  not in a FLARE plotfile.
+- **FLARE: what is not counted.** Crown fuel (`fire_crown_load`) is not
+  counted. FLARE writes no initial-load field, so fuel taken before
+  `--initial` is not counted: a polygon ignition with
+  `erf.fire.ignition.polygon_interior_ros` above 0 and a polygon time of 0
+  or less burns down the fuel inside its polygon at start-up, before the
+  plotfile of step 0 (with a later polygon time, or the default 0 for
+  `polygon_interior_ros`, it is counted). Structures and masked firebreaks
+  hold no fuel and are class 0, burned or not. On a coarser grid a tie
+  between two classes goes to the lower one, the side of less runoff.
 
 ### Options of prepare_burn.py
 
@@ -1420,11 +1472,13 @@ Things to know before use:
 | `--cells NX NY` | required | The cells of the grid, `flume.n_cell`; each at least 1. |
 | `--cell DX` | required | m, above 0: the cell size. |
 | `--out DIR` | required | The directory of the three files; made if missing. Not an existing file, and no double quote in its path (it goes in `burn.inputs`). Files of the same names are replaced. |
-| `--severity FILE` | required | A raster GDAL reads (GeoTIFF and others) or a CF NetCDF file, in a projected system in metres, over the whole grid; north up when the grid is finer than the raster. Whole numbers (not uint64) for `mtbs` and `barc`, with a whole-number no-data value if any. |
-| `--source` | required | `mtbs`, `barc` or `dnbr` (table above). |
+| `--severity FILE` | required | A raster GDAL reads (GeoTIFF and others) or a CF NetCDF file, in a projected system in metres, over the whole grid; north up when the grid is finer than the raster. Whole numbers (not uint64) for `mtbs` and `barc`, with a whole-number no-data value if any. For `flare`, the directory of the last FLARE fire plotfile, with `fire_fuel_load`. |
+| `--source` | required | `mtbs`, `barc`, `dnbr` or `flare` (table above). |
 | `--class-map CSV` | none | Only with, and needed by, `--source barc`: lines `code,class` after the header `code,class`; whole-number codes, each once; classes 0, 1, 2 or 3. Lines starting with `#` are skipped. |
-| `--thresholds T1 T2 T3` | none | Only with, and needed by, `--source dnbr`: finite, T1 < T2 < T3, in the raster's units. |
-| `--var V` | none | For a NetCDF file that holds more than one variable: its name, not empty. |
+| `--thresholds T1 T2 T3` | none | Only with, and needed by, `--source dnbr` and `flare`: finite, T1 < T2 < T3, in the raster's units; for `flare` fractions with 0 < T1 and T3 < 1. |
+| `--var V` | none | For a NetCDF file that holds more than one variable: its name, not empty. Not with `flare`. |
+| `--initial PLOTFILE` | none | Only with, and needed by, `--source flare`: the directory of an earlier fire plotfile of the same run, on the same fire grid, not `--severity` itself. |
+| `--offset OX OY` | none | Only with, and needed by, `--source flare`: m, finite: the position of FLARE's model origin in `--crs`. |
 
 ### A site: domain and river boundaries
 
@@ -2099,6 +2153,16 @@ the next float below it, and every option that must stop. 30 one-line
 changes to the code were each caught by at least one test. The CTests
 `burn_prep_mtbs` and `burn_prep_dnbr` (`Tests/BurnPrep`) run FLUME on the
 grid the tool writes.
+
+The FLARE tests (`tests/test_prepare_burn_flare.py`) write each fire
+plotfile by hand in the layout of FLARE's `WriteFirePlotfile`, with loads
+whose fraction consumed is exact in binary (2 kg/m² and 2 (1 - f)), so each
+cell's class is known. 30 one-line changes to the code were each caught.
+`burn_prep_flare` (`Tests/BurnPrep`) runs FLUME on a grid written from two
+such plotfiles. The tool was also run on the plotfiles of a real FLARE run
+(FLARE 7cab28c, `Exec/RegTests/FireBurnout/inputs_base`, 60 s of grass
+fire on 1.25 m fire cells): the fraction was above 0 in exactly the 926
+fire cells whose `fire_arrival_time` was 0 or more, and 0 in every other. Across those cells f = 1 - exp(-age / tau) with tau 6.3 to 6.6 s.
 
 The NetCDF tests write each GeoTIFF of the bed and class tests as a NetCDF
 file as well, in every order of rows and columns, packed with
