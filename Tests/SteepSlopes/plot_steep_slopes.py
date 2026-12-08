@@ -140,7 +140,7 @@ def main():
     ax1.set_ylabel("largest storage error (% of equilibrium storage)", color=INK2, fontsize=9)
     ax1.set_title("Storage error against cell size", loc="left", fontsize=11, color=INK)
     style(ax1)
-    ax1.legend(fontsize=7, frameon=False, ncol=3, loc="center", bbox_to_anchor=(0.5, 0.55))
+    ax1.legend(fontsize=7, frameon=False, ncol=3, loc="center", bbox_to_anchor=(0.55, 0.70))
 
     i = 100.0 / 3.6e6
     alpha = math.sqrt(0.45) / 0.06

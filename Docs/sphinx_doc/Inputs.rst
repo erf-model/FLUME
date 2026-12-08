@@ -90,7 +90,8 @@ Time loop and scheme
        (:doc:`theory/Discretization`). Order 2 costs about twice the work
        per step. Use 2 for thin flow on steep ground: on planes of 30 to
        60 % (100 m long, 100 mm/h, n = 0.06, cells of 5 to 0.3 m) order 1
-       stores 38 to 87 % too much water (:ref:`sec:SteepPlanes`).
+       stores 38 to 87 % too much water (:ref:`sec:SteepPlanes`), or 0.6 to
+       3.9 % with ``flume.subcell_reconstruction = 1``.
    * - ``flume.wet_bed_slope``
      - integer
      - ``1``
@@ -108,6 +109,22 @@ Time loop and scheme
        every source once after the two stages, as before this key.
        Infiltration acts after the stages with either value. 0 or 1;
        set with ``flume.order = 1`` it stops the run.
+   * - ``flume.subcell_reconstruction``
+     - integer
+     - ``0``
+     - Order 1 only. 1 adds the bed-slope term of the subcell
+       reconstruction of Chen and Noelle where the surface of a lower
+       neighbour is at or below the bed of a cell
+       (:ref:`sec:SubcellReconstruction`): thin flow down a steep bed is
+       then driven by its slope. On planes of 30 to 60 % it stores 2.0 %
+       too much water on 2.5 m cells instead of 48 to 82 %. 0 keeps the
+       hydrostatic reconstruction alone; every answer is then as before
+       this key. 0 or 1; set with ``flume.order = 2`` it stops the run. 1
+       with ``flume.weirs.names``, ``flume.bridges.names`` or a segment of
+       ``type = discharge`` stops the run. Steps of many metres next to
+       thin films (cliffs, buildings) give speeds of about
+       :math:`\sqrt{g\,\mathrm{step}}` and short time steps
+       (:doc:`Limitations`).
    * - ``flume.gravity``
      - real
      - ``9.81``

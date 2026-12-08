@@ -385,6 +385,12 @@ of width, with :math:`x_c = \min(L, \alpha i^{2/3} t^{5/3})`:
      - 63 %
      - 60 %
      - 56 %
+   * - Order 1, ``flume.subcell_reconstruction = 1``
+     - 3.85 %
+     - 2.02 %
+     - 1.14 %
+     - 0.79 %
+     - 0.82 %
    * - Order 2, ``flume.sources_in_stages = 0``
      -
      - 57 %
@@ -396,8 +402,9 @@ of width, with :math:`x_c = \min(L, \alpha i^{2/3} t^{5/3})`:
    :width: 100%
 
    Left: the largest storage error at 30, 45 and 60 % against the cell
-   size, at order 1 and order 2. Right: the outflow at 45 % on cells of
-   2.5 m against the kinematic wave.
+   size, at order 1, at order 1 with the subcell term and at order 2.
+   Right: the outflow at 45 % on cells of 2.5 m against the kinematic
+   wave.
 
 **Order 2** converges. The error falls 3.2 and 2.9 times per halving of
 the cell from 5 to 1.25 m, and the outflow at equilibrium is :math:`iL` to
@@ -411,10 +418,11 @@ rain lands with no momentum. And the largest error then comes near
 store within 0.6 % of the equilibrium. The break is where the
 reconstruction falls back to its step form.
 
-**Order 1** does not converge on cells of 5 to 0.3 m. Across a cell the bed falls
-by :math:`S \Delta x` (1.1 m at 45 % on 2.5 m), far more than the depth
-(7 mm). The bed-slope term is then :math:`g h^2 / (2 \Delta x)`, which holds
-no slope (:ref:`sec:Friction`, Limitations).
+**Order 1** (without the subcell term) does not converge on cells of 5 to
+0.3 m. Across a cell the bed falls by :math:`S \Delta x` (1.1 m at 45 % on
+2.5 m), far more than the depth (7 mm). The bed-slope term is then
+:math:`g h^2 / (2 \Delta x)`, which holds no slope (:ref:`sec:Friction`,
+Limitations).
 
 - The runs at 30, 45 and 60 % are the same to the last bit, in depth and
   discharges. On cells of 2.5 m this holds for any slope from 0.48 to
@@ -424,17 +432,31 @@ no slope (:ref:`sec:Friction`, Limitations).
 - The error falls by 6 to 7 % per halving of the cell. On 2 cm cells the
   plane at 30 % still stores 16 % too much.
 
+**Order 1 with the subcell term** (``flume.subcell_reconstruction = 1``,
+:ref:`sec:SubcellReconstruction`) drives the film with its slope. On
+2.5 m it stores 2.05, 2.02 and 2.00 % too much at 30, 45 and 60 %, and
+the outlet speed is 0.32 to 0.43 % high. From 5 to 1.25 m the error falls
+1.91 and 1.77 times per halving at 45 %, close to the factor 2 of a
+first-order scheme. On finer cells it stops falling: 0.79 and 0.82 % at 45 % on
+0.625 and 0.3125 m, and at 30 % it grows from 0.95 to 1.17 %. There the
+bed drop over a cell nears the depth, where the subcell term is half of
+what it should be (Limitations). The runs take 382 to 406 steps on
+2.5 m, against 284 at order 1 without the term and 383 to 407 at
+order 2.
+
 **Friction after the stages.** With ``flume.sources_in_stages = 0`` the film
 runs off too fast. It stores 57 % too little, and the outflow overshoots
 :math:`iL` by 22 %. This error depends on the time step as well as the
 cell: at CFL 0.25 the film stores 70 % too little.
 
 **Still water.** In a paraboloid bowl with a slope of 87 % at the
-shore, still water stays at rest at both orders: discharges below
+shore, still water stays at rest at both orders, and at order 1 with the
+subcell term: discharges below
 :math:`10^{-12}` m\ :sup:`2`/s after 50 steps.
 
-The tests pin both known errors as well as the order-2 accuracy, so a
-change to the scheme shows in them (:doc:`TestCatalog`, Steep slopes).
+The tests pin both known errors, the accuracy of order 2 and that of
+order 1 with the subcell term, so a change to the scheme shows in them
+(:doc:`TestCatalog`, Steep slopes).
 
 Rain volume
 -----------

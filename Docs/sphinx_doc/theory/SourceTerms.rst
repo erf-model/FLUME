@@ -1377,7 +1377,9 @@ scheme converges at first order in the MacDonald channels of SWASHES.
   :math:`1 - \sqrt{1 - S \Delta x / (2 h)} \approx S \Delta x / (4 h)`.
 * A film thinner than the drop of the bed over one cell
   (:math:`S \Delta x > h`) is driven with a fraction
-  :math:`h / (2 S \Delta x)` of :math:`g h S` at first order. The
+  :math:`h / (2 S \Delta x)` of :math:`g h S` at first order. With
+  ``flume.subcell_reconstruction = 1`` it is driven with a fraction
+  :math:`1 - h / (2 S \Delta x)` (:ref:`sec:SubcellReconstruction`). The
   second-order reconstruction is exact on a plane.
 * In a stiff film at second order the second stage starts from a discharge
   that friction has not damped; the outflow limit keeps the depth

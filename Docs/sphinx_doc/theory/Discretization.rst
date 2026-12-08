@@ -56,6 +56,98 @@ the velocity is low and the depth high (Delestre et al., 2012). The effect
 falls only slowly with the cell size while :math:`S \Delta x` is above the
 depth (:ref:`sec:SteepPlanes`). Water at rest is not affected.
 
+.. _sec:SubcellReconstruction:
+
+Subcell bed-slope term
+----------------------
+
+``flume.subcell_reconstruction = 1`` (first order only; default 0) adds the
+bed-slope term of the subcell reconstruction of Chen and Noelle (2015,
+Eqs. 2.15 to 2.18). A face is **partially wet** when the surface of the
+lower cell is at or below the bed of the higher one. Along x, with the
+higher cell :math:`i` (depth :math:`h_i`, bed :math:`z_i`) and the lower
+cell :math:`j` (depth :math:`h_j`, bed :math:`z_j`):
+
+.. math::
+
+   h_j \le z_i - z_j .
+
+Chen and Noelle put the bed of such a face at the surface of the lower
+cell, :math:`z^{*} = z_j + h_j`, instead of the higher bed :math:`z_i`. The
+depths on the face are those of the hydrostatic reconstruction above
+(their Proposition 4.1): :math:`h^{*}_i = h_i` and :math:`h^{*}_j = 0`. So
+the fluxes do not change, and neither does the term of the lower cell. The
+higher cell takes the slope term of the bed it drops to :math:`z^{*}`,
+:math:`-\frac{g}{\Delta x}\frac{h_i + h^{*}_i}{2}(z^{*} - z_i)`, where the
+hydrostatic reconstruction gives it nothing. Over the four faces of a cell:
+
+.. math::
+
+   S^{hu}_{ij} \mathrel{+}= \frac{g}{\Delta x}
+     \left(D_E - D_W\right) , \qquad
+   D = h^{*}\,\max\bigl(0,\; (z_i - z_n) - h_n\bigr) ,
+
+with :math:`n` the neighbour across the face, :math:`h^{*}` the depth the
+cell presents to the face, and :math:`S^{hv}` alike with :math:`D_N` and
+:math:`D_S`. :math:`D` is zero on a face that is wet on both sides
+(:math:`h_n > z_i - z_n`) and on a face of a lower cell, and it is
+continuous where :math:`h_n = z_i - z_n`.
+
+**Why.** On a plane of slope :math:`S` with a film thinner than
+:math:`S \Delta x`, every face is partially wet. The hydrostatic
+reconstruction then drives the film with :math:`g h^2 / (2 \Delta x)`;
+the subcell term adds :math:`g h (S \Delta x - h) / \Delta x`, so the
+total is :math:`g h S - g h^2 / (2 \Delta x)`. Over the cell, that is the
+exact weight of the water on the slope, :math:`g h S`, times
+:math:`1 - \beta / 2` with :math:`\beta = h / (S \Delta x)` (their
+Eq. 5.8): the thinner the film for its cell, the closer to exact. On a face
+that is wet on both sides the hydrostatic reconstruction gives
+:math:`1 - 1 / (2 \beta)` for flow down the slope (their Eq. 5.7), and the
+subcell term is zero.
+
+**What it keeps.** Water at rest stays at rest: under a level surface a
+partially wet face has no water on the higher side, so :math:`D = 0`. A
+cell at or below :math:`h_{\mathrm{dry}}` presents no depth and adds
+nothing; there FLUME departs from Chen and Noelle, whose term would add
+at most :math:`g\,h_{\mathrm{dry}}\,\Delta z / \Delta x`, to stay
+consistent with the hydrostatic term, which such a cell does not get
+either. Depth stays non-negative under the same CFL condition as before
+(their Theorem 4.2): the fluxes do not change and the term acts on the
+discharges only. Only differences of bed elevations enter.
+
+**What it costs.** One more product per face and cell. The water moves
+faster, so the time step is shorter: on the 45 % plane, 395 steps over
+600 s on 2.5 m instead of 284 (382 and 406 at 30 and 60 %). At drops of
+many metres next to thin films the time step can be far shorter
+(:doc:`../Limitations`).
+
+**Limits.**
+
+* The error of a film is :math:`\beta / 2` of the slope term while
+  :math:`\beta < 1` and :math:`1 / (2\beta)` above: largest, half the
+  term, when the bed falls by the depth across one cell. Refining the cell
+  from :math:`S \Delta x \gg h` towards :math:`S \Delta x = h` makes the
+  error grow, not fall. On the 30 % plane (7.8 mm film at the outlet)
+  :math:`\beta / 2` is about 0.2 % of the slope term on 5 m and 1 % on
+  1.25 m. The storage error, 3.9 % on 5 m, 2.0 % on 2.5 m, 1.2 % on 1.25 m
+  and 0.95 % on 0.625 m, falls first because the other first-order errors
+  fall with the cell; on 0.3125 m it is 1.2 % again
+  (:ref:`sec:SteepPlanes` gives the full table). The hydrostatic reconstruction alone has the
+  same error at :math:`\beta = 1`.
+* Chen and Noelle give the scheme in one dimension. FLUME applies it along
+  x and along y, face by face, as it does the hydrostatic reconstruction.
+  FLUME follows their 2015 preprint; the 2017 journal version
+  (:doc:`../References`) was not compared with it.
+* It is not used with ``flume.order = 2``, nor with weirs, bridges or
+  discharge segments, whose faces count the bed-slope term of the
+  hydrostatic reconstruction alone (the input aborts; with a discharge
+  segment still water would move). Sub-grid channels keep their own
+  scheme.
+* At drops of many metres next to thin films (cliffs, buildings) the term
+  gives speeds of about :math:`\sqrt{g\,\Delta z}` and short time steps
+  (:doc:`../Limitations`). Chen and Noelle read such a drop as a ramp
+  inside the cell (their Remark 5.1), which a wall is not.
+
 .. _sec:HLLC:
 
 HLLC flux
