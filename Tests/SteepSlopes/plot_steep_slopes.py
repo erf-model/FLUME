@@ -5,14 +5,15 @@
                          [--work DIR] [--out FILE]
 
 Runs inputs_steep_plane at 30, 45 and 60 % on cells of 5, 2.5, 1.25, 0.625
-and 0.3125 m at order 1 and order 2 (30 runs), and once more at 45 % on
+and 0.3125 m at order 1, at order 1 with flume.subcell_reconstruction = 1
+and at order 2 (45 runs), and once more at 45 % on
 2.5 m with flume.sources_in_stages = 0, each in its own directory under
 DIR (default ./steep_slopes_runs, which must not exist yet), and checks
 each with check_steep_slopes.py plane, whose steep_summary.txt gives the
 largest storage error. Draws two panels: the largest storage error against
 the cell size, and the outflow at 45 % on 2.5 m against the closed form.
 Writes FILE (default Docs/sphinx_doc/figures/steep_slopes.png) and
-steep_slopes.csv in DIR. About 20 s on 2 ranks. Needs matplotlib.
+steep_slopes.csv in DIR. About 30 s on 2 ranks. Needs matplotlib.
 """
 import argparse
 import math
@@ -32,9 +33,14 @@ import check_steep_slopes as chk  # noqa: E402
 SLOPES = (30, 45, 60)
 CELLS = (5.0, 2.5, 1.25, 0.625, 0.3125)
 LENGTH = 100.0
-# Categorical slots 1 to 3 of the reference palette (validated on white):
+# Categorical slots 1 to 4 of the reference palette (validated on white):
 # one colour per scheme in both panels.
-SCHEMES = {"order 2": "#257de0", "order 1": "#f47230", "order 2, sources after stages": "#00b894"}
+SCHEMES = {"order 2": "#257de0", "order 1": "#f47230", "order 2, sources after stages": "#00b894",
+           "order 1, subcell": "#8a5cd1"}
+# The keys of each scheme of the sweep.
+SWEEP = {"order 1": ["flume.order=1"],
+         "order 1, subcell": ["flume.order=1", "flume.subcell_reconstruction=1"],
+         "order 2": ["flume.order=2"]}
 MARKERS = {30: "o", 45: "s", 60: "^"}
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
@@ -103,24 +109,24 @@ def main():
         sys.exit(f"FAIL: {work} exists; give a new --work directory")
     launcher = shlex.split(a.launcher)
     err = {}
-    for order in (1, 2):
+    tags = {"order 1": "order1", "order 1, subcell": "subcell", "order 2": "order2"}
+    for name, extra in SWEEP.items():
         for s in SLOPES:
             for dx in CELLS:
-                d = work / f"order{order}_s{s}_dx{dx:g}"
-                keys = [*cell_keys(dx, s), f"flume.order={order}"]
-                err[(order, s, dx)] = run(a.flume, launcher, d, keys, s)
-                print(f"order {order}, {s} %, {dx:g} m: largest storage error {err[(order, s, dx)]:.5f}")
+                d = work / f"{tags[name]}_s{s}_dx{dx:g}"
+                err[(name, s, dx)] = run(a.flume, launcher, d, [*cell_keys(dx, s), *extra], s)
+                print(f"{name}, {s} %, {dx:g} m: largest storage error {err[(name, s, dx)]:.5f}")
     split = work / "split_s45_dx2.5"
     run(a.flume, launcher, split, [*cell_keys(2.5, 45), "flume.sources_in_stages=0"], 45)
     with open(work / "steep_slopes.csv", "w") as f:
-        f.write("order,slope_percent,cell_m,largest_storage_error\n")
-        for (order, s, dx), e in sorted(err.items()):
-            f.write(f"{order},{s},{dx:g},{e!r}\n")
+        f.write("scheme,slope_percent,cell_m,largest_storage_error\n")
+        for (name, s, dx), e in sorted(err.items()):
+            f.write(f"{name},{s},{dx:g},{e!r}\n")
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), dpi=150)
-    for order, name in ((2, "order 2"), (1, "order 1")):
+    for name in ("order 2", "order 1, subcell", "order 1"):
         for s in SLOPES:
-            ys = [100 * err[(order, s, dx)] for dx in CELLS]
+            ys = [100 * err[(name, s, dx)] for dx in CELLS]
             ax1.plot(CELLS, ys, color=SCHEMES[name], linewidth=2, marker=MARKERS[s], markersize=8,
                      markeredgecolor="white", markeredgewidth=1.5,
                      label=f"{name}, {s} %")
@@ -134,7 +140,7 @@ def main():
     ax1.set_ylabel("largest storage error (% of equilibrium storage)", color=INK2, fontsize=9)
     ax1.set_title("Storage error against cell size", loc="left", fontsize=11, color=INK)
     style(ax1)
-    ax1.legend(fontsize=8, frameon=False, ncol=2, loc="center", bbox_to_anchor=(0.5, 0.6))
+    ax1.legend(fontsize=7, frameon=False, ncol=3, loc="center", bbox_to_anchor=(0.55, 0.70))
 
     i = 100.0 / 3.6e6
     alpha = math.sqrt(0.45) / 0.06
@@ -144,6 +150,7 @@ def main():
     ax2.plot(tt, qq, color=INK, linewidth=1.2, linestyle=(0, (4, 3)), zorder=5,
              label="kinematic wave (exact)")
     for d, name in ((work / "order2_s45_dx2.5", "order 2"), (work / "order1_s45_dx2.5", "order 1"),
+                    (work / "subcell_s45_dx2.5", "order 1, subcell"),
                     (split, "order 2, sources after stages")):
         t, q = outflow(d, 2 * 2.5)
         ax2.plot(t, q, color=SCHEMES[name], linewidth=2, label=name)

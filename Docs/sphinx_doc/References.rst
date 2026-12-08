@@ -18,6 +18,12 @@ References
   inundation model with bidirectional flow interaction between 2D overland
   surface and 1D sewer networks. *NOVATECH 2007*, Lyon, 465-472.
   https://hal.science/hal-03238883
+* G. Chen and S. Noelle (2015). A new hydrostatic reconstruction scheme
+  motivated by the wet-dry front. Preprint 440, IGPM, RWTH Aachen
+  University. https://www.igpm.rwth-aachen.de/forschung/preprints/440
+  (published as: A new hydrostatic reconstruction scheme based on subcell
+  reconstructions. *SIAM Journal on Numerical Analysis* 55(2), 758-784,
+  2017, https://doi.org/10.1137/15M1053074; FLUME follows the preprint)
 * O. Delestre, S. Cordier, F. Darboux and F. James (2012). A limitation of
   the hydrostatic reconstruction technique for Shallow Water equations.
   *Comptes Rendus Mathematique* 350(13-14), 677-681.

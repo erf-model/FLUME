@@ -68,6 +68,37 @@ face_depths (amrex::Real hL, amrex::Real zL, amrex::Real hR, amrex::Real zR,
 }
 
 /**
+ * The part of the subcell bed-slope term (flume.subcell_reconstruction = 1)
+ * that the hydrostatic reconstruction leaves out, at one face of a cell, per
+ * g: `h_face` times max(0, `step` - `h_other`). `h_face` is the depth the
+ * cell presents to the face (face_depths), `step` the bed of the cell minus
+ * the bed of the other cell, `h_other` the depth of the other cell.
+ *
+ * The face is partially wet (Chen & Noelle, 2015, IGPM preprint 440,
+ * Eqs. 2.15 to 2.18) when the surface of the lower cell is at or below the
+ * bed of this one, h_other <= step. Their face bed is then the surface of
+ * the lower cell, not the higher bed, and the cell on the high side takes
+ * the slope term g (h + h_face) / 2 (z - z_face) / dx over the bed it drops
+ * to that surface. Its depth on the face, h_face, is that of the
+ * hydrostatic reconstruction (their Proposition 4.1), so the fluxes do not
+ * change, and neither does the term of the lower cell. With h_face = h it
+ * is g h (step - h_other) / dx more than the reconstruction gives, pushing
+ * the water towards the lower cell: the slope the reconstruction cuts off.
+ *
+ * It is zero on a face that is wet on both sides (h_other > step), where
+ * the cell is the lower one (step <= 0 and h_other >= 0), and where the
+ * cell presents no depth (h_face = 0: a cell that holds no water, or water
+ * at rest cut on both sides by face_depths). It is continuous at
+ * h_other = step. Only the difference of the beds enters.
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE amrex::Real
+subcell_drop (amrex::Real h_face, amrex::Real step, amrex::Real h_other) noexcept
+{
+    const amrex::Real deficit = step - h_other;
+    return (deficit > amrex::Real(0.0)) ? h_face * deficit : amrex::Real(0.0);
+}
+
+/**
  * HLLC flux of the shallow-water equations across a face, from the state on
  * its low side (L) and on its high side (R): depth h (>= 0), velocity normal
  * to the face un and along it ut. `g` is the acceleration of gravity.

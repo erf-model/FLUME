@@ -29,6 +29,9 @@ lists the checks that apply to every key.
      - ``flume.order`` is 1 or 2. ``flume.cfl`` is in (0, 1], and at most
        0.5 at second order. ``flume.wet_bed_slope`` and
        ``flume.sources_in_stages``, given at first order, stop the run.
+       ``flume.subcell_reconstruction`` is 0 or 1; given at second order it
+       stops the run, and 1 stops it with weirs, bridges or a discharge
+       segment.
    * - Finite bed and state
      - The bed and the initial state must be finite in every cell; a cell
        that reads a ``NODATA`` raster cell stops the run. Before every step
@@ -102,8 +105,32 @@ See :doc:`theory/Discretization`, :doc:`theory/WettingDrying` and
   on the slope. On planes of 30 to 60 % under 100 mm/h, ``flume.order = 1``
   (the default) stores 38 to 87 % too much water on cells of 5 to 0.3 m,
   and the error falls only slowly with the cell; order 2 is within 1.4 %
-  on 5 m and 0.4 % on 2.5 m (:ref:`sec:SteepPlanes`). See also
-  **First-order friction on slopes** below.
+  on 5 m and 0.4 % on 2.5 m (:ref:`sec:SteepPlanes`).
+  ``flume.subcell_reconstruction = 1`` brings order 1 to 3.9 % on 5 m and
+  2.0 % on 2.5 m; it is off by default, so as not to change answers. See
+  also **First-order friction on slopes** below.
+- **The subcell term on fine cells.** With
+  ``flume.subcell_reconstruction = 1`` the error of a thin film does not
+  fall steadily with the cell: it falls while the bed drop over a cell is
+  far above the depth, then grows towards the cell size at which the drop
+  equals the depth, where the slope term is half what it should be, as it
+  is without the option. On the 30 % plane the storage error is 1.2 % on
+  1.25 m and grows below 0.6 m (:ref:`sec:SubcellReconstruction`). The
+  option is not available at second order, nor with weirs, bridges or
+  discharge segments.
+- **The subcell term at large drops.** With
+  ``flume.subcell_reconstruction = 1`` a thin film on a cell above a drop
+  of many metres (a cliff, a wall, a building given as raised bed) is
+  pushed over the edge with the full drop. Without friction the water
+  leaves at about :math:`\sqrt{g\,\Delta z}` (17 m/s off a 30 m roof),
+  and in its first step it can gain :math:`0.5\sqrt{g}\,\Delta z /
+  \sqrt{h}`, far above free fall for a film of 0.1 mm. Depth stays
+  non-negative and the run stays stable, but the time step falls with the
+  speed: in a 1D check of rain on a 30 m roof on 0.5 m cells, at least 67
+  times as many steps. Manning friction keeps the speeds below free fall
+  (at most 0.63 of it with n = 0.05) but still costs up to 7 times the
+  steps. Keep the option off for decks with buildings or cliffs, or check
+  the time step.
 - **Rain after the stages on steep slopes.** With
   ``flume.sources_in_stages = 0`` Manning friction acts only after the
   two stages, so a thin film on a steep slope accelerates through both

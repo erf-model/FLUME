@@ -1754,20 +1754,44 @@ Bounds are about 1.3 times the errors the runs give.
        (3.15 and 2.91).
    * - ``steep_plane_45_order1``, ``_order1_cell5``, ``_order1_cell1p25``,
        ``steep_plane_45_order1_grids``
-     - Order 1, a known error pinned: stored water at the end 60 to 75 %
-       too much, outlet speed at least 80 % low, and the error falls less
-       than 1.15 times per halving.
+     - Order 1 with ``flume.subcell_reconstruction = 1`` on 5, 2.5 and
+       1.25 m. Storage 3.85, 2.02 and 1.14 % too much (bounds 5, 2.7 and
+       1.5 %); on 2.5 m storage 1.34 % up to :math:`t_e`, depth L1 2.00 %,
+       outlet speed +0.39 % (bounds 1.8, 2.7 and 0.55 %). The storage error
+       falls 1.91 and 1.77 times per halving (bound 1.6).
    * - ``steep_plane_30_order1``, ``steep_plane_60_order1``
-     - Order 1: depth and discharges of every plotfile equal to those at
-       45 % to the last bit, with the bed checked to be the plane of 30 or
-       60 %.
+     - The same on 2.5 m at 30 and 60 %: storage 2.05 and 2.00 % (bound
+       2.7 %), outlet speed +0.32 and +0.43 % (bound 0.56 %).
+   * - ``steep_plane_45_order1_flip_x``, ``_swap_xy``, ``_swap_flip``
+     - The run of ``steep_plane_45_order1`` with the plane falling to
+       x = 0, to y = 100 m and to y = 0: the last plotfile is that run's,
+       mirrored, to :math:`10^{-9}` of each field (:math:`10^{-5}` in single precision; agree to
+       :math:`5 \times 10^{-18}` m). Checks the subcell term on the other
+       three faces of a cell.
+   * - ``steep_plane_45_order1_audusse``, ``steep_plane_45_order1_default``
+     - Order 1 with ``flume.subcell_reconstruction = 0``, a known error
+       pinned: stored water at the end 60 to 75 % too much, outlet speed
+       at least 80 % low. Without the key the plotfiles are the same, byte
+       for byte.
+   * - ``steep_plane_30_order1_audusse``, ``steep_plane_60_order1_audusse``
+     - Order 1 with ``flume.subcell_reconstruction = 0``: depth and
+       discharges of every plotfile equal to those of
+       ``steep_plane_45_order1_audusse`` to the last bit, with the bed
+       checked to be the plane of 30 or 60 %.
+   * - ``friction_channel_subcell``
+     - Uniform flow 1 m deep down 0.1 % with the subcell key: every face
+       is wet on both sides, and the plotfiles are those of
+       ``friction_channel``, byte for byte.
+   * - ``abort_subcell_reconstruction_*``
+     - The key is 0 or 1; it stops the run at order 2, and 1 stops it with
+       weirs, bridges or a discharge segment.
    * - ``steep_plane_45_split``
      - ``flume.sources_in_stages = 0``, a known error pinned: stored water
        at the end 48 to 65 % too little (at the default CFL number).
    * - ``steep_break_30_60``, ``steep_break_60_30``
      - Two planes with a break at 50 m. Stored water and depth L1 within
        0.75 % of the equilibrium.
-   * - ``steep_bowl_rest_order1``, ``_order2``
+   * - ``steep_bowl_rest_order1``, ``_order1_subcell``, ``_order2``
      - Still water in a steep bowl, 3 ranks, 50 steps: depth unchanged and
        discharges zero within 64 epsilons.
 
