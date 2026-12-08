@@ -1717,6 +1717,60 @@ tests need MPI and are not registered in Debug builds.
      - Peak outflow and volume out rise from unburned to low, half and
        high.
 
+Steep slopes
+------------
+
+Files in ``Tests/SteepSlopes`` (:ref:`sec:SteepPlanes`), checked by
+``check_steep_slopes.py``. Rain of 100 mm/h for 600 s on a dry plane 100 m
+long, with Manning n = 0.06 and a line of the log every step, on 2 ranks
+(0.1 to 0.3 s each in Release). Each plane run checks, against the
+kinematic wave:
+
+- the stored water at every line (the rain is exact, so this also
+  checks the outflow);
+- the outflow over the last 60 s against :math:`iL`;
+- the depth and the outlet speed of the last plotfile;
+- the bed of every cell against the plane.
+
+A check fails on a missing or malformed file, a value that is not finite,
+a log without a line every step, or a last plotfile not of the last step.
+
+Bounds are about 1.3 times the errors the runs give.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``steep_plane_30``, ``_45``, ``_60``
+     - Order 2 on 2.5 m. Storage at most 0.55 %, and 0.28 % up to
+       :math:`t_e`; depth L1 0.55 %; outlet speed 0.2 %; equilibrium
+       outflow :math:`iL` to :math:`10^{-6}` (:math:`10^{-5}` in single
+       precision).
+   * - ``steep_plane_45_cell5``, ``_cell1p25``, ``steep_plane_45_grids``
+     - Order 2 on 5 and 1.25 m, storage at most 1.6 % and 0.17 %. The
+       storage error falls at least 2.5 times per halving of the cell
+       (3.15 and 2.91).
+   * - ``steep_plane_45_order1``, ``_order1_cell5``, ``_order1_cell1p25``,
+       ``steep_plane_45_order1_grids``
+     - Order 1, a known error pinned: stored water at the end 60 to 75 %
+       too much, outlet speed at least 80 % low, and the error falls less
+       than 1.15 times per halving.
+   * - ``steep_plane_30_order1``, ``steep_plane_60_order1``
+     - Order 1: depth and discharges of every plotfile equal to those at
+       45 % to the last bit, with the bed checked to be the plane of 30 or
+       60 %.
+   * - ``steep_plane_45_split``
+     - ``flume.sources_in_stages = 0``, a known error pinned: stored water
+       at the end 48 to 65 % too little (at the default CFL number).
+   * - ``steep_break_30_60``, ``steep_break_60_30``
+     - Two planes with a break at 50 m. Stored water and depth L1 within
+       0.75 % of the equilibrium.
+   * - ``steep_bowl_rest_order1``, ``_order2``
+     - Still water in a steep bowl, 3 ranks, 50 steps: depth unchanged and
+       discharges zero within 64 epsilons.
+
 Water balance, flood maps and gauges
 ------------------------------------
 

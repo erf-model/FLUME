@@ -88,7 +88,9 @@ Time loop and scheme
      - ``1``
      - Order of the scheme in space and time, 1 or 2
        (:doc:`theory/Discretization`). Order 2 costs about twice the work
-       per step.
+       per step. Use 2 for thin flow on steep ground: on planes of 30 to
+       60 % (100 m long, 100 mm/h, n = 0.06, cells of 5 to 0.3 m) order 1
+       stores 38 to 87 % too much water (:ref:`sec:SteepPlanes`).
    * - ``flume.wet_bed_slope``
      - integer
      - ``1``

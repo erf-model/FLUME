@@ -338,6 +338,104 @@ A coarser set-up (1 m cells, :math:`n` = 0.03) is outside what the scheme
 resolves: the bed falls by more than the film depth per cell (depth error
 27 % at equilibrium) and the outflow is subcritical.
 
+.. _sec:SteepPlanes:
+
+Rain on steep planes
+--------------------
+
+The same kinematic-wave solution, on slopes where flash floods and
+post-fire runoff start (``Tests/SteepSlopes``). Rain of :math:`i` = 100 mm/h
+falls for 600 s on a dry, impermeable plane 100 m long, at 30, 45 or 60 %,
+with :math:`n` = 0.06 s/m\ :sup:`1/3`. At 45 % it reaches equilibrium at
+247 s, with 6.9 mm of water at the outlet and a Froude number of 1.6. The
+checks compare the water stored on the plane at every step with the
+closed form of the kinematic wave. The rain is exact, so the outflow
+(shown in the figure) has the same error with the sign changed. Per metre
+of width, with :math:`x_c = \min(L, \alpha i^{2/3} t^{5/3})`:
+
+.. math::
+
+   V(t) = \left(\frac{i}{\alpha}\right)^{3/5}\frac{x_c^{8/5}}{8/5}
+          + i\,t\,(L - x_c) ,
+   \qquad
+   Q(t) = \tfrac{3}{8}\,\alpha\, i^{5/3}\, t^{8/3} \quad (t \le t_e) .
+
+**What is measured.** The largest storage error is
+:math:`\max_t |V_{\rm FLUME}(t) - V(t)|` over the storage at equilibrium.
+
+.. list-table:: Largest storage error, 45 %
+   :header-rows: 1
+   :widths: 40 12 12 12 12 12
+
+   * - Scheme
+     - 5 m
+     - 2.5 m
+     - 1.25 m
+     - 0.625 m
+     - 0.3125 m
+   * - **Order 2 (test on 2.5 m)**
+     - 1.21 %
+     - **0.38 %**
+     - 0.13 %
+     - 0.06 %
+     - 0.04 %
+   * - Order 1
+     - 72 %
+     - 67 %
+     - 63 %
+     - 60 %
+     - 56 %
+   * - Order 2, ``flume.sources_in_stages = 0``
+     -
+     - 57 %
+     -
+     -
+     -
+
+.. figure:: figures/steep_slopes.png
+   :width: 100%
+
+   Left: the largest storage error at 30, 45 and 60 % against the cell
+   size, at order 1 and order 2. Right: the outflow at 45 % on cells of
+   2.5 m against the kinematic wave.
+
+**Order 2** converges. The error falls 3.2 and 2.9 times per halving of
+the cell from 5 to 1.25 m, and the outflow at equilibrium is :math:`iL` to
+:math:`1.3 \times 10^{-7}`. At 30 and 60 % the errors are 0.32 and 0.43 % on
+2.5 m. Below 1.25 m the error falls more slowly, for two reasons. The
+kinematic wave is not the exact solution: a steady shallow-water solution,
+computed in review, stores 0.02 to 0.03 % more water, mostly because the
+rain lands with no momentum. And the largest error then comes near
+:math:`t_e`, where it depends on the time step (0.043 % at CFL 0.5 and
+0.031 % at CFL 0.25, on 0.3125 m). Two planes with a break in slope (30 % above 60 %, and the reverse)
+store within 0.6 % of the equilibrium. The break is where the
+reconstruction falls back to its step form.
+
+**Order 1** does not converge on cells of 5 to 0.3 m. Across a cell the bed falls
+by :math:`S \Delta x` (1.1 m at 45 % on 2.5 m), far more than the depth
+(7 mm). The bed-slope term is then :math:`g h^2 / (2 \Delta x)`, which holds
+no slope (:ref:`sec:Friction`, Limitations).
+
+- The runs at 30, 45 and 60 % are the same to the last bit, in depth and
+  discharges. On cells of 2.5 m this holds for any slope from 0.48 to
+  100 %.
+- The film stores 38 to 87 % too much water, and the outlet speed is 70 to
+  93 % low.
+- The error falls by 6 to 7 % per halving of the cell. On 2 cm cells the
+  plane at 30 % still stores 16 % too much.
+
+**Friction after the stages.** With ``flume.sources_in_stages = 0`` the film
+runs off too fast. It stores 57 % too little, and the outflow overshoots
+:math:`iL` by 22 %. This error depends on the time step as well as the
+cell: at CFL 0.25 the film stores 70 % too little.
+
+**Still water.** In a paraboloid bowl with a slope of 87 % at the
+shore, still water stays at rest at both orders: discharges below
+:math:`10^{-12}` m\ :sup:`2`/s after 50 steps.
+
+The tests pin both known errors as well as the order-2 accuracy, so a
+change to the scheme shows in them (:doc:`TestCatalog`, Steep slopes).
+
 Rain volume
 -----------
 

@@ -53,7 +53,8 @@ over any bed.
 lower cell, :math:`h^{*} = 0` and the face sees less of the bed step than
 there is. Shallow water moving down a steep bed is then driven too weakly:
 the velocity is low and the depth high (Delestre et al., 2012). The effect
-falls with the cell size. Water at rest is not affected.
+falls only slowly with the cell size while :math:`S \Delta x` is above the
+depth (:ref:`sec:SteepPlanes`). Water at rest is not affected.
 
 .. _sec:HLLC:
 
