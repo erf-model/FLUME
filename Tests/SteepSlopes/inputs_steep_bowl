@@ -1,0 +1,16 @@
+# Still water in a steep paraboloid bowl: 60 x 60 cells of 4 m in 9 boxes
+# on a 240 m square, the bed 50 ((r / 100 m)^2 - 1) m about the centre, so
+# its slope is 2 x 50 r / 100^2 (87 % at the shore, 100 % at r = 100 m). The water surface is level at -12.5 m: 37.5 m deep at the
+# centre, wet out to r = 86.6 m, where cells next to the shore hold less
+# water than the bed rises across one cell (3.5 m). Walls the water never
+# reaches. Fifty steps; the water must stay at rest to round-off.
+flume.n_cell        = 60 60
+flume.prob_hi       = 240.0 240.0
+flume.max_grid_size = 20
+flume.plot_file     = bowl
+flume.max_step      = 50
+
+flume.bed.bowl_depth  = 50.0
+flume.bed.bowl_radius = 100.0
+
+flume.init.surface_elevation = -12.5

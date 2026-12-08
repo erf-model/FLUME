@@ -95,9 +95,15 @@ See :doc:`theory/Discretization`, :doc:`theory/WettingDrying` and
 - **Shorelines.** The first-order scheme damps a moving shoreline; the
   second-order scheme much less. A retreating shore leaves a film at or
   below the dry depth, which stays until water flows over it again.
-- **Thin flow down steep beds.** Where the bed rises at a face by at least
-  the depth of the lower cell, the hydrostatic reconstruction drives a
-  thin flow too weakly (:ref:`sec:HydrostaticReconstruction`).
+- **Thin flow down steep beds at first order.** Where the bed rises at a
+  face by at least the depth of the lower cell, the hydrostatic
+  reconstruction drives a thin flow too weakly
+  (:ref:`sec:HydrostaticReconstruction`). The answer then does not depend
+  on the slope. On planes of 30 to 60 % under 100 mm/h, ``flume.order = 1``
+  (the default) stores 38 to 87 % too much water on cells of 5 to 0.3 m,
+  and the error falls only slowly with the cell; order 2 is within 1.4 %
+  on 5 m and 0.4 % on 2.5 m (:ref:`sec:SteepPlanes`). See also
+  **First-order friction on slopes** below.
 - **Rain after the stages on steep slopes.** With
   ``flume.sources_in_stages = 0`` Manning friction acts only after the
   two stages, so a thin film on a steep slope accelerates through both
@@ -109,7 +115,8 @@ See :doc:`theory/Discretization`, :doc:`theory/WettingDrying` and
   plane of slope :math:`S` is low by about :math:`S \Delta x / (4h)`, and
   a film thinner than :math:`S \Delta x` is driven much too weakly. The
   second order is exact on a plane: use ``flume.order = 2`` for thin flow
-  on steep ground (:ref:`sec:Friction`).
+  on steep ground (:ref:`sec:Friction`; numbers for slopes of 30 to 60 %
+  under **Thin flow down steep beds at first order** above).
 - **Single precision.** Coordinates of the size of UTM northings (4.4e6 m)
   are 0.5 m apart, and elevations are held to about
   :math:`6 \times 10^{-8}|z|` (:ref:`sec:Precision`). Use corners near
