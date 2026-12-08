@@ -1664,6 +1664,59 @@ The tests need MPI and are not registered in Debug builds.
        inside and outside, is 0.05 m or more below the crest. Every asset is flooded by
        0.5 m or more.
 
+One storm on a burned catchment
+-------------------------------
+
+Files in ``Tests/BurnScar`` (:ref:`sec:BurnScarExample`), checked by
+``check_burn_scar.py``. A steep synthetic valley drains to a road on an
+embankment with a culvert; a pad above the road and a pole in the stream
+below it carry gauges with critical levels. One storm (21 mm, a burst of
+60 mm/h for 15 min) falls on it unburned, at low severity, half burned and
+at high severity, the burn on the catchment above the road. Each run
+lasts 7200 s at 60 x 120 cells of 5 m in 8 boxes on 4 ranks, with a line
+of the log every step (1.6 to 3.6 s each in Release). Every run checks, at
+every line, the rain column against the hyetograph and the intercepted
+column against :math:`\min(P, fC)` of each class, to 64 epsilons of the
+rain; the burn class of every cell in the last plotfile; no water on the
+surface, no outflow and every drop not intercepted infiltrated until the
+closed-form Green-Ampt ponding time of the scaled conductivity, and water
+within two steps after it; and the infiltrated column at least the
+Green-Ampt loss of cells whose water runs off at once (to
+:math:`10^{-4}` of it, with the default ``flume.sources_in_stages``). The
+runs on 5 m also hold peak outflow, volume out, volume through the
+culvert and the times over the road and the pad within 5 % of the values
+in the case README (a regression band). The
+tests need MPI and are not registered in Debug builds.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``burn_scar_setup``, ``burn_scar_setup_fine``
+     - ``prepare_burn_scar.py`` writes the bed, burn grids, table, rain and
+       culvert on cells of 5 and 2.5 m.
+   * - ``burn_scar_unburned``
+     - Ponding at 2180.564 s; no asset flooded.
+   * - ``burn_scar_low``
+     - Ponding at 2041.433 s; the pole flooded, not the pad or the road.
+   * - ``burn_scar_half``
+     - Ponding at 1800 s (the burned half); the pole and the pad flooded,
+       not the road.
+   * - ``burn_scar_high``
+     - Ponding at 1800 s; the road, the pole and the pad flooded.
+   * - ``burn_scar_unburned_after``
+     - The unburned run with ``flume.sources_in_stages = 0``: the loss
+       bound to 64 epsilons of the rain at every line.
+   * - ``burn_scar_high_fine``
+     - The high run on 120 x 240 cells of 2.5 m: its checks, then peak
+       outflow and volume out within 2 % of the run on 5 m, and the times
+       over the road and the pad within 5 %.
+   * - ``burn_scar_compare``
+     - Peak outflow and volume out rise from unburned to low, half and
+       high.
+
 Water balance, flood maps and gauges
 ------------------------------------
 

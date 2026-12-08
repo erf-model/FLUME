@@ -32,7 +32,7 @@ where its rain can be the surface precipitation of ERF's microphysics
       :link: Examples
       :link-type: doc
 
-      A coupled storm, a town, Gowanus, a king tide, a substation.
+      A coupled storm, a town, Gowanus, a king tide, a substation, a burned catchment.
 
    .. grid-item-card:: Verification and validation
       :link: Verification
@@ -129,6 +129,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    GowanusExample
    TideRainExample
    SubstationExample
+   BurnScarExample
 
 .. toctree::
    :caption: Theory

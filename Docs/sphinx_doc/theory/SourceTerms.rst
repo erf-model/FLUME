@@ -1234,7 +1234,10 @@ checkpoint without them and the other way round.
 
 * The factors are inputs. FLUME holds no values for them.
 * Clear water only. Ash, sediment, bulking and debris flows are not
-  modelled.
+  modelled; a debris flow could arrive sooner and stand deeper than the
+  clear water computed.
+  :ref:`sec:BurnScarExample` runs one storm on a steep catchment unburned
+  and burned.
 * No recovery: the factors do not change with the time since the fire.
 
 .. _sec:Evaporation:

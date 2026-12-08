@@ -98,6 +98,13 @@ See :doc:`theory/Discretization`, :doc:`theory/WettingDrying` and
 - **Thin flow down steep beds.** Where the bed rises at a face by at least
   the depth of the lower cell, the hydrostatic reconstruction drives a
   thin flow too weakly (:ref:`sec:HydrostaticReconstruction`).
+- **Rain after the stages on steep slopes.** With
+  ``flume.sources_in_stages = 0`` Manning friction acts only after the
+  two stages, so a thin film on a steep slope accelerates through both
+  stages with nothing to slow it. On the
+  catchment of :ref:`sec:BurnScarExample` (slopes of 30 to 60 %) the
+  unburned runoff is 5.5 times that of the default at CFL 0.45 and falls
+  slowly as the step shrinks; keep the default ``1``.
 - **First-order friction on slopes.** At first order, uniform flow down a
   plane of slope :math:`S` is low by about :math:`S \Delta x / (4h)`, and
   a film thinner than :math:`S \Delta x` is driven much too weakly. The
@@ -145,7 +152,9 @@ See :doc:`theory/SourceTerms`.
   coefficient and the canopy capacity by input factors of at most 1; FLUME
   holds no values for them. It has no factor for the curve number, no
   recovery with time since the fire, and no ash, sediment or debris flow
-  (:ref:`sec:BurnSeverity`).
+  (:ref:`sec:BurnSeverity`). A storm on a fresh burn scar can become a
+  debris flow, which could reach a site sooner and stand deeper than the
+  clear water FLUME computes (:ref:`sec:BurnScarExample`).
 
 Inlets and the drainage network
 -------------------------------
