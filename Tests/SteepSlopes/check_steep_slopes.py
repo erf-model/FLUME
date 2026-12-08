@@ -9,9 +9,10 @@
         (--ratio-min R | --ratio-max R) [--finest-max E]
     check_steep_slopes.py rest --surface ETA --bowl-depth D --bowl-radius R
         --steps N [--tol-eps K]
-    check_steep_slopes.py same --deck FILE --slope S --reference DIR
+    check_steep_slopes.py mirror --reference DIR --map (flip_x | swap_xy | swap_flip)
+        [--rtol E]
 
-Run plane, rest and same in the directory of the run; grids reads the
+Run plane, rest and mirror in the directory of the run; grids reads the
 summaries that plane writes in three run directories. Every check fails
 with a line starting FAIL: on a missing or malformed file, a value that
 is not finite, or a bound not met.
@@ -72,12 +73,19 @@ holds max(0, ETA - bed) within K epsilons of D, and both discharges are
 within K epsilons of D times sqrt(g D) (zero to round-off). The bed must be
 the formula within 8 epsilons of D.
 
-same: the plotfiles plane<step> here and in DIR must be the same steps at
-the same times, with the same depth and the same two discharges in every
-cell, to the last bit. The bed here must be the plane of slope S (as in
-plane) and must differ from the bed in DIR, so that a run that lost its
-slope does not compare with itself. At order 1 a bed step per cell well
-above the depth makes the run blind to the slope (README.md): this pins it.
+mirror: the plane run here falls the other way, or along y, and its last
+plotfile must be that of the run in DIR, mapped. --map flip_x: cell
+(k, j) here is cell (nx - 1 - k, j) there, with the discharge along x
+negated (a plane falling to x = 0, the outflow at x = 0); swap_xy: cell
+(k, j) here is cell (j, k) there, with the two discharges swapped (a plane
+falling to y = L); swap_flip: cell (k, j) here is cell (nx - 1 - j, k)
+there, hu here is hv there and hv here is -hu there (a plane falling to
+y = 0). Depth, both discharges and the bed must agree within E
+times the largest value of each in DIR (the bed within E times max(1 m,
+its largest value); default 1e-9): the beds are computed from other
+formulas, so the runs agree to round-off, not to the last bit. The last
+plotfiles must be of the same step and time. This checks the faces on the
+low sides of the cells, which a plane falling to x = L does not load.
 """
 import argparse
 import math
@@ -363,42 +371,57 @@ def check_rest(a):
     return errors
 
 
-def check_same(a):
+def check_mirror(a):
+    """The last plotfile here against that of --reference, mapped by --map."""
     errors = []
     ref = Path(a.reference)
     if not ref.is_dir():
         raise Fail(f"{ref} is not a directory")
     if ref.resolve() == Path(".").resolve():
         raise Fail("--reference is the directory of this run")
-    here = [p.name for p in plotfiles("plane")]
-    there = [p.name for p in plotfiles("plane", ref)]
-    if here != there:
-        raise Fail(f"plotfiles {here} here, {there} in {ref}")
-    if len(here) < 3:
-        raise Fail("fewer than three plotfiles")
-    length = deck_value(a.deck, "flume.prob_hi")
-    bed = plane_bed(length, a.slope, length, a.slope)
-    for name in here:
-        h1, c1, size = cp.read_plotfile(name)
-        h2, c2, _ = cp.read_plotfile(ref / name)
-        if set(c1) != set(c2):
-            raise Fail(f"{name}: the two runs have other cells")
-        if (h1["time"], h1["step"]) != (h2["time"], h2["step"]):
-            errors.append(f"{name}: time and step {h1['time']}, {h1['step']} against "
-                          f"{h2['time']}, {h2['step']}")
-            continue
-        eps = 2.0 ** -52 if size == 8 else 2.0 ** -23
-        tol_bed = 8.0 * eps * max(1.0, bed(0.0))
-        if above(bed_error(h1, c1, bed), tol_bed):
-            errors.append(f"{name}: the bed here is not the plane of slope {a.slope}")
-        bed_diff = max(abs(c1[k][3] - c2[k][3]) for k in c1)
-        if not bed_diff > tol_bed:
-            errors.append(f"{name}: the bed here is that of {ref} (largest difference {bed_diff:.3g} m)")
-        differ = sum(c1[k][:3] != c2[k][:3] for k in c1)
-        print(f"{name}: t = {h1['time']:.6g} s, step {h1['step']}: {differ} of {len(c1)} cells "
-              f"differ in depth or discharge; beds differ by up to {bed_diff:.3g} m")
-        if differ:
-            errors.append(f"{name}: {differ} cells differ in depth or discharge")
+    here = plotfiles("plane")
+    there = plotfiles("plane", ref)
+    if not here or not there:
+        raise Fail(f"no plotfile here or in {ref}")
+    h1, c1, size = cp.read_plotfile(here[-1])
+    h2, c2, _ = cp.read_plotfile(there[-1])
+    if (h1["time"], h1["step"]) != (h2["time"], h2["step"]):
+        raise Fail(f"last plotfiles at {h1['time']} s, step {h1['step']}, and at {h2['time']} s, "
+                   f"step {h2['step']}")
+    nx1, ny1 = h1["domain_hi"][0] + 1, h1["domain_hi"][1] + 1
+    nx2, ny2 = h2["domain_hi"][0] + 1, h2["domain_hi"][1] + 1
+    if a.map == "flip_x":
+        if (nx1, ny1) != (nx2, ny2):
+            raise Fail(f"{nx1} x {ny1} cells here, {nx2} x {ny2} in {ref}")
+
+        def other(k, j, v):
+            w = c2[(nx2 - 1 - k, j)]
+            return (w[0], -w[1], w[2], w[3])
+    else:
+        if (nx1, ny1) != (ny2, nx2):
+            raise Fail(f"{nx1} x {ny1} cells here, {nx2} x {ny2} in {ref}: not the transpose")
+        flip = a.map == "swap_flip"
+
+        def other(k, j, v):
+            w = c2[(nx2 - 1 - j, k)] if flip else c2[(j, k)]
+            return (w[0], w[2], -w[1] if flip else w[1], w[3])
+    scale = [max(abs(v[c]) for v in c2.values()) for c in range(4)]
+    names = ("depth", "hu", "hv", "bed")
+    worst = [0.0] * 4
+    for (k, j), v in c1.items():
+        w = other(k, j, v)
+        for c in range(4):
+            finite(f"cell ({k}, {j}) variable {c}", v[c])
+            worst[c] = max(worst[c], abs(v[c] - w[c]))
+    # hu and hv here are hu and hv there for flip_x, hv and hu for the others.
+    order = (0, 1, 2, 3) if a.map == "flip_x" else (0, 2, 1, 3)
+    for c in range(4):
+        tol = a.rtol * max(scale[order[c]], 1.0 if c == 3 else 0.0)
+        print(f"{names[c]}: largest difference {worst[c]:.3g} (tol {tol:.3g})")
+        if above(worst[c], tol):
+            errors.append(f"{names[c]} differs by {worst[c]:.3g}, above {tol:.3g}")
+    if not scale[0] > 0.0:
+        errors.append("the reference holds no water")
     return errors
 
 
@@ -424,10 +447,10 @@ def main():
     rs.add_argument("--bowl-radius", type=float, required=True)
     rs.add_argument("--steps", type=int, required=True)
     rs.add_argument("--tol-eps", type=float, default=64.0)
-    sm = sub.add_parser("same")
-    sm.add_argument("--deck", required=True)
-    sm.add_argument("--slope", type=float, required=True)
-    sm.add_argument("--reference", required=True)
+    mi = sub.add_parser("mirror")
+    mi.add_argument("--reference", required=True)
+    mi.add_argument("--map", choices=("flip_x", "swap_xy", "swap_flip"), required=True)
+    mi.add_argument("--rtol", type=float, default=1e-9)
     a = p.parse_args()
     try:
         if a.mode == "plane":
@@ -447,7 +470,9 @@ def main():
         elif a.mode == "rest":
             errors = check_rest(a)
         else:
-            errors = check_same(a)
+            if not a.rtol > 0.0:
+                raise Fail("--rtol must be above 0")
+            errors = check_mirror(a)
     except Fail as e:
         print("FAIL:", e)
         sys.exit(1)

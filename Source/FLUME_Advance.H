@@ -90,12 +90,18 @@ void limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& fac
  * compute_fluxes). For water at rest under a level surface the term balances
  * the difference of the momentum fluxes.
  *
+ * With `subcell` (flume.subcell_reconstruction = 1) a cell also takes, at
+ * each face where the surface of the lower neighbour is at or below its own
+ * bed, g times subcell_drop (FLUME_Riemann.H) towards that neighbour: the
+ * subcell bed-slope term of Chen and Noelle. The fluxes are the same either
+ * way. Water at rest stays at rest: such a face has no water on the high side.
+ *
  * `source` holds two components on the boxes of `state` and needs no ghost
  * cells. `state` and `bed` need one layer of filled ghost cells.
  */
 void compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                          const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                         bool skip_dry, const int* boxes = nullptr);
+                         bool subcell, bool skip_dry, const int* boxes = nullptr);
 
 /**
  * As compute_bed_source, for compute_fluxes_second_order:

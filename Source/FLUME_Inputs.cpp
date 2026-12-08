@@ -697,6 +697,13 @@ read_inputs (const amrex::Geometry* host_grid)
                      " flume.order = 2");
     }
 
+    // subcell_reconstruction: optional, 0 or 1; it acts at first order only
+    if (query_int(pp, "subcell_reconstruction", 0, 1, in.subcell_reconstruction)
+        && in.order != 1) {
+        amrex::Abort("flume.subcell_reconstruction acts at first order only: it needs"
+                     " flume.order = 1");
+    }
+
     // bc.extrapolate_bed: optional, 0 or 1
     query_int(pp, "bc.extrapolate_bed", 0, 1, in.bc_extrapolate_bed);
 
@@ -1460,6 +1467,16 @@ read_inputs (const amrex::Geometry* host_grid)
             }
             if (complete) { in.bridges.push_back(w); }
         }
+    }
+
+    // Weirs and bridges replace the fluxes of their faces and correct the
+    // bed-slope term of the low side for the hydrostatic reconstruction
+    // alone (FLUME_FaceLine.H); the subcell term is not counted there.
+    if (in.subcell_reconstruction == 1
+        && (pp.contains("weirs.names") || pp.contains("bridges.names"))) {
+        defer("flume.subcell_reconstruction = 1 cannot be used with flume.weirs.names or"
+              " flume.bridges.names: their faces count the bed-slope term of the hydrostatic"
+              " reconstruction alone");
     }
 
     // friction.manning: optional, one finite real >= 0

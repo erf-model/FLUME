@@ -426,8 +426,8 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         compute_bed_source_second_order(m_bed_source, m_state, bed, m_in.gravity,
                                         m_in.dry_depth, wet_bed_slope, skip, boxes);
     } else {
-        compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth, skip,
-                           boxes);
+        compute_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
+                           m_in.subcell_reconstruction != 0, skip, boxes);
     }
     if (m_weirs) {
         m_weirs->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,

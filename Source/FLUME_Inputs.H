@@ -519,6 +519,16 @@ struct Inputs
     //! Docs/sphinx_doc/theory/SourceTerms.rst.
     int sources_in_stages = 1;
 
+    //! Whether, at first order, a cell whose bed is above the surface of a
+    //! neighbour takes the bed-slope term of the subcell reconstruction of
+    //! Chen and Noelle over that face (flume.subcell_reconstruction;
+    //! default 0; 0 or 1; given only with flume.order = 1, not with weirs or
+    //! bridges). 0: the hydrostatic reconstruction of Audusse et al. alone,
+    //! which drives thin flow down a bed that drops more than its depth
+    //! across a cell too weakly. The fluxes are the same either way.
+    //! Docs/sphinx_doc/theory/Discretization.rst.
+    int subcell_reconstruction = 0;
+
     //! Acceleration of gravity, m/s2 (flume.gravity; default 9.81; finite, > 0)
     amrex::Real gravity = amrex::Real(9.81);
 

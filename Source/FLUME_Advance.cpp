@@ -225,7 +225,7 @@ limit_outflow (amrex::Array<amrex::MultiFab, 2>& flux, amrex::MultiFab& factor,
 void
 compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
                     const amrex::MultiFab& bed, amrex::Real gravity, amrex::Real dry_depth,
-                    bool skip_dry, const int* boxes)
+                    bool subcell, bool skip_dry, const int* boxes)
 {
     // The stencil reads one ghost layer of the state and the bed.
     AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
@@ -261,8 +261,21 @@ compute_bed_source (amrex::MultiFab& source, const amrex::MultiFab& state,
             // h_hi^2 - h_lo^2 as a product: exactly zero for equal depths,
             // also where the compiler contracts a * a - b * b into a fused
             // multiply-add (which would leave the rounding error of b * b).
-            src[box_no](i, j, k, 0) = half_g * ((h_xhi - h_xlo) * (h_xhi + h_xlo));
-            src[box_no](i, j, k, 1) = half_g * ((h_yhi - h_ylo) * (h_yhi + h_ylo));
+            amrex::Real sx = half_g * ((h_xhi - h_xlo) * (h_xhi + h_xlo));
+            amrex::Real sy = half_g * ((h_yhi - h_ylo) * (h_yhi + h_ylo));
+            // The subcell term (FLUME_Riemann.H): towards a lower neighbour
+            // whose surface is at or below the bed of this cell. Without
+            // the option the term above is written unchanged.
+            if (subcell) {
+                sx += gravity
+                      * (subcell_drop(h_xhi, zc - z(i + 1, j, k), a(i + 1, j, k, State::h))
+                         - subcell_drop(h_xlo, zc - z(i - 1, j, k), a(i - 1, j, k, State::h)));
+                sy += gravity
+                      * (subcell_drop(h_yhi, zc - z(i, j + 1, k), a(i, j + 1, k, State::h))
+                         - subcell_drop(h_ylo, zc - z(i, j - 1, k), a(i, j - 1, k, State::h)));
+            }
+            src[box_no](i, j, k, 0) = sx;
+            src[box_no](i, j, k, 1) = sy;
         });
     amrex::Gpu::streamSynchronize();
 }
