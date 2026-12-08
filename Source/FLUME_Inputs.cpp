@@ -1478,6 +1478,18 @@ read_inputs (const amrex::Geometry* host_grid)
               " flume.bridges.names: their faces count the bed-slope term of the hydrostatic"
               " reconstruction alone");
     }
+    // A discharge segment balances the pressure of its faces against the
+    // same term alone (FLUME_Inflow.cpp, set_face_fluxes): still water over
+    // a bed that the ghost cells continue downward would move.
+    if (in.subcell_reconstruction == 1) {
+        for (const auto& seg : in.bc_segments) {
+            if (seg.type == BoundaryType::discharge) {
+                defer("flume.subcell_reconstruction = 1 cannot be used with flume.bc." + seg.name
+                      + ".type = discharge: its faces count the bed-slope term of the hydrostatic"
+                        " reconstruction alone");
+            }
+        }
+    }
 
     // friction.manning: optional, one finite real >= 0
     query_finite(pp, "friction.manning", in.friction_manning);

@@ -24,18 +24,25 @@
 # steep_plane_45, and steep_plane_45_grids: the largest storage error falls
 # by 3.2 and 2.9 times from 5 to 2.5 to 1.25 m (at least 2.5 required).
 #
+# Order 1 with flume.subcell_reconstruction = 1 (README.md,
+# Docs/sphinx_doc/theory/Discretization.rst, Subcell bed-slope term):
+# steep_plane_45_order1, _order1_cell5, _order1_cell1p25 and
+# steep_plane_45_order1_grids, storage error 3.85, 2.02 and 1.14 % on 5, 2.5
+# and 1.25 m, falling 1.91 and 1.77 times per halving (at least 1.6);
+# steep_plane_30_order1 and steep_plane_60_order1, 2.05 and 2.00 % on 2.5 m;
+# steep_plane_45_order1_flip_x, _swap_xy and _swap_flip, the same plane
+# falling the three other ways, mirrored to round-off.
+#
 # The known errors, pinned so that a change to them is seen (README.md,
 # Docs/sphinx_doc/Limitations.rst):
-# - steep_plane_45_order1 (flume.order = 1, the default of the key): the
-#   bed step of a cell (1.1 m) is far above the depth (7 mm), so the
-#   hydrostatic reconstruction drives the film too weakly: 67 % more water
-#   stored at the end (band +60 to +75 %), outlet speed 90 % low (at least
-#   80 % low). steep_plane_45_order1_cell5, steep_plane_45_order1_cell1p25
-#   and steep_plane_45_order1_grids: the error falls by only 1.07 and 1.06
-#   times per halving of the cell (at most 1.15). steep_plane_30_order1 and
-#   steep_plane_60_order1: the depth and the discharges are those at 45 %
-#   to the last bit: the scheme drives the film with g h^2 / (2 dx), which
-#   holds no slope (Docs/sphinx_doc/theory/SourceTerms.rst, Friction).
+# - steep_plane_45_order1_audusse (flume.order = 1,
+#   flume.subcell_reconstruction = 0, the default): the bed step of a cell
+#   (1.1 m) is far above the depth (7 mm), so the hydrostatic
+#   reconstruction drives the film too weakly: 67 % more water stored at
+#   the end (band +60 to +75 %), outlet speed 90 % low (at least 80 % low).
+#   steep_plane_45_order1_default leaves the key out and gives the same
+#   plotfiles, byte for byte; friction_channel_subcell gives those of
+#   friction_channel with the key (no face is partially wet).
 # - steep_plane_45_split (order 2, flume.sources_in_stages = 0): friction
 #   after the stages, 57 % less water stored at the end (band -65 to -48 %).
 #   This error depends on the step and the cell: at CFL 0.25 it is -70 %, so
@@ -65,10 +72,14 @@ else()
 endif()
 # The outflow at equilibrium: steady to 1.3e-7 of i L in double precision,
 # 5.3e-7 in single.
+# The mirrored runs of the subcell term: 5e-18 of the field in double
+# precision, 5e-7 in single (the beds come from other formulas).
 if(FLUME_PRECISION STREQUAL "SINGLE")
     set(steep_eq_rtol 1e-5)
+    set(steep_mirror_rtol 1e-5)
 else()
     set(steep_eq_rtol 1e-6)
+    set(steep_mirror_rtol 1e-9)
 endif()
 set(steep_plane ${steep_dir}/inputs_steep_plane)
 set(steep_break ${steep_dir}/inputs_steep_break)
@@ -154,19 +165,19 @@ flume_add_regtest(steep_plane_45_order1_flip_x NPROCS ${steep_np}
     INPUTS ${steep_plane}
     ARGS ${steep_sub} flume.bed.elevation=0 "flume.bed.slope=0.45 0" flume.bc.out.side=xlo
     CHECK ${steep_check} mirror --reference ${FLUME_TEST_RUN_DIR}/steep_plane_45_order1
-          --map flip_x)
+          --map flip_x --rtol ${steep_mirror_rtol})
 flume_add_regtest(steep_plane_45_order1_swap_xy NPROCS ${steep_np}
     INPUTS ${steep_plane}
     ARGS ${steep_sub} "flume.n_cell=2 40" "flume.prob_hi=5 100" "flume.bed.slope=0 -0.45"
          flume.bc.out.side=yhi
     CHECK ${steep_check} mirror --reference ${FLUME_TEST_RUN_DIR}/steep_plane_45_order1
-          --map swap_xy)
+          --map swap_xy --rtol ${steep_mirror_rtol})
 flume_add_regtest(steep_plane_45_order1_swap_flip NPROCS ${steep_np}
     INPUTS ${steep_plane}
     ARGS ${steep_sub} "flume.n_cell=2 40" "flume.prob_hi=5 100" flume.bed.elevation=0
          "flume.bed.slope=0 0.45" flume.bc.out.side=ylo
     CHECK ${steep_check} mirror --reference ${FLUME_TEST_RUN_DIR}/steep_plane_45_order1
-          --map swap_flip)
+          --map swap_flip --rtol ${steep_mirror_rtol})
 set_tests_properties(steep_plane_45_order1_flip_x steep_plane_45_order1_swap_xy
                      steep_plane_45_order1_swap_flip PROPERTIES
                      FIXTURES_REQUIRED steep_plane_45_order1_runs)
@@ -193,6 +204,19 @@ set_tests_properties(steep_plane_45_order1_audusse PROPERTIES
                      FIXTURES_SETUP steep_plane_45_order1_ref)
 set_tests_properties(steep_plane_45_order1_default PROPERTIES
                      FIXTURES_REQUIRED steep_plane_45_order1_ref)
+# The same at 30 and 60 %: depth and discharges equal to those at 45 % in
+# every cell of every plotfile, to the last bit (a plotfile every 40 steps,
+# 9 in all); the bed is checked to be the plane of each slope. This pins the
+# default first-order path bit for bit.
+foreach(pc 30 60)
+    flume_add_regtest(steep_plane_${pc}_order1_audusse NPROCS ${steep_np}
+        INPUTS ${steep_plane}
+        ARGS flume.order=1 flume.plot_int=40 flume.bed.elevation=${pc} "flume.bed.slope=-0.${pc} 0"
+        CHECK ${steep_check} same --deck ${steep_plane} --slope 0.${pc}
+              --reference ${FLUME_TEST_RUN_DIR}/steep_plane_45_order1_audusse)
+    set_tests_properties(steep_plane_${pc}_order1_audusse PROPERTIES
+                         FIXTURES_REQUIRED steep_plane_45_order1_ref)
+endforeach()
 # Where every face is wet on both sides the subcell term is zero: uniform
 # flow 1 m deep down a slope of 0.1 % (Tests/Friction) gives the plotfiles
 # of friction_channel, byte for byte.
@@ -204,7 +228,8 @@ flume_add_regtest(friction_channel_subcell NPROCS 1
 set_tests_properties(friction_channel PROPERTIES FIXTURES_SETUP friction_channel_ref)
 set_tests_properties(friction_channel_subcell PROPERTIES FIXTURES_REQUIRED friction_channel_ref)
 
-# The key: 0 or 1, at first order only, and not with weirs or bridges.
+# The key: 0 or 1, at first order only, and not with weirs, bridges or
+# discharge segments.
 flume_add_abort_test(abort_subcell_reconstruction_two
     EXPECT "flume\\.subcell_reconstruction must be >= 0 and <= 1. it is 2"
     ARGS ${ok} flume.subcell_reconstruction=2)
@@ -218,6 +243,10 @@ flume_add_abort_test(abort_subcell_reconstruction_weirs
 flume_add_abort_test(abort_subcell_reconstruction_bridges
     EXPECT "flume\\.subcell_reconstruction = 1 cannot be used with flume\\.weirs\\.names or flume\\.bridges\\.names"
     ARGS ${br_none} ${br_all} flume.order=1 flume.subcell_reconstruction=1)
+flume_add_abort_test(abort_subcell_reconstruction_discharge
+    EXPECT "flume\\.subcell_reconstruction = 1 cannot be used with flume\\.bc\\.a\\.type = discharge"
+    ARGS ${ok} ${in_seg} flume.bc.a.type=discharge flume.bc.a.file=${in_dir}/hydrograph_steady.txt
+         flume.subcell_reconstruction=1)
 
 # Order 2 with every source after the stages.
 flume_add_regtest(steep_plane_45_split NPROCS ${steep_np}
