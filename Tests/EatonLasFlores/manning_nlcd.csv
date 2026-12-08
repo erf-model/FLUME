@@ -1,0 +1,20 @@
+# Manning n of the NLCD 2021 classes on the Las Flores grid, from Table 3-5
+# (overland flow) of the EPA SWMM Hydrology Reference Manual Vol. I
+# (Rossman and Huber 2016, EPA/600/R-15/162A). The row used for each class:
+#   21 developed, open space        light turf (Crawford and Linsley 1966)          0.20
+#   22-24 developed, low to high    rough impervious surface (Yen 2001)             0.019
+#   31 barren                       bare clay-loam, eroded (Engman 1986)            0.02
+#   41-43 forest, 52 shrub/scrub    dense shrubbery and forest litter (C. and L.)   0.40
+#   71 grassland                    range, natural (Engman 1986)                    0.13
+# The same n is kept on burned cells (README.md, Limits).
+class,manning
+21,0.20
+22,0.019
+23,0.019
+24,0.019
+31,0.02
+41,0.40
+42,0.40
+43,0.40
+52,0.40
+71,0.13

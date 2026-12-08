@@ -52,3 +52,10 @@ solver are under :doc:`Verification`.
 
       A steep valley unburned, burned at low and high severity, and half
       burned; the peak outflow and how long a road and two assets flood.
+
+   .. grid-item-card:: A burned basin under a real storm
+      :link: LasFloresExample
+      :link-type: doc
+
+      Las Flores Canyon in the Eaton Fire scar, set up from open US data,
+      under the storm of February 2025 and a 2-year storm, burned and not.

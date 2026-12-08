@@ -130,6 +130,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    TideRainExample
    SubstationExample
    BurnScarExample
+   LasFloresExample
 
 .. toctree::
    :caption: Theory

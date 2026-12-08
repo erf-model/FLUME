@@ -1907,6 +1907,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/UrbanRainLab/UrbanRainLabTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/TideRain/TideRainTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Substation/SubstationTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/BurnScar/BurnScarTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/EatonLasFlores/EatonLasFloresTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/SteepSlopes/SteepSlopesTests.cmake)
 
 # --- flume.max_dt: the longest step, s (finite, > 0) ------------------------
