@@ -80,7 +80,8 @@ def _pad_at_raster_edge(src, t, win, r):
 
 
 def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-var",
-                    convert=None, refused=None, classes=None):
+                    convert=None, refused=None, classes=None, label=None,
+                    coarse=False):
     """The class of each grid cell (rows, columns; north first), and how it was taken.
 
     On a grid finer than the raster (its cell measured over the part read),
@@ -104,8 +105,12 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
     stops like no data, with that text. Without it the raster must hold
     whole numbers (CLASS_TYPES), taken as they are. `classes` (default:
     without `convert`) reads a NetCDF variable as whole numbers. `what`
-    names the raster in messages.
+    names the raster in messages, and `label` (default: `path`) the file:
+    burn.flare_classes samples a temporary raster made from a plotfile.
+    `coarse` takes the class of the largest area whatever the cell sizes
+    (raster cells longer than a grid cell in one direction only).
     """
+    shown = path if label is None else label
     from rasterio.warp import Resampling, reproject
     from rasterio.windows import transform as window_transform
     from scipy.ndimage import binary_dilation
@@ -116,17 +121,17 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
         classes = convert is None
     with open_raster(path, what, grid, var, opt, classes=classes) as (r, note):
         if r.crs is None:
-            raise PrepError(f"{what} {path}: no coordinate system")
+            raise PrepError(f"{what} {shown}: no coordinate system")
         if convert is None and r.dtypes[0] not in CLASS_TYPES:
-            raise PrepError(f"{what} {path}: values of type {r.dtypes[0]}, not classes")
-        check_metric_crs(r.crs, f"{what} {path}")
+            raise PrepError(f"{what} {shown}: values of type {r.dtypes[0]}, not classes")
+        check_metric_crs(r.crs, f"{what} {shown}")
         win = _window(r, grid, 2)
         if win is None:
-            raise PrepError(f"{what} {path}: the raster does not cover the grid")
+            raise PrepError(f"{what} {shown}: the raster does not cover the grid")
         t = window_transform(win, r.transform)
         raw = r.read(1, window=win)
         nodata = r.nodata
-        fine = grid.cell < _window_cell(r, win, grid) * (1.0 - 1e-9)
+        fine = not coarse and grid.cell < _window_cell(r, win, grid) * (1.0 - 1e-9)
         same_crs = r.crs == grid.crs
         if convert is not None:
             src = np.asarray(convert(raw, nodata), dtype=np.int64)
@@ -138,7 +143,7 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
         if not fine:
             src, t = _pad_at_raster_edge(src, t, win, r)
     if fine:
-        out = _at_centres(src, t, src_crs, grid, path, what)
+        out = _at_centres(src, t, src_crs, grid, shown, what)
     else:
         def area(mask):
             """The fraction of each grid cell that `mask` covers (GDAL's average)."""
@@ -169,13 +174,13 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
             out[touched > 0.0] = m
     bad = out == MISSING
     if bad.any():
-        raise PrepError(f"{what} {path}: {int(bad.sum())} grid cells read no data, cover "
+        raise PrepError(f"{what} {shown}: {int(bad.sum())} grid cells read no data, cover "
                         f"some, or lie outside the raster")
     for m, text in sorted(refused.items()):
         bad = out == m
         if bad.any():
             how = "read" if fine else "read or cover"
-            raise PrepError(f"{what} {path}: {int(bad.sum())} grid cells {how} {text}")
+            raise PrepError(f"{what} {shown}: {int(bad.sum())} grid cells {how} {text}")
     how = "cell that holds the centre" if fine else "class of the largest area"
     return out, how + (f"; {note}" if note else "")
 

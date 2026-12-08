@@ -1749,17 +1749,20 @@ Water balance, flood maps and gauges
        its cell; without a coordinate system the tool stops. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
-   * - ``burn_prep_mtbs_prep``, ``burn_prep_mtbs``, ``burn_prep_dnbr_prep``, ``burn_prep_dnbr``
+   * - ``burn_prep_mtbs_prep``, ``burn_prep_mtbs``, ``burn_prep_dnbr_prep``, ``burn_prep_dnbr``, ``burn_prep_flare_prep``, ``burn_prep_flare``
      - ``tools/prepare_burn.py`` on a synthetic MTBS raster of 20 m cells
        (codes 0 to 5 over the grid, a ring with code 6 beside it; the
        centre rule) and a synthetic dNBR raster of 5 m cells (values on the
        thresholds 100, 270, 660 and the next float below 100; the class of
-       the largest area), in EPSG:26911 (``Tests/BurnPrep``, :ref:`sec:BurnPrep`): the
+       the largest area), and two synthetic FLARE fire plotfiles (4-byte
+       reals in four boxes, 2.5 m fire cells placed by ``--offset``,
+       fractions consumed on the thresholds 0.25, 0.5, 0.75 and cells with
+       no fuel; the class of the largest area), in EPSG:26911 (``Tests/BurnPrep``, :ref:`sec:BurnPrep`): the
        grid against the class of every cell written by hand, then the
-       canopy deck of ``Tests/Burn`` on it, on 4 and 3 ranks:
+       canopy deck of ``Tests/Burn`` on it, on 4, 3 and 2 ranks:
        ``burn_severity`` of every cell and each cell's store against
        ``Tests/Burn/check_burn.py`` (MTBS 24, 16, 12, 12 cells of classes 0
-       to 3; dNBR 16 of each). Labels ``regression`` and ``tools``;
+       to 3; dNBR and FLARE 16 of each). Labels ``regression`` and ``tools``;
        registered when the packages of ``tools/`` import; without MPI only
        the ``_prep`` tests run.
    * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``, ``site_builder_gauge_prep``, ``site_builder_gauge``

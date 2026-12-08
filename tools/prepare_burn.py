@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Write the burn severity grid of a FLUME run from an observed severity map.
+"""Write the burn severity grid of a FLUME run from a severity map or a FLARE run.
 
 usage: prepare_burn.py --crs EPSG:26911 --lower X0 Y0 --cells NX NY --cell DX
-                       --out DIR --severity FILE --source mtbs|barc|dnbr
+                       --out DIR --severity FILE --source mtbs|barc|dnbr|flare
                        [--class-map CSV] [--thresholds T1 T2 T3] [--var V]
+                       [--initial PLOTFILE --offset OX OY]
 
 Writes burn_severity.asc, the class of every cell of the run's grid (NX x
 NY cells of DX m from (X0, Y0) in --crs, a projected system in metres) for
@@ -15,7 +16,8 @@ stops before the three are written changes no file of --out. The old
 burn.txt is then removed and the parts renamed, burn.txt last, so a
 burn.txt is there only beside a complete set.
 
---severity is any raster GDAL reads (GeoTIFF and others), in any projected
+--severity is any raster GDAL reads (GeoTIFF and others; for --source flare
+a fire plotfile directory), in any projected
 coordinate system in metres, or a CF NetCDF file (--var names its
 variable when it holds more than one). Only local files: nothing is
 downloaded.
@@ -32,6 +34,15 @@ downloaded.
                 below T1 class 0, below T2 class 1, below T3 class 2, else 3;
                 a value on a threshold takes the higher class. In the
                 raster's units; none are built in.
+--source flare  a FLARE run: --severity is its last fire plotfile
+                (erf.fire.plot_file) and --initial an earlier one, its first
+                as a rule; each fire cell's fraction of fuel consumed,
+                1 - w_end / w_0 of the variable fire_fuel_load (0 where
+                w_0 = 0), is classed by --thresholds as for dnbr, with
+                0 < T1 < T2 < T3 < 1. --offset OX OY (m) is the position of
+                FLARE's model origin in --crs (0 0 when both use one frame).
+                A grid cell outside the fire grid, a load that grew, or
+                plotfiles on two fire grids stop the run.
 
 On a grid finer than the raster each cell takes the class of the raster
 cell that holds its centre (FLUME's rule); on a coarser grid the class
@@ -41,6 +52,7 @@ See tools/README.md.
 """
 import argparse
 import datetime as dt
+import math
 import sys
 from pathlib import Path
 
@@ -63,6 +75,8 @@ def parse(argv):
     p.add_argument("--class-map", type=Path)
     p.add_argument("--thresholds", nargs=3, type=float, metavar=("T1", "T2", "T3"))
     p.add_argument("--var")
+    p.add_argument("--initial", type=Path, metavar="PLOTFILE")
+    p.add_argument("--offset", nargs=2, type=float, metavar=("OX", "OY"))
     return p.parse_args(argv)
 
 
@@ -73,17 +87,33 @@ def check(a):
                         "state the pixel values of the BARC classes, so none are built in")
     if a.source != "barc" and a.class_map is not None:
         raise PrepError(f"--class-map is for --source barc, not {a.source}")
-    if a.source == "dnbr" and a.thresholds is None:
-        raise PrepError("--source dnbr needs --thresholds T1 T2 T3 (no thresholds are "
-                        "built in)")
-    if a.source != "dnbr" and a.thresholds is not None:
-        raise PrepError(f"--thresholds is for --source dnbr, not {a.source}")
+    if a.source in ("dnbr", "flare") and a.thresholds is None:
+        raise PrepError(f"--source {a.source} needs --thresholds T1 T2 T3 (no thresholds are "
+                        f"built in)")
+    if a.source not in ("dnbr", "flare") and a.thresholds is not None:
+        raise PrepError(f"--thresholds is for --source dnbr or flare, not {a.source}")
+    flare = a.source == "flare"
+    for opt, v in (("--initial", a.initial), ("--offset", a.offset)):
+        if flare and v is None:
+            raise PrepError(f"--source flare needs {opt}")
+        if not flare and v is not None:
+            raise PrepError(f"{opt} is for --source flare, not {a.source}")
+    if flare and a.var is not None:
+        raise PrepError(f"--var is not for --source flare (the variable is {burn.FLARE_VAR})")
+    if flare and not all(math.isfinite(v) for v in a.offset):
+        raise PrepError(f"--offset {a.offset[0]!r} {a.offset[1]!r}: two finite numbers")
     if a.var is not None and not a.var.strip():
         raise PrepError("--var must not be empty")
-    for opt, path in (("--severity", a.severity), ("--class-map", a.class_map)):
-        if path is not None and not path.is_file():
-            why = "not a file" if path.exists() else "no such file"
+    for opt, path, folder in (("--severity", a.severity, flare), ("--initial", a.initial, True),
+                              ("--class-map", a.class_map, False)):
+        if path is not None and not (path.is_dir() if folder else path.is_file()):
+            if folder:
+                why = "not a plotfile directory" if path.exists() else "no such directory"
+            else:
+                why = "not a file" if path.exists() else "no such file"
             raise PrepError(f"{opt} {path}: {why}")
+    if flare and a.initial.resolve() == a.severity.resolve():
+        raise PrepError(f"--initial and --severity are the same plotfile {a.severity}")
     if a.out.exists() and not a.out.is_dir():
         raise PrepError(f"--out {a.out}: an existing file, not a directory")
     if '"' in str(a.out.resolve()):
@@ -96,8 +126,12 @@ def run(a):
     grid = Grid(a.crs, a.lower[0], a.lower[1], a.cells[0], a.cells[1], a.cell)
     src = a.severity.resolve()
     class_map = burn.read_class_map(a.class_map) if a.class_map is not None else None
-    thresholds = burn.check_thresholds(a.thresholds) if a.thresholds is not None else None
-    cls, how = burn.classes(grid, src, a.source, class_map, thresholds, a.var)
+    check_t = burn.check_fractions if a.source == "flare" else burn.check_thresholds
+    thresholds = check_t(a.thresholds) if a.thresholds is not None else None
+    if a.source == "flare":
+        cls, how, fire = burn.flare_classes(grid, src, a.initial.resolve(), a.offset, thresholds)
+    else:
+        cls, how = burn.classes(grid, src, a.source, class_map, thresholds, a.var)
 
     today = dt.date.today().isoformat()
     out = a.out.resolve()
@@ -114,12 +148,26 @@ def run(a):
     elif a.source == "barc":
         report.append(f"class_map {a.class_map.resolve()}\n"
                       + "".join(f"code {k} class {c}\n" for k, c in sorted(class_map.items())))
+    elif a.source == "flare":
+        (fx, fy), (fdx, fdy), (fnj, fni) = fire["lo"], fire["cell"], fire["shape"]
+        report.append(f"flare_initial {a.initial.resolve()}\n"
+                      f"flare_time_initial {fire['time_initial']!r}\n"
+                      f"flare_time_final {fire['time_final']!r}\n"
+                      f"flare_variable {burn.FLARE_VAR}\n"
+                      "flare_measure fraction consumed 1 - w_end/w_0 (0 where w_0 = 0)\n"
+                      f"flare_cells {fni} {fnj}\nflare_cell {fdx!r} {fdy!r}\n"
+                      f"flare_lower {fx!r} {fy!r}\n"
+                      f"offset {a.offset[0]!r} {a.offset[1]!r}\n"
+                      f"flare_cells_no_fuel {fire['no_fuel']}\n"
+                      "thresholds " + " ".join(repr(v) for v in thresholds) + "\n")
     else:
         report.append("thresholds " + " ".join(repr(v) for v in thresholds) + "\n")
-    kind = "class" if a.source == "dnbr" else "code"
-    inside = burn.raster_inside(grid, src, a.source, thresholds, a.var)
-    report.append("".join(f"raster_cells_inside {kind} {k} cells {n}\n"
-                          for k, n in sorted(inside.items())))
+    if a.source == "flare":
+        inside, cells = fire["inside"], "flare_cells_inside class"
+    else:
+        inside = burn.raster_inside(grid, src, a.source, thresholds, a.var)
+        cells = "raster_cells_inside " + ("class" if a.source == "dnbr" else "code")
+    report.append("".join(f"{cells} {k} cells {n}\n" for k, n in sorted(inside.items())))
     count = np.bincount(cls.ravel(), minlength=burn.N_CLASSES)
     report.append("".join(f"class {c} ({burn.CLASS_NAMES[c]}) cells {int(n)}\n"
                           for c, n in enumerate(count)))

@@ -1,5 +1,9 @@
 """A FLUME plotfile (AMReX format, one level) read into numpy arrays.
 
+A FLARE fire plotfile (erf.fire.plot_file) has the same layout: one level,
+one cell in z, its region's position in the Header; `kind` names it in
+messages.
+
 The text Header gives the variables, the time and the domain; Level_0/Cell_H
 gives each box's data file and offset; each box is a FAB of 4- or 8-byte
 reals, x fastest, one cell in z.
@@ -16,8 +20,12 @@ FAB = re.compile(rb"FAB \(\((\d+), \(([\d ]+)\)\),\((\d+), \(([\d ]+)\)\)\)"
                  rb"\((-?\d+),(-?\d+),(-?\d+)\)\) (\d+)\n")
 
 
-def read(path):
-    """Header fields and {variable: array [j, i] from the south-west}."""
+def read(path, kind="FLUME", only=None):
+    """Header fields and {variable: array [j, i] from the south-west}.
+
+    `only`, a list of names, keeps just those variables in memory (a FLARE
+    fire plotfile holds about 22); a name not in the plotfile is left out.
+    """
     try:
         lines = (path / "Header").read_text().splitlines()
         nv = int(lines[1])
@@ -29,9 +37,9 @@ def read(path):
         m = BOX.search(lines[k + 6])
         cell_h = (path / "Level_0" / "Cell_H").read_text().splitlines()
     except (OSError, ValueError, IndexError) as e:
-        raise PrepError(f"{path}: not a FLUME plotfile ({e})")
+        raise PrepError(f"{path}: not a {kind} plotfile ({e})")
     if not m or head["finest_level"] != 0:
-        raise PrepError(f"{path}: not a one-level FLUME plotfile")
+        raise PrepError(f"{path}: not a one-level {kind} plotfile")
     lo = [int(v) for v in m.groups()[:3]]
     hi = [int(v) for v in m.groups()[3:]]
     if lo[2] != 0 or hi[2] != 0 or hi[0] < lo[0] or hi[1] < lo[1]:
@@ -44,7 +52,11 @@ def read(path):
                         f"and an offset")
     if any(offset < 0 for _, offset in fabs):
         raise PrepError(f"{path / 'Level_0' / 'Cell_H'}: a FabOnDisk line with a negative offset")
-    a = np.zeros((nv, nj, ni))
+    if [c.strip() for c in cell_h[:1]] != ["1"]:
+        raise PrepError(f"{path / 'Level_0' / 'Cell_H'}: VisMF header version "
+                        f"{cell_h[0] if cell_h else 'missing'}, not 1 (FAB headers in the data)")
+    keep = [k for k, n in enumerate(names) if only is None or n in only]
+    a = np.zeros((len(keep), nj, ni))
     seen = np.zeros((nj, ni), dtype=int)
     sizes = set()
     for name, offset in fabs:
@@ -74,19 +86,19 @@ def read(path):
             if len(raw) != bi * bj * nc * size or nc != nv:
                 raise PrepError(f"{path / 'Level_0' / name}: box {blo} {bhi} cut short")
             sizes.add(size)
-            kind = ("<" if order[0] == size else ">") + ("f8" if size == 8 else "f4")
-            v = np.frombuffer(raw, dtype=kind).reshape(nc, bj, bi)
+            dtype = ("<" if order[0] == size else ">") + ("f8" if size == 8 else "f4")
+            v = np.frombuffer(raw, dtype=dtype).reshape(nc, bj, bi)
             sj = slice(blo[1] - lo[1], bhi[1] - lo[1] + 1)
             si = slice(blo[0] - lo[0], bhi[0] - lo[0] + 1)
-            a[:, sj, si] = v
+            a[:, sj, si] = v[keep]
             seen[sj, si] += 1
     if (seen != 1).any():
         raise PrepError(f"{path}: the boxes do not cover the domain once "
                         f"({int((seen == 0).sum())} cells missed, {int((seen > 1).sum())} "
                         f"read twice)")
     if len(sizes) != 1:
-        raise PrepError(f"{path}: boxes of {sorted(sizes)} byte reals; one FLUME build writes "
+        raise PrepError(f"{path}: boxes of {sorted(sizes)} byte reals; one build writes "
                         f"one size")
     head["shape"] = (nj, ni)
     head["real_size"] = sizes.pop()      # 4 from a FLUME built in single precision
-    return head, dict(zip(names, a))
+    return head, dict(zip([names[k] for k in keep], a))

@@ -602,13 +602,14 @@ the coordinate system against the closed form.
 
 .. _sec:BurnPrep:
 
-Burn severity from an observed map
-----------------------------------
+Burn severity from an observed map or a FLARE run
+-------------------------------------------------
 
 ``tools/prepare_burn.py`` writes ``burn_severity.asc``, the class of every
 cell of the run's grid for ``flume.burn.severity_file``
 (:ref:`sec:BurnSeverity`): 0 unburned, 1 low, 2 moderate, 3 high. It reads
-a severity map the user has; nothing is downloaded.
+a severity map the user has, or two fire plotfiles of a FLARE run; nothing
+is downloaded.
 
 .. list-table::
    :header-rows: 1
@@ -639,6 +640,16 @@ a severity map the user has; nothing is downloaded.
        :math:`T_1` class 0, below :math:`T_2` class 1, below :math:`T_3`
        class 2, else 3; a value on a threshold takes the higher class (a
        float raster is compared in its own type). None are built in.
+   * - ``flare``
+     - Two fire plotfiles of one FLARE run (``erf.fire.plot_file``):
+       ``--severity`` the last, ``--initial`` an earlier one (as a rule
+       step 0).
+     - The fraction of fuel consumed of each fire cell, :math:`f = 1 -
+       w_{end}/w_0`, with :math:`w_0` and :math:`w_{end}` the variable
+       ``fire_fuel_load`` (kg/m²) of ``--initial`` and ``--severity``
+       (:math:`f = 0` where :math:`w_0 = 0`), classed by ``--thresholds``
+       as for ``dnbr``, with :math:`0 < T_1 < T_2 < T_3 < 1`, compared in
+       double precision. None are built in.
 
 Each raster cell is classed first; the classes are then put on the grid by
 the rule of the land cover above: on a finer grid the class of the raster
@@ -655,16 +666,51 @@ matters.
 ``burn.txt`` records the source, the codes or thresholds and the cells of
 each class.
 
-**Why:** a proof of concept on a real scar can start from the maps of past
-fires before a fire model has written a severity field. **What:** the classes only; the factors
-of each class stay the user's table.
+For ``flare`` the fire grid takes the place of the raster. A FLARE
+plotfile is in FLARE's model frame and has no coordinate system;
+``--offset OX OY`` (m) is where FLARE's origin lies in ``--crs`` (``0 0``
+when both runs share one frame, as inside ERF). The tool stops when the two
+plotfiles are not on one fire grid or not in time order, when
+``fire_fuel_load`` is missing, negative or not finite, or when a cell holds
+more fuel at the end than at the start (FLARE only takes fuel away).
 
-The CTests ``burn_prep_mtbs`` and ``burn_prep_dnbr`` (``Tests/BurnPrep``)
-write a synthetic MTBS raster and a synthetic dNBR raster, run the tool,
-check the grid against classes written by hand, and run FLUME on it (on 4
-and 3 ranks; without MPI only the ``_prep`` tests run). The
-options and limits are in ``tools/README.md`` (Burn severity from an
-observed map).
+FLARE burns fuel out as :math:`w = w_0\,e^{-a/\tau}`, with :math:`a` the
+time since the front reached the cell and :math:`\tau` its residence time.
+So :math:`f` says how long ago a cell burned more than how severely: every
+burned cell goes towards 1, and the low and moderate classes are the cells
+still burning at the ``--severity`` time. Taken long after the last arrival
+the grid is a burned/unburned mask. :math:`f` never reaches 1, so
+:math:`T_3 < 1`. Crown fuel is not counted; structures and masked firebreaks
+hold no fuel and are class 0; fuel taken before ``--initial`` (the inside of
+a polygon ignition burned down at start-up) is not counted, since FLARE
+writes no initial-load field. ``--initial`` is the step-0 plotfile of the
+first segment of the run.
+
+.. figure:: figures/flare_burn.png
+   :alt: Left: fraction of fuel consumed on the 1.25 m fire grid of a FLARE
+         grass fire after 60 s. Middle: the fraction of each burned fire cell
+         against the time since the front reached it, on the curve
+         1 - exp(-age / 6.58 s). Right: the classes on a 2.5 m FLUME grid.
+   :width: 100%
+
+   A FLARE grass fire (``Exec/RegTests/FireBurnout/inputs_base`` of FLARE
+   7cab28c, 60 s) read with thresholds 0.5, 0.9 and 0.99 onto a 2.5 m grid.
+   The fraction follows :math:`1 - e^{-a/\tau}` with :math:`\tau` = 6.58 s,
+   so the low and moderate cells (12 and 22) are the ring still burning at
+   60 s; 180 cells are high. Made with ``Tests/BurnPrep/plot_flare_burn.py``.
+
+**Why:** a proof of concept on a real scar can start from the maps of past
+fires before a fire model has written a severity field, and a FLARE run of
+a planned or past fire then gives a grid of the same form. **What:** the classes
+only; the factors of each class stay the user's table. FLARE hands FLUME
+this one field and nothing comes back.
+
+The CTests ``burn_prep_mtbs``, ``burn_prep_dnbr`` and ``burn_prep_flare``
+(``Tests/BurnPrep``) write a synthetic MTBS raster, a synthetic dNBR raster
+and two synthetic FLARE fire plotfiles, run the tool, check the grid
+against classes written by hand, and run FLUME on it (on 4, 3 and 2 ranks;
+without MPI only the ``_prep`` tests run). The options and limits are in
+``tools/README.md`` (Burn severity from an observed map or a FLARE run).
 
 .. _sec:SiteBuilder:
 
