@@ -1,0 +1,44 @@
+# The burned catchment of prepare_burn_scar.py on cells of 5 m, over 2 h.
+# The bed, the rain, the culvert and, for the burned runs, the burn grid
+# and table are given on the command line from the files the script writes
+# (README.md, How to run).
+flume.n_cell        = 60 120
+flume.prob_hi       = 300.0 600.0
+flume.max_grid_size = 30
+flume.stop_time     = 7200.0
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 10
+flume.flood_maps    = 1
+
+flume.rain.type          = hyetograph
+flume.rain.interpolation = step
+
+# Sandy loam (as Tests/Infiltration/inputs_rain_green_ampt), a canopy of
+# 2 mm and Manning n = 0.06 on the unburned catchment.
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 10.922
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+flume.interception.capacity                = 2.0
+flume.friction.manning                     = 0.06
+
+# Water leaves across the whole southern side; the ridges are walls.
+flume.bc.segments   = outlet
+flume.bc.outlet.side = ylo
+flume.bc.outlet.type = outflow
+
+# Gauges with the critical levels prepare_burn_scar.py prints for cells of
+# 5 m: 0.02 m over the road crest, 0.04 m of water at the pole in the
+# stream below the road, the transformer base 0.05 m over the pad on the
+# floor above it; and one on the axis above the road, with no level.
+flume.gauges.names = road pole pad upstream
+flume.gauges.road.location     = 151.0 106.0
+flume.gauges.pole.location     = 151.0 61.0
+flume.gauges.pad.location      = 157.0 121.0
+flume.gauges.upstream.location = 151.0 121.0
+flume.gauges.road.critical_elevation = 4.32
+flume.gauges.pole.critical_elevation = 1.365
+flume.gauges.pad.critical_elevation  = 3.625

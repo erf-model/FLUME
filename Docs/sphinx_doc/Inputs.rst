@@ -103,7 +103,8 @@ Time loop and scheme
      - Order 2 only. 1 adds the rain and the wind stress on the first
        stage and applies Manning friction in both stages, so a steady
        balance does not depend on the step (:ref:`sec:Friction`); 0 applies
-       every source once after the two stages, as before this key. 0 or 1;
+       every source once after the two stages, as before this key.
+       Infiltration acts after the stages with either value. 0 or 1;
        set with ``flume.order = 1`` it stops the run.
    * - ``flume.gravity``
      - real

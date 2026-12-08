@@ -45,3 +45,10 @@ solver are under :doc:`Verification`.
 
       A river in flood and rain on a site with a flood wall, a sump pump and a
       flap gate; how long each asset stands flooded in five runs.
+
+   .. grid-item-card:: One storm on a burned catchment
+      :link: BurnScarExample
+      :link-type: doc
+
+      A steep valley unburned, burned at low and high severity, and half
+      burned; the peak outflow and how long a road and two assets flood.
