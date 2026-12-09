@@ -93,6 +93,28 @@ In single precision the surge tests hold to 1e-3 (the balance) and 1e-5
 (the integral); of the tests with these tolerances, a build without MPI
 runs only the two on 1 rank.
 
+The tests of the balances and of the tables that have a fixed tolerance
+also allow `--rtol-eps` machine epsilons of the size of the discharge, set
+from the rounding of each case. At the wind-friction balance a step adds a
+stress of 3e-4 of the discharge and the friction takes it back, so the
+rounding of a step grows by up to 1 / (2 x 3e-4) = 1.7e3; under the
+pressure tables of `storm.txt` the head drops by 1e-5 to 4e-5 m over a cell
+on a surface 2 m above the bed. Largest difference, in epsilons of the
+discharge (arm64, Release, MPI):
+
+| Tests | Single | Double | `--rtol-eps` |
+| --- | --- | --- | --- |
+| `surge_wind_friction_order1`, `_order2` | 438, 416 | 589, 796 | 2048 |
+| `surge_pressure_friction_order2` | 384 | 203 | 2048 |
+| `surge_wind_pressure_friction` | 19 | 5732 (1.3e-12, within `--rtol 1e-11`) | 256 |
+| `surge_table_wind_step`, `_linear` | 3.3, 9.7 | 2.5, 1.2 | 64 |
+| `surge_table_storm_step_order2`, `_linear_order2` | 66, 147 | 2.3, 145 | 1024 |
+| `surge_table_storm_step_order1`, `_linear_order1` | 2789, 3702 | 3.0e-6, 1.5e-6 (within `--rtol 1e-5`) | 16384 |
+
+In single precision `surge_grid_mixed` prints the pressure 100000 Pa as
+99999.99997 Pa: the range is taken back from the head held in the
+precision of the build.
+
 Each check was shown to fail on a changed solver: the pressure head with the
 other sign, a periodic side that does not continue the pressure plane, the
 ghost cells of the pressure bed not filled, the pressure taken at the start
@@ -108,6 +130,15 @@ cells, the first entry of a step only, the head at the start of the step
 in place of its mean, the pressure grid not given to the stages, nearest
 sampling in place of bilinear (of the wind and of the pressure), and each
 of the wind and pressure limits widened.
+
+The `--rtol-eps` bounds were shown to fail in both precisions on: the wind
+stress 0.1 % too large (the wind balances, `surge_wind_pressure_friction`,
+the wind tables and the storm tables at second order), the pressure head
+0.1 % too large (`surge_pressure_friction_order2`,
+`surge_wind_pressure_friction` and the storm tables at second order), and
+the stress or the head 1 % too large (the storm tables at first order). The
+line of `surge_grid_mixed` was shown to fail on a range printed 0.01 % too
+large.
 
 ## CTest
 
