@@ -189,6 +189,60 @@ exchange_cell (amrex::Real& h, amrex::Real qx, amrex::Real qy, amrex::Real& hc,
     return hc - hc0;
 }
 
+// The kernels of the constructor and of private members are free functions:
+// nvcc refuses an extended __device__ lambda in a constructor or in a
+// private member function.
+
+//! The erosion coefficient of each cell: phi times the factor of its burn
+//! severity class (class 0 keeps phi).
+void
+fill_erosion (amrex::MultiFab& erode, const amrex::MultiFab& classes, amrex::Real phi,
+              amrex::Real f1, amrex::Real f2, amrex::Real f3)
+{
+    const auto& cls = classes.const_arrays();
+    const auto& e = erode.arrays();
+    amrex::ParallelFor(erode,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+        {
+            const amrex::Real c = cls[b](i, j, k);
+            const amrex::Real f = (c == amrex::Real(1.0)) ? f1
+                                : (c == amrex::Real(2.0)) ? f2
+                                : (c == amrex::Real(3.0)) ? f3 : amrex::Real(1.0);
+            e[b](i, j, k) = phi * f;
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
+//! The sediment of the start: c0 h in every cell that holds water.
+void
+fill_initial (amrex::MultiFab& hc, const amrex::MultiFab& state, amrex::Real c0)
+{
+    const auto& s = state.const_arrays();
+    const auto& q = hc.arrays();
+    amrex::ParallelFor(hc,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+        {
+            const amrex::Real h = s[b](i, j, k, State::h);
+            q[b](i, j, k) = (h > amrex::Real(0.0)) ? c0 * h : amrex::Real(0.0);
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
+//! The plotted concentration hc / h (0 where the cell holds no water).
+void
+fill_concentration (amrex::MultiFab& conc, const amrex::MultiFab& state, const amrex::MultiFab& hc)
+{
+    const auto& s = state.const_arrays();
+    const auto& q = hc.const_arrays();
+    const auto& c = conc.arrays();
+    amrex::ParallelFor(conc,
+        [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
+        {
+            c[b](i, j, k) = concentration(s[b](i, j, k, State::h), q[b](i, j, k));
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
 } // namespace
 
 Sediment::Sediment (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
@@ -231,32 +285,12 @@ Sediment::Sediment (const Inputs& in, const amrex::Geometry& geom, const amrex::
         const amrex::Real f1 = static_cast<amrex::Real>(m_burn_factors[0]);
         const amrex::Real f2 = static_cast<amrex::Real>(m_burn_factors[1]);
         const amrex::Real f3 = static_cast<amrex::Real>(m_burn_factors[2]);
-        const auto& cls = burn->classes().const_arrays();
-        const auto& e = m_erode.arrays();
-        amrex::ParallelFor(m_erode,
-            [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
-            {
-                const amrex::Real c = cls[b](i, j, k);
-                const amrex::Real f = (c == amrex::Real(1.0)) ? f1
-                                    : (c == amrex::Real(2.0)) ? f2
-                                    : (c == amrex::Real(3.0)) ? f3 : amrex::Real(1.0);
-                e[b](i, j, k) = phi * f;
-            });
-        amrex::Gpu::streamSynchronize();
+        fill_erosion(m_erode, burn->classes(), phi, f1, f2, f3);
     }
     // The sediment of the start: the concentration in every cell that holds
     // water.
     {
-        const amrex::Real c0 = static_cast<amrex::Real>(in.sediment_initial_concentration);
-        const auto& s = state.const_arrays();
-        const auto& q = m_hc.arrays();
-        amrex::ParallelFor(m_hc,
-            [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
-            {
-                const amrex::Real h = s[b](i, j, k, State::h);
-                q[b](i, j, k) = (h > amrex::Real(0.0)) ? c0 * h : amrex::Real(0.0);
-            });
-        amrex::Gpu::streamSynchronize();
+        fill_initial(m_hc, state, static_cast<amrex::Real>(in.sediment_initial_concentration));
     }
     update_conc(state);
 
@@ -288,15 +322,7 @@ Sediment::parameters () const
 void
 Sediment::update_conc (const amrex::MultiFab& state)
 {
-    const auto& s = state.const_arrays();
-    const auto& q = m_hc.const_arrays();
-    const auto& c = m_conc.arrays();
-    amrex::ParallelFor(m_conc,
-        [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) noexcept
-        {
-            c[b](i, j, k) = concentration(s[b](i, j, k, State::h), q[b](i, j, k));
-        });
-    amrex::Gpu::streamSynchronize();
+    fill_concentration(m_conc, state, m_hc);
 }
 
 void
