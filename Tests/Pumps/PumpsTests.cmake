@@ -436,13 +436,13 @@ flume_add_abort_test(abort_pumps_outlet_in_building
 # A key of a pump that flume.pumps.names does not list is unknown, as are a
 # misspelled key of a listed pump and a pump key without flume.pumps.names.
 flume_add_abort_test(abort_pumps_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.pumps\\.q\\.rate"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.q\\.rate"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.q.rate=0.05)
 flume_add_abort_test(abort_pumps_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.pumps\\.p\\.rat"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.rat"
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.rat=0.05)
 flume_add_abort_test(abort_pumps_no_names
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.pumps\\.p\\.intake = 2\\.5 3\\.5\n *flume\\.pumps\\.p\\.rate"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.intake = 2\\.5 3\\.5; flume\\.pumps\\.p\\.rate"
     ARGS ${pu_none} "flume.pumps.p.intake=2.5 3.5" flume.pumps.p.rate=0.05)
 # A pump moves water that is there: on a dry domain (inputs_stream with no
 # water, no stop time) its rate does not set the time step, and the run

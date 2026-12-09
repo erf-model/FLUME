@@ -153,11 +153,11 @@ flume_add_abort_test(abort_drains_orifice_coefficient_above_1
     EXPECT "${drk}\\.orifice_coefficient must be > 0 and <= 1; it is 1\\.2"
     ARGS ${rok} ${dr} flume.drains.g.orifice_coefficient=1.2)
 flume_add_abort_test(abort_drains_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.drains\\.g\\.perimiter"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.g\\.perimiter"
     ARGS ${rok} ${dr} flume.drains.g.perimiter=1)
 # A key of a name that flume.drains.names does not list.
 flume_add_abort_test(abort_drains_unlisted_name
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.drains\\.other\\.location"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.other\\.location"
     ARGS ${rok} ${dr} flume.drains.other.location=1\ 1)
 # Two inlets in one cell (12, 12) and (14, 14) m: cell (2, 2) of 5 m.
 flume_add_abort_test(abort_drains_same_cell

@@ -2383,12 +2383,17 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
-    // A key in the flume namespace that nothing above read is an error.
+    // A key in the flume namespace that nothing above read is an error. The
+    // keys go on the one line of the message: an MPI launcher can forward the
+    // last line of a multi-line abort message on stdout (CI runs 47996897048
+    // and 48218896668), and then stderr holds the heading without the keys.
     if (amrex::ParmParse::hasUnusedInputs("flume")) {
         std::string msg = "Unknown key(s) in the flume namespace:";
+        const char* sep = " ";
         for (const auto& s : amrex::ParmParse::getUnusedInputs("flume")) {
-            msg += "\n  ";
+            msg += sep;
             msg += s;
+            sep = "; ";
         }
         amrex::Abort(msg);
     }

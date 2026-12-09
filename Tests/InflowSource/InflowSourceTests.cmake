@@ -252,10 +252,10 @@ flume_add_abort_test(abort_inflow_source_file_negative
     ARGS ${rok} flume.inflows.names=f flume.inflows.f.location=12\ 12
          flume.inflows.f.file=${CMAKE_CURRENT_SOURCE_DIR}/Rain/bad/negative.txt)
 flume_add_abort_test(abort_inflow_source_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.inflows\\.f\\.locaton"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.inflows\\.f\\.locaton"
     ARGS ${rok} ${is_pt} flume.inflows.f.locaton=1\ 1)
 flume_add_abort_test(abort_inflow_source_unlisted_name
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.inflows\\.other\\.location"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.inflows\\.other\\.location"
     ARGS ${rok} ${is_pt} flume.inflows.other.location=1\ 1)
 # A point in a building cell, and a line that crosses one: cell (12, 30)
 # of the streets of Tests/Raster/streets_heights.asc.

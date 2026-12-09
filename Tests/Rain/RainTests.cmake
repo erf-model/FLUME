@@ -239,7 +239,7 @@ endforeach()
 # A misspelled key is reported as unknown, not as the rate that constant
 # rain needs.
 flume_add_abort_test(abort_rain_key_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.rain\\.rat "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.rain\\.rat "
     ARGS ${ok} flume.rain.type=constant flume.rain.rat=10)
 # A dry domain with no rain and no stop time: nothing sets the step. Rain of
 # 0 mm/h is no rain.

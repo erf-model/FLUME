@@ -618,5 +618,5 @@ flume_add_abort_test(abort_surge_pressure_grids_not_resolved
     ARGS ${ok} flume.bed.elevation=1000 flume.init.surface_elevation=1001
          flume.surge.pressure_grids=${sgbad}/pressure_unresolved.txt)
 flume_add_abort_test(abort_surge_key_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.surge\\.winds "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.surge\\.winds "
     ARGS ${ok} flume.surge.winds=1\ 0)

@@ -411,7 +411,7 @@ flume_add_abort_test(abort_culverts_flap_gate_range
     EXPECT "flume\\.culverts\\.c\\.flap_gate must be >= 0 and <= 1; it is 2"
     ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.c.flap_gate=2)
 flume_add_abort_test(abort_culverts_flap_gate_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n  flume\\.culverts\\.d\\.flap_gate = 1"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.culverts\\.d\\.flap_gate = 1"
     ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.d.flap_gate=1)
 flume_add_abort_test(abort_culverts_width_zero
     EXPECT "flume\\.culverts\\.c\\.width must be > 0 \\(m\\); it is 0"
@@ -477,11 +477,11 @@ flume_add_abort_test(abort_culverts_invert_below_bed_end1
 # are a misspelled key of a listed culvert and a culvert key without
 # flume.culverts.names.
 flume_add_abort_test(abort_culverts_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.culverts\\.d\\.width"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.culverts\\.d\\.width"
     ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.d.width=0.2)
 flume_add_abort_test(abort_culverts_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.culverts\\.c\\.wid"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.culverts\\.c\\.wid"
     ARGS ${cu_none} ${cu_e1} ${cu_e2} ${cu_barrel} flume.culverts.c.wid=0.2)
 flume_add_abort_test(abort_culverts_no_names
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.culverts\\.c\\.end1 = 2\\.5 3\\.5"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.culverts\\.c\\.end1 = 2\\.5 3\\.5"
     ARGS ${cu_none} "flume.culverts.c.end1=2.5 3.5")

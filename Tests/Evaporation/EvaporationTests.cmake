@@ -198,5 +198,5 @@ foreach(case
         ARGS ${ok} flume.evaporation.file=${evp_rain_bad}/${file}.txt)
 endforeach()
 flume_add_abort_test(abort_evaporation_key_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.evaporation\\.rat "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.evaporation\\.rat "
     ARGS ${ok} flume.evaporation.rat=1)
