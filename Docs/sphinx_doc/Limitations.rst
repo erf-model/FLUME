@@ -64,7 +64,8 @@ lists the checks that apply to every key.
    * - Burn severity
      - A severity grid needs its table, every cell of class 0 to 3, and no
        curve-number infiltration. A factor other than 1 needs the process it
-       acts on (:ref:`sec:BurnSeverity`).
+       acts on (:ref:`sec:BurnSeverity`). Recovery needs its law, its table
+       and the time since the fire, all three (:ref:`burn recovery <sec:BurnRecovery>`).
    * - Drainage network
      - A build with ``FLUME_WITH_SWMM=ON`` and SWMM 5.2. The ``.inp`` file
        uses CMS flow units and ``ALLOW_PONDING NO``, and has no
@@ -184,9 +185,10 @@ See :doc:`theory/SourceTerms`.
 - **Gridded rain** files must not change during the run.
 - **Burn severity** scales the Green-Ampt conductivity, the Manning
   coefficient and the canopy capacity by input factors of at most 1; FLUME
-  holds no values for them. It has no factor for the curve number, no
-  recovery with time since the fire, and no ash, sediment or debris flow
-  (:ref:`sec:BurnSeverity`). A storm on a fresh burn scar can become a
+  holds no values for them. It has no factor for the curve number, and no
+  ash, sediment or debris flow (:ref:`sec:BurnSeverity`). Recovery with the
+  time since the fire relaxes each factor toward 1 by a law and times the
+  user gives; it holds no recovery times either (:ref:`burn recovery <sec:BurnRecovery>`). A storm on a fresh burn scar can become a
   debris flow, which could reach a site sooner and stand deeper than the
   clear water FLUME computes (:ref:`sec:BurnScarExample`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its

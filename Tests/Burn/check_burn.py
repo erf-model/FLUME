@@ -3,6 +3,11 @@
 
     check_burn.py <prefix> --map MAP --table TABLE [checks] [--n-plotfiles N]
 
+With --recovery LAW T TIMES, each factor f0 of TABLE relaxes toward 1 with
+the time T since the fire (days) and the recovery time of its class and
+column in TIMES (days): f = f0 + (1 - f0) r, r = 1 - exp(-T / Tr)
+(exponential) or min(T / Tr, 1) (linear), the laws of FLUME_Burn.H.
+
 Every plotfile <prefix><step> in the directory is read (at least N). MAP is
 the severity grid of the run and TABLE its factors, read here on their own:
 each cell takes the class of the raster cell that holds its centre, and the
@@ -83,6 +88,28 @@ def read_table(path):
     return table
 
 
+def recovered(table, law, t, times_path):
+    """The factors of `table` after recovery (FLUME_Burn.H), from a table of
+    recovery times read here on its own."""
+    times = {}
+    for line in Path(times_path).read_text().splitlines():
+        line = line.split("#", 1)[0].split()
+        if line:
+            times[int(float(line[0]))] = tuple(float(v) for v in line[1:])
+    if sorted(times) != [1, 2, 3]:
+        sys.exit(f"FAIL: {times_path}: classes {sorted(times)}, expected 1, 2 and 3")
+    out = {0: table[0]}
+    for c in (1, 2, 3):
+        f = []
+        for f0, tr in zip(table[c], times[c]):
+            x = t / tr
+            r = -math.expm1(-x) if law == "exponential" else min(x, 1.0)
+            f.append(min(f0 + (1.0 - f0) * r, 1.0))
+        out[c] = tuple(f)
+        print(f"class {c}: factors {table[c]} at the fire, {tuple(f)} after {t} day(s)")
+    return out
+
+
 def read_cells(plotfile):
     """Header and {(i, j): {variable: value}} of a plotfile."""
     h = cp.read_header(plotfile / "Header")
@@ -102,6 +129,7 @@ def main():
     p.add_argument("--classes", action="store_true")
     p.add_argument("--green-ampt", nargs=3, type=float, metavar=("K", "PSI", "THETA"))
     p.add_argument("--canopy", type=float)
+    p.add_argument("--recovery", nargs=3, metavar=("LAW", "T", "TIMES"))
     p.add_argument("--rain", type=float, default=0.0)
     p.add_argument("--tol-eps", type=float, default=16.0)
     p.add_argument("--n-plotfiles", type=int, default=2)
@@ -116,6 +144,11 @@ def main():
         sys.exit(f"FAIL: {len(found)} plotfile(s) {a.prefix}NNNNN, expected at least {a.n_plotfiles}")
     cls_at = read_raster(a.map)
     table = read_table(a.table)
+    if a.recovery:
+        law, t_fire, times = a.recovery
+        if law not in ("exponential", "linear"):
+            sys.exit(f"FAIL: --recovery law {law!r}, expected exponential or linear")
+        table = recovered(table, law, float(t_fire), times)
     rain = a.rain * MM_PER_H
     errors = []
 

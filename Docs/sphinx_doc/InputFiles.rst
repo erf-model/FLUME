@@ -118,6 +118,35 @@ Rules:
 * A message names the line of a fault in the numbers, or the entry (the
   count of lines with numbers) of a fault in a class or a factor.
 
+.. _sec:BurnRecoveryTable:
+
+Burn recovery tables
+--------------------
+
+``flume.burn.recovery_table`` holds one line for each burn severity class
+1, 2 and 3 (:ref:`burn recovery <sec:BurnRecovery>`): the class, then the recovery times,
+in days, of the factors on the Green-Ampt conductivity, the Manning
+coefficient and the canopy capacity:
+
+.. code-block:: text
+
+   # class  conductivity  manning  canopy
+   1        200           400      600
+   2        300           500      700
+   3        350           550      800
+
+The numbers above show the layout only; they are not values for use.
+
+Rules:
+
+* ``#`` starts a comment. Blank lines are skipped.
+* Each line holds four finite decimal numbers.
+* The class is 1, 2 or 3, each on exactly one line, in any order. Class 0
+  (unburned) has no line: it has nothing to recover.
+* Each time is above 0.
+* A message names the line of a fault in the numbers, or the entry of a
+  fault in a class or a time.
+
 .. _sec:HydrographFiles:
 
 Hydrograph files

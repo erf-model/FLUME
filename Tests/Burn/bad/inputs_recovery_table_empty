@@ -1,0 +1,6 @@
+# flume.burn.recovery_table given as an empty name (Tests/Burn/BurnTests.cmake).
+flume.burn.severity_file      = grid.asc
+flume.burn.table              = table
+flume.burn.recovery           = linear
+flume.burn.time_since_fire    = 1
+flume.burn.recovery_table     = ""

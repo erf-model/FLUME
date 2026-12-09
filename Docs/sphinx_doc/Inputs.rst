@@ -585,6 +585,14 @@ factors are inputs. ``tools/prepare_burn.py`` writes the grid from an
 observed severity map (MTBS, BARC or dNBR) or from the fuel a FLARE run
 consumed (:ref:`sec:BurnPrep`).
 
+Recovery (:ref:`burn recovery <sec:BurnRecovery>`) is optional: ``flume.burn.recovery``,
+``flume.burn.recovery_table`` and ``flume.burn.time_since_fire``, all three
+or none, each only with ``flume.burn.severity_file``. Each factor then
+relaxes toward 1 with the time since the fire. At a time of 0 the run is
+the run without them, to the bit; once every factor has recovered it is the
+unburned run, to the bit. The recovery times are inputs; FLUME holds no
+values for them.
+
 .. list-table::
    :header-rows: 1
    :widths: 26 12 12 50
@@ -611,7 +619,31 @@ consumed (:ref:`sec:BurnPrep`).
        :math:`C`. Each factor is above 0 and at most 1. A factor other than
        1 needs its process in the run: Green-Ampt infiltration, friction
        (``flume.friction.manning`` above 0 or a Manning map) or a canopy.
+       The check takes these factors, before recovery.
        Read only with ``flume.burn.severity_file``.
+   * - ``flume.burn.recovery``
+     - string
+     - none
+     - ``exponential`` or ``linear``: the law by which each factor relaxes
+       toward 1 with the time since the fire (:ref:`burn recovery <sec:BurnRecovery>`). Any
+       other value stops the run. Needs ``flume.burn.recovery_table`` and
+       ``flume.burn.time_since_fire``. Read only with
+       ``flume.burn.severity_file``.
+   * - ``flume.burn.recovery_table``
+     - string
+     - none
+     - A table (:ref:`sec:BurnRecoveryTable`) of one line for each of the
+       classes 1, 2 and 3: the class, then the recovery times, in days, of
+       the conductivity, Manning and canopy factors. Each time is above 0.
+       Needs ``flume.burn.recovery`` and ``flume.burn.time_since_fire``.
+       Read only with ``flume.burn.severity_file``.
+   * - ``flume.burn.time_since_fire``
+     - real
+     - none
+     - Time since the fire, days. Finite, at least 0. Held for the whole
+       run. Needs ``flume.burn.recovery`` and
+       ``flume.burn.recovery_table``. Read only with
+       ``flume.burn.severity_file``.
 
 Evaporation
 -----------

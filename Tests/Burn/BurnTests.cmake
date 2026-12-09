@@ -260,3 +260,215 @@ flume_add_abort_test(abort_burn_severity_nodata
     EXPECT "::flume\\.burn\\.severity_file \\([^)]*severity_nodata\\.asc\\): 1 cell\\(s\\) of the domain read a NODATA_value"
     ARGS ${burn_ga_deck} flume.burn.severity_file=${burn_bad}/severity_nodata.asc
          flume.burn.table=${burn_table})
+
+# --- Recovery (flume.burn.recovery, .recovery_table, .time_since_fire) ----------
+# Each factor f0 of ${burn_table} relaxes toward 1 with the time since the
+# fire t and the recovery time Tr of its class and column in
+# Tests/Burn/recovery (200 to 800 days, each different):
+# f = f0 + (1 - f0) r, r = 1 - exp(-t/Tr) or min(t/Tr, 1) (FLUME_Burn.H).
+# check_burn.py --recovery computes f on its own.
+set(burn_rtimes ${burn_dir}/recovery)
+function(burn_recovery_args out law t)
+    set(${out} flume.burn.recovery=${law} flume.burn.recovery_table=${burn_rtimes}
+        flume.burn.time_since_fire=${t} PARENT_SCOPE)
+endfunction()
+
+# The mixed canopy 300 days after the fire: the store of each cell fills to
+# 2 mm times its recovered canopy factor. Linear: 0.85, 0.657142857 and
+# 0.4375 for classes 1 to 3; exponential: 0.818041, 0.609137, 0.381440.
+foreach(law linear exponential)
+    burn_recovery_args(rargs ${law} 300)
+    flume_add_regtest(burn_recovery_canopy_${law} NPROCS 4
+        INPUTS ${burn_dir}/inputs_canopy
+        ARGS ${burn_mixed} ${rargs}
+        OUTPUT "FLUME: burn: ${law} recovery, 300 day\\(s\\) since the fire"
+        CHECK ${check_burn} bcn --map ${burn_dir}/severity_mixed.asc --table ${burn_table} --classes
+              --canopy 2 --rain 36 --recovery ${law} 300 ${burn_rtimes} --n-plotfiles 6)
+endforeach()
+
+# Green-Ampt with class 2 everywhere (conductivity factor 0.5, recovery time
+# 300 days): the closed form with K times the recovered factor. Linear at
+# 150 days: factor 0.75; exponential at 300 days: 1 - 0.5/e = 0.816060.
+# On 1 rank (4 boxes), so that a build without MPI, as the single-precision
+# CI job, runs both laws.
+foreach(case "linear|150" "exponential|300")
+    string(REPLACE "|" ";" lt "${case}")
+    list(GET lt 0 law)
+    list(GET lt 1 t)
+    burn_recovery_args(rargs ${law} ${t})
+    flume_add_regtest(burn_recovery_green_ampt_${law} NPROCS 1
+        INPUTS ${burn_dir}/inputs_green_ampt
+        ARGS flume.burn.severity_file=${burn_dir}/severity_class2.asc flume.burn.table=${burn_table}
+             ${rargs}
+        CHECK ${check_burn} bga --map ${burn_dir}/severity_class2.asc --table ${burn_table}
+              --classes ${burn_ga} --recovery ${law} ${t} ${burn_rtimes} --n-plotfiles 8)
+endforeach()
+
+# At t = 0 each law gives the factors of the table to the bit: every field
+# of every plotfile equals burn_canopy_mixed (4 ranks; these run on 3).
+foreach(law linear exponential)
+    burn_recovery_args(rargs ${law} 0)
+    flume_add_regtest(burn_recovery_${law}_time0_same_as_burned NPROCS 3
+        INPUTS ${burn_dir}/inputs_canopy
+        ARGS ${burn_mixed} ${rargs}
+        CHECK ${compare_pf} bcn ${FLUME_TEST_RUN_DIR}/burn_canopy_mixed --cells)
+endforeach()
+
+# Past recovery each factor is 1 to the bit and the run equals the run
+# without flume.burn.* (every field but burn_severity): linear from t = Tr on
+# (800 days, the longest time of the table, that of the canopy of class 3),
+# exponential once exp(-t/Tr) is below half an epsilon of double precision
+# (32000 days, 40 times the longest time). On the Green-Ampt deck
+# (conductivity and Manning act) and on the canopy deck (canopy and Manning
+# act; at 799 days the canopy factor of class 3 is 0.998875 and the run
+# differs). burn_canopy_unburned is the canopy deck without flume.burn.*.
+flume_add_regtest(burn_canopy_unburned NPROCS 2
+    INPUTS ${burn_dir}/inputs_canopy
+    CHECK ${check_burn} bcn --map ${burn_dir}/severity_class0.asc --table ${burn_table}
+          --canopy 2 --rain 36 --n-plotfiles 6)
+if(TEST burn_canopy_unburned)
+    set_tests_properties(burn_canopy_unburned PROPERTIES FIXTURES_SETUP burn_canopy_unburned)
+endif()
+foreach(case "linear|800" "exponential|32000")
+    string(REPLACE "|" ";" lt "${case}")
+    list(GET lt 0 law)
+    list(GET lt 1 t)
+    burn_recovery_args(rargs ${law} ${t})
+    flume_add_regtest(burn_recovery_${law}_recovered_same_as_unburned NPROCS 3
+        INPUTS ${burn_dir}/inputs_green_ampt
+        ARGS ${burn_mixed} ${rargs}
+        CHECK ${compare_pf} bga ${FLUME_TEST_RUN_DIR}/burn_green_ampt_unburned --cells
+              --skip-var burn_severity)
+    flume_add_regtest(burn_recovery_${law}_recovered_canopy_same_as_unburned NPROCS 4
+        INPUTS ${burn_dir}/inputs_canopy
+        ARGS ${burn_mixed} ${rargs}
+        CHECK ${compare_pf} bcn ${FLUME_TEST_RUN_DIR}/burn_canopy_unburned --cells
+              --skip-var burn_severity)
+endforeach()
+
+foreach(t burn_recovery_linear_time0_same_as_burned burn_recovery_exponential_time0_same_as_burned)
+    if(TEST ${t} AND TEST burn_canopy_mixed)
+        set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED burn_canopy_mixed)
+    elseif(TEST ${t})
+        set_tests_properties(${t} PROPERTIES DISABLED TRUE)
+    endif()
+endforeach()
+foreach(t burn_recovery_linear_recovered_same_as_unburned
+          burn_recovery_exponential_recovered_same_as_unburned)
+    if(TEST ${t} AND TEST burn_green_ampt_unburned)
+        set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED burn_green_ampt_unburned)
+    elseif(TEST ${t})
+        set_tests_properties(${t} PROPERTIES DISABLED TRUE)
+    endif()
+endforeach()
+foreach(t burn_recovery_linear_recovered_canopy_same_as_unburned
+          burn_recovery_exponential_recovered_canopy_same_as_unburned)
+    if(TEST ${t} AND TEST burn_canopy_unburned)
+        set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED burn_canopy_unburned)
+    elseif(TEST ${t})
+        set_tests_properties(${t} PROPERTIES DISABLED TRUE)
+    endif()
+endforeach()
+
+# Restart: the mixed canopy with exponential recovery at 300 days (205
+# steps), from step 100 on 4 then 3 ranks, to the last bit.
+burn_recovery_args(burn_rexp exponential 300)
+flume_add_regtest(burn_recovery_restart_reference NPROCS 2
+    INPUTS ${burn_dir}/inputs_canopy
+    ARGS ${burn_mixed} ${burn_rexp} flume.check_int=100
+    CHECK ${check_rs} --expect chk00100 chk00200 chk00205)
+if(TEST burn_recovery_restart_reference)
+    set_tests_properties(burn_recovery_restart_reference PROPERTIES
+                         FIXTURES_SETUP burn_recovery_restart_reference)
+endif()
+flume_add_restart_test(burn_recovery_restart_np4_np3 REFERENCE burn_recovery_restart_reference
+    INPUTS ${burn_dir}/inputs_canopy
+    FIRST_NPROCS 4 RESTART_NPROCS 3
+    FIRST_ARGS ${burn_mixed} ${burn_rexp} flume.check_int=100 flume.max_step=150
+    RESTART_ARGS ${burn_mixed} ${burn_rexp} flume.check_int=100 flume.restart=chk00100
+    CHECK_ARGS --gauges 0 --rewound --prefix bcn --balance-rtol 1e-13)
+
+set(burn_rchk ${FLUME_TEST_RUN_DIR}/burn_recovery_restart_reference/chk00100)
+burn_recovery_args(burn_rlin linear 300)
+burn_recovery_args(burn_r301 exponential 301)
+rs_abort(abort_burn_restart_recovery_other_law burn_recovery_restart_reference
+    EXPECT "its burn recovery law was exponential; flume\\.burn\\.recovery gives linear"
+    ARGS ${burn_dir}/inputs_canopy flume.restart=${burn_rchk} ${burn_mixed} ${burn_rlin})
+rs_abort(abort_burn_restart_recovery_other_time burn_recovery_restart_reference
+    EXPECT "its time since the fire was 300 days; flume\\.burn\\.time_since_fire gives 301"
+    ARGS ${burn_dir}/inputs_canopy flume.restart=${burn_rchk} ${burn_mixed} ${burn_r301})
+rs_abort(abort_burn_restart_recovery_other_times burn_recovery_restart_reference
+    EXPECT "its burn recovery times differ from flume\\.burn\\.recovery_table \\([^)]*recovery_other\\): class 3 had a conductivity recovery time of 350 days"
+    ARGS ${burn_dir}/inputs_canopy flume.restart=${burn_rchk} ${burn_mixed}
+         flume.burn.recovery=exponential flume.burn.time_since_fire=300
+         flume.burn.recovery_table=${burn_dir}/recovery_other)
+rs_abort(abort_burn_restart_recovery_removed burn_recovery_restart_reference
+    EXPECT "it holds a burn recovery \\(flume\\.burn\\.recovery\\), but the inputs have none"
+    ARGS ${burn_dir}/inputs_canopy flume.restart=${burn_rchk} ${burn_mixed})
+rs_abort(abort_burn_restart_recovery_added burn_restart_reference
+    EXPECT "it holds no burn recovery \\(it was written without flume\\.burn\\.recovery\\)"
+    ARGS ${burn_dir}/inputs_canopy flume.restart=${burn_chk} ${burn_mixed} ${burn_rexp})
+
+# --- Recovery inputs that abort --------------------------------------------------
+set(burn_rgrid ${burn_ga_deck} ${burn_grid} flume.burn.table=${burn_table})
+flume_add_abort_test(abort_burn_recovery_word
+    EXPECT "flume\\.burn\\.recovery must be exponential or linear; it is logistic"
+    ARGS ${burn_rgrid} flume.burn.recovery=logistic flume.burn.recovery_table=${burn_rtimes}
+         flume.burn.time_since_fire=1)
+flume_add_abort_test(abort_burn_recovery_time_negative
+    EXPECT "flume\\.burn\\.time_since_fire must be at least 0 \\(days\\); it is -1"
+    ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.recovery_table=${burn_rtimes}
+         flume.burn.time_since_fire=-1)
+flume_add_abort_test(abort_burn_recovery_time_nan
+    EXPECT "flume\\.burn\\.time_since_fire must be finite"
+    ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.recovery_table=${burn_rtimes}
+         flume.burn.time_since_fire=nan)
+foreach(case "recovery|flume.burn.recovery=linear"
+             "recovery_table|flume.burn.recovery_table=${burn_rtimes}"
+             "time_since_fire|flume.burn.time_since_fire=1")
+    string(FIND "${case}" "|" bar)
+    string(SUBSTRING "${case}" 0 ${bar} key)
+    math(EXPR start "${bar} + 1")
+    string(SUBSTRING "${case}" ${start} -1 arg)
+    flume_add_abort_test(abort_burn_${key}_without_grid
+        EXPECT "flume\\.burn\\.${key} is read only with flume\\.burn\\.severity_file"
+        ARGS ${burn_ga_deck} ${arg})
+endforeach()
+# Each of the three keys missing while the other two are given.
+flume_add_abort_test(abort_burn_recovery_missing_law
+    EXPECT "flume\\.burn\\.recovery is required when any of flume\\.burn\\.recovery, flume\\.burn\\.recovery_table and flume\\.burn\\.time_since_fire is given"
+    ARGS ${burn_rgrid} flume.burn.recovery_table=${burn_rtimes} flume.burn.time_since_fire=1)
+flume_add_abort_test(abort_burn_recovery_missing_table
+    EXPECT "flume\\.burn\\.recovery_table is required when any of"
+    ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.time_since_fire=1)
+flume_add_abort_test(abort_burn_recovery_missing_time
+    EXPECT "flume\\.burn\\.time_since_fire is required when any of"
+    ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.recovery_table=${burn_rtimes})
+flume_add_abort_test(abort_burn_recovery_table_empty_name
+    EXPECT "flume\\.burn\\.recovery_table must not be empty: the name of a table of burn recovery times"
+    ARGS ${burn_bad}/inputs_recovery_table_empty ${ok})
+flume_add_abort_test(abort_burn_recovery_table_no_file
+    EXPECT "flume\\.burn\\.recovery_table \\(no_such_table\\): the file cannot be opened"
+    ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.recovery_table=no_such_table
+         flume.burn.time_since_fire=1)
+
+# Lines of the recovery table (Tests/Burn/bad/recovery_*).
+foreach(case
+        "class0|entry 1: the class must be 1 \\(low\\), 2 \\(moderate\\) or 3 \\(high\\); it is 0 \\(class 0, unburned, has nothing to recover and has no entry\\)"
+        "class4|entry 3: the class must be 1 \\(low\\), 2 \\(moderate\\) or 3 \\(high\\); it is 4"
+        "twice|entry 3: class 2 is given twice"
+        "missing|class 3 \\(high\\) has no entry: the table needs one line for each of the classes 1, 2 and 3"
+        "zero|entry 2 \\(class 2\\): the manning recovery time must be above 0 \\(days\\); it is 0"
+        "negative|entry 3 \\(class 3\\): the canopy recovery time must be above 0 \\(days\\); it is -800"
+        "three_items|line 4: a line holds 4 numbers, the class, the conductivity recovery time in days, the manning recovery time in days, the canopy recovery time in days; it holds 3 item\\(s\\)"
+        "word|line 3: the canopy recovery time must be a finite number; it is \"x\""
+        "empty|the file holds no entry: it needs at least one line with the class, the conductivity recovery time in days, the manning recovery time in days, the canopy recovery time in days")
+    string(FIND "${case}" "|" bar)
+    string(SUBSTRING "${case}" 0 ${bar} name)
+    math(EXPR start "${bar} + 1")
+    string(SUBSTRING "${case}" ${start} -1 expect)
+    flume_add_abort_test(abort_burn_recovery_table_${name}
+        EXPECT "flume\\.burn\\.recovery_table \\([^)]*recovery_${name}\\)[,:] .*${expect}"
+        ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.time_since_fire=1
+             flume.burn.recovery_table=${burn_bad}/recovery_${name})
+endforeach()

@@ -1230,6 +1230,51 @@ restart whose grid gives any cell another class, or whose table gives any
 factor another value, stops, and so do a restart with the keys from a
 checkpoint without them and the other way round.
 
+.. _sec:BurnRecovery:
+
+**Recovery.** With ``flume.burn.recovery``, ``flume.burn.recovery_table``
+and ``flume.burn.time_since_fire`` each factor :math:`f_0` of the table
+relaxes toward 1 with the time :math:`t` since the fire (days) and a
+recovery time :math:`T` of its class and parameter (days, from the recovery
+table, :ref:`sec:BurnRecoveryTable`):
+
+.. math::
+
+   f(t) = f_0 + (1 - f_0)\, r(t) , \qquad
+   r(t) = \begin{cases}
+     1 - e^{-t/T} & \text{exponential,} \\
+     \min(t/T,\ 1) & \text{linear,}
+   \end{cases}
+
+and :math:`f(t)` takes the place of :math:`f_0` in :math:`K'`, :math:`n'`
+and :math:`C'` above. Here :math:`r` is the recovered fraction of the gap
+:math:`1 - f_0`.
+
+*Why both laws.* An exponential law has no end and reaches half the gap at
+:math:`t = T \ln 2`; a linear law closes the gap at :math:`t = T` and holds
+1 after it. Which one fits a site, and its times, are for the user to
+give; FLUME holds no values.
+
+*What is computed.* :math:`r` is computed as :math:`-\mathrm{expm1}(-t/T)`
+and :math:`f` in double precision, then rounded once to the precision of
+the build. So:
+
+* at :math:`t = 0`, :math:`r = 0` and :math:`f = f_0` to the bit: the run is
+  the run without recovery;
+* linear recovery gives :math:`f = 1` to the bit from :math:`t = T` on;
+  exponential recovery gives 1 once :math:`e^{-t/T}` is below half an
+  epsilon of double precision, for :math:`t` above about :math:`37\,T`. With
+  every factor 1 the run is the unburned run, to the bit
+  (:math:`f_0 + (1 - f_0)` is 1 exactly in binary floating point with
+  rounding to nearest, for every :math:`f_0` in :math:`(0, 1]`).
+
+The time since the fire is held for the whole run: the land surface does
+not change during a storm of hours or days. A factor other than 1 in the
+table still needs its process, also when it has recovered to 1. The run
+prints each factor at the fire and after recovery. The law, the time since
+the fire and the recovery times are in the checkpoint; a restart with any
+of them changed, or added, or removed, stops.
+
 **Limitations.**
 
 * The factors are inputs. FLUME holds no values for them.
@@ -1238,7 +1283,9 @@ checkpoint without them and the other way round.
   clear water computed.
   :ref:`sec:BurnScarExample` runs one storm on a steep catchment unburned
   and burned.
-* No recovery: the factors do not change with the time since the fire.
+* Recovery is a relaxation of each factor toward 1 with times the user
+  gives. Regrowth of vegetation, loss of water repellency and changes of
+  the soil are not modelled, and the class grid does not change with time.
 
 .. _sec:Evaporation:
 
