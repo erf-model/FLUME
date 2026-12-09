@@ -18,6 +18,13 @@ References
   inundation model with bidirectional flow interaction between 2D overland
   surface and 1D sewer networks. *NOVATECH 2007*, Lyon, 465-472.
   https://hal.science/hal-03238883
+* F. Benkhaldoun, S. Sari and M. Seaid (2012). A flux-limiter method for
+  dam-break flows over erodible sediment beds. *Applied Mathematical
+  Modelling* 36, 4847-4861. https://doi.org/10.1016/j.apm.2011.11.088
+* Z. Cao, G. Pender, S. Wallis and P. Carling (2004). Computational
+  dam-break hydraulics over erodible sediment bed. *Journal of Hydraulic
+  Engineering* 130(7), 689-703. (As cited by Benkhaldoun et al. 2012; not
+  read for FLUME.)
 * G. Chen and S. Noelle (2015). A new hydrostatic reconstruction scheme
   motivated by the wet-dry front. Preprint 440, IGPM, RWTH Aachen
   University. https://www.igpm.rwth-aachen.de/forschung/preprints/440
@@ -56,6 +63,9 @@ References
 * S. Néelz and G. Pender (2013). *Benchmarking the latest generation of 2D
   hydraulic modelling packages*. Report SC120002, Environment Agency,
   Bristol. https://www.gov.uk/government/publications/benchmarking-the-latest-generation-of-2d-hydraulic-flood-modelling-packages
+* Y. Peng, S. Yuan, J. Meng and P. Wang (2026). Discrete Boltzmann modeling
+  of sediment transport in dam-break flows over erodible beds. *Water
+  Resources Research* 62, e2025WR042529. https://doi.org/10.1029/2025WR042529
 * J. Shaw, G. Kesserwani, J. Neal, P. Bates and M. K. Sharifian (2021).
   LISFLOOD-FP 8.0: the new discontinuous Galerkin shallow-water solver for
   multi-core CPUs and GPUs. *Geoscientific Model Development* 14,
@@ -63,6 +73,9 @@ References
 * J. Shaw, G. Kesserwani, J. Neal, P. Bates and M. K. Sharifian (2021).
   LISFLOOD-FP 8.0 results of Environment Agency and Storm Desmond
   simulations. Zenodo, CC BY 4.0. https://doi.org/10.5281/zenodo.4661888
+* G. Simpson and S. Castelltort (2006). Coupled model of surface water flow,
+  sediment transport and morphological evolution. *Computers & Geosciences*
+  32(10), 1600-1614. https://doi.org/10.1016/j.cageo.2006.02.020
 * J. Xia, B. Dong, M. Zhou, R. Ahmadian, R. A. Falconer, Q. Li and X. Zhang
   (2022). A unified formula for discharge capacity of street inlets for
   urban flood management. *Journal of Hydrology* 609, 127667.

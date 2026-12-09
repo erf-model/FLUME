@@ -1,0 +1,36 @@
+# Clear water flushes the sediment out of a channel
+# (Tests/Sediment/README.md): 100 x 2 cells of 1 m in boxes of at most 32
+# cells, periodic across, flat bed at 0, still water 1 m deep carrying
+# c0 = 0.01. From t = 0, 1 m2/s of water enters across the side x = 0
+# (hydrograph_flush.txt) and leaves across x = 100 m. The water that enters
+# carries no sediment; no erosion, no settling. The concentration stays
+# between 0 and c0 in every cell, and the sediment that leaves is in the
+# column out of sediment_balance.txt.
+flume.n_cell        = 100 2
+flume.prob_hi       = 100.0 2.0
+flume.periodic      = 0 1
+flume.max_grid_size = 32
+flume.plot_file     = sfl
+flume.plot_int      = 100
+flume.log_int       = 10
+flume.stop_time     = 200.0
+flume.cfl           = 0.5
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 1.0
+
+flume.bc.segments = in out
+flume.bc.in.side  = xlo
+flume.bc.in.type  = discharge
+flume.bc.in.file  = hydrograph_flush.txt
+flume.bc.out.side = xhi
+flume.bc.out.type = outflow
+
+flume.sediment.erosion_coefficient   = 0.0
+flume.sediment.critical_shields      = 0.045
+flume.sediment.grain_diameter        = 0.004
+flume.sediment.relative_density      = 1.65
+flume.sediment.settling_velocity     = 0.0
+flume.sediment.hindered_exponent     = 0.0
+flume.sediment.porosity              = 0.4
+flume.sediment.initial_concentration = 0.01

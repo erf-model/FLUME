@@ -1,0 +1,32 @@
+# A dam break over an erodible bed (Tests/CaoDamBreak/README.md): the case
+# of Cao et al. (2004) with the parameters of Benkhaldoun, Sari and Seaid
+# (2012, Table 1). A channel 50 km long, flat bed at 0, water 40 m deep west
+# of the dam at 25 km and 2 m deep east of it, at rest, carrying c = 0.001.
+# 1000 x 2 cells of 50 m, walls on all sides (no wave reaches an end by
+# 15 min). Manning n = 0.03, porosity 0.4, theta_c = 0.045, phi_E = 0.015
+# m^1.2, s = 2650 / 1000 - 1 = 1.65, hindered exponent 2 (Simpson and
+# Castelltort 2006). The grain size d and its settling velocity are given on
+# the command line (CaoDamBreakTests.cmake, README.md). First order (the
+# default flume.order).
+flume.n_cell        = 1000 2
+flume.prob_hi       = 50000.0 100.0
+flume.max_grid_size = 128
+flume.plot_file     = cao
+flume.plot_int      = 1000000
+flume.log_int       = 50
+flume.stop_time     = 900.0
+
+flume.bed.elevation              = 0.0
+flume.init.surface_elevation     = 40.0
+flume.init.dam_position          = 25000.0
+flume.init.dam_surface_elevation = 2.0
+
+flume.friction.manning = 0.03
+
+flume.sediment.erosion_coefficient   = 0.015
+flume.sediment.critical_shields      = 0.045
+flume.sediment.relative_density      = 1.65
+flume.sediment.hindered_exponent     = 2.0
+flume.sediment.porosity              = 0.4
+flume.sediment.initial_concentration = 0.001
+flume.sediment.bed_change            = 1

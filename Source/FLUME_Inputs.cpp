@@ -2383,6 +2383,156 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // sediment.*: the seven physical keys together or none; the others only
+    // with them. The sediment moves with the water of the fluxes between
+    // cells; features that move water by other paths, and with bed_change =
+    // 1 features that keep the bed of the start, are not allowed with it
+    // (FLUME_Sediment.H).
+    {
+        struct Key
+        {
+            const char* name;
+            double* value;
+            double lo;
+            bool lo_open;
+            double hi;
+            bool hi_open;
+            const char* unit;
+        };
+        const Key keys[7] = {
+            {"erosion_coefficient", &in.sediment_erosion_coefficient, 0.0, false, 1.0e6, false, "m^1.2"},
+            {"critical_shields", &in.sediment_critical_shields, 0.0, true, 10.0, false, "no unit"},
+            {"grain_diameter", &in.sediment_grain_diameter, 0.0, true, 1.0, false, "m"},
+            {"relative_density", &in.sediment_relative_density, 0.0, true, 20.0, false, "no unit"},
+            {"settling_velocity", &in.sediment_settling_velocity, 0.0, false, 10.0, false, "m/s"},
+            {"hindered_exponent", &in.sediment_hindered_exponent, 0.0, false, 10.0, false, "no unit"},
+            {"porosity", &in.sediment_porosity, 0.0, false, 1.0, true, "no unit"}};
+        bool given[7] = {};
+        bool any = false;
+        for (int q = 0; q < 7; ++q) {
+            const std::string key = std::string("sediment.") + keys[q].name;
+            given[q] = query_finite(pp, key, *keys[q].value);
+            if (!given[q]) { continue; }
+            any = true;
+            const double v = *keys[q].value;
+            const bool ok = (keys[q].lo_open ? v > keys[q].lo : v >= keys[q].lo)
+                            && (keys[q].hi_open ? v < keys[q].hi : v <= keys[q].hi);
+            if (!ok) {
+                amrex::Abort("flume." + key + " must be " + (keys[q].lo_open ? "> " : ">= ")
+                             + all_digits(keys[q].lo) + " and " + (keys[q].hi_open ? "< " : "<= ")
+                             + all_digits(keys[q].hi) + " (" + keys[q].unit + "); it is "
+                             + all_digits(v));
+            }
+        }
+        in.sediment = any;
+        if (any) {
+            for (int q = 0; q < 7; ++q) {
+                if (!given[q]) {
+                    defer(std::string("flume.sediment.") + keys[q].name
+                          + " is required when any of flume.sediment.erosion_coefficient,"
+                            " critical_shields, grain_diameter, relative_density,"
+                            " settling_velocity, hindered_exponent and porosity is given:"
+                            " the sediment needs all seven");
+                }
+            }
+        }
+        if (query_finite(pp, "sediment.initial_concentration", in.sediment_initial_concentration)) {
+            if (!any) {
+                defer("flume.sediment.initial_concentration is read only with the"
+                      " flume.sediment.* keys");
+            } else if (!(in.sediment_initial_concentration >= 0.0
+                         && in.sediment_initial_concentration <= 1.0 - in.sediment_porosity)) {
+                amrex::Abort("flume.sediment.initial_concentration must be >= 0 and <= 1 -"
+                             " flume.sediment.porosity (" + all_digits(1.0 - in.sediment_porosity)
+                             + "); it is " + all_digits(in.sediment_initial_concentration));
+            }
+        }
+        if (query_int(pp, "sediment.bed_change", 0, 1, in.sediment_bed_change) && !any) {
+            defer("flume.sediment.bed_change is read only with the flume.sediment.* keys");
+        }
+        if (pp.contains("sediment.burn_erosion_factors")) {
+            const int have = pp.countval("sediment.burn_erosion_factors");
+            if (have != 3) {
+                amrex::Abort("flume.sediment.burn_erosion_factors needs exactly 3 values (classes"
+                             " 1, 2 and 3); it has " + std::to_string(have));
+            }
+            amrex::Vector<double> v;
+            pp.getarr("sediment.burn_erosion_factors", v);
+            amrex::Array<double, 3> f{};
+            for (int q = 0; q < 3; ++q) {
+                if (!(std::isfinite(v[q]) && v[q] > 0.0 && v[q] <= 1.0e6)) {
+                    amrex::Abort("flume.sediment.burn_erosion_factors: each factor must be > 0"
+                                 " and <= 1e6; the factor of class " + std::to_string(q + 1)
+                                 + " is " + all_digits(v[q]));
+                }
+                f[q] = v[q];
+            }
+            in.sediment_burn_erosion_factors = f;
+            if (!any) {
+                defer("flume.sediment.burn_erosion_factors is read only with the"
+                      " flume.sediment.* keys");
+            } else if (in.burn_severity_file.empty()) {
+                defer("flume.sediment.burn_erosion_factors is read only with"
+                      " flume.burn.severity_file: the factors act by severity class");
+            } else if (!(in.sediment_erosion_coefficient > 0.0)) {
+                defer("flume.sediment.burn_erosion_factors is read only with"
+                      " flume.sediment.erosion_coefficient above 0: the factors multiply it");
+            }
+        }
+        if (any) {
+            // Water these features move does not carry its sediment.
+            const std::pair<bool, const char*> moves[5] = {
+                {!in.culverts.empty(), "flume.culverts.names"},
+                {!in.pumps.empty(), "flume.pumps.names"},
+                // Before the drains: a network needs inlets, and the first
+                // message is the one shown.
+                {!in.sewer_inp_file.empty(), "flume.sewer.inp_file"},
+                {!in.drains.empty(), "flume.drains.names"},
+                {!in.channels.empty(), "flume.channels.names"}};
+            for (const auto& m : moves) {
+                if (m.first) {
+                    defer(std::string("The flume.sediment.* keys cannot be used with ") + m.second
+                          + ": the water it moves would leave its sediment behind");
+                }
+            }
+            if (in.sediment_erosion_coefficient > 0.0 && in.friction_manning <= amrex::Real(0.0)
+                && in.friction_manning_file.empty()) {
+                defer("flume.sediment.erosion_coefficient above 0 needs Manning friction"
+                      " (flume.friction.manning or flume.friction.manning_file): the bed shear"
+                      " of the erosion law is the Manning stress");
+            }
+        }
+        if (any && in.sediment_bed_change == 1) {
+            // These features keep the bed of the start.
+            bool levels = false;
+            for (const auto& g : in.gauges) { levels = levels || g.critical_elevation.has_value(); }
+            bool segment = false;
+            for (const auto& s : in.bc_segments) {
+                segment = segment || s.type == BoundaryType::normal_depth
+                          || s.type == BoundaryType::rating_curve;
+            }
+            const bool pressure = in.surge_pressure_gradient[0] != 0.0
+                                  || in.surge_pressure_gradient[1] != 0.0
+                                  || !in.surge_file.empty() || !in.surge_pressure_grids.empty()
+                                  || in.surge_erf_pressure;
+            const std::pair<bool, const char*> fixed[7] = {
+                {!in.weirs.empty(), "flume.weirs.names"},
+                {!in.bridges.empty(), "flume.bridges.names"},
+                {!in.buildings_file.empty(), "flume.buildings.file"},
+                {in.bed_erf_terrain, "flume.bed.erf_terrain = 1"},
+                {levels, "flume.gauges.<name>.critical_elevation"},
+                {segment, "a normal_depth or rating_curve segment (flume.bc.<name>.type)"},
+                {pressure, "an air pressure (flume.surge.pressure_gradient, .file,"
+                           " .pressure_grids or .erf_pressure)"}};
+            for (const auto& m : fixed) {
+                if (m.first) {
+                    defer(std::string("flume.sediment.bed_change = 1 cannot be used with ")
+                          + m.second + ": it keeps the bed elevation of the start");
+                }
+            }
+        }
+    }
+
     // A key in the flume namespace that nothing above read is an error. The
     // keys go on the one line of the message: an MPI launcher can forward the
     // last line of a multi-line abort message on stdout (CI runs 47996897048

@@ -987,6 +987,99 @@ from the wrong class or the wrong column changes the answer.
      - Each key and each rule of the grid, the table and the recovery table
        stops the run with its message.
 
+Suspended sediment
+------------------
+
+Decks in ``Tests/Sediment`` (:ref:`sec:Sediment`, ``README.md``), checked
+by ``check_sediment.py``, which computes each answer from the keys on its
+own. Every check also closes ``sediment_balance.txt`` to 64 epsilons per
+step.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``sediment_settling_m0``, ``_m1``
+     - Settling in still water: :math:`c_0 e^{-2\omega t/h}` (exact) and the
+       logistic closed form of :math:`m = 1` (first order in the step), in
+       every log line and every cell, with ``bed_change``.
+   * - ``sediment_settling_capped``
+     - From :math:`c_0 = 0.5`, above the cap: a straight line, then the
+       exponential, exact.
+   * - ``sediment_settling_all``
+     - :math:`c_0 = 1 - p` settles in one step with the bed changing: the
+       depth is left at 0 (it rounded to -1.4e-17 and stopped the run),
+       the surface and each cell's sediment held.
+   * - ``sediment_equilibrium_m0``, ``_m1``
+     - Uniform flow in an endless channel: the equilibrium concentration of
+       each cell from its own depth and discharge.
+   * - ``sediment_equilibrium_bed``, ``_bed_balance``
+     - The same with the bed changing: the equilibrium, the sediment of the
+       water and the bed held, and the water balance with
+       ``sediment_exchange``.
+   * - ``sediment_equilibrium_burn``
+     - One burn class per row (``Tests/Burn/severity_rows.asc``): each row's
+       equilibrium with its own erosion factor.
+   * - ``sediment_equilibrium_held_cap``
+     - With the bed held and erosion above the largest deposition the
+       concentration stays at or below :math:`1 - p`.
+   * - ``sediment_sheet``
+     - A uniform eroding sheet, the bed changing: depth, discharge,
+       concentration and bed change against an RK4 integration of the
+       exchange, to 1e-3; holding the entrainment for the step misses the
+       depth by 21 %.
+   * - ``sediment_bump_order1``, ``_order2``
+     - A lake at rest over the bump of Benkhaldoun et al. (2012) while its
+       sediment settles with the bed changing: surface, zero discharge and
+       the sediment of each cell held.
+   * - ``sediment_dam_uniform_order1``, ``_order2``
+     - A dam break with wet and dry cells, no exchange: :math:`c_0` in every
+       wet cell, and conservation.
+   * - ``sediment_flush_order1``, ``_order2``
+     - Clear water enters a channel and flushes the sediment out:
+       :math:`0 \le c \le c_0`, and the sediment leaves in the column
+       ``out``.
+   * - ``sediment_dam_clear_reference``, ``sediment_dam_clear_water``,
+       and the same with ``_order2``
+     - With ``bed_change = 0`` the depth and discharges equal those of the
+       run without the keys, to the bit (on 2 and 4 ranks), at both orders.
+   * - ``sediment_dam_bed_reference``, ``_balance``
+     - Erosion, settling and the bed changing at second order: the
+       sediment of the water and the bed held, and the water balance.
+   * - ``sediment_restart_np4_np4``, ``_np2_np3``
+     - Restarts at second order give every plotfile to the bit, and
+       ``sediment_balance.txt`` byte for byte on the same ranks (after a
+       rewind past a line cut short) or to round-off on others.
+   * - ``abort_sediment_*``
+     - Each range, the seven keys together, the keys read only with others,
+       each feature that cannot go with the sediment or with the bed
+       changing, and a restart with other parameters or without the
+       sediment, stop the run with a message that names the key.
+
+A dam break over an erodible bed
+--------------------------------
+
+Files in ``Tests/CaoDamBreak`` (:ref:`sec:CaoDamBreak`), checked by
+``check_cao.py``: the settling velocity against Simpson's formula, the
+sediment of the water and the bed held, and FLUME's own front, deepest
+scour, highest concentration and surface at the dam pinned to 0.02 % or
+one cell (the published answers are figures only). 1000 x 2 cells, under
+2 s each.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``cao_dam_break_d4_t300``, ``_t600``, ``_t900``
+     - Grains of 4 mm at 5, 10 and 15 min, on 4 ranks.
+   * - ``cao_dam_break_d8_t600``
+     - Grains of 8 mm at 10 min, on 1 rank, so that builds without MPI
+       run it.
+
 Evaporation
 -----------
 

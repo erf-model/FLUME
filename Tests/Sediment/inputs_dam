@@ -1,0 +1,27 @@
+# A dam break over an uneven bed with wet and dry cells
+# (Tests/Sediment/README.md): 48 x 32 cells of 2 m in 6 boxes, walls on all
+# sides, a plane falling to the west and south with a bowl and noise (the bed
+# of Tests/Restart/inputs_first_order), water to 0.25 m west of x = 30 m and
+# to 0.05 m east of it, so the bed is partly dry there. The deck holds the
+# water only: the tests give the flume.sediment.* keys on the command line
+# (${sed_dam_keys} of SedimentTests.cmake: c0 = 0.005 in all the water,
+# erosion where the water runs fast), and one runs it without them.
+flume.n_cell        = 48 32
+flume.prob_hi       = 96.0 64.0
+flume.max_grid_size = 16
+flume.stop_time     = 60.0
+flume.plot_file     = sdb
+flume.plot_int      = 100
+flume.log_int       = 10
+
+flume.bed.elevation   = 0.0
+flume.bed.slope       = 0.005 0.002
+flume.bed.bowl_depth  = -0.2
+flume.bed.bowl_radius = 12.0
+flume.bed.noise       = 0.02
+
+flume.init.surface_elevation     = 0.25
+flume.init.dam_position          = 30.0
+flume.init.dam_surface_elevation = 0.05
+
+flume.friction.manning = 0.03

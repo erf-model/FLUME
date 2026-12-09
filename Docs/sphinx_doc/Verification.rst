@@ -1694,6 +1694,108 @@ What the table shows:
   ``short_shock`` on 400 and 800 cells (at 0.5 their L1 errors differ by
   up to 6 %).
 
+.. _sec:VerifySediment:
+
+Suspended sediment
+------------------
+
+The sediment (:ref:`sec:Sediment`, ``Tests/Sediment``) is checked against
+closed forms computed by ``check_sediment.py`` from the keys alone, in
+double precision.
+
+* **Settling in still water.** Water 1 m deep, no erosion. With
+  :math:`m = 0`, :math:`c = c_0 e^{-2\omega t/h}`; the suspended volume of
+  every log line and the concentration and ``bed_change`` of every cell
+  agree within 64 machine epsilons per step. With :math:`m = 1` from
+  :math:`c_0 = 0.2`, :math:`c/(1 - 2c) = c_0/(1 - 2c_0)\, e^{-2\omega t/h}`;
+  the update holds the rate of a step and is first order there: the error,
+  1.8e-5 at most, is a quarter of the bound :math:`\Delta t\, T
+  \max|c''|`. From above the cap, :math:`c_0 = 0.5`, :math:`c` falls on a
+  straight line to :math:`(1 - p)/2` and then exponentially, also exact.
+  With :math:`c_0 = 1 - p` and fast settling over a changing bed the
+  whole depth goes into the bed in one step and is left at 0, not at -1 ulp.
+* **Equilibrium of uniform flow.** An endless channel 0.8 m deep on a slope
+  of 0.4 % with :math:`n = 0.03` (Froude number 0.65, :math:`\theta
+  \approx 0.48`). After 600 s the concentration of every cell is
+  :math:`E/(2\omega)` for :math:`m = 0` and :math:`(1 - \sqrt{1 - 4E/\omega})/4`
+  for :math:`m = 1`, with :math:`E` from the depth and discharge of the cell,
+  to 2e-11, also with the bed changing (the approach to equilibrium is
+  then slower, as the depth grows by the pores of the eroded bed). One burn severity class per
+  row, with erosion factors 1, 1.5, 2.5 and 4, gives each row its own
+  equilibrium. With the bed held and an erosion 1e5 times larger, the
+  concentration stays at or below :math:`1 - p`.
+* **An eroding sheet.** A uniform sheet 0.2 m deep at 3 m/s on a periodic
+  flat bed, the bed changing: after 10 steps the depth, discharge,
+  concentration and bed change of every cell agree with FLUME's friction
+  and an RK4 integration of the exchange in each step to 3e-4 (7.7e-4,
+  3.0e-4 and 6.4e-5 with sub-steps of 2, 1 and 0.5 % of the depth: second
+  order). Holding the entrainment for the step misses the depth by 21 %.
+* **A lake at rest over a bump.** The bed of Benkhaldoun et al. (2012,
+  section 5.2), :math:`h = 10 - B`, with :math:`c_0 = 0.01` settling and the
+  bed changing: in 3000 s up to 0.17 m of sediment settles, the surface stays
+  at 10 m and the discharges at 0 within 64 epsilons per step, and each cell
+  keeps :math:`hc + (1 - p)\,\Delta z_b = c_0 h_0`, at both orders.
+* **A uniform concentration through a dam break.** Over an uneven bed with
+  wet and dry cells, without erosion or settling, every wet cell keeps
+  :math:`c_0 = 0.005` to 0.8 epsilons per step at both orders, across the
+  fronts.
+* **Clear water flushes a channel.** The 2 m\ :sup:`3` of sediment of the
+  start leave across the open side, the sediment balance closes, and every
+  cell keeps :math:`0 \le c \le c_0`.
+* **The hydraulics are those of clear water.** With ``bed_change = 0`` the
+  depth and discharges of the dam break are those of the run without the
+  keys, to the bit, at both orders.
+* **Conservation.** With erosion, settling and the bed changing, the
+  sediment in the water plus :math:`(1 - p)` times the bed change is that of
+  the start to round-off, and the water balance closes with the column
+  ``sediment_exchange``. Restarts on the same and on other rank counts give
+  every plotfile to the bit.
+
+.. _sec:CaoDamBreak:
+
+A dam break over an erodible bed
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The case of Cao et al. (2004), with the parameters of Benkhaldoun et al.
+(2012, Table 1), is in ``Tests/CaoDamBreak`` (its ``README.md`` gives the
+details). A channel 50 km long, water 40 m deep west of a dam at 25 km and
+2 m east of it, carrying :math:`c = 0.001`, over a bed of grains of 4 or
+8 mm. The settling velocity is that of Simpson and Castelltort (2006) with
+:math:`s` in place of the :math:`\rho_s` of the printed formula, which gives
+0.245 and 0.350 m/s; the hindered exponent is 2. FLUME takes the friction
+velocity from the Manning coefficient 0.03; the papers take it from a Darcy
+factor they do not give. The published answers are figures only, so this
+is a comparison of two codes, made by eye. At 10 min, on 1000 cells of 50 m:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 23 23 24
+
+   * - Feature
+     - FLUME, d = 4 mm
+     - FLUME, d = 8 mm
+     - Benkhaldoun et al. (2012), Figs. 2 and 3, read by eye
+   * - Front of the bore
+     - 34.5 km
+     - 34.5 km
+     - about 35 km
+   * - Highest concentration
+     - 0.51
+     - 0.43
+     - about 0.5
+   * - Deepest scour
+     - 12.3 m
+     - 5.3 m
+     - about 16 m for both grains
+
+FLUME's scour is shallower, by a quarter at 4 mm and two thirds at 8 mm. On
+500 to 4000 cells these numbers change by 1 % or less, so the difference is
+not the mesh. The model of the papers has terms FLUME leaves out (the
+density of the mixture and the momentum of the exchange) and a friction
+velocity from another law; either can account for it. The tests pin FLUME's
+own front, scour, concentration and surface at the dam at 5, 10 and 15 min
+(4 mm) and 10 min (8 mm), to 0.02 % or one cell.
+
 Rasters
 -------
 

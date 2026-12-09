@@ -15,6 +15,7 @@
 #include "FLUME_WindReplay.H"
 #include "FLUME_Source.H"
 #include "FLUME_RatingCurve.H"
+#include "FLUME_Sediment.H"
 #include "FLUME_Stage.H"
 #include "FLUME_Surge.H"
 #include "FLUME_WaterBalance.H"
@@ -287,6 +288,9 @@ private:
     amrex::Array<amrex::Real, 2> m_continued_slope{{amrex::Real(0.0), amrex::Real(0.0)}};
     //! The source terms, applied in order at the end of each step
     std::vector<std::unique_ptr<Source>> m_sources;
+    //! The suspended sediment (flume.sediment.*), or null; the last of
+    //! m_sources, which owns it
+    Sediment* m_sediment = nullptr;
     //! The inflow hydrographs of the discharge segments (flume.bc.*)
     std::unique_ptr<Inflow> m_inflow;
     //! The water levels of the stage segments (flume.bc.*)

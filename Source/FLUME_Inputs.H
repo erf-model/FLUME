@@ -752,6 +752,57 @@ struct Inputs
     //! held for the whole run: a storm of hours does not move it.
     double burn_time_since_fire = 0.0;
 
+    //! Whether the water carries a suspended sediment concentration
+    //! (FLUME_Sediment.H): set when the flume.sediment.* keys are given (all
+    //! seven of erosion_coefficient, critical_shields, grain_diameter,
+    //! relative_density, settling_velocity, hindered_exponent and porosity,
+    //! or none).
+    bool sediment = false;
+
+    //! Erosion coefficient phi_E of E = phi_E (theta - theta_c) |u| d^-0.2
+    //! / h, m^1.2 (flume.sediment.erosion_coefficient; finite, >= 0).
+    double sediment_erosion_coefficient = 0.0;
+
+    //! Critical Shields parameter theta_c (flume.sediment.critical_shields;
+    //! finite, > 0).
+    double sediment_critical_shields = 0.0;
+
+    //! Grain diameter d, m (flume.sediment.grain_diameter; finite, > 0 and
+    //! <= 1).
+    double sediment_grain_diameter = 0.0;
+
+    //! Submerged specific gravity s = rho_s / rho_w - 1
+    //! (flume.sediment.relative_density; finite, > 0 and <= 20).
+    double sediment_relative_density = 0.0;
+
+    //! Settling velocity omega, m/s (flume.sediment.settling_velocity;
+    //! finite, >= 0 and <= 10).
+    double sediment_settling_velocity = 0.0;
+
+    //! Exponent m of the hindered settling (1 - C_a)^m
+    //! (flume.sediment.hindered_exponent; finite, >= 0 and <= 10).
+    double sediment_hindered_exponent = 0.0;
+
+    //! Porosity p of the bed (flume.sediment.porosity; finite, >= 0 and
+    //! < 1).
+    double sediment_porosity = 0.0;
+
+    //! Volumetric concentration at the start in every cell
+    //! (flume.sediment.initial_concentration; default 0; finite, >= 0 and
+    //! <= 1 - porosity; read only with the sediment keys).
+    double sediment_initial_concentration = 0.0;
+
+    //! Whether erosion and deposition change the bed elevation
+    //! (flume.sediment.bed_change = 0 default, or 1; read only with the
+    //! sediment keys).
+    int sediment_bed_change = 0;
+
+    //! Factors on phi_E for burn severity classes 1, 2 and 3
+    //! (flume.sediment.burn_erosion_factors; default none: each class 1;
+    //! three values, each finite and > 0; read only with the sediment keys
+    //! and flume.burn.severity_file). Class 0 keeps phi_E.
+    std::optional<amrex::Array<double, 3>> sediment_burn_erosion_factors;
+
     //! Whether the water on the surface evaporates: set when
     //! flume.evaporation.rate or .file is given.
     bool evaporation = false;

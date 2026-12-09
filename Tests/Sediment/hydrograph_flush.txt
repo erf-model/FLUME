@@ -1,0 +1,2 @@
+# 2 m3/s of clear water from t = 0 on (1 m2/s over the 2 m of inputs_flush)
+0 2

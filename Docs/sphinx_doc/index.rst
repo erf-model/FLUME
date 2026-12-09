@@ -147,6 +147,7 @@ where its rain can be the surface precipitation of ERF's microphysics
    theory/Weirs
    theory/Bridges
    theory/Channels
+   theory/Sediment
    theory/WaterBalance
    theory/TimeStep
 

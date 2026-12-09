@@ -1,0 +1,32 @@
+# A uniform sheet of water that erodes its bed (Tests/Sediment/README.md):
+# 4 x 4 cells of 10 m, periodic both ways, flat bed at 0, water 0.2 m deep
+# moving at 3 m/s along x, clear, with the bed changing. Every cell is the
+# same, so the fluxes cancel and each step is the friction and then the
+# exchange of one cell: the depth grows by the eroded pores, so the
+# entrainment, which goes as h^(-13/3) at a given discharge, falls inside a
+# step. In 10 steps of about 1.6 s the depth grows from 0.2 to 0.416 m;
+# holding the entrainment of the start of each step gives 0.500 m.
+flume.n_cell        = 4 4
+flume.prob_hi       = 40.0 40.0
+flume.periodic      = 1 1
+flume.max_grid_size = 2
+flume.plot_file     = ssh
+flume.plot_int      = 10
+flume.log_int       = 1
+flume.max_step      = 10
+flume.cfl           = 0.9
+
+flume.friction.manning = 0.01
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 0.2
+flume.init.velocity          = 3.0 0.0
+
+flume.sediment.erosion_coefficient = 0.003
+flume.sediment.critical_shields    = 0.045
+flume.sediment.grain_diameter      = 0.001
+flume.sediment.relative_density    = 1.65
+flume.sediment.settling_velocity   = 0.02
+flume.sediment.hindered_exponent   = 2.0
+flume.sediment.porosity            = 0.4
+flume.sediment.bed_change          = 1
