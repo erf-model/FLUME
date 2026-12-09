@@ -1,0 +1,29 @@
+# A lake at rest over a bump while its sediment settles on the bed
+# (Tests/Sediment/README.md): the bed of Benkhaldoun, Sari and Seaid (2012,
+# section 5.2), B = sin^2(pi (x - 300) / 200) on 300 to 500 m of a channel
+# 1000 m long (bump.asc, made by make_bump.py), 100 x 4 cells of 10 m in
+# boxes of at most 16 cells, walls on all sides. The surface is at 10 m, so
+# h = 10 - B, at rest. The sediment starts at c0 = 0.01 and settles at 1 cm/s
+# with the bed changing (bed_change = 1): each cell lays its sediment on the
+# bed, the bed rises by up to c0 h / (1 - p) = 0.167 m and the depth falls by
+# as much. The surface must stay at 10 m and the water at rest.
+flume.n_cell        = 100 4
+flume.prob_hi       = 1000.0 40.0
+flume.max_grid_size = 16
+flume.plot_file     = sbu
+flume.plot_int      = 200
+flume.log_int       = 20
+flume.stop_time     = 3000.0
+
+flume.bed.file               = bump.asc
+flume.init.surface_elevation = 10.0
+
+flume.sediment.erosion_coefficient   = 0.0
+flume.sediment.critical_shields      = 0.045
+flume.sediment.grain_diameter        = 0.004
+flume.sediment.relative_density      = 1.65
+flume.sediment.settling_velocity     = 0.01
+flume.sediment.hindered_exponent     = 2.0
+flume.sediment.porosity              = 0.4
+flume.sediment.initial_concentration = 0.01
+flume.sediment.bed_change            = 1

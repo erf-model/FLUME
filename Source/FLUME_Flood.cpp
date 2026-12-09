@@ -277,6 +277,15 @@ Flood::build (const amrex::MultiFab* host_bed)
             if (const auto* f = dynamic_cast<const Friction*>(s.get())) { manning = &f->manning(); }
         }
         m_rating = std::make_unique<RatingCurve>(in, m_geom, m_bed, manning);
+        // The sediment acts last, after friction, on the state at the end of
+        // the step (FLUME_Sediment.H).
+        if (in.sediment) {
+            auto sed = std::make_unique<Sediment>(in, m_geom, m_ba, m_dm, m_bed, m_state, manning,
+                                                  m_burn.get());
+            m_sediment = sed.get();
+            m_sources.push_back(std::move(sed));
+            amrex::Print() << "FLUME: sources: sediment acts after the others\n";
+        }
     }
     if (in.skip_dry_cells != 0) {
         // The boxes whose face fluxes a boundary segment, a weir or a bridge
@@ -437,6 +446,9 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
         m_bridges->fix_bed_source(m_bed_source, m_state, bed, m_in.gravity, m_in.dry_depth,
                                   m_in.order, wet_bed_slope);
     }
+    // The sediment moves with the limited mass fluxes, from the state before
+    // its update.
+    if (m_sediment) { m_sediment->advect(m_flux, m_state, dt, dt_weight); }
     update_state(m_state, m_flux, m_bed_source, m_geom, m_in.dry_depth, dt, skip, boxes);
     if (m_channels) { m_channels->finish_stage(m_state, dt); }
 }
@@ -554,6 +566,7 @@ Flood::write_logs ()
     m_balance->log(m_state, m_sources, m_step, m_time);
     m_gauges->log(m_state, m_bed, m_step, m_time);
     if (m_assets) { m_assets->write(m_step, m_time); }
+    if (m_sediment) { m_sediment->log(m_step, m_time); }
 }
 
 void
@@ -567,6 +580,7 @@ void
 Flood::start_logs ()
 {
     m_balance->start(m_state, m_sources, m_time);
+    if (m_sediment) { m_sediment->start(m_time); }
     if (m_replay) { m_replay->start(m_time); }
     if (m_wind_replay) { m_wind_replay->start(m_time); }
     if (m_pressure_replay) { m_pressure_replay->start(m_time); }
@@ -651,6 +665,7 @@ Flood::step_to (const std::optional<double>& target)
             const double half = 0.5 * static_cast<double>(dt_real);
             amrex::MultiFab::Copy(m_state_old, m_state, 0, 0, State::ncomp, 0);
             if (m_channels) { m_channels->save_old(); }
+            if (m_sediment) { m_sediment->save_old(); }
             advance_stage(dt_real, half, time_end, m_time);
             // With flume.sources_in_stages = 1, on the first stage, in the
             // order of the sources: what the rain and the wind stress add
@@ -683,6 +698,7 @@ Flood::step_to (const std::optional<double>& target)
             advance_stage(dt_real, half, time_end, time_end);
             average_with(m_state, m_state_old, m_in.dry_depth);
             if (m_channels) { m_channels->average(m_state); }
+            if (m_sediment) { m_sediment->average(); }
             for (auto& s : m_sources) {
                 if (stages && s->stage_role() == StageRole::implicit_in_stages) {
                     s->apply(m_state, ctx, amrex::Real(0.5) * dt_real);
@@ -716,6 +732,10 @@ Flood::step_to (const std::optional<double>& target)
     // The water the sources left above the bank of a channel that is not
     // full fills it.
     if (m_channels) { m_channels->exchange(m_state); }
+    // Erosion and deposition moved the bed: its ghost cells again.
+    if (m_sediment && m_sediment->changes_bed()) {
+        m_boundary.fill_bed(m_bed, m_continued_slope);
+    }
 
     m_time = time_end;
     ++m_step;

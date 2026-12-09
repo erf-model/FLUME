@@ -89,6 +89,9 @@ public:
     }
 
     //! The class grid and the factors.
+    //! The severity class of each cell, 0 to 3 (no ghost cells).
+    [[nodiscard]] const amrex::MultiFab& classes () const { return m_class; }
+
     void write_checkpoint (CheckpointWriter& chk) const;
     //! Stops unless the checkpoint holds the same class in every cell and
     //! the same factors.

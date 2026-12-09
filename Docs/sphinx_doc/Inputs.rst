@@ -647,6 +647,89 @@ run. The recovery times are inputs; FLUME holds no values for them.
        ``flume.burn.recovery_table``. Read only with
        ``flume.burn.severity_file``.
 
+.. _sec:InputsSediment:
+
+Suspended sediment
+------------------
+
+The model is in :ref:`sec:Sediment`. The seven physical keys, all or none;
+without them the water is clear. With them the plotfiles add
+``concentration`` and ``bed_change``, and ``sediment_balance.txt`` is written
+with the other logs. With ``flume.sediment.bed_change = 0`` (the default)
+the depth and the discharges are those of the run without the keys, to the
+bit: the bed and the momentum do not see the sediment. FLUME holds no values
+for the coefficients; ``Tests/CaoDamBreak`` shows one published set.
+
+Not with culverts, pumps, storm-drain inlets, a drainage network or sub-grid
+channels. With ``flume.sediment.bed_change = 1`` also not with weirs,
+bridges, buildings, gauges with critical levels, ``normal_depth`` or
+``rating_curve`` segments, an air pressure (``flume.surge.pressure_gradient``,
+``.file``, ``.pressure_grids`` or ``.erf_pressure``) or
+``flume.bed.erf_terrain = 1``. Each stops the run at start-up with a message
+naming it.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.sediment.erosion_coefficient``
+     - real
+     - none
+     - Erosion coefficient :math:`\phi_E`, m\ :sup:`1.2`. At least 0 and at
+       most 1e6. Above 0 it needs Manning friction (``flume.friction.manning``
+       above 0 or ``flume.friction.manning_file``).
+   * - ``flume.sediment.critical_shields``
+     - real
+     - none
+     - Critical Shields parameter :math:`\theta_c`. Above 0 and at most 10.
+   * - ``flume.sediment.grain_diameter``
+     - real
+     - none
+     - Grain diameter :math:`d`, m. Above 0 and at most 1.
+   * - ``flume.sediment.relative_density``
+     - real
+     - none
+     - :math:`s = \rho_s / \rho_w - 1`. Above 0 and at most 20 (1.65 for
+       quartz in water).
+   * - ``flume.sediment.settling_velocity``
+     - real
+     - none
+     - Settling velocity :math:`\omega`, m/s. At least 0 and at most 10.
+   * - ``flume.sediment.hindered_exponent``
+     - real
+     - none
+     - Exponent :math:`m` of :math:`(1 - C_a)^m`. At least 0 and at most 10;
+       0 is settling without hindering.
+   * - ``flume.sediment.porosity``
+     - real
+     - none
+     - Porosity :math:`p` of the bed. At least 0 and below 1.
+   * - ``flume.sediment.initial_concentration``
+     - real
+     - 0
+     - Concentration at the start in every cell that holds water. At least 0
+       and at most 1 - ``flume.sediment.porosity``. Read only with the seven
+       keys above.
+   * - ``flume.sediment.bed_change``
+     - integer
+     - 0
+     - 1: erosion and deposition move the bed and the depth; 0: the bed is
+       held and ``bed_change`` only records them. Read only with the seven
+       keys above.
+   * - ``flume.sediment.burn_erosion_factors``
+     - 3 reals
+     - none
+     - Factors on :math:`\phi_E` for the burn severity classes 1, 2 and 3
+       (class 0 keeps :math:`\phi_E`). Each above 0 and at most 1e6. Read
+       only with the seven keys above, ``flume.burn.severity_file`` and
+       ``flume.sediment.erosion_coefficient`` above 0. They do not recover
+       with ``flume.burn.recovery``. The Manning factor of the burn table
+       raises the erosion too, through :math:`\theta`.
+
 Evaporation
 -----------
 

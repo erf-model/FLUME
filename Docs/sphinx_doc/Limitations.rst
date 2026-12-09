@@ -67,6 +67,13 @@ lists the checks that apply to every key.
        acts on (:ref:`sec:BurnSeverity`). Recovery needs its law, its table and
        the time since the fire, all three (:ref:`burn recovery
        <sec:BurnRecovery>`).
+   * - Suspended sediment
+     - The seven physical keys together; erosion above 0 needs Manning
+       friction. Not with culverts, pumps, storm-drain inlets, a drainage
+       network or sub-grid channels; with the bed changing also not with
+       weirs, bridges, buildings, gauges with critical levels,
+       ``normal_depth`` or ``rating_curve`` segments, an air pressure or
+       ERF's terrain (:ref:`sec:InputsSediment`).
    * - Drainage network
      - A build with ``FLUME_WITH_SWMM=ON`` and SWMM 5.2. The ``.inp`` file
        uses CMS flow units and ``ALLOW_PONDING NO``, and has no
@@ -193,6 +200,14 @@ See :doc:`theory/SourceTerms`.
   fresh burn scar can become a debris flow, which could reach a site sooner and
   stand deeper than the clear water FLUME computes
   (:ref:`sec:BurnScarExample`).
+- **Suspended sediment** is one class carried with the water, with
+  clear-water momentum: no density or exchange terms, no bed load formula,
+  no grain-size mixture. The settling velocity, porosity and erosion
+  coefficient are inputs; FLUME holds no values for them. The transport is
+  first order in space at either order. On the dam break of Cao et al.
+  (2004) FLUME's scour is shallower than the published one
+  (:ref:`sec:CaoDamBreak`). It is not a debris-flow model
+  (:ref:`sec:Sediment`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
   conductivity factor from the ratio of burned to unburned infiltration
   rates of the Los Angeles County method, applied to the Green-Ampt

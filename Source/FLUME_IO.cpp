@@ -153,7 +153,12 @@ Flood::restart (const std::string& dir)
     if (!std::isfinite(m_time) || m_time < 0.0) { chk.fail("time is not valid"); }
 
     // The bed is built from the inputs again; it must be the one the
-    // checkpoint was run on, to the bit.
+    // checkpoint was run on, to the bit. With flume.sediment.bed_change = 1
+    // it is the bed of the start plus the bed change of the checkpoint.
+    if (m_sediment) {
+        m_sediment->restore_bed(chk, m_bed);
+        if (m_sediment->changes_bed()) { m_boundary.fill_bed(m_bed, m_continued_slope); }
+    }
     {
         amrex::MultiFab bed(m_ba, m_dm, 1, 0);
         chk.get_multifab("bed", bed);
@@ -192,6 +197,7 @@ Flood::restart (const std::string& dir)
     if (!m_stage->empty()) { m_stage->fill(m_state, m_bed, m_time); }
     if (!m_rating->empty()) { m_rating->fill(m_state, m_bed); }
     for (auto& s : m_sources) { s->read_checkpoint(chk); }
+    if (m_sediment) { m_sediment->restored(m_state); }
     // The channels take the floodplain depth of the restored state.
     if (m_channels) { m_channels->exchange(m_state); }
     // The run without a break has a log line at this step only when it is a
@@ -208,6 +214,7 @@ Flood::restart (const std::string& dir)
                  " flume.gauges.<name>.critical_elevation; give the same levels to continue it");
     }
     if (m_in.log_int > 0) { m_gauges->resume(m_step, keep_step); }
+    if (m_sediment) { m_sediment->resume(m_step, keep_step); }
     // asset_levels.txt as of this step, not of the first part's last line.
     if (m_assets) { m_assets->write(m_step, m_time); }
     if (m_replay) { m_replay->resume(chk); }

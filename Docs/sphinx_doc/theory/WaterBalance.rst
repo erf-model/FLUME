@@ -62,6 +62,11 @@ which is zero in exact arithmetic.
   upstream end), ``channel_<name>_outflow`` and ``channel_<name>_storage``
   (removed: the water left at its downstream end, and the rise of the water
   below its bank, which the state does not hold) (:ref:`sec:Channels`).
+  A sediment that moves the bed, column ``sediment_exchange``, counts the
+  depth the exchange with the bed has given each cell, :math:`X/(1 - p)`,
+  with the part its compensated sum carries (:ref:`sec:Sediment`). The
+  sediment itself has its own balance, ``sediment_balance.txt``
+  (:ref:`sec:WaterBalanceLog`).
 * :math:`Q_m = \sum_k \sum_{f \in m} \sigma_f \, F_f \, \ell_f \, w_k
   \Delta t_k`, with :math:`F_f` the mass flux (m\ :sup:`2`/s) the update
   uses on boundary face :math:`f` of the segment, after the outflow limit,

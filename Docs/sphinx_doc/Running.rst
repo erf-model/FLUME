@@ -266,6 +266,11 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
    * - ``evaporated``
      - Water lost to evaporation, as a positive number (with
        ``flume.evaporation.rate`` or ``flume.evaporation.file``).
+   * - ``sediment_exchange``
+     - Water the exchange with the bed has added to the depth (with
+       ``flume.sediment.bed_change = 1``, :ref:`sec:Sediment`): the pores
+       of the eroded bed, less those of the deposits. Below 0 where more
+       has settled than been eroded.
    * - ``out_<segment>``
      - Water that has left through ``outflow``, ``zero_gradient``,
        ``stage``, ``normal_depth`` or ``rating_curve`` segment
@@ -288,10 +293,27 @@ column, the water that channel held below its bank at step 0, m\ :sup:`3`.
 ``# epsilon`` is the machine epsilon of the build.
 A domain without outflow, zero-gradient, stage, normal-depth, rating-curve or discharge segments, rain,
 interception, inflows inside the domain, infiltration, drain inlets, pumps,
-culverts, weirs, bridges, channels, a sewer network or evaporation has only ``stored`` and ``residual``. The segment columns come
+culverts, weirs, bridges, channels, a sewer network, evaporation or a
+sediment that moves the bed has only ``stored`` and ``residual``. The segment columns come
 in the order of ``flume.bc.segments``, so an ``in_`` column can stand before
 an ``out_`` column. ``Tests/check_balance.py`` checks a log against the bound
 of :doc:`theory/WaterBalance`; the regression tests run it on every log.
+
+With ``flume.sediment.*`` (:ref:`sec:Sediment`) the I/O rank also writes
+``sediment_balance.txt``, at the same steps, overwritten and rewound on a
+restart as ``water_balance.txt``:
+
+.. code-block:: text
+
+   # FLUME sediment balance: volumes of sediment in m3, cumulative from step 0
+   # epsilon 2.2204460492503131e-16 (machine epsilon of the double-precision state)
+   # residual = suspended - suspended at step 0 - from_bed + out
+   # step time suspended from_bed out residual
+
+``suspended`` is the sediment in the water, ``from_bed`` the net sediment
+the bed has given the water (below 0 where more has settled than been
+eroded), ``out`` the sediment that has left across the sides of the domain;
+water that enters carries none.
 
 .. _sec:SewerOutput:
 

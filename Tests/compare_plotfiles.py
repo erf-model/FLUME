@@ -17,8 +17,9 @@ variables is read, so plotfiles with loss fields (infiltrated_depth and the
 others) compare as those with the five fields of the state. With
 --skip-var NAME the plotfiles here hold the variable NAME and those of the
 reference do not; every other variable must be the same, in the same order.
-A run with flume.burn.* writes burn_severity, which a run without it does
-not.
+--skip-var may be given more than once. A run with flume.burn.* writes
+burn_severity, and one with flume.sediment.* concentration and bed_change,
+which a run without them does not.
 """
 import filecmp
 import re
@@ -58,12 +59,12 @@ def main():
     args = sys.argv[1:]
     cells = "--cells" in args
     args = [x for x in args if x != "--cells"]
-    skip = None
-    if "--skip-var" in args:
+    skip = []
+    while "--skip-var" in args:
         k = args.index("--skip-var")
         if not cells or k + 1 >= len(args):
             sys.exit("usage: compare_plotfiles.py <prefix> <reference directory> --cells --skip-var NAME")
-        skip = args[k + 1]
+        skip.append(args[k + 1])
         del args[k:k + 2]
     if len(args) != 2:
         sys.exit("usage: compare_plotfiles.py <prefix> <reference directory> [--cells [--skip-var NAME]]")
@@ -84,11 +85,12 @@ def main():
             h_mine, mine = read_cells(Path(name))
             h_theirs, theirs = read_cells(ref / name)
             keep = list(range(len(h_mine["vars"])))
-            if skip is not None:
-                if skip not in h_mine["vars"] or skip in h_theirs["vars"]:
-                    sys.exit(f"FAIL: {name}: --skip-var {skip} must be a variable here only; here"
+            for sk in skip:
+                if sk not in h_mine["vars"] or sk in h_theirs["vars"]:
+                    sys.exit(f"FAIL: {name}: --skip-var {sk} must be a variable here only; here"
                              f" {h_mine['vars']}, in {ref} {h_theirs['vars']}")
-                keep = [n for n, v in enumerate(h_mine["vars"]) if v != skip]
+            if skip:
+                keep = [n for n, v in enumerate(h_mine["vars"]) if v not in skip]
             if [h_mine["vars"][n] for n in keep] != h_theirs["vars"]:
                 sys.exit(f"FAIL: {name} holds the variables {h_mine['vars']} here and {h_theirs['vars']} in {ref}")
             if (h_mine["time"], h_mine["step"]) != (h_theirs["time"], h_theirs["step"]):

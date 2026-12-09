@@ -27,10 +27,11 @@ checkpoint that the command's flume.restart=<name> names. The script then
 4. checks that the reference has <n> gauge files and that each is byte for
    byte that of the reference, and so is asset_levels.txt when the
    reference has one;
-5. checks water_balance.txt: byte for byte that of the reference with
-   --balance-rtol 0 (the default; same rank count and boxes), or else the
-   same steps and times, and each value within r times the largest magnitude
-   of its column (the sums over the ranks are taken in another order).
+5. checks water_balance.txt, and sediment_balance.txt when the reference
+   has one: byte for byte that of the reference with --balance-rtol 0 (the
+   default; same rank count and boxes), or else the same steps and times,
+   and each value within r times the largest magnitude of its column (the
+   sums over the ranks are taken in another order).
 
     check_restart.py --expect <name>...
 
@@ -131,6 +132,38 @@ def compare_plotfiles(ref, same_set):
     return theirs
 
 
+def compare_balance(log, ref, rtol):
+    """A balance log here against its copy in ref: byte for byte with rtol 0,
+    or else the same steps and times and each value within rtol times the
+    scale of its column (the residual, the last column, against the largest
+    volume)."""
+    if not Path(log).is_file():
+        fail(f"no {log} here, but {ref} has one")
+    if rtol == 0.0:
+        if not filecmp.cmp(log, ref / log, shallow=False):
+            fail(f"{log} differs from its copy in {ref}")
+        print(f"PASS: {log} identical to its copy in {ref}")
+        return
+    a, b = data_lines(log), data_lines(ref / log)
+    if [r[:2] for r in a] != [r[:2] for r in b] or any(len(x) != len(y) for x, y in zip(a, b)):
+        fail(f"{log}: other steps, times or columns than in {ref}")
+    worst = 0.0
+    ncol = len(b[0])
+    # Columns 2 to the last but one are volumes; the last is the residual,
+    # compared against the largest volume.
+    scale = max(abs(float(r[c])) for r in b for c in range(2, ncol - 1))
+    for c in range(2, ncol):
+        col_scale = scale if c == ncol - 1 else max(abs(float(r[c])) for r in b)
+        for x, y in zip(a, b):
+            d = abs(float(x[c]) - float(y[c]))
+            if d > rtol * col_scale:
+                fail(f"{log} step {x[0]} column {c}: {x[c]} here, {y[c]} in {ref}")
+            if col_scale > 0.0:
+                worst = max(worst, d / col_scale)
+    print(f"PASS: {log}: {len(a)} lines, largest difference {worst:.2e} of its column's scale"
+          f" (allowed {rtol:g})")
+
+
 def main():
     global PREFIX
     args, flags = split(sys.argv[1:])
@@ -176,8 +209,11 @@ def main():
     if len(gauges) != int(args["--gauges"][0]):
         fail(f"the reference has the gauge files {gauges}, not {args['--gauges'][0]}")
     first_last = max(log_steps("water_balance.txt"))
+    balances = ["water_balance.txt"]
+    if (ref / "sediment_balance.txt").is_file():
+        balances.append("sediment_balance.txt")
     if flags["--rewound"]:
-        logs = ["water_balance.txt"] + gauges
+        logs = balances + gauges
         for f in logs:
             if max(log_steps(f)) <= chk_step:
                 fail(f"the first part logged {f} only to step {max(log_steps(f))}: nothing to rewind"
@@ -186,10 +222,10 @@ def main():
     if flags["--cut-line"]:
         if not flags["--rewound"]:
             fail("--cut-line needs --rewound")
-        for f in ["water_balance.txt"] + gauges:
+        for f in balances + gauges:
             with open(f, "a") as fh:
                 fh.write(str(chk_step)[:-1])  # e.g. "40" of a line "400 ..." cut short
-        print(f"added a line cut short to {', '.join(['water_balance.txt'] + gauges)}")
+        print(f"added a line cut short to {', '.join(balances + gauges)}")
 
     print("restart:", " ".join(args["--restart"]), flush=True)
     run = subprocess.run(args["--restart"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -230,31 +266,9 @@ def main():
             fail(f"asset_levels.txt differs from its copy in {ref}")
         print(f"PASS: asset_levels.txt identical to its copy in {ref}")
 
-    # The water balance.
-    log = "water_balance.txt"
-    if rtol == 0.0:
-        if not filecmp.cmp(log, ref / log, shallow=False):
-            fail(f"{log} differs from its copy in {ref}")
-        print(f"PASS: {log} identical to its copy in {ref}")
-        return
-    a, b = data_lines(log), data_lines(ref / log)
-    if [r[:2] for r in a] != [r[:2] for r in b] or any(len(x) != len(y) for x, y in zip(a, b)):
-        fail(f"{log}: other steps, times or columns than in {ref}")
-    worst = 0.0
-    ncol = len(b[0])
-    # Columns 2 to the last but one are volumes; the last is the residual,
-    # compared against the largest volume.
-    scale = max(abs(float(r[c])) for r in b for c in range(2, ncol - 1))
-    for c in range(2, ncol):
-        col_scale = scale if c == ncol - 1 else max(abs(float(r[c])) for r in b)
-        for x, y in zip(a, b):
-            d = abs(float(x[c]) - float(y[c]))
-            if d > rtol * col_scale:
-                fail(f"{log} step {x[0]} column {c}: {x[c]} here, {y[c]} in {ref}")
-            if col_scale > 0.0:
-                worst = max(worst, d / col_scale)
-    print(f"PASS: {log}: {len(a)} lines, largest difference {worst:.2e} of its column's scale"
-          f" (allowed {rtol:g})")
+    # The water balance, and the sediment balance.
+    for log in balances:
+        compare_balance(log, ref, rtol)
 
 
 if __name__ == "__main__":

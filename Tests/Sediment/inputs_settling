@@ -1,0 +1,24 @@
+# Still water that settles (Tests/Sediment/README.md): 8 x 8 cells of 10 m
+# in boxes of at most 3 cells (9 boxes of uneven size), walls on all sides,
+# flat bed at 0, still surface at 1 m. The sediment starts at c0 = 0.01 in
+# every cell; no erosion. With m = 0 and 2 c <= 1 - p the deposition is
+# D = 2 omega c, so c(t) = c0 exp(-2 omega t / h) with h held (bed_change
+# = 0). The tests add other keys on the command line.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 3
+flume.plot_file     = sst
+flume.plot_int      = 1000000
+flume.log_int       = 10
+flume.stop_time     = 500.0
+
+flume.init.surface_elevation = 1.0
+
+flume.sediment.erosion_coefficient   = 0.0
+flume.sediment.critical_shields      = 0.045
+flume.sediment.grain_diameter        = 0.004
+flume.sediment.relative_density      = 1.65
+flume.sediment.settling_velocity     = 0.001
+flume.sediment.hindered_exponent     = 0.0
+flume.sediment.porosity              = 0.4
+flume.sediment.initial_concentration = 0.01
