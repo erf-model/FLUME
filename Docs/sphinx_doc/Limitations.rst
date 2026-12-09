@@ -189,6 +189,12 @@ See :doc:`theory/SourceTerms`.
   (:ref:`sec:BurnSeverity`). A storm on a fresh burn scar can become a
   debris flow, which could reach a site sooner and stand deeper than the
   clear water FLUME computes (:ref:`sec:BurnScarExample`).
+- **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
+  conductivity factor from the ratio of burned to unburned infiltration
+  rates of the Los Angeles County method, applied to the Green-Ampt
+  conductivity, and has no source for the Manning and canopy factors. Its
+  burned and unburned runs differ by less than a burned and an unburned
+  basin would.
 
 Inlets and the drainage network
 -------------------------------

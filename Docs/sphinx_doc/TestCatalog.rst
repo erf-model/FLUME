@@ -1717,6 +1717,34 @@ tests need MPI and are not registered in Debug builds.
      - Peak outflow and volume out rise from unburned to low, half and
        high.
 
+A burned basin under a real storm
+---------------------------------
+
+Files in ``Tests/EatonLasFlores`` (:ref:`sec:LasFloresExample`). The case
+itself needs downloads and is not a test; these check its parts.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``las_flores_helpers``
+     - ``test_las_flores.py``: the texture classes and the Rawls table; the
+       Green-Ampt conductivity, suction and field-capacity deficit of map
+       unit 465340 (40 % rock outcrop) against the values worked by hand;
+       peak 15-minute intensities and hyetographs of a cumulative record
+       against closed forms; the basin of a synthetic V-valley with walls,
+       a notch and a pit, cell by cell. Needs numpy; not registered
+       without it.
+   * - ``las_flores_basin_rain_setup``, ``las_flores_basin_rain``
+     - ``check_basin_rain.py``: a canopy capacity of :math:`10^5` mm outside
+       an L-shaped basin of 64 cells and 0 inside, a flat pit 1 m below
+       the rest, on 20 x 20 cells of 10 m in four boxes on 2 ranks, 36 mm/h
+       for 600 s. At every line the rain, intercepted and stored columns
+       against the closed form, and the depth in the foot of the L and at
+       the cell its north-south mirror would hold, to 1000 epsilons.
+
 Steep slopes
 ------------
 

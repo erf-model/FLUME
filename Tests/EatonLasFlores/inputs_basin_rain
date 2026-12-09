@@ -1,0 +1,22 @@
+# Rain on a basin only, by a canopy store (check_basin_rain.py): 20 x 20
+# cells of 10 m, four boxes, walls all round, no infiltration. The bed,
+# the capacity and the rain come from check_basin_rain.py --write DIR:
+#   flume.bed.file=DIR/bed.asc flume.interception.capacity_file=DIR/capacity.asc
+#   flume.rain.file=DIR/rain.txt
+flume.prob_lo       = 0.0 0.0
+flume.prob_hi       = 200.0 200.0
+flume.n_cell        = 20 20
+flume.max_grid_size = 10
+flume.cfl           = 0.45
+flume.order         = 2
+flume.stop_time     = 900.0
+flume.plot_int      = 0
+flume.log_int       = 1
+
+flume.rain.type          = hyetograph
+flume.rain.interpolation = step
+
+# The foot of the L, and the cell that its north-south mirror would hold.
+flume.gauges.names           = foot mirror
+flume.gauges.foot.location   = 135.0 55.0
+flume.gauges.mirror.location = 135.0 145.0

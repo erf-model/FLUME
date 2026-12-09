@@ -1,0 +1,28 @@
+# Las Flores Canyon below the Eaton Fire scar (README.md). The domain, the
+# grids, the gauge, the burn keys and the rain come from the files that
+# prepare_las_flores.py writes, given on the command line:
+#   FILE=<case>/case.inputs FILE=<case>/rain_<name>.inputs [FILE=<case>/burn.inputs]
+# The domain runs from the grid row of the road crossing (WERT site LFC-01)
+# to 3787400 N, 900 m wide: 180 x 429 cells of 5 m.
+flume.max_grid_size = 45
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 20
+
+# Green-Ampt on SSURGO map units, Manning on NLCD land cover, and a canopy
+# store that keeps the rain off every cell outside the basin (case.inputs).
+flume.infiltration.type = green_ampt
+
+# Water leaves on every side; the basin's water leaves across the south
+# side, the row of the road crossing, so out_south is the discharge there.
+flume.bc.segments    = south north west east
+flume.bc.south.side  = ylo
+flume.bc.south.type  = outflow
+flume.bc.north.side  = yhi
+flume.bc.north.type  = outflow
+flume.bc.west.side   = xlo
+flume.bc.west.type   = outflow
+flume.bc.east.side   = xhi
+flume.bc.east.type   = outflow
