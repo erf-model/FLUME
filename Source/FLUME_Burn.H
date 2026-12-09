@@ -49,14 +49,15 @@ class CheckpointWriter;
  * r is computed as -expm1(-t / T) and f in double precision, then rounded
  * to the precision of the build once. At t = 0 r is 0 and f is f0 to the
  * bit, the run without recovery. Linear recovery gives exactly 1 from
- * t = T on; exponential recovery gives exactly 1 once exp(-t / T) is below
- * half an epsilon of double precision (t above about 37 T). In binary
+ * t = T on; exponential recovery gives exactly 1 once exp(-t / T) <= 2^-54,
+ * i.e. t >= ln(2^54) T, about 37.43 T (sooner for f0 >= 0.5). In binary
  * floating point with rounding to nearest, f0 + (1 - f0) is 1 to the bit
  * for every f0 in (0, 1], so r = 1 gives 1. The time is held for the whole
  * run; a restart must give the same law, times and time since the fire.
  *
  * The run must have the process a factor other than 1 acts on, else it
- * stops. The check takes the factors of the table, before recovery. A run with curve-number infiltration stops (read_inputs). The
+ * stops. The check takes the factors of the table, before recovery. A run
+ * with curve-number infiltration stops (read_inputs). The
  * class grid and the factors are in the checkpoint; a restart with another
  * class in any cell, or another factor, stops. The class of each cell is
  * written to the plotfiles as `burn_severity`.

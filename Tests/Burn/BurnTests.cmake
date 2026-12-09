@@ -317,7 +317,7 @@ endforeach()
 # Past recovery each factor is 1 to the bit and the run equals the run
 # without flume.burn.* (every field but burn_severity): linear from t = Tr on
 # (800 days, the longest time of the table, that of the canopy of class 3),
-# exponential once exp(-t/Tr) is below half an epsilon of double precision
+# exponential once exp(-t/Tr) <= 2^-54, i.e. t >= ln(2^54) Tr = 37.43 Tr
 # (32000 days, 40 times the longest time). On the Green-Ampt deck
 # (conductivity and Manning act) and on the canopy deck (canopy and Manning
 # act; at 799 days the canopy factor of class 3 is 0.998875 and the run
@@ -369,6 +369,23 @@ foreach(t burn_recovery_linear_recovered_canopy_same_as_unburned
         set_tests_properties(${t} PROPERTIES DISABLED TRUE)
     endif()
 endforeach()
+
+# The normal_depth channel of burn_normal_depth with class 2 everywhere and
+# linear recovery at 250 days: the Manning factor 0.75 recovers by half of
+# its gap (recovery time 500 days) to 0.875, n' = 0.02625, and the flow
+# stays uniform at (q n' / S^(1/2))^(3/5) = 0.894288 m (0.815285 m at the
+# fire). The Manning time of another column or class would give another
+# depth. Tolerance as burn_normal_depth.
+burn_recovery_args(rargs linear 250)
+flume_add_regtest(burn_recovery_normal_depth NPROCS 3
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inputs_channel
+    ARGS flume.bc.in.file=${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/inflow_2.txt
+         flume.init.surface_elevation=10.794288373601383 flume.init.velocity=1.1182075374332647\ 0
+         flume.burn.severity_file=${burn_dir}/severity_channel.asc
+         flume.burn.table=${burn_dir}/table_friction ${rargs}
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/RatingCurve/check_rating.py chan
+          --segment out --mode uniform --depth 0.8942883736013814 --unit-discharge 1 --rtol 3e-3
+          --extra-vars burn_severity)
 
 # Restart: the mixed canopy with exponential recovery at 300 days (205
 # steps), from step 100 on 4 then 3 ranks, to the last bit.
@@ -444,6 +461,11 @@ flume_add_abort_test(abort_burn_recovery_missing_table
 flume_add_abort_test(abort_burn_recovery_missing_time
     EXPECT "flume\\.burn\\.time_since_fire is required when any of"
     ARGS ${burn_rgrid} flume.burn.recovery=linear flume.burn.recovery_table=${burn_rtimes})
+flume_add_abort_test(abort_burn_recovery_table_ones
+    EXPECT "flume\\.burn\\.recovery: every factor of flume\\.burn\\.table \\([^)]*table_ones\\) is 1, so recovery would change nothing"
+    ARGS ${burn_ga_deck} ${burn_grid} flume.burn.table=${burn_dir}/table_ones
+         flume.burn.recovery=linear flume.burn.recovery_table=${burn_rtimes}
+         flume.burn.time_since_fire=1)
 flume_add_abort_test(abort_burn_recovery_table_empty_name
     EXPECT "flume\\.burn\\.recovery_table must not be empty: the name of a table of burn recovery times"
     ARGS ${burn_bad}/inputs_recovery_table_empty ${ok})

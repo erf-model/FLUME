@@ -957,9 +957,10 @@ from the wrong class or the wrong column changes the answer.
      - A restart with another grid or table, without the keys, or with them
        from a checkpoint without them, stops.
    * - ``burn_recovery_canopy_linear``, ``_exponential``
-     - The mixed map 300 days after the fire (:ref:`burn recovery <sec:BurnRecovery>`): the
-       store of every cell against :math:`\min(P, f C)` with the recovered
-       canopy factor of its class, computed by ``check_burn.py`` on its own.
+     - The mixed map 300 days after the fire (:ref:`burn recovery
+       <sec:BurnRecovery>`): the store of every cell against
+       :math:`\min(P, f C)` with the recovered canopy factor of its class,
+       computed by ``check_burn.py`` on its own.
    * - ``burn_recovery_green_ampt_linear``, ``_exponential``
      - Class 2 everywhere: the Green-Ampt closed form with the recovered
        conductivity factor (0.75 at 150 days, linear; 0.816060 at 300 days,
@@ -972,6 +973,11 @@ from the wrong class or the wrong column changes the answer.
      - Past recovery (linear at the longest time, 800 days; exponential at
        40 times it) every field but ``burn_severity`` equals the run
        without the keys, to the bit, on the Green-Ampt and the canopy decks.
+   * - ``burn_recovery_normal_depth``
+     - Class 2 on the ``normal_depth`` channel, linear recovery at 250
+       days: uniform flow at the normal depth of the recovered :math:`n'`
+       (factor 0.875), so the Manning recovery time is checked before full
+       recovery.
    * - ``burn_recovery_restart_reference``, ``burn_recovery_restart_np4_np3``
      - A restart with recovery gives every plotfile to the last bit.
    * - ``abort_burn_restart_recovery_*``

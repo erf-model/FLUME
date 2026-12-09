@@ -734,7 +734,7 @@ struct Inputs
     std::string burn_table;
 
     //! Recovery of the burn factors (flume.burn.recovery = exponential or
-    //! linear; default none: no recovery; read only with
+    //! linear; default: not given, no recovery; read only with
     //! flume.burn.severity_file; needs flume.burn.recovery_table and
     //! flume.burn.time_since_fire, and they need it). FLUME_Burn.H gives
     //! the laws.

@@ -1262,8 +1262,9 @@ the build. So:
 * at :math:`t = 0`, :math:`r = 0` and :math:`f = f_0` to the bit: the run is
   the run without recovery;
 * linear recovery gives :math:`f = 1` to the bit from :math:`t = T` on;
-  exponential recovery gives 1 once :math:`e^{-t/T}` is below half an
-  epsilon of double precision, for :math:`t` above about :math:`37\,T`. With
+  exponential recovery gives 1 once :math:`e^{-t/T} \le 2^{-54}`, that is
+  for :math:`t \ge \ln(2^{54})\,T \approx 37.43\,T` (a little sooner for
+  :math:`f_0 \ge 0.5`). With
   every factor 1 the run is the unburned run, to the bit
   (:math:`f_0 + (1 - f_0)` is 1 exactly in binary floating point with
   rounding to nearest, for every :math:`f_0` in :math:`(0, 1]`).

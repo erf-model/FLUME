@@ -585,13 +585,14 @@ factors are inputs. ``tools/prepare_burn.py`` writes the grid from an
 observed severity map (MTBS, BARC or dNBR) or from the fuel a FLARE run
 consumed (:ref:`sec:BurnPrep`).
 
-Recovery (:ref:`burn recovery <sec:BurnRecovery>`) is optional: ``flume.burn.recovery``,
-``flume.burn.recovery_table`` and ``flume.burn.time_since_fire``, all three
-or none, each only with ``flume.burn.severity_file``. Each factor then
-relaxes toward 1 with the time since the fire. At a time of 0 the run is
-the run without them, to the bit; once every factor has recovered it is the
-unburned run, to the bit. The recovery times are inputs; FLUME holds no
-values for them.
+Recovery (:ref:`burn recovery <sec:BurnRecovery>`) is optional:
+``flume.burn.recovery``, ``flume.burn.recovery_table`` and
+``flume.burn.time_since_fire``, all three or none, each only with
+``flume.burn.severity_file``. Each factor then relaxes toward 1 with the time
+since the fire. At a time of 0 the run is the run without them, to the bit;
+once every factor has recovered it is the unburned run, to the bit (every field
+but ``burn_severity``). A table whose factors are all 1 with recovery stops the
+run. The recovery times are inputs; FLUME holds no values for them.
 
 .. list-table::
    :header-rows: 1
@@ -623,12 +624,13 @@ values for them.
        Read only with ``flume.burn.severity_file``.
    * - ``flume.burn.recovery``
      - string
-     - none
+     - not given
      - ``exponential`` or ``linear``: the law by which each factor relaxes
-       toward 1 with the time since the fire (:ref:`burn recovery <sec:BurnRecovery>`). Any
-       other value stops the run. Needs ``flume.burn.recovery_table`` and
-       ``flume.burn.time_since_fire``. Read only with
-       ``flume.burn.severity_file``.
+       toward 1 with the time since the fire (:ref:`burn recovery
+       <sec:BurnRecovery>`). Any other value stops the run, and so does
+       recovery with a table whose factors are all 1. Needs
+       ``flume.burn.recovery_table`` and ``flume.burn.time_since_fire``. Read
+       only with ``flume.burn.severity_file``.
    * - ``flume.burn.recovery_table``
      - string
      - none

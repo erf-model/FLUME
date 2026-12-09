@@ -93,6 +93,7 @@ python3 <repo>/Tests/Burn/check_burn.py bcn \
 | `burn_recovery_green_ampt_linear`, `_exponential` | class 2, K' = 8.1915 mm/h at 150 days (linear, factor 0.75) and 8.913010 mm/h at 300 days (exponential, factor 0.816060); ponding at 971.9 and 1085.7 s; every cell within 4.9e-17 m of the closed form |
 | `burn_recovery_linear_time0_same_as_burned`, `burn_recovery_exponential_time0_same_as_burned` | every field identical to `burn_canopy_mixed` |
 | `burn_recovery_*_recovered_same_as_unburned`, `burn_recovery_*_recovered_canopy_same_as_unburned` | linear at 800 days and exponential at 32000 days: every field but `burn_severity` identical to the run without `flume.burn.*` (at 799 days the canopy run differs) |
+| `burn_recovery_normal_depth` | class 2, linear at 250 days: n' = 0.02625 (factor 0.875); uniform flow at 0.894288 m up to the outflow |
 | `burn_recovery_restart_np4_np3` | every plotfile identical to those of the run without a break (205 steps) |
 
 The numbers are what the runs give in double precision, not the bounds the
@@ -114,6 +115,7 @@ checks use (`BurnTests.cmake`).
 `burn_recovery_exponential_recovered_same_as_unburned`,
 `burn_recovery_linear_recovered_canopy_same_as_unburned`,
 `burn_recovery_exponential_recovered_canopy_same_as_unburned`,
-`burn_recovery_restart_reference`, `burn_recovery_restart_np4_np3`, the
+`burn_recovery_normal_depth`, `burn_recovery_restart_reference`,
+`burn_recovery_restart_np4_np3`, the
 `abort_burn_restart_*` tests and the `abort_burn_*` tests. They run on 1 to
 4 ranks; without MPI only the 1-rank tests are registered.

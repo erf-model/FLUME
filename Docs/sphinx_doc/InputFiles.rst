@@ -123,9 +123,9 @@ Rules:
 Burn recovery tables
 --------------------
 
-``flume.burn.recovery_table`` holds one line for each burn severity class
-1, 2 and 3 (:ref:`burn recovery <sec:BurnRecovery>`): the class, then the recovery times,
-in days, of the factors on the Green-Ampt conductivity, the Manning
+``flume.burn.recovery_table`` holds one line for each burn severity class 1, 2
+and 3 (:ref:`burn recovery <sec:BurnRecovery>`): the class, then the recovery
+times, in days, of the factors on the Green-Ampt conductivity, the Manning
 coefficient and the canopy capacity:
 
 .. code-block:: text

@@ -165,7 +165,21 @@ Burn::Burn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray
     }
 
     m_table_factor = m_factor;
-    if (m_recovery != BurnRecovery::none) { apply_recovery(f0); }
+    if (m_recovery != BurnRecovery::none) {
+        bool all_one = true;
+        for (int cls = 1; cls < n_classes; ++cls) {
+            for (int q = 0; q < n_columns; ++q) {
+                all_one = all_one && m_factor[cls][q] == amrex::Real(1.0);
+            }
+        }
+        if (all_one) {
+            amrex::Abort("flume.burn.recovery: every factor of " + tkey
+                         + " is 1, so recovery would change nothing: remove"
+                           " flume.burn.recovery, flume.burn.recovery_table and"
+                           " flume.burn.time_since_fire");
+        }
+        apply_recovery(f0);
+    }
 
     // The class grid: whole numbers 0 to 3.
     const Raster r = read_raster("burn.severity_file", m_file, geom);
@@ -337,6 +351,10 @@ Burn::read_checkpoint (const CheckpointReader& chk) const
     if (had) {
         const std::vector<double> r = chk.get("burn/recovery", 2 + (n_classes - 1) * n_columns);
         const double law = m_recovery == BurnRecovery::exponential ? 1.0 : 2.0;
+        if (r[0] != 1.0 && r[0] != 2.0) {
+            chk.fail("its burn recovery law code is " + all_digits(r[0])
+                     + "; it must be 1 (exponential) or 2 (linear)");
+        }
         if (r[0] != law) {
             chk.fail(std::string("its burn recovery law was ") + (r[0] == 1.0 ? "exponential"
                                                                               : "linear")
