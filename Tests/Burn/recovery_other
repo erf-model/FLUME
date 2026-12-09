@@ -1,0 +1,6 @@
+# Recovery times of Tests/Burn/recovery with one changed (class 3,
+# conductivity), for the restart test (Tests/Burn/BurnTests.cmake).
+# class  conductivity  manning  canopy
+1        200           400      600
+2        300           500      700
+3        351           550      800

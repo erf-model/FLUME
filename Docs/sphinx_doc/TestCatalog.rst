@@ -956,9 +956,36 @@ from the wrong class or the wrong column changes the answer.
    * - ``abort_burn_restart_*``
      - A restart with another grid or table, without the keys, or with them
        from a checkpoint without them, stops.
+   * - ``burn_recovery_canopy_linear``, ``_exponential``
+     - The mixed map 300 days after the fire (:ref:`burn recovery
+       <sec:BurnRecovery>`): the store of every cell against
+       :math:`\min(P, f C)` with the recovered canopy factor of its class,
+       computed by ``check_burn.py`` on its own.
+   * - ``burn_recovery_green_ampt_linear``, ``_exponential``
+     - Class 2 everywhere: the Green-Ampt closed form with the recovered
+       conductivity factor (0.75 at 150 days, linear; 0.816060 at 300 days,
+       exponential). On 1 rank, so that builds without MPI run them.
+   * - ``burn_recovery_*_time0_same_as_burned``
+     - At a time of 0 both laws give every field of ``burn_canopy_mixed``,
+       to the bit.
+   * - ``burn_canopy_unburned``, ``burn_recovery_*_recovered_same_as_unburned``,
+       ``burn_recovery_*_recovered_canopy_same_as_unburned``
+     - Past recovery (linear at the longest time, 800 days; exponential at
+       40 times it) every field but ``burn_severity`` equals the run
+       without the keys, to the bit, on the Green-Ampt and the canopy decks.
+   * - ``burn_recovery_normal_depth``
+     - Class 2 on the ``normal_depth`` channel, linear recovery at 250
+       days: uniform flow at the normal depth of the recovered :math:`n'`
+       (factor 0.875), so the Manning recovery time is checked before full
+       recovery.
+   * - ``burn_recovery_restart_reference``, ``burn_recovery_restart_np4_np3``
+     - A restart with recovery gives every plotfile to the last bit.
+   * - ``abort_burn_restart_recovery_*``
+     - A restart with another law, time or recovery table, or with recovery
+       added or removed, stops.
    * - ``abort_burn_*``
-     - Each key and each rule of the grid and the table stops the run with
-       its message.
+     - Each key and each rule of the grid, the table and the recovery table
+       stops the run with its message.
 
 Evaporation
 -----------

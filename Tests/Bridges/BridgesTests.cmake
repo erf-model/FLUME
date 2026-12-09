@@ -409,11 +409,11 @@ flume_add_abort_test(abort_bridges_pressure_grids
     ARGS ${br_none} ${br_all} flume.surge.pressure_grids=${br_dir}/pressure_flat.txt)
 # Keys nothing reads.
 flume_add_abort_test(abort_bridges_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.bridges\\.v\\.low_chord"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bridges\\.v\\.low_chord"
     ARGS ${br_none} ${br_all} flume.bridges.v.low_chord=2)
 flume_add_abort_test(abort_bridges_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.bridges\\.b\\.width"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bridges\\.b\\.width"
     ARGS ${br_none} ${br_all} flume.bridges.b.width=2)
 flume_add_abort_test(abort_bridges_no_names
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.bridges\\.b\\.low_chord"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bridges\\.b\\.low_chord"
     ARGS ${br_none} ${br_zl})

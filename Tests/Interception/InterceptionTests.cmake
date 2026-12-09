@@ -146,5 +146,5 @@ flume_add_abort_test(abort_interception_file_not_found
     EXPECT "flume\\.interception\\.capacity_file \\([^)]*no_such_file\\.asc\\)"
     ARGS ${rok} ${icp_rain} flume.interception.capacity_file=${icp_bad}/no_such_file.asc)
 flume_add_abort_test(abort_interception_key_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.interception\\.capacty "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.interception\\.capacty "
     ARGS ${ok} ${icp_rain} flume.interception.capacty=1)

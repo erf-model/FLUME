@@ -38,8 +38,26 @@ class CheckpointWriter;
  * its value times the factor of c. A factor of 1 leaves the value as it
  * was, to the bit.
  *
+ * Recovery (flume.burn.recovery, .recovery_table, .time_since_fire; all
+ * three or none). Each factor f0 of the table relaxes toward 1 with the
+ * time t since the fire (days) and a recovery time T of its class and
+ * column (days, from the recovery table):
+ *
+ *   f = f0 + (1 - f0) r,   r = 1 - exp(-t / T)   (exponential)
+ *                          r = min(t / T, 1)      (linear)
+ *
+ * r is computed as -expm1(-t / T) and f in double precision, then rounded
+ * to the precision of the build once. At t = 0 r is 0 and f is f0 to the
+ * bit, the run without recovery. Linear recovery gives exactly 1 from
+ * t = T on; exponential recovery gives exactly 1 once exp(-t / T) <= 2^-54,
+ * i.e. t >= ln(2^54) T, about 37.43 T (sooner for f0 >= 0.5). In binary
+ * floating point with rounding to nearest, f0 + (1 - f0) is 1 to the bit
+ * for every f0 in (0, 1], so r = 1 gives 1. The time is held for the whole
+ * run; a restart must give the same law, times and time since the fire.
+ *
  * The run must have the process a factor other than 1 acts on, else it
- * stops. A run with curve-number infiltration stops (read_inputs). The
+ * stops. The check takes the factors of the table, before recovery. A run
+ * with curve-number infiltration stops (read_inputs). The
  * class grid and the factors are in the checkpoint; a restart with another
  * class in any cell, or another factor, stops. The class of each cell is
  * written to the plotfiles as `burn_severity`.
@@ -78,9 +96,22 @@ public:
 
 private:
     amrex::MultiFab m_class;
+    //! The factors that act: those of the table after recovery.
     amrex::Array<amrex::Array<amrex::Real, n_columns>, n_classes> m_factor{};
+    //! The factors of the table, as the build rounds them.
+    amrex::Array<amrex::Array<amrex::Real, n_columns>, n_classes> m_table_factor{};
+    //! Recovery times of classes 1 to 3, days (0 without recovery).
+    amrex::Array<amrex::Array<double, n_columns>, n_classes> m_recovery_time{};
+    BurnRecovery m_recovery = BurnRecovery::none;
+    double m_time_since_fire = 0.0;
     std::string m_file;
     std::string m_table;
+    std::string m_recovery_table;
+
+    //! Read flume.burn.recovery_table and set m_factor from the table
+    //! factors (kept in double in `f0`).
+    void apply_recovery (
+        const amrex::Array<amrex::Array<double, n_columns>, n_classes>& f0);
 };
 
 } // namespace flume

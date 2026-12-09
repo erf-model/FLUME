@@ -1877,6 +1877,48 @@ read_inputs (const amrex::Geometry* host_grid)
             defer("flume.burn.severity_file cannot be used with flume.infiltration.type ="
                   " curve_number: the burn table has factors for Green-Ampt infiltration only");
         }
+
+        // burn.recovery, burn.recovery_table and burn.time_since_fire: all
+        // three or none, only with the severity grid. The recovery table
+        // is checked when it is read (FLUME_Burn.cpp).
+        bool law = false;
+        if (pp.contains("burn.recovery")) {
+            require_count(pp, "burn.recovery", 1);
+            std::string v;
+            pp.get("burn.recovery", v);
+            if (v == "exponential") {
+                in.burn_recovery = BurnRecovery::exponential;
+            } else if (v == "linear") {
+                in.burn_recovery = BurnRecovery::linear;
+            } else {
+                amrex::Abort("flume.burn.recovery must be exponential or linear; it is " + v);
+            }
+            law = true;
+        }
+        const bool times = query_file(pp, "burn.recovery_table", in.burn_recovery_table,
+                                      "a table of burn recovery times");
+        const bool since = query_finite(pp, "burn.time_since_fire", in.burn_time_since_fire);
+        if (since && !(in.burn_time_since_fire >= 0.0)) {
+            amrex::Abort("flume.burn.time_since_fire must be at least 0 (days); it is "
+                         + all_digits(in.burn_time_since_fire));
+        }
+        const char* const rkey[3] = {"flume.burn.recovery", "flume.burn.recovery_table",
+                                     "flume.burn.time_since_fire"};
+        const bool rgiven[3] = {law, times, since};
+        for (int q = 0; q < 3; ++q) {
+            if (rgiven[q] && !grid) {
+                defer(std::string(rkey[q]) + " is read only with flume.burn.severity_file");
+            }
+        }
+        if (law || times || since) {
+            for (int q = 0; q < 3; ++q) {
+                if (!rgiven[q]) {
+                    defer(std::string(rkey[q]) + " is required when any of flume.burn.recovery,"
+                          " flume.burn.recovery_table and flume.burn.time_since_fire is given:"
+                          " the recovery needs all three");
+                }
+            }
+        }
     }
 
     // evaporation.rate (finite, >= 0) or evaporation.file (a table), not
@@ -2341,12 +2383,17 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
-    // A key in the flume namespace that nothing above read is an error.
+    // A key in the flume namespace that nothing above read is an error. The
+    // keys go on the one line of the message: an MPI launcher can forward the
+    // last line of a multi-line abort message on stdout (CI runs 47996897048
+    // and 48218896668), and then stderr holds the heading without the keys.
     if (amrex::ParmParse::hasUnusedInputs("flume")) {
         std::string msg = "Unknown key(s) in the flume namespace:";
+        const char* sep = " ";
         for (const auto& s : amrex::ParmParse::getUnusedInputs("flume")) {
-            msg += "\n  ";
+            msg += sep;
             msg += s;
+            sep = "; ";
         }
         amrex::Abort(msg);
     }

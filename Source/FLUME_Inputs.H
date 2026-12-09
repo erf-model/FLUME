@@ -43,6 +43,11 @@ enum class DrainType : int { weir_orifice, approach_flow };
 //! The infiltration loss model (flume.infiltration.type).
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
+//! How the burn factors relax toward 1 with the time since the fire
+//! (flume.burn.recovery): none (no recovery keys; the factors of the table
+//! act as they are), exponential or linear (FLUME_Burn.H).
+enum class BurnRecovery : int { none, exponential, linear };
+
 //! How the drainage network exchanges water with its surface cells
 //! (flume.sewer.exchange): overflow returns what a full junction cannot
 //! hold; head also sets the stage of each outfall of the nodes file to the
@@ -727,6 +732,25 @@ struct Inputs
     //! Green-Ampt conductivity, the Manning coefficient and the canopy
     //! storage, each above 0 and at most 1 (FLUME_Burn.H).
     std::string burn_table;
+
+    //! Recovery of the burn factors (flume.burn.recovery = exponential or
+    //! linear; default: not given, no recovery; read only with
+    //! flume.burn.severity_file; needs flume.burn.recovery_table and
+    //! flume.burn.time_since_fire, and they need it). FLUME_Burn.H gives
+    //! the laws.
+    BurnRecovery burn_recovery = BurnRecovery::none;
+
+    //! Recovery times of the burn factors, days (flume.burn.recovery_table;
+    //! default none; not empty; needed by flume.burn.recovery and read only
+    //! with it): lines of a class 1 to 3, each once, and a time for each of
+    //! the conductivity, Manning and canopy factors, each finite and above
+    //! 0 (FLUME_Burn.H).
+    std::string burn_recovery_table;
+
+    //! Time since the fire, days (flume.burn.time_since_fire; finite,
+    //! >= 0; needed by flume.burn.recovery and read only with it). It is
+    //! held for the whole run: a storm of hours does not move it.
+    double burn_time_since_fire = 0.0;
 
     //! Whether the water on the surface evaporates: set when
     //! flume.evaporation.rate or .file is given.

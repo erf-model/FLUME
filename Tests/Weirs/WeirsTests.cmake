@@ -780,13 +780,13 @@ flume_add_abort_test(abort_weirs_crest_file_below_bed
          flume.weirs.w.crest_file=${we_dir}/crest_below_bed.txt)
 # Keys nothing reads.
 flume_add_abort_test(abort_weirs_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.v\\.crest"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.weirs\\.v\\.crest"
     ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} flume.weirs.v.crest=2)
 flume_add_abort_test(abort_weirs_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.w\\.width"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.weirs\\.w\\.width"
     ARGS ${we_none} ${we_s} ${we_e} ${we_z} ${we_c} flume.weirs.w.width=2)
 flume_add_abort_test(abort_weirs_no_names
-    EXPECT "Unknown key\\(s\\) in the flume namespace:\n *flume\\.weirs\\.w\\.crest"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.weirs\\.w\\.crest"
     ARGS ${we_none} ${we_z})
 
 # A breach.

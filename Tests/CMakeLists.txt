@@ -1365,7 +1365,7 @@ flume_add_abort_test(abort_plot_file_empty  EXPECT "flume\\.plot_file must not b
     ARGS ${ok} flume.plot_file=\"\")
 flume_add_abort_test(abort_plot_file_two    EXPECT "flume\\.plot_file needs exactly 1 value. it has 2"
     ARGS ${ok} flume.plot_file=a\ b)
-flume_add_abort_test(abort_unknown_key      EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.n_cel "
+flume_add_abort_test(abort_unknown_key      EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.n_cel "
     ARGS ${ok} flume.n_cel=8\ 8)
 # A key outside the flume namespace that nothing reads: main() stops the run
 # when it ends and names the key (amrex.abort_on_unused_inputs, which main()
@@ -1668,7 +1668,7 @@ flume_add_abort_test(abort_dam_position_below
     ARGS ${dam} flume.init.dam_position=-1 flume.init.dam_direction=y)
 # A misspelled key is reported as unknown, not as the key another one needs.
 flume_add_abort_test(abort_dam_key_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.init\\.dam_positon "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.init\\.dam_positon "
     ARGS ${ok} flume.init.surface_elevation=2 flume.init.dam_positon=4 flume.init.dam_surface_elevation=1)
 flume_add_abort_test(abort_dam_position_other_direction
     EXPECT "${dam_range} x .*. it is 20"
@@ -1720,7 +1720,7 @@ flume_add_abort_test(abort_segment_side_missing
     ARGS ${ok} ${seg} flume.bc.a.type=wall)
 # A misspelled side is reported as an unknown key, not as a missing side.
 flume_add_abort_test(abort_segment_side_misspelled
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.bc\\.a\\.sid "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bc\\.a\\.sid "
     ARGS ${ok} ${seg} flume.bc.a.sid=xlo flume.bc.a.type=wall flume.bc.a.range=1\ 2)
 flume_add_abort_test(abort_segment_side_unknown
     EXPECT "flume\\.bc\\.a\\.side must be xlo, xhi, ylo or yhi. it is top"
@@ -1762,10 +1762,10 @@ flume_add_abort_test(abort_segment_overlap
          flume.bc.b.side=xlo flume.bc.b.type=wall flume.bc.b.range=3.5\ 8)
 # The keys of a segment that flume.bc.segments does not list are unknown.
 flume_add_abort_test(abort_segment_not_listed
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.bc\\.b\\.side "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bc\\.b\\.side "
     ARGS ${ok} ${seg} flume.bc.a.side=xlo flume.bc.a.type=wall flume.bc.b.side=xhi)
 flume_add_abort_test(abort_segment_no_list
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.bc\\.a\\.side "
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.bc\\.a\\.side "
     ARGS ${ok} flume.bc.a.side=xlo)
 
 # --- Raster files ---------------------------------------------------------------

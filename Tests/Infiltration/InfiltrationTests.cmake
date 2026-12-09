@@ -246,5 +246,5 @@ flume_add_abort_test(abort_infiltration_file_nodata
     ARGS ${rok} flume.infiltration.type=green_ampt flume.infiltration.green_ampt.conductivity=10
          flume.infiltration.green_ampt.deficit=0.3 flume.infiltration.green_ampt.suction_file=${bad}/nodata.asc)
 flume_add_abort_test(abort_infiltration_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^a-z]*flume\\.infiltration\\.cn\\.value"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.infiltration\\.cn\\.value"
     ARGS ${rok} ${cn} flume.infiltration.cn.value=75)

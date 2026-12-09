@@ -222,7 +222,7 @@ flume_add_abort_test(abort_gauge_location_one_value
     EXPECT "flume\\.gauges\\.g\\.location needs exactly 2 values \\(x and y\\). it has 1"
     ARGS ${ok} flume.gauges.names=g flume.gauges.g.location=1)
 flume_add_abort_test(abort_gauge_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace:[^\n]*\n *flume\\.gauges\\.h\\.location"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.gauges\\.h\\.location"
     ARGS ${ok} flume.gauges.names=g flume.gauges.g.location=1\ 1 flume.gauges.h.location=1\ 1)
 flume_add_abort_test(abort_gauges_without_log
     EXPECT "flume\\.gauges\\.names needs flume\\.log_int > 0"
