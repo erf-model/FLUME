@@ -1796,6 +1796,51 @@ velocity from another law; either can account for it. The tests pin FLUME's
 own front, scour, concentration and surface at the dam at 5, 10 and 15 min
 (4 mm) and 10 min (8 mm), to 0.02 % or one cell.
 
+.. _sec:VerifyDebris:
+
+Debris-flow friction and bulking
+--------------------------------
+
+The friction laws of :ref:`sec:DebrisFriction` (``Tests/DebrisFlow``) are
+checked against closed forms computed by ``check_debris.py`` from the keys
+alone, in double precision. The quadratic law uses the Glenwood 1 sample of
+O'Brien and Julien (1988, Table 2): :math:`\tau_y = 3.45 \times 10^{-3}
+e^{20.1 C}` Pa and :math:`\eta = 2.83 \times 10^{-4} e^{23.0 C}` Pa s.
+
+* **Uniform flow down a plane.** On an endless plane the depth stays
+  :math:`H` and the discharge obeys
+  :math:`dq/dt = g H S - Y - a q - b q^2`, a Riccati equation with a closed
+  form. Quadratic law, :math:`C = 0.4`, from rest on a slope of 0.05: 1.4e-4
+  relative at 20 s (the time error of the scheme), 1.4e-15 when steady. The
+  same with :math:`C` from the transported sediment. Voellmy law,
+  :math:`\mu = 0.1`, :math:`\xi = 500` m/s\ :sup:`2`, slope 0.15: 2.8e-3 at 5
+  s, 1.9e-14 when steady.
+* **The yield.** At 0.98 of the yield depth :math:`\tau_y / (\rho_m g S)`
+  (Huang and Garcia 1998, Eq. 3.3) the mixture does not start: every cell
+  stays at rest exactly. At 1.02 of it the mixture flows to the steady
+  root. A Voellmy flow below :math:`\mu` slows along the tangent law
+  (5.6e-3 at 2 s) and is at rest exactly after the closed-form stop at
+  3.71 s.
+* **The face lock.** A still step of depth across one face, its pressure
+  force 0.99 of the yield of the face: every cell is unchanged to the bit
+  at 5 s (quadratic, quadratic with the sediment, Voellmy). At 1.01 the step
+  moves.
+* **A dam break to a deposit.** 10 m of mixture 1 m deep at :math:`C = 0.5`
+  on a flat bed stops by 200 s. The front is 29.50 m against the closed
+  form 29.32 m (Huang and Garcia 1998, Eq. 4.47 with :math:`\theta = 0`),
+  within one cell of 0.25 m. From :math:`x_f / 4` to :math:`x_f - 2 \Delta x`
+  the surface stands at the yield, :math:`-d(h^2)/dx = 2 Y / g`, within
+  0.21 %. The same with the concentration carried by the sediment, and a
+  restart from step 2000 on 4 and on 3 ranks gives every plotfile to the
+  bit.
+* **First order.** Voellmy on a slope of 0.3 at first order follows the
+  closed form with the drive :math:`g S (h - S \Delta x / 2)` to 9.3e-4, and
+  a layer 0.15 m deep, which that drive cannot start, stays at rest
+  exactly.
+* **Bulking.** With :math:`C = 0.2` the basins of ``Tests/Inflow`` and
+  ``Tests/InflowSource`` and a sub-grid channel (a constant inflow and a
+  file) take 1.25 times the integrals of their hydrographs, to round-off.
+
 Rasters
 -------
 

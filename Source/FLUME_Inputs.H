@@ -43,6 +43,9 @@ enum class DrainType : int { weir_orifice, approach_flow };
 //! The infiltration loss model (flume.infiltration.type).
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
+//! The friction law of the bed (flume.friction.model, FLUME_Friction.H).
+enum class FrictionModel : int { manning, quadratic, voellmy };
+
 //! How the burn factors relax toward 1 with the time since the fire
 //! (flume.burn.recovery): none (no recovery keys; the factors of the table
 //! act as they are), exponential or linear (FLUME_Burn.H).
@@ -554,6 +557,50 @@ struct Inputs
     //! flume.friction.manning). Each cell takes the raster cell that holds
     //! its centre; every value a cell takes must be >= 0.
     std::string friction_manning_file;
+
+    //! The friction law (flume.friction.model; default manning; manning,
+    //! quadratic or voellmy; FLUME_Friction.H).
+    FrictionModel friction_model = FrictionModel::manning;
+    //! With quadratic: the yield stress tau_y = alpha exp(beta C) of the
+    //! mixture at volumetric concentration C (flume.friction.yield_stress =
+    //! alpha beta; alpha in Pa, >= 0 and <= 1e5; beta no unit, >= 0 and
+    //! <= 60; O'Brien and Julien 1988, Eq. 4; required).
+    amrex::Array<double, 2> friction_yield_stress{{0.0, 0.0}};
+    //! With quadratic: the viscosity eta = alpha exp(beta C) (flume.friction.
+    //! viscosity = alpha beta; alpha in Pa s, >= 0 and <= 1e4; beta no unit,
+    //! >= 0 and <= 60; O'Brien and Julien 1988, Eq. 3; required).
+    amrex::Array<double, 2> friction_viscosity{{0.0, 0.0}};
+    //! With quadratic: the laminar resistance parameter K of the viscous
+    //! slope K eta V / (8 gamma_m h^2) (flume.friction.laminar_resistance;
+    //! default 24; >= 24 and <= 1e5; O'Brien, Julien and Fullerton 1993,
+    //! Eq. 7).
+    double friction_laminar_resistance = 24.0;
+    //! With voellmy: the dry-Coulomb coefficient mu (flume.friction.
+    //! voellmy_mu; >= 0 and <= 1; required).
+    double friction_voellmy_mu = 0.0;
+    //! With voellmy: the turbulence coefficient xi, m/s2 (flume.friction.
+    //! voellmy_xi; > 0 and <= 1e5; required).
+    double friction_voellmy_xi = 0.0;
+
+    //! The volumetric concentration of solids of a debris flow whose
+    //! concentration is not transported (flume.debris.concentration; > 0 and
+    //! <= 0.7; not with the flume.sediment.* keys). It sets the yield stress,
+    //! viscosity and density of the quadratic law, and every discharge that
+    //! enters (flume.bc.<name>.type = discharge and flume.inflows.*) is
+    //! bulked by 1 / (1 - C).
+    std::optional<double> debris_concentration;
+    //! s = rho_s / rho_w - 1 of the solids of flume.debris.concentration, for
+    //! the mixture density rho_w (1 + s C) of the quadratic law
+    //! (flume.debris.relative_density; default 1.65; > 0 and <= 20; only
+    //! with flume.friction.model = quadratic and flume.debris.concentration).
+    double debris_relative_density = 1.65;
+
+    //! The factor by which every discharge that enters is multiplied:
+    //! 1 / (1 - flume.debris.concentration), 1 without it.
+    [[nodiscard]] double bulking_factor () const
+    {
+        return debris_concentration ? 1.0 / (1.0 - *debris_concentration) : 1.0;
+    }
 
     //! Where the rain comes from (flume.rain.type; default none; none,
     //! constant, hyetograph, gridded or moving_cell; microphysics, the surface

@@ -152,6 +152,12 @@ Inflow::Inflow (const Inputs& in, const amrex::Geometry& geom)
         std::vector<double> time;
         std::vector<double> q;
         read_time_table("flume.bc." + s.name + ".file", s.file, "discharge", "m3/s", time, q);
+        // A debris flow enters bulked: water and solids (flume.debris.concentration).
+        if (in.debris_concentration) {
+            for (double& v : q) { v *= in.bulking_factor(); }
+            amrex::Print() << "FLUME: inflow " << s.name << ": discharge bulked by 1 / (1 - "
+                           << *in.debris_concentration << ") = " << in.bulking_factor() << "\n";
+        }
         const double q_max = *std::max_element(q.begin(), q.end());
         if (time.front() > 0.0 && q.front() > 0.0) {
             amrex::Print() << "FLUME: inflow " << s.name << ": note: the first time of " << s.file

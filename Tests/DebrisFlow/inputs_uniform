@@ -1,0 +1,22 @@
+# Uniform debris flow down an endless inclined channel: 8 x 4 cells
+# of 1 m in 8 boxes, periodic both ways, the plane of the bed continued
+# across the periodic sides (flume.bed.continue_slope = 1). The bed falls by
+# 5 cm per metre along x; the mixture is 0.5 m deep everywhere and starts at
+# rest. The friction law is given on the command line (DebrisFlowTests.cmake:
+# the quadratic law of O'Brien, Julien and Fullerton 1993 with the Glenwood
+# 1 sample of O'Brien and Julien 1988, or the Voellmy law). The depth stays
+# 0.5 m and the discharge follows the closed form of check_debris.py.
+flume.n_cell        = 8 4
+flume.prob_hi       = 8.0 4.0
+flume.periodic      = 1 1
+flume.max_grid_size = 2
+flume.plot_file     = deb
+flume.stop_time     = 20.0
+flume.cfl           = 0.5
+flume.order         = 2
+
+flume.bed.elevation          = 10.0
+flume.bed.slope              = -0.05 0.0
+flume.bed.continue_slope     = 1
+flume.init.surface_elevation = 10.3
+flume.init.surface_slope     = -0.05 0.0

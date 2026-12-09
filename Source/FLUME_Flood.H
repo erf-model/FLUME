@@ -37,6 +37,8 @@
 
 namespace flume {
 
+class Friction;
+
 /**
  * The flood model on one level: grid, state, bed, time loop and plotfiles.
  *
@@ -291,6 +293,9 @@ private:
     //! The suspended sediment (flume.sediment.*), or null; the last of
     //! m_sources, which owns it
     Sediment* m_sediment = nullptr;
+    //! The friction source (in m_sources; null without friction): a law
+    //! with a yield locks faces in each stage (Friction::lock_faces).
+    Friction* m_friction = nullptr;
     //! The inflow hydrographs of the discharge segments (flume.bc.*)
     std::unique_ptr<Inflow> m_inflow;
     //! The water levels of the stage segments (flume.bc.*)

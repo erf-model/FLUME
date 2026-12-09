@@ -326,14 +326,20 @@ Sediment::update_conc (const amrex::MultiFab& state)
 }
 
 void
+Sediment::fill_ghost_cells ()
+{
+    m_hc.setBndry(amrex::Real(0.0));
+    m_hc.FillBoundary(m_geom.periodicity());
+}
+
+void
 Sediment::advect (const amrex::Array<amrex::MultiFab, 2>& flux, const amrex::MultiFab& state,
                   amrex::Real dt, double dt_weight)
 {
     // Ghost cells outside the domain hold no sediment: water that enters
     // through the edge is clear. Ghost cells inside it, and across a
     // periodic side, hold the sediment of the cell they copy.
-    m_hc.setBndry(amrex::Real(0.0));
-    m_hc.FillBoundary(m_geom.periodicity());
+    fill_ghost_cells();
     const auto& s = state.const_arrays();
     const auto& q = m_hc.const_arrays();
     const amrex::Box& domain = m_geom.Domain();

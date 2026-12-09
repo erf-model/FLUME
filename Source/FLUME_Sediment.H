@@ -110,6 +110,15 @@ public:
     //! Whether erosion and deposition change the bed.
     [[nodiscard]] bool changes_bed () const { return m_bed_change; }
 
+    //! hc, the sediment volume per area of each cell, m (one component, one
+    //! ghost cell): hc / h is the concentration that the quadratic friction
+    //! law takes (FLUME_Friction.H).
+    [[nodiscard]] const amrex::MultiFab& sediment_volume () const { return m_hc; }
+
+    //! Fill the ghost cells of hc as advect() does: those inside the domain
+    //! and across a periodic side copy their cell, those outside hold none.
+    void fill_ghost_cells ();
+
     //! The transport of a stage of `dt`, s: the sediment crosses each face
     //! with the mass flux of `flux` (after limit_outflow) times the
     //! concentration of the cell it leaves, from `state` before its update.

@@ -18,7 +18,8 @@ details, the sources and how to run it.
 
 It is not a validation: no discharge was measured in the canyon during the
 storm. The water is clear water. A storm on a fresh burn scar carries ash,
-soil and rock and can turn into a debris flow, which FLUME does not model.
+soil and rock and can turn into a debris flow, which this example does not
+model (:ref:`sec:DebrisFriction` is not used here).
 For this basin the Watershed Emergency Response Team (WERT) of CAL FIRE
 and the California Geological Survey estimated a 2-year peak of
 147 ft\ :sup:`3`/s of clear water and 1373 ft\ :sup:`3`/s of debris flow.

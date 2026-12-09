@@ -1,0 +1,17 @@
+# A still step of depth on a flat bed between walls: 8 x 2 cells of 1 m in
+# 4 boxes, the mixture deeper over x < 4 m than beyond, nothing moving at
+# the start. Only the face at x = 4 m has a pressure force across it,
+# g (h_L^2 - h_R^2) / (2 dx). The tests set the two depths and the law so
+# that this force is 0.99 or 1.01 of the yield the face lock compares it
+# with (DebrisFlowTests.cmake): at 0.99 every cell stays as it is to the
+# last bit; at 1.01 the step moves.
+flume.n_cell        = 8 2
+flume.prob_hi       = 8.0 2.0
+flume.max_grid_size = 4
+flume.plot_file     = stp
+flume.stop_time     = 5.0
+flume.order         = 2
+
+flume.bed.elevation              = 0.0
+flume.init.dam_position          = 4.0
+flume.init.dam_surface_elevation = 0.3

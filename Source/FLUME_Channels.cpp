@@ -187,9 +187,16 @@ Channels::Channels (const Inputs& in, const amrex::Geometry& geom, const amrex::
         r.offset = static_cast<int>(m_ci.size());
         r.n = n;
         r.manning = spec.manning;
+        // A debris flow enters bulked, as at a discharge segment
+        // (flume.debris.concentration).
+        const double bulk = in.bulking_factor();
+        if (bulk != 1.0 && (spec.inflow.has_value() || !spec.inflow_file.empty())) {
+            amrex::Print() << "FLUME: channel " << spec.name << ": inflow bulked by " << bulk
+                           << "\n";
+        }
         if (spec.inflow.has_value()) {
             r.inflow = std::make_unique<TimeTable>(std::vector<double>{0.0},
-                                                   std::vector<double>{*spec.inflow},
+                                                   std::vector<double>{*spec.inflow * bulk},
                                                    RainInterpolation::step);
         } else if (!spec.inflow_file.empty()) {
             std::vector<double> t;
@@ -203,6 +210,7 @@ Channels::Channels (const Inputs& in, const amrex::Geometry& geom, const amrex::
                                  " from 0 to 1e6 m3/s; it is " + digits(q[k]));
                 }
             }
+            for (double& v : q) { v *= bulk; }
             r.inflow = std::make_unique<TimeTable>(std::move(t), std::move(q), spec.interpolation);
         }
         r.inflow_depth = spec.inflow_depth;

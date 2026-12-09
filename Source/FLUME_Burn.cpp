@@ -150,7 +150,8 @@ Burn::Burn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray
         in.interception};
     const char* const process[n_columns] = {
         "Green-Ampt infiltration (flume.infiltration.type = green_ampt)",
-        "friction (flume.friction.manning above 0 or flume.friction.manning_file)",
+        ("Manning friction (flume.friction.manning above 0 or flume.friction.manning_file; the"
+         " Voellmy law has none)"),
         "interception (flume.interception.capacity or flume.interception.capacity_file)"};
     for (int q = 0; q < n_columns; ++q) {
         if (has_process[q]) { continue; }
