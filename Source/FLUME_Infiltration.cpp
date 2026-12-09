@@ -166,8 +166,10 @@ CurveNumber::CurveNumber (const Inputs& in, const amrex::Geometry& geom,
     m_rain_total.setVal(amrex::Real(0.0));
     m_rain_carry.setVal(amrex::Real(0.0));
     const amrex::Long n_building = zero_in_buildings(m_retention, buildings, amrex::Real(0.0));
-    amrex::Print() << "FLUME: curve-number infiltration: CN " << cn << ", Ia / S = "
-                   << m_ia_ratio;
+    // To the digits amrex::Real holds, as the drain inlets: at AMReX's 10
+    // digits a single-precision 0.2 prints as 0.200000003.
+    amrex::Print().SetPrecision(std::min(10, std::numeric_limits<amrex::Real>::digits10))
+        << "FLUME: curve-number infiltration: CN " << cn << ", Ia / S = " << m_ia_ratio;
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) impervious"; }
     amrex::Print() << "\n";
 }

@@ -100,6 +100,36 @@ the closed form unless a unit is given.
 The restart tests give every plotfile of the tide run to the last bit, on
 the same ranks and on another number.
 
+Single precision (with MPI). The depths and the stored volumes stay within
+the bounds of double precision. Two kinds of number take an allowance in
+machine epsilons `eps`, set per test in `StageTests.cmake` at four times or
+more of what the run needs (single less double):
+
+- Column `out_sea` of the fill and drain runs adds up some 10500 steps,
+  and with them the rounding each step leaves in the depths: it is off its
+  closed form by 237 epsilons of the volume (fill, order 1), 12 (fill,
+  order 2) and 58 (drain, order 1). `--rtol-out-eps` 1024, 64 and 256.
+- The tide is 1e-4 of the depth: a cell's surface differs from the next by
+  2.6e-5 m, some 27 roundings of the 10 m depth. The gauge near the side
+  reads as in double precision (0.0069 A against 0.0067 A); farther in the
+  rounding adds to the error. In units of rho = eps H / A = 1.19e-3:
+
+  | Cells, order | Root mean square | Late | Volume | `--rtol-eps` | `--late-eps` | `--rtol-out-eps` |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 240, 2 | 22 rho | 5.6 rho | 36 rho | 96 | 24 | 144 |
+  | 120, 2 | 2.9 rho | 1.5 rho | 8.5 rho | 16 | 8 | 40 |
+  | 240, 1 | 40 rho | not tested | 70 rho | 160 | – | 288 |
+
+  (late in units of rho P / (2 pi) = 0.0114 s: 0.28 s and 0.12 s allowed.) In single precision the
+  tide tests then fail for a tide 1.5 times too high (all three) or 1.2
+  times (second order), but not for a surface late by one step (0.084 s),
+  which double precision catches. In double precision rho is 2.2e-12 and
+  the allowances add 6.4e-10 or less. The values fit this deck only: run
+  with A = 1e-2, single precision matches double precision (wall gauge
+  0.0119 A against 0.0122 A); with A = 1e-4 it needs about twice as many
+  rho. The column `out_sea` of the fill and drain runs equals the
+  residual of the water balance there, and it grows with the steps.
+
 Known limits, described in the theory page: a level that rises abruptly
 lets in too much water while the bore forms (the bore volume above), and a
 level of about 2.9 times the depth inside or more gives inflow at the

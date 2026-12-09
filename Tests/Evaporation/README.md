@@ -70,7 +70,7 @@ python3 <repo>/Tests/Evaporation/check_evaporation.py evt \
 
 | Test | Result |
 | --- | --- |
-| `evaporation_pond` | dry at 1000 s; 2 mm lost to the last bit, not the 3 mm asked for; largest difference 0.2 epsilons of 2 mm |
+| `evaporation_pond` | dry at 1000 s; 2 mm lost to the last bit (of 0.002 m as the run holds it: 0.0020000000949949026 in single precision), not the 3 mm asked for; largest difference 0.2 epsilons of 2 mm |
 | `evaporation_pond_columns` | 12.8 m3 evaporated, 0 stored |
 | `evaporation_pond_moving` | 3 mm lost of 20 mm, velocity (0.5, 0.25) m/s kept; 0.4 epsilons of 20 mm |
 | `evaporation_late_rain` | 3 mm lost and 27 mm on the surface at 1 h (172.8 m3 stored, 19.2 m3 evaporated of 192 m3 of rain); 1.0 epsilon of 30 mm |

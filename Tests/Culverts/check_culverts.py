@@ -2,6 +2,7 @@
 """Check a run of the two basins of Tests/Culverts (inputs_basins, README.md).
 
     check_culverts.py <prefix> volumes --low V1 --high V2 [--end1 NAME=V...] [--rtol R]
+                      [--rtol-eps E]
     check_culverts.py <prefix> orifice --width B --height D --coefficient C
                       --low-level E1 --high-level E2 [--count N] [--rtol R]
     check_culverts.py <prefix> weir --width B --coefficient C --invert Z
@@ -22,7 +23,11 @@ of water_balance.txt must sum to 0 on every line, to round-off.
 volumes: no depth below 0 in any plotfile; the water of each basin in the
 last plotfile, and the last value of
 the columns culvert_NAME_end1, against the values given, within R (1e-12 in
-double precision, 1e-5 in single) of the largest volume.
+double precision, 1e-5 in single) plus E machine epsilons (--rtol-eps,
+default 0) of the largest volume. E is for the rounding of the depths,
+which every step leaves in the state and, once the levels meet, in the
+columns of a culvert that keeps levelling its two cells by a few last
+digits: set per case.
 
 orifice: N equal culverts (default 1) with both ends under water for the
 whole run (both levels above the top of the barrel). Each passes
@@ -153,7 +158,10 @@ def check_volumes(a):
         # basins() stops on a depth below 0 and on water on the embankment.
         _, low, high, real_size = basins(run)
     rtol = a.rtol if a.rtol is not None else (1e-12 if real_size == 8 else 1e-5)
-    tol = rtol * max(A_LOW + A_HIGH, a.low + a.high)
+    eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
+    scale = max(A_LOW + A_HIGH, a.low + a.high)
+    tol = (rtol + a.rtol_eps * eps) * scale
+    worst = max(abs(low - a.low), abs(high - a.high))
     ok = close("low basin, m3", low, a.low, tol)
     ok &= close("high basin, m3", high, a.high, tol)
     log = read_columns()
@@ -165,6 +173,8 @@ def check_volumes(a):
             print(f"FAIL water_balance.txt has no column {col}: {sorted(log)}")
             return False
         ok &= close(col + ", m3", log[col][-1], float(value), tol)
+        worst = max(worst, abs(log[col][-1] - float(value)))
+    print(f"largest difference {worst / (eps * scale):.3g} eps of {scale!r} m3")
     have = [c for c in log if c.startswith("culvert_") and c.endswith("_end1")]
     if len(have) != len(a.end1):
         print(f"FAIL the culvert columns of water_balance.txt are {have}; {len(a.end1)} given")
@@ -355,6 +365,7 @@ def main():
     s.add_argument("--high", type=float, required=True)
     s.add_argument("--end1", nargs="*", default=[])
     s.add_argument("--rtol", type=float)
+    s.add_argument("--rtol-eps", type=float, default=0.0)
     s = sub.add_parser("orifice")
     s.add_argument("--width", type=float, required=True)
     s.add_argument("--height", type=float, required=True)
@@ -396,6 +407,8 @@ def main():
     s.add_argument("--value", type=float, required=True)
     s.add_argument("--rtol", type=float, required=True)
     a = p.parse_args()
+    if not getattr(a, "rtol_eps", 0.0) >= 0.0:
+        sys.exit(f"FAIL: --rtol-eps must be >= 0, not {a.rtol_eps}")
     ok = {"volumes": check_volumes, "orifice": check_orifice, "weir": check_weir,
           "step": check_step, "stream": check_stream,
           "column": check_column}[a.mode](a)

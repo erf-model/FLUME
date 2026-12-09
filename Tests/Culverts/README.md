@@ -91,7 +91,7 @@ python3 <repo>/Tests/Culverts/check_culverts.py stream stream --width 0.5 --heig
 | `culverts_gate_open_np1`, `_np2` | the same gate with levels 3 and 2.5 m: Q = 0.751702069 m3/s from end 1 to end 2, as without the gate; both cells and the column to 1e-12 |
 | `culverts_gate_shut_run_np1`, `_np2` | the orifice with the gate, the high basin above: at 800 s the basins still hold 144 and 80 m3 and the column of end 1 reads 0 |
 | `culverts_gate_open_run_np2` | the gate with the low basin above (levels 3 and 2.5 m): the level difference against the orifice closed form, largest departure within the bound 0.002 of 0.5 m |
-| `culverts_gate_open_end_np3` | the same to 800 s: the basins level, 203.142855 and 72.857145 m3 against 203.142857 and 72.857143 m3, the column of end 1 at -12.857145 m3 (bound 1e-6) |
+| `culverts_gate_open_end_np3` | the same to 800 s: the basins level, 203.142855 and 72.857145 m3 against 203.142857 and 72.857143 m3, the column of end 1 at -12.857145 m3 (bound 1e-6 plus 1024 epsilons of the 276 m3, `--rtol-eps`; in single precision the basins stop 1.9e-6 m apart and the column grows past the gain of the basin after the levels meet, as below: 213 epsilons) |
 | `culverts_large_np2` | a barrel 5 m wide and 2 m high: no depth below 0; at 400 s the basins hold 169.714286 and 54.285714 m3 |
 | `culverts_restart_np1`, `_np2` | a restart at step 5000 (265 s): plotfiles to the last bit, log and gauges byte for byte |
 | `culverts_restart_np2_np3` | written on 2 ranks, restarted on 3: plotfiles to the last bit, log within 1e-14 |
@@ -116,7 +116,11 @@ checks use (`CulvertsTests.cmake`).
 precision only. In single precision the two basins come to rest 1.4e-6 m
 apart and the culvert keeps levelling its two cells by a few last digits
 per step, so the column of end 1 grows by 4.8e-7 m3 per step past the gain
-of the basin (25.7206 against 25.7146 m3 at 1000 s).
+of the basin (25.7206 against 25.7146 m3 at 1000 s). The gated run
+`culverts_gate_open_end_np3` drifts the same way after its levels meet,
+and takes an allowance instead (`--rtol-eps 1024`, for its 800 s), so that
+its restart test also runs in single precision. These two could take one
+the same way (not done).
 
 ## CTest
 

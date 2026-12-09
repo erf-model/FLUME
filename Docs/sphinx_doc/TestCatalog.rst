@@ -315,7 +315,9 @@ forms (:doc:`Verification`) and by ``check_balance.py``.
        ``_order2``
      - A dry sloping channel fills to the level, and a flat one drains to
        it: level surface, stored volume, and water entered equal to water
-       stored.
+       stored. The water entered adds up some 10500 steps; in single
+       precision it is allowed up to 1024 epsilons of the volume for the
+       rounding of the depths.
    * - ``stage_rising_bed_order1``, ``_order2``
      - A bed that rises toward the stage side (``Tests/Stage/inputs_rise``),
        with the second ghost layer dry over the continued bed: the basin
@@ -360,7 +362,10 @@ forms (:doc:`Verification`) and by ``check_balance.py``.
    * - ``stage_tide_order2``, ``_order2_coarse``, ``_order1``
      - A small tide in a closed frictionless channel against the linear
        closed form with its reflections, at three gauges, the time by
-       which the surface is late, and the volume that entered.
+       which the surface is late, and the volume that entered. The wave
+       is 10\ :sup:`-4` of the depth: in single precision the bounds add a
+       number of roundings of the depth, and a surface late by one step
+       is not detected there.
    * - ``stage_restart_reference``, ``stage_restart_np2``, ``_np2_np1``
      - A restart of the tide run gives every plotfile to the last bit,
        and the log byte for byte on the same ranks.
@@ -905,7 +910,8 @@ plotfile, independently of the solver.
        needed in single precision).
    * - ``interception_map``
      - A map of capacities with flow, a hyetograph, 4 ranks in 9 boxes: each
-       store is that of its own cell, and the water balances.
+       store is that of its own cell, and the water balances (to
+       10\ :sup:`-12` plus 16 epsilons; 2.3 epsilons in single precision).
    * - ``interception_curve_number``
      - Curve-number infiltration under the canopy: the loss of the
        throughfall.
@@ -1764,7 +1770,9 @@ The tests need MPI and are not registered in Debug builds.
        columns are exactly 0 and the outside gauges stay below the crest.
        At every plotfile the water in the yard equals its share of the
        rain, less the pumped water, plus the outfall end in the yard, to
-       10\ :sup:`-9` of the rain on the yard. The outfall never lets water
+       10\ :sup:`-9` of the rain on the yard plus 512 epsilons of the most
+       water the yard holds (the rounding of the depths; single precision
+       closes to 111 epsilons; 1024 to 1536 in the other substation runs). The outfall never lets water
        in; it is shut for part of the run and open for part. The pump
        moves between 0 and 0.05 m\ :sup:`3`/s in each log interval, runs at
        the full rate for 50 intervals or more and moves 100 m\ :sup:`3` or

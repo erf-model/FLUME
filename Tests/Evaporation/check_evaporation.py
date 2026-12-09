@@ -32,7 +32,9 @@ epsilons.
 
 Where the expected depth is 0 the cell must be dry: depth exactly 0 and no
 discharge. --expect-dry requires that of the last plotfile, with
-evaporated_depth equal to H0 to the last bit when there is no rain.
+evaporated_depth equal to H0 to the last bit when there is no rain: H0 as
+the run holds it, rounded to the precision of the data (0.002 m is
+0.0020000000949949026 in single precision; the bed is at 0).
 
 The discharges must be exactly 0, or with --velocity U V (a periodic domain
 whose water moves at a uniform velocity) depth times (U, V) while the depth
@@ -44,6 +46,7 @@ within --final-rtol of V plus the tolerance above.
 """
 import argparse
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -151,6 +154,9 @@ def main():
         hdr, cells, real_size = cp.read_plotfile(plotfile, VARS)
         t = hdr["time"]
         eps = 2.0 ** -52 if real_size == 8 else 2.0 ** -23
+        # H0 as the run holds it: rounded to the precision of the data.
+        h0_held = (a.initial_depth if real_size == 8
+                   else struct.unpack("f", struct.pack("f", a.initial_depth))[0])
         water = a.initial_depth + rain(t)
         if a.hyetograph:
             want_h = depth_under_rain(a.initial_depth, r_time, r_rate, e_rate[0], t)
@@ -189,9 +195,9 @@ def main():
                 final = e if final is None else final
                 if h == 0.0 and v[I_QX] == 0.0 and v[I_QY] == 0.0:
                     n_dry += 1
-                if a.expect_dry and not a.hyetograph and e != a.initial_depth:
+                if a.expect_dry and not a.hyetograph and e != h0_held:
                     errors.append(f"{where}: evaporated_depth {e!r}, expected the initial "
-                                  f"depth {a.initial_depth!r} to the last bit")
+                                  f"depth {h0_held!r} to the last bit")
     if a.expect_dry and n_dry != len(cells):
         errors.append(f"{plotfiles[-1].name}: {n_dry} dry cell(s), expected {len(cells)}")
     if a.expect_final_mm is not None:
