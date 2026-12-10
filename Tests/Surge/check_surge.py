@@ -28,8 +28,10 @@ the interpolation says.
                 sqrt(|F| h^(7/3) / (g n^2)) along F = T - h S g at the time of
                 the plotfile;
               without: the integral of F from 0 to the time of the plotfile
-            within --rtol of its size. --still: the forcing is zero, and
-            the discharge must be exactly zero.
+            within --rtol plus --rtol-eps machine epsilons of its size
+            (--rtol-eps, default 0, for a bound set by the round-off of the
+            build). --still: the forcing is zero, and the discharge must be
+            exactly zero.
   field     A wind that varies in space, read from --fields: lines of
             "time a0 a1 a2 b0 b1 b2", with W_x = a0 + a1 x + a2 y and
             W_y = b0 + b1 x + b2 y at each time, run in time by
@@ -145,6 +147,7 @@ def main():
     p.add_argument("--segment")
     p.add_argument("--reference")
     p.add_argument("--rtol", type=float, default=1e-3)
+    p.add_argument("--rtol-eps", type=float, default=0.0)
     p.add_argument("--tol-eps", type=float, default=64.0)
     p.add_argument("--speed", type=float)
     p.add_argument("--still", action="store_true")
@@ -224,15 +227,17 @@ def main():
         spread = max(max(abs(c[n] - first[n]) for n in range(3)) for c in cells.values())
         off_h = max(abs(c[0] - hd) for c in cells.values())
         off_q = max(math.hypot(c[1] - want[0], c[2] - want[1]) for c in cells.values())
+        rtol_q = a.rtol + a.rtol_eps * eps
         print(f"surge: discharge {first[1]!r}, {first[2]!r} m2/s, expected {want[0]!r},"
-              f" {want[1]!r}: off by {off_q!r} m2/s (tolerance {a.rtol * size!r});"
+              f" {want[1]!r}: off by {off_q!r} m2/s = {off_q / size / eps if size else 0.0:.4g}"
+              f" eps of it (tolerance {rtol_q * size!r});"
               f" depth off by {off_h!r} m, cells differ by {spread!r}")
         tol = a.tol_eps * eps * max(1.0, hd, size)
         if not spread <= tol:
             errors.append(f"the cells differ by {spread!r}; the state must be uniform")
         if not off_h <= tol:
             errors.append(f"the depth is off by {off_h!r} m")
-        if not off_q <= a.rtol * size:
+        if not off_q <= rtol_q * size:
             errors.append(f"the discharge is off by {off_q!r} m2/s")
 
     elif a.mode == "match":

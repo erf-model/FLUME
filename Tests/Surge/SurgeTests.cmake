@@ -87,13 +87,19 @@ endif()
 # discharge (0.4487559, -0.5983412) m2/s. At 20000 s the run is within
 # 1.4e-13 of it: the friction step that follows the stress has this balance
 # as its fixed point, whatever the step.
+# The rounding of a step, a few eps of |q|, is carried over many steps. A
+# step adds a stress of delta = 3e-4 of |q| and the friction takes it back,
+# so the map q -> r (q + tau dt) has the slope 1 - 2 delta at the balance and
+# the rounding grows by up to 1 / (2 delta) = 1.7e3. The runs are within
+# 420-800 eps of |q| in both precisions: --rtol-eps adds 2048 eps (2.4e-4
+# in single precision, 4.5e-13 in double).
 foreach(o 1 2)
     flume_add_regtest(surge_wind_friction_order${o} NPROCS 2
         INPUTS ${sg_dir}/inputs_channel
         ARGS flume.order=${o} flume.surge.wind=12\ -16 flume.surge.drag_coefficient=0.002
         OUTPUT "FLUME: surge: constant, wind up to 20 m/s \\(drag coefficient 0.002, air 1.225 kg/m3\\)"
         CHECK ${check_sg} channel --mode uniform --depth 2 --manning 0.03 --wind 12 -16
-              --drag 0.002 --rtol 1e-11)
+              --drag 0.002 --rtol 1e-11 --rtol-eps 2048)
 endforeach()
 # Other densities: air 1.3 kg/m3, water 1025 kg/m3.
 flume_add_regtest(surge_wind_friction_densities NPROCS 1
@@ -107,8 +113,9 @@ flume_add_regtest(surge_wind_friction_densities NPROCS 1
 # The same channel under a pressure that falls by 1 Pa/m along (0.6, -0.8):
 # the water runs down the gradient as down a bed of slope 1 / (1000 g), at
 # the Manning discharge h^(5/3) sqrt(S) / n = 1.068474 m2/s. Second order:
-# within 7e-14. First order: within 9.6e-5, the error of the bed-slope term
-# of that scheme on a plane.
+# within 7e-14 (200 eps of |q|; 380 eps in single precision, the rounding
+# of the balance above): --rtol-eps adds 2048 eps. First order: within
+# 9.6e-5, the error of the bed-slope term of that scheme on a plane.
 flume_add_regtest(surge_pressure_friction_order1 NPROCS 2
     INPUTS ${sg_dir}/inputs_channel
     ARGS flume.order=1 flume.surge.pressure_gradient=-0.6\ 0.8
@@ -118,22 +125,25 @@ flume_add_regtest(surge_pressure_friction_order2 NPROCS 2
     INPUTS ${sg_dir}/inputs_channel
     ARGS flume.order=2 flume.surge.pressure_gradient=-0.6\ 0.8
     CHECK ${check_sg} channel --mode uniform --depth 2 --manning 0.03 --gradient -0.6 0.8
-          --rtol 1e-11)
+          --rtol 1e-11 --rtol-eps 2048)
 # Wind and pressure together, second order, with gravity 3.7 m/s2, air of
-# 1.3 kg/m3 and water of 1025 kg/m3.
+# 1.3 kg/m3 and water of 1025 kg/m3. Within 1.3e-12 in double precision and
+# 19 eps of |q| in single: --rtol-eps adds 256 eps.
 flume_add_regtest(surge_wind_pressure_friction NPROCS 3
     INPUTS ${sg_dir}/inputs_channel
     ARGS flume.order=2 flume.gravity=3.7 flume.surge.pressure_gradient=0.2\ 0.1
          flume.surge.wind=25\ 10 flume.surge.drag_coefficient=0.003
          flume.surge.air_density=1.3 flume.surge.water_density=1025
     CHECK ${check_sg} channel --mode uniform --depth 2 --manning 0.03 --gradient 0.2 0.1
-          --wind 25 10 --drag 0.003 --gravity 3.7 --air 1.3 --water 1025 --rtol 1e-11)
+          --wind 25 10 --drag 0.003 --gravity 3.7 --air 1.3 --water 1025 --rtol 1e-11
+          --rtol-eps 256)
 
 # --- Tables in time -----------------------------------------------------------
 # The channel without friction, to 500 s. Tests/Surge/wind_turn.txt: the
 # wind from 50 s to 400 s (held before and after). The discharge is the
 # integral of the stress, exact for the table whatever the steps: within
-# 1e-12, with step and with linear interpolation.
+# 1e-12, with step and with linear interpolation. The rounding of the sum is
+# below 10 eps of |q| in both precisions: --rtol-eps adds 64 eps.
 foreach(mode step linear)
     flume_add_regtest(surge_table_wind_${mode} NPROCS 2
         INPUTS ${sg_dir}/inputs_channel
@@ -141,7 +151,7 @@ foreach(mode step linear)
              flume.surge.interpolation=${mode} flume.surge.drag_coefficient=0.002
         OUTPUT "FLUME: surge: table from [^ ]*wind_turn.txt, ${mode} in time, wind up to 14\\.4222"
         CHECK ${check_sg} channel --mode uniform --depth 2 --table ${sg_dir}/wind_turn.txt
-              --interpolation ${mode} --drag 0.002 --rtol 1e-12)
+              --interpolation ${mode} --drag 0.002 --rtol 1e-12 --rtol-eps 64)
 endforeach()
 # The default interpolation is linear.
 flume_add_regtest(surge_table_wind_default NPROCS 1
@@ -155,8 +165,16 @@ flume_add_regtest(surge_table_wind_default NPROCS 1
 # a step are the means of the table over the step, so the discharge is the
 # integral: within 2e-15 at second order, and within 3e-6 at first order,
 # the error of the bed-slope term of that scheme on a plane.
+# The gradients of 0.01-0.04 Pa/m drop the head by 1e-5 to 4e-5 m over a
+# cell, on a surface 2 m above the bed that rounds by eps x 2 m. Second
+# order: within 150 eps of |q| in both precisions; --rtol-eps adds 1024
+# eps. First order: within 3700 eps of |q| in single precision (3.3e-4,
+# against the 3e-6 above); --rtol-eps adds 16384 eps (2e-3 in single
+# precision, 3.6e-12 in double).
 set(sg_rtol_storm_1 1e-5)
 set(sg_rtol_storm_2 1e-11)
+set(sg_rtol_eps_storm_1 16384)
+set(sg_rtol_eps_storm_2 1024)
 foreach(o 1 2)
     foreach(mode step linear)
         flume_add_regtest(surge_table_storm_${mode}_order${o} NPROCS 2
@@ -165,7 +183,8 @@ foreach(o 1 2)
                  flume.surge.file=${sg_dir}/storm.txt flume.surge.interpolation=${mode}
                  flume.surge.drag_coefficient=0.002
             CHECK ${check_sg} channel --mode uniform --depth 2 --table ${sg_dir}/storm.txt
-                  --interpolation ${mode} --drag 0.002 --rtol ${sg_rtol_storm_${o}})
+                  --interpolation ${mode} --drag 0.002 --rtol ${sg_rtol_storm_${o}}
+                  --rtol-eps ${sg_rtol_eps_storm_${o}})
     endforeach()
 endforeach()
 
@@ -353,12 +372,20 @@ endforeach()
 # The wind of flume.surge.wind with a pressure grid that is the same in every
 # cell, on the periodic channel: the pressure moves no water, and the wind
 # balances the friction as in surge_wind_friction_order2.
+# The range on the line is taken back from the head (p - 101325) / (rho_w g)
+# held in the precision of the build: in single precision 100000 Pa comes
+# back as 99999.99997 Pa (3e-10 of it).
+if(FLUME_PRECISION STREQUAL "SINGLE")
+    set(sg_p_flat "(100000|99999\\.9999[0-9]*)")
+else()
+    set(sg_p_flat "100000")
+endif()
 flume_add_regtest(surge_grid_mixed NPROCS 3
     INPUTS ${sg_dir}/inputs_channel
     ARGS flume.order=2 flume.surge.wind=12\ -16 flume.surge.drag_coefficient=0.002
          flume.surge.pressure_grids=${sgg}/pressure_flat_channel.txt
     # One expression: the two lines in the order the run prints them.
-    OUTPUT "FLUME: surge: constant, wind up to 20 m/s[\\s\\S]*FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_flat_channel\\.txt, linear in time, from 100000 to 100000 Pa"
+    OUTPUT "FLUME: surge: constant, wind up to 20 m/s[\\s\\S]*FLUME: surge: air pressure from 1 grid\\(s\\) of [^ ]*pressure_flat_channel\\.txt, linear in time, from ${sg_p_flat} to ${sg_p_flat} Pa"
     CHECK ${check_sg} channel --mode uniform --depth 2 --manning 0.03 --wind 12 -16
           --drag 0.002 --rtol ${sg_rtol_balance})
 # Both grids at once, on the channel made a wall in y: a wind of 12 m/s along

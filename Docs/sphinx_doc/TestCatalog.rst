@@ -1137,7 +1137,10 @@ Wind and air pressure
 
 Decks in ``Tests/Surge``, checked by ``check_surge.py``, which computes the
 closed form from the inputs and the time of the last plotfile,
-independently of the solver.
+independently of the solver. The tolerances below are those of a
+double-precision build; the friction balances and the tables also allow a
+number of machine epsilons of the build, set from the rounding of each case
+(``--rtol-eps``, in ``Tests/Surge/SurgeTests.cmake``).
 
 .. list-table::
    :header-rows: 1
