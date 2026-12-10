@@ -25,7 +25,7 @@ computed.
 | --- | --- |
 | Domains | Montecito Creek; San Ysidro and Oak Creeks; Romero and Buena Vista Creeks. Each is the convex hull of its creeks' mapped inundation, grown by 100 m: 6.72, 6.11 and 7.83 km2 (Barnhart: 7.0, 5.7 and 5.6 km2) |
 | Grid | 5 m cells in UTM zone 11N (EPSG 26911), NAVD88; each domain runs on the rectangle that holds it (469 x 1026, 378 x 838 and 666 x 774 cells) |
-| Bed | the USGS 1 m bare-earth DEM of the post-event survey (CA_Montecito_2018, flown 11 Jan 2018), mean over each 5 m cell; the later CA_SoCal_Wildfires_B4_2018 DEM fills its gaps; empty cells (the sea) at -2 m. The mapped deposit is subtracted (below) |
+| Bed | the USGS 1 m bare-earth DEM of the post-event survey (CA_Montecito_2018, flown 11 Jan 2018), mean over each 5 m cell; the later CA_SoCal_Wildfires_B4_2018 DEM fills its gaps; cells neither survey covers take the 1/3 arc-second (10 m) DEM, bilinear, where it is above 0 m, and -2 m (the sea) elsewhere. The sea is not scored. The mapped deposit is subtracted (below) |
 | Inflows | one 40 m line across each channel where a basin of more than 0.5 km2 enters its domain, from a priority-flood drainage on the USGS 10 m DEM; basins less than 25 % burned at moderate or high severity, or reaching another domain, are left out. Two per domain; basins of 10.5, 8.1 and 5.9 km2 (Barnhart: 12.1, 8.7 and 7.7 km2) |
 | Volumes | Barnhart's totals of water and sediment, split among a domain's inflows by the shares of the Gartner et al. (2014) emergency model (Eq. 3) |
 | Hydrographs | a triangle per inflow, its peak by Rickenmann (1999, Eq. 1), Qp = 0.1 V^(5/6), at mid-duration, its duration 2 V / Qp, as Barnhart gave RAMMS and FLO-2D |
@@ -36,8 +36,10 @@ licensed and not public. The only public surveys of the fans are from after
 it, with the deposits in place. The case takes the post-event DEM and
 subtracts the deposit: an inverse-distance surface (power 2) through the
 1,064 deposit-depth points of the data release (inundation and boundary
-layers), 0 outside the mapped inundation. That surface holds 757,000 m3,
-against about 680,000 m3 of sediment in Kean et al. (2019b). Run B without
+layers), 0 outside the mapped inundation. That surface holds 757,000 m3
+over the whole mapped inundation (Toro Canyon and Carpinteria included).
+Kean et al. (2019b) give about 680,000 m3 of sediment; whether that
+figure covers the same area is not checked here. Run B without
 the subtraction (`--no-deposit`) is below.
 
 **Inflow shares.** Eq. 3 of Gartner et al. (2014) is ln V = 4.22 + 0.39
@@ -53,7 +55,7 @@ them.
 | Run | Law | Values | Volume, m3 (M / SY / R) |
 | --- | --- | --- | --- |
 | A | Manning n = 0.027, clear water | | water only: 300,000 / 215,000 / 191,000 |
-| B | quadratic | FLO-2D expert values (Barnhart Table 1): tau_y = 100 Pa, eta = 10 Pa s, K = 2290, n = 0.027; C = 0.435 / 0.588 / 0.425 | 531,000 / 522,000 / 332,000 |
+| B | quadratic | FLO-2D expert values (Barnhart Table 1): tau_y = 100 Pa, eta = 10 Pa s, K = 10^3.36 = 2291, n = 0.027; C = 0.435 / 0.588 / 0.425 | 531,000 / 522,000 / 332,000 |
 | C | quadratic | FLO-2D best overall simulation of each domain (Table 2) | Table 2 Vt |
 | D | Voellmy | RAMMS expert values: mu = 0.05, xi = 1000 m/s2 | as B |
 | E | Voellmy | RAMMS best overall simulation of each domain (Table 2) | Table 2 Vt |
@@ -83,7 +85,7 @@ from its provider (How to run).
 | --- | --- | --- | --- |
 | Debris-flow inundation and damage data from the 9 January 2018 Montecito debris-flow event (Kean et al. 2019a), file `GIS_9January2018_Montecito_Debris-Flow_Event.zip`, 2.0 GB | U.S. Geological Survey, https://doi.org/10.5066/P9JQJU0E | inundation polygons, peak-depth and deposit-depth points | public domain; the photographs of the release (not used) hold copyrighted items |
 | 1 m DEM, projects CA_Montecito_2018 (tiles x25y382, x26y382, x27y382) and CA_SoCal_Wildfires_B4_2018 (x26y381, x27y381), 0.9 GB | U.S. Geological Survey, 3D Elevation Program, https://www.usgs.gov/3d-elevation-program | bed | public domain |
-| 1/3 arc-second DEM, tile n35w120, 0.3 GB | U.S. Geological Survey, 3D Elevation Program | drainage above the fans | public domain |
+| 1/3 arc-second DEM, tile n35w120, 0.3 GB | U.S. Geological Survey, 3D Elevation Program, https://www.usgs.gov/3d-elevation-program | drainage above the fans; bed cells the 1 m surveys leave empty on land | public domain |
 | Soil burn severity, Thomas Fire 2017 (item thomas_soil_burn_severity) | USDA Forest Service, Burned Area Emergency Response, BAER Imagery Support Program (imagery.geoplatform.gov) | moderate and high severity area of each basin | CC BY 4.0 (data.gov) |
 
 Papers, cited only:
@@ -111,7 +113,8 @@ Papers, cited only:
   19(1), 47-77, 1999, https://doi.org/10.1023/A:1008064220727.
 - R. Barnes, C. Lehman and D. Mulla, Priority-flood: an optimal
   depression-filling and watershed-labeling algorithm for digital
-  elevation models, *Computers & Geosciences* 62, 117-127, 2014.
+  elevation models, *Computers & Geosciences* 62, 117-127, 2014,
+  https://doi.org/10.1016/j.cageo.2013.04.024.
 
 We thank Jason Kean, Dennis Staley and their co-authors at the USGS and
 the California Geological Survey for mapping the event and releasing the
@@ -154,7 +157,7 @@ coordinates):
 ```bash
 python3 <repo>/Tests/Montecito/prepare_montecito.py bed --data <data> --out <case>
 python3 <repo>/Tests/Montecito/prepare_montecito.py layout --data <data> --out <case>
-python3 <repo>/Tests/Montecito/prepare_montecito.py decks --data <data> --out <case>
+python3 <repo>/Tests/Montecito/prepare_montecito.py decks --out <case>
 ```
 
 Each run, from an empty folder:
@@ -185,8 +188,9 @@ prints both readings:
 - Eq. 8 and the text weight the inundation and the depths equally:
   Cm = (2 Omega_Tm + Delta_o + Delta_u) / 4. The 18 values of Cm in
   Table 2 instead all follow Cm = 0.5 Omega_Tm + 0.125 (Delta_o + Delta_u),
-  to within 0.0007; Eq. 8 on the table's own columns gives 0.05 to 0.10
-  more. `Cm Tab 2` below uses the weights of the table and is the one to
+  to within 0.0007, the rounding of three-digit columns; Eq. 8 on the
+  table's own columns gives 0.06 to 0.13 more. These weights are Eq. 8
+  with the depth term halved. `Cm Tab 2` below uses the weights of the table and is the one to
   compare with it.
 - The text divides Delta_o and Delta_u by the sum of all residuals, which
   would make them add to 1; the rows of Table 2 do not. The case divides
@@ -196,74 +200,102 @@ prints both readings:
 Scores after 2 h, with Barnhart's best overall simulation of each domain
 (Table 2) below each block. The Barnhart rows come from samples of
 hundreds of runs over volume and flow properties; runs B and D take the
-expert values, C and E the values of Barnhart's best runs.
+expert values, C and E the values of Barnhart's best runs, and A is clear
+water at Manning n = 0.027.
 
 | Domain | Run | Omega_Tm | Delta_o | Delta_u | Cm Eq. 8 | Cm Tab 2 | Threat score |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Montecito | B | 0.395 | 0.473 | 0.122 | 0.346 | **0.272** | **0.605** |
-| | C | 0.396 | 0.445 | 0.122 | 0.340 | **0.269** | **0.604** |
-| | E | 0.401 | 0.487 | 0.110 | 0.350 | **0.275** | **0.599** |
+| Montecito | A | 0.476 | 0.191 | 0.311 | 0.363 | 0.301 | 0.524 |
+| | B | 0.395 | 0.473 | 0.122 | 0.346 | **0.272** | **0.605** |
+| | C | 0.408 | 0.444 | 0.125 | 0.346 | **0.275** | **0.592** |
+| | D | 0.668 | 0.260 | 0.486 | 0.520 | 0.427 | 0.332 |
+| | E | 0.411 | 0.484 | 0.114 | 0.355 | 0.280 | **0.589** |
 | | RAMMS best | 0.482 | 0.252 | 0.202 | 0.354 | 0.298 | 0.518 |
 | | FLO-2D best | 0.418 | 0.317 | 0.209 | 0.341 | 0.275 | 0.582 |
 | | D-Claw best | 0.461 | 0.138 | 0.317 | 0.344 | 0.288 | 0.539 |
-| San Ysidro | B | 0.383 | 0.923 | 0.051 | 0.435 | **0.313** | **0.617** |
-| | C | 0.451 | 0.489 | 0.145 | 0.384 | **0.305** | **0.549** |
-| | E | 0.534 | 0.375 | 0.309 | 0.438 | 0.353 | 0.466 |
+| San Ysidro | A | 0.557 | 0.212 | 0.406 | 0.433 | 0.356 | 0.443 |
+| | B | 0.383 | 0.923 | 0.051 | 0.435 | **0.313** | **0.617** |
+| | C | 0.424 | 0.489 | 0.145 | 0.370 | **0.291** | **0.576** |
+| | D | 0.635 | 0.561 | 0.280 | 0.528 | 0.423 | 0.365 |
+| | E | 0.503 | 0.375 | 0.309 | 0.422 | 0.337 | 0.497 |
 | | RAMMS best | 0.514 | 0.299 | 0.396 | 0.431 | 0.344 | 0.486 |
 | | FLO-2D best | 0.526 | 0.516 | 0.249 | 0.454 | 0.359 | 0.474 |
 | | D-Claw best | 0.487 | 0.281 | 0.382 | 0.409 | 0.327 | 0.513 |
-| Romero | B | 0.568 | 0.562 | 0.219 | 0.479 | **0.382** | **0.432** |
-| | C | 0.575 | 0.355 | 0.295 | 0.450 | **0.369** | **0.425** |
-| | E | 0.620 | 0.448 | 0.259 | 0.487 | 0.398 | 0.380 |
+| Romero | A | 0.649 | 0.189 | 0.442 | 0.482 | 0.403 | 0.351 |
+| | B | 0.568 | 0.562 | 0.219 | 0.479 | **0.382** | **0.432** |
+| | C | 0.576 | 0.355 | 0.295 | 0.450 | **0.369** | **0.424** |
+| | D | 0.700 | 0.312 | 0.400 | 0.528 | 0.439 | 0.300 |
+| | E | 0.621 | 0.449 | 0.259 | 0.487 | 0.399 | 0.379 |
 | | RAMMS best | 0.639 | 0.331 | 0.424 | 0.508 | 0.414 | 0.361 |
 | | FLO-2D best | 0.615 | 0.312 | 0.470 | 0.503 | 0.405 | 0.385 |
 | | D-Claw best | 0.614 | 0.313 | 0.398 | 0.485 | 0.396 | 0.386 |
 
-Bold: equal to or better than the best of the three models in Barnhart's
-Table 2.
-
-RUNS_A_D_PLACEHOLDER
+Bold, in the Cm Tab 2 and threat-score columns only: equal to or better
+than the best of the three models in Barnhart's Table 2.
 
 The threat score of FLUME is above the best of the three models in 7 of
 the 9 runs of B, C and E. Its Delta_o is the largest: the model runs
-deeper than observed. On the Table 2 weights FLUME's best run is below
-the best Cm of each domain (0.269 against 0.275, 0.305 against 0.327,
-0.369 against 0.396). On Eq. 8 it is above it in all three. Mass is kept:
-the water-balance residual of every run is below 1e-9 m3.
+deeper than observed. On the Table 2 weights FLUME's best run is at or
+below the best Cm of each domain (0.272 against 0.275, 0.291 against
+0.327, 0.369 against 0.396). On Eq. 8 it is below the best on San Ysidro
+(0.370 against 0.409) and Romero (0.450 against 0.485) and 0.005 above it
+on Montecito (0.346 against 0.341). The Voellmy run with the expert values
+(D) spreads too little on all three domains (threat score 0.30 to 0.37);
+clear water (A) spreads less than the debris runs and runs shallower.
+Mass is kept: the water-balance residual of every run is below 4e-10 m3.
 
-**Where the depths run high.** On the Montecito domain (run B) the
-water surface of the model is within 0.2 m of the observed one (DEM plus
-observed depth) on the lower fan, and 1.8 m above it in the kilometre
-below the canyon mouth (26 points). Four variants of run B:
+**Where the depths run high.** On the Montecito domain, run B, the peak
+depth of the model is close to the observed one on the lower fan and
+1.9 m above it, on average, in the kilometre below the canyon mouth (28
+points north of y = 3,815,000 m). The same measure for the other runs
+and four variants of run B:
 
-| Run B variant | Water surface, top km, mean / median, m | Cm Tab 2 | Threat score |
+| Montecito run | Depth, top km, model minus observed, mean / median, m | Cm Tab 2 | Threat score |
 | --- | --- | --- | --- |
-| as above | +1.83 / +1.58 | 0.272 | 0.605 |
-| bed without the deposit subtraction | +2.07 / +1.74 | 0.275 | 0.597 |
-| inflow lines 200 m up the canyon, 80 m long | +1.75 / +1.51 | 0.268 | 0.609 |
-| Rickenmann peak times 0.5 (duration times 2) | +1.18 / +0.94 | 0.254 | 0.628 |
-| Rickenmann peak times 0.25 (duration times 4) | +0.40 / +0.06 | 0.248 | 0.627 |
+| A, clear water | -0.05 / -0.10 | 0.301 | 0.524 |
+| B | +1.86 / +1.62 | 0.272 | 0.605 |
+| C | +1.69 / +1.39 | 0.275 | 0.592 |
+| D | +1.04 / +0.60 | 0.427 | 0.332 |
+| E | +1.19 / +0.80 | 0.280 | 0.589 |
+| B, bed without the deposit subtraction | +1.87 / +1.72 | 0.274 | 0.597 |
+| B, inflow lines 200 m up the canyon, 80 m long | +1.79 / +1.55 | 0.268 | 0.609 |
+| B, Rickenmann peak times 0.5 (duration times 2) | +1.26 / +1.06 | 0.254 | 0.628 |
+| B, Rickenmann peak times 0.25 (duration times 4) | +0.49 / +0.20 | 0.248 | 0.627 |
 
-Neither the deposit nor where the inflow enters explains the excess; the
-peak of the inflow does. The Rickenmann triangle puts each basin's volume
-through in about 3 minutes (4,500 m3/s on Montecito Creek); the flows
-took about 20 minutes to cross the fans (Kean et al. 2019b). The peak
-factor is a sensitivity test, not Barnhart's method; the main table
-keeps the Rickenmann peak.
+Neither the deposit nor where the inflow enters explains the excess.
+Lowering the Rickenmann peak removes most of it; the friction law and its
+values change it too (the Voellmy runs D and E stand 0.7 to 0.8 m lower
+than B). The peak was varied only with the values of run B, on this
+domain. The Rickenmann triangle puts each basin's volume through in
+about 3 minutes (4,500 m3/s on Montecito Creek). Barnhart's models used
+the same triangle with a smaller Delta_o on this domain (0.14 to 0.32
+against FLUME's 0.44 to 0.48), so the peak is not the only cause; the
+bed, the 5 m grid and the friction remain open. The peak factor is a
+sensitivity test, not Barnhart's method; the main table keeps the
+Rickenmann peak.
 
 These numbers are what the runs give in double precision; no CTest pins
 them.
 
 **Limits.**
 
+- Barnhart's Table 1 gives the FLO-2D yield stress in Pa and the
+  viscosity in Pa s; the case uses them as given, with no conversion from
+  the cgs units of FLUME's Inputs.rst note on O'Brien and Julien (1988).
 - Barnhart's 2015 pre-event bed is licensed; this case runs on the
   post-event bed less an interpolated deposit, which is not the same
   surface.
 - The inflow points are found from the drainage; Barnhart's are shown
   only in their Fig. 1b, with no coordinates. The source basins found are
-  13 to 23 % smaller than theirs.
+  7 to 23 % smaller than theirs (10.48, 8.06 and 5.91 km2 against 12.1,
+  8.7 and 7.7).
 - The Gartner shares rest on a model fitted to intensities below those of
   this storm (the ratios do not use the intensity).
+- The 1 m surveys leave the beach and some of the lowest fan empty; the
+  10 m DEM fills them. Off San Ysidro, 1,185 of the 15,310 cells run B
+  floods beyond the map (FP) are such beach cells at 0 to 1 m. On
+  Montecito, 1,607 mapped cells at the toe of the fan are filled and stay
+  dry in every run, as they did on the first bed.
 - Buildings are not in the bed, as in Barnhart et al. (2021).
 - The concentration is fixed per domain; the flow does not deposit or
   erode, and the friction law acts on water pressure and inertia
@@ -275,7 +307,7 @@ them.
 
 | Test | What is checked |
 | --- | --- |
-| `montecito_helpers` | `test_montecito.py`: the Rickenmann peak (0.1 V^(5/6)) and the triangle's volume, also at a quarter peak; the water part and its bulking back; the Gartner shares; the confusion counts on a grid with cells outside the scored area; Omega_Tm, Delta_o and Delta_u by hand; Cm by Eq. 8 and with the Table 2 weights against four rows of Table 2 (to 8e-4); the drainage of a walled valley with and without a pit, and a cell that reaches its outlet only on a diagonal; the deposit surface (exact at the points, 0 outside). Needs numpy; not registered without it |
+| `montecito_helpers` | `test_montecito.py`: the Rickenmann peak (0.1 V^(5/6)) and the triangle's volume, also at a quarter peak; the water part and its bulking back; the Gartner shares; the confusion counts on a grid with cells outside the scored area; Omega_Tm, and Delta_o and Delta_u by hand as the case reads Eqs. 5-6 (not the paper's own normalization, which its Table 2 does not follow); Cm by Eq. 8 and with the Table 2 weights against four rows of Table 2 (to 8e-4); the drainage of a walled valley with and without a pit, and a cell that reaches its outlet only on a diagonal; the deposit surface (exact at the points, 0 outside); the decks of runs A to E of each domain against Barnhart Tables 1 and 2 (keys, values, volumes, and no Manning or concentration key in the Voellmy runs). Needs numpy; not registered without it |
 
 The case needs the downloads and is not a CTest.
 
@@ -293,6 +325,7 @@ Failing runs. These one-line changes each make `montecito_helpers` fail:
 | the peak factor ignored | quarter peak |
 | a cell taken twice; no diagonal neighbours; accumulation adding 1 per donor, not its total; catchment one cell deep | drainage |
 | the deposit surface not exact at a point, or not 0 outside the mask | deposit surface |
+| the FLO-2D expert log Ys and log mu swapped; a best-run log Ys times 10; the RAMMS expert mu 0.5; a Manning key in the Voellmy decks | decks |
 
 One change survives: the priority flood without raising a pit to its
 spill level. It changes the paths inside a pit, not which cells drain to

@@ -229,9 +229,10 @@ See :doc:`theory/SourceTerms`.
   percent of its yield depth can move a few cells before it stops. Rain is
   not bulked; sub-grid channels keep their Manning law
   (:ref:`sec:DebrisFriction`). On the Montecito fans the inundation matches
-  the map as well as the models of Barnhart et al. (2021), but with the
-  inflow peak of Rickenmann (1999) the flow stands 1.8 m too high, on average,
-  below the canyon mouths (:ref:`sec:MontecitoExample`).
+  the map as well as the models of Barnhart et al. (2021), but on the
+  Montecito domain, with the expert FLO-2D values and the inflow peak of
+  Rickenmann (1999), the peak depth is 1.9 m too high, on average, in the
+  kilometre below the canyon mouth (:ref:`sec:MontecitoExample`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
   conductivity factor from the ratio of burned to unburned infiltration
   rates of the Los Angeles County method, applied to the Green-Ampt

@@ -154,3 +154,7 @@ References
   https://doi.org/10.1016/j.enggeo.2014.04.008
 * D. Rickenmann (1999). Empirical relationships for debris flows. *Natural
   Hazards* 19(1), 47-77. https://doi.org/10.1023/A:1008064220727
+* R. Barnes, C. Lehman and D. Mulla (2014). Priority-flood: an optimal
+  depression-filling and watershed-labeling algorithm for digital elevation
+  models. *Computers & Geosciences* 62, 117-127.
+  https://doi.org/10.1016/j.cageo.2013.04.024

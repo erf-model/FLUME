@@ -1595,8 +1595,9 @@ it. The water balance counts the bulked volume.
 * Rain is not bulked.
 * On the debris flows of Montecito, 2018 (:ref:`sec:MontecitoExample`),
   the mapped inundation is matched as well as by the three models of
-  Barnhart et al. (2021). With their inflow hydrographs, a triangle with the
-  peak of Rickenmann (1999), the flow surface stands 1.8 m above the
-  observed one in the kilometre below the canyon mouth (within 0.2 m
-  lower down); a quarter of that peak brings it to 0.4 m. The inflow, not
-  the friction law, sets that error.
+  Barnhart et al. (2021). On the Montecito domain, with the expert FLO-2D
+  values and their inflow hydrographs, a triangle with the peak of
+  Rickenmann (1999), the peak depth is 1.9 m above the observed one, on
+  average, in the kilometre below the canyon mouth. A quarter of that peak
+  brings it to 0.5 m; the Voellmy law with RAMMS values to 1.0 to 1.2 m.
+  Both the inflow and the friction change that error.
