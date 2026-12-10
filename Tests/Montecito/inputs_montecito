@@ -1,0 +1,28 @@
+# Montecito debris flows of 9 January 2018 (README.md), one domain of
+# Barnhart et al. (2021) per run. The domain, bed, inflows and friction come
+# from the files prepare_montecito.py decks writes, given on the command line:
+#   FILE=<case>/<domain>/case.inputs FILE=<case>/<domain>/run_<X>.inputs
+# Two hours of simulated time, as in Barnhart et al. (2021) Section 5.2.
+flume.max_grid_size = 64
+flume.cfl           = 0.45
+flume.order         = 2
+flume.stop_time     = 7200.0
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 50
+
+# The peak depth of every cell, scored against the mapped inundation and
+# the peak-depth points of Kean et al. (2019).
+flume.flood_maps = 1
+
+# Water leaves on every side (the ocean lies outside the bed grid; its
+# cells are set below sea level by prepare_montecito.py).
+flume.bc.segments    = south north west east
+flume.bc.south.side  = ylo
+flume.bc.south.type  = outflow
+flume.bc.north.side  = yhi
+flume.bc.north.type  = outflow
+flume.bc.west.side   = xlo
+flume.bc.west.type   = outflow
+flume.bc.east.side   = xhi
+flume.bc.east.type   = outflow
