@@ -23,6 +23,10 @@ Grid, output and time loop
        ``FLUME_TEST_TIMEOUT_SCALE``: pinned for four tests set in different
        places, and no limit below the smallest one (60 s) times the scale,
        which a test left unscaled would show.
+   * - ``test_mpi_label``
+     - The label ``mpi`` marks exactly the tests whose command starts the
+       MPI launcher on 2 or more ranks, and each of them has at least that
+       many ``PROCESSORS``. Registered only with ``FLUME_MPI=ON``.
    * - ``skeleton_parmparse_*``
      - A run given ``amrex.parmparse.verbose`` (``= 1``, ``= 0``) or
        ``amrex.parmparse.v`` ends with exit code 0 and reports no unused

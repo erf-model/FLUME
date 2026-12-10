@@ -2033,6 +2033,28 @@ add_test(NAME test_timeout_scale
                  ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR} ${FLUME_TEST_TIMEOUT_SCALE}
                  $<CONFIG>)
 set_tests_properties(test_timeout_scale PROPERTIES LABELS "regression" TIMEOUT 60)
+
+# The label mpi marks every test with PROCESSORS of 2 or more: the tests
+# that start 2 or more ranks. The CI's single-precision MPI job runs only
+# these (ctest -L mpi); the 1-rank tests run in single precision in the
+# job without MPI. This block stays last for the same reason as the one
+# below. test_mpi_label checks the labels against the launcher in each
+# test's command.
+if(FLUME_MPI)
+    add_test(NAME test_mpi_label
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_mpi_label.py
+                     ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR}
+                     ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<CONFIG>)
+    set_tests_properties(test_mpi_label PROPERTIES LABELS "regression" TIMEOUT 60)
+    get_property(flume_all_tests DIRECTORY PROPERTY TESTS)
+    foreach(t IN LISTS flume_all_tests)
+        get_test_property(${t} PROCESSORS procs)
+        if(procs MATCHES "^[0-9]+$" AND procs GREATER_EQUAL 2)
+            set_property(TEST ${t} APPEND PROPERTY LABELS mpi)
+        endif()
+    endforeach()
+endif()
+
 if(FLUME_TEST_TIMEOUT_SCALE GREATER 1)
     get_property(flume_all_tests DIRECTORY PROPERTY TESTS)
     foreach(t IN LISTS flume_all_tests)
