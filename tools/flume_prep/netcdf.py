@@ -190,14 +190,16 @@ def _factor(cv, crs, length, what, path):
     return length / crs.axis_info[0].unit_conversion_factor
 
 
-def _spacing(raw, factor, name, what, path):
+def _spacing(raw, factor, name, what, path, tol=1e-6):
     """The regular centres of the coordinate `raw` times `factor`, and their step.
 
     The step and the first centre are fitted to all values (least squares),
     so that values rounded in storage do not move the grid; exact centres
     keep the step of their end values.
     A coordinate stored with a resolution (one unit in the last place)
-    above 1% of the step is refused: its cells cannot be placed.
+    above 1% of the step is refused: its cells cannot be placed. A centre
+    more than `tol` steps (and two units in the last place) off the fit is
+    refused too.
     """
     dtype = raw.dtype
     c = np.ma.filled(raw, np.nan).astype(np.float64) * factor
@@ -226,7 +228,7 @@ def _spacing(raw, factor, name, what, path):
     if abs(off) <= 1e-9 * abs(d):
         off = 0.0          # exact centres stay exact
     fit = c[0] + off + i * d
-    if np.abs(c - fit).max() > 1e-6 * abs(d) + 2.0 * ulp:
+    if np.abs(c - fit).max() > tol * abs(d) + 2.0 * ulp:
         raise PrepError(f"{what} {path}: coordinate '{name}' is not evenly spaced; "
                         f"only a regular grid is taken")
     return fit, d
@@ -256,8 +258,11 @@ def _dataset(path, what):
         raise PrepError(f"{what} {path}: not a NetCDF file netCDF4 can read ({e})")
 
 
-def _layout(ds, v, keep, grid, what, path):
-    """The Layout of variable `v` over `grid`; `keep` names its two x and y dimensions."""
+def _layout(ds, v, keep, grid, what, path, tol=1e-6):
+    """The Layout of variable `v` over `grid`; `keep` names its two x and y dimensions.
+
+    `tol` is how far, in steps, a coordinate may lie off a regular grid (_spacing).
+    """
     from rasterio.crs import CRS as RioCRS
     from rasterio.transform import from_origin
     from rasterio.warp import transform_bounds
@@ -277,8 +282,10 @@ def _layout(ds, v, keep, grid, what, path):
     degrees = _in_degrees(cvx) and _in_degrees(cvy)
     length = _length(cvx, cvy, degrees, what, path)
     crs, how = _crs(ds, v, lonlat, degrees, length, what, path)
-    cx, dx = _spacing(cvx[:], _factor(cvx, crs, length, what, path), cvx.name, what, path)
-    cy, dy = _spacing(cvy[:], _factor(cvy, crs, length, what, path), cvy.name, what, path)
+    cx, dx = _spacing(cvx[:], _factor(cvx, crs, length, what, path), cvx.name, what, path,
+                      tol)
+    cy, dy = _spacing(cvy[:], _factor(cvy, crs, length, what, path), cvy.name, what, path,
+                      tol)
     rcrs = RioCRS.from_wkt(crs.to_wkt())
     b = transform_bounds(grid.crs, rcrs, grid.x0, grid.y0, grid.x1, grid.y1,
                          densify_pts=41)

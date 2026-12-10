@@ -712,6 +712,111 @@ against classes written by hand, and run FLUME on it (on 4, 3 and 2 ranks;
 without MPI only the ``_prep`` tests run). The options and limits are in
 ``tools/README.md`` (Burn severity from an observed map or a FLARE run).
 
+.. _sec:SoilMoisturePrep:
+
+Starting soil moisture from the National Water Model
+----------------------------------------------------
+
+The same storm floods very differently on wet and on dry soil. Green-Ampt
+starts each cell with the moisture deficit :math:`\theta_d = \theta_s -
+\theta_i`, the porosity less the starting moisture content (Rossman and
+Huber, 2016, section 4.4.1), read per cell from
+``flume.infiltration.green_ampt.deficit_file``. ``tools/prepare_moisture.py``
+writes that grid from the soil moisture of the National Water Model (NWM)
+of the NOAA Office of Water Prediction:
+
+.. code-block:: bash
+
+   python3 tools/prepare_moisture.py --crs EPSG:26913 \
+       --lower 470000 4425000 --cells 100 80 --cell 50 \
+       --download --data nwm --source retrospective --time 2013-09-12T00:00Z \
+       --porosity 0.463 --depth 0.4 --out moisture
+
+:math:`\theta_i` is ``SOIL_M`` of an NWM land file, the volumetric soil
+moisture (m³/m³) of the Noah-MP land model on 1 km cells, in four layers
+of 0.1, 0.3, 0.6 and 1.0 m. It is the mean over the top ``--depth`` metres
+(default 0.1, the top layer), each layer weighted by its part above that
+depth:
+
+.. math::
+
+   \theta_i = \frac{1}{D} \sum_{k=1}^{4} \max\bigl(0, \min(D, z_k) - z_{k-1}\bigr)\, \theta_k ,
+
+with :math:`D` the depth, :math:`z_k` the bottom of layer :math:`k`
+(:math:`z_0 = 0`) and :math:`\theta_k` its moisture. A layer below
+:math:`D` is not read. Each grid cell takes the NWM cell that holds its
+centre, FLUME's rule. The porosity :math:`\theta_s` is the user's: one
+value, a grid on the run's grid, or a table by soil key over the
+``soil.asc`` that ``prepare_rasters.py --soil`` writes. The tool holds no
+porosity. Rossman and Huber (2016, Table 4-7, after Rawls et al. 1983) give
+porosities by soil class.
+
+**Why the mean over a depth:** the wetting front of a storm reaches
+:math:`F/\theta_d`, deepest on wet soil: in the CTest below the wet half
+reaches 0.36 m in an hour (19 mm over 0.053), the dry half 0.10 m. Take
+``--depth`` about the depth the front is expected to reach.
+**What it does not do:** it does not change FLUME. The grid is the deficit
+of the existing key.
+
+Two archives are public, with no login, on NOAA's Open Data Dissemination
+buckets on AWS. ``--download`` takes the file valid at ``--time`` (UTC):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 30 52
+
+   * - ``--source``
+     - Times
+     - File
+   * - ``operational``
+     - hourly; from 2025-01-01 when read on 10 December 2026 (the AWS
+       registry calls the bucket a rolling four-week archive)
+     - ``noaa-nwm-pds``: ``nwm.<date>/analysis_assim/nwm.t<HH>z.analysis_assim.land.tm00.conus.nc`` (NWM v3.1 when read)
+   * - ``retrospective``
+     - every 3 h, 1979-02-01 to 2023-02-01
+     - ``noaa-nwm-retrospective-3-0-pds``: ``CONUS/netcdf/LDASOUT/<year>/<date><HH>00.LDASOUT_DOMAIN1`` (NWM v3.0)
+
+A file is 130 to 180 MB. One already in ``--data`` is used again once its
+valid time has been checked. ``--moisture FILE`` reads a land file of the
+user's own instead, for example one of 2023 or 2024, which neither archive
+holds, or an operational file the bucket no longer keeps. ``moisture.txt`` records the file, its valid time, the NWM cells
+under the grid, the weights and the range of every field.
+
+A cell whose NWM moisture is above its porosity stops the run. The NWM
+porosity of a cell comes from its own soil data, not from SSURGO or
+Table 4-7, so after rain the two can disagree. ``--wet-as-saturated``
+starts such cells saturated (deficit 0) and counts them in
+``moisture.txt``. A cell on NWM's no-data (water, outside the domain), or
+a moisture outside 0 to 1, stops. The porosity is read, and the grid
+checked to lie inside the NWM grid, before anything is downloaded.
+
+The NWM x and y are float32 values stored as float64: on 2025-02-13 they
+lay up to 0.074 m off the 1 km grid of the file's ``GeoTransform``. The
+tool fits the grid to them by least squares and takes them up to 0.2 m off
+it (the shared NetCDF reader takes 1e-6 of a cell). On an operational
+file of 2025-02-13 (Altadena, California) and a retrospective file of
+2013-09-12 (Boulder, Colorado) the deficit of every cell matched a reading
+through the ``GeoTransform`` to 1e-8, the float32 rounding of ``SOIL_M``.
+
+Limits: the NWM moisture is a model state, not a measurement. The
+operational analysis assimilates streamflow, not soil moisture, and the
+retrospective assimilates nothing. It is stored to 0.01 m³/m³; half a
+step is 9 % of a deficit of 0.053, so wet cells are the most uncertain. A 1 km cell is
+large next to FLUME's cells, so the grid is blocky. ``SOIL_M`` includes
+ice, and Green-Ampt is not valid on frozen soil. Only the lower 48 states
+are read here (``conus``). The layer thicknesses are those of the Noah-MP
+namelist of WRF-Hydro, the code of the NWM; the files do not hold them.
+The NWM output page gives the top two layers as 0.4 m, which agrees.
+
+The CTests ``moisture_prep_uniform`` and ``moisture_prep_half_wet``
+(``Tests/SoilMoisture``, its README) write a synthetic
+NWM file in the layout of the real ones, run the tool, check the grid
+against the deficit written by hand, and run FLUME on it. A uniform grid
+equals the run with ``deficit = 0.3`` to the bit. With a wet half and a
+dry half, each cell's infiltrated depth follows its own closed form to
+2.4e-17 m. The options and limits are in ``tools/README.md`` (Starting
+soil moisture from the National Water Model).
+
 .. _sec:SiteBuilder:
 
 A site: domain and river boundaries

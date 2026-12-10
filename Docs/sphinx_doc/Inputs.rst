@@ -578,6 +578,8 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
      - required with ``green_ampt``
      - Initial moisture deficit :math:`\theta_d`, the porosity less the
        initial moisture content (a fraction). Finite, from 0 to 1.
+       ``tools/prepare_moisture.py`` writes the file from National Water
+       Model soil moisture (:ref:`sec:SoilMoisturePrep`).
    * - ``flume.infiltration.cn.number``,
        ``flume.infiltration.cn.number_file``
      - real or string

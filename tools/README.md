@@ -152,11 +152,14 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds, the fraction consumed of a FLARE run, and the classes on the grid. |
 | `tests/test_prepare_burn_flare.py` | 32 tests of `--source flare` on hand-made FLARE fire plotfiles, each grid cell's class written out by hand: the fraction of each cell, a fraction on each threshold, cells with no fuel, the centre rule and the class of the largest area, cells longer in y than in x, strips longer than a grid cell in one direction (the class of the largest area), only `fire_fuel_load` kept in memory, another VisMF header version, `--offset`, a fire grid away from its origin, boxes in 4-byte reals, and every check that must stop (a load that grew, negative or not finite, no `fire_fuel_load`, two fire grids, plotfiles out of order, the options). No network. |
 | `tests/test_prepare_burn.py` | 60 tests of the classes on hand-made rasters, each grid cell's class written out by hand: the centre rule, the class of the largest area (a grid moved 0.1 m, a tie), thresholds at their edges (float32 too), refused codes under and beside the grid, cells past the raster's edge, a mosaic in another coordinate system (a refused cell found across it, finer or coarser measured where the grid lies), NetCDF codes, no-data tags, the options, and failures while writing and renaming. No network. |
+| `prepare_moisture.py` | The starting-moisture command. Its options are in the table below. |
+| `flume_prep/moisture.py` | NWM land files: the archive URLs and times, the download, the layer weights, `SOIL_M` at the cell centres, the porosity and the deficit. |
+| `tests/test_prepare_moisture.py` | 18 tests on synthetic NWM land files in the layout of the real ones, the deficit of every cell worked out from the file's GeoTransform with pyproj: the layer weights, the archive URLs and times, depths of 0.1 to 2.0 m on a UTM grid, a grid on the NWM cells, float32 coordinates across 2^21 m, a uniform file, the porosity as a value, a grid and a table, cells wetter than their porosity, no-data in a layer below and above `--depth`, the units, the layers and the times of the file, the options, a file reused from `--data` and its valid time, moisture outside 0 to 1 (a lost `scale_factor` or `_FillValue`), each mistake that must stop before a download (the porosity, a grid outside CONUS, a time in the future), a download cut short by a local server, and a failure while writing. No network; skipped without netCDF4. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
 later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
-cover also needs netCDF4. The tests also need pytest.
+cover also needs netCDF4, and so does `prepare_moisture.py`. The tests also need pytest.
 `prepare_design_storm.py` needs numpy only, and so does
 `run_scenarios.py` when a row has a storm (the standard library
 otherwise).
@@ -1480,6 +1483,113 @@ Things to know before use:
 | `--initial PLOTFILE` | none | Only with, and needed by, `--source flare`: the directory of an earlier fire plotfile of the same run, on the same fire grid, not `--severity` itself. |
 | `--offset OX OY` | none | Only with, and needed by, `--source flare`: m, finite: the position of FLARE's model origin in `--crs`. |
 
+### Starting soil moisture from the National Water Model
+
+Green-Ampt starts each cell with the moisture deficit theta_d = porosity -
+theta_i (Rossman and Huber 2016, section 4.4.1), read per cell from
+`flume.infiltration.green_ampt.deficit_file`
+(`Docs/sphinx_doc/Inputs.rst`). `prepare_moisture.py` writes that grid
+with theta_i from the soil moisture of the National Water Model (NWM) of
+the NOAA Office of Water Prediction:
+
+```bash
+python3 tools/prepare_moisture.py --crs EPSG:26913 \
+    --lower 470000 4425000 --cells 100 80 --cell 50 \
+    --download --data nwm --source retrospective --time 2013-09-12T00:00Z \
+    --porosity 0.463 --depth 0.4 --out moisture
+```
+
+theta_i is `SOIL_M` of an NWM land file: the volumetric soil moisture
+(m3/m3) of the Noah-MP land model on 1 km cells, in 4 layers of 0.1, 0.3,
+0.6 and 1.0 m. It is the mean over the top `--depth` metres (default 0.1,
+the top layer), each layer weighted by its part above that depth; a layer
+below it is not read. Each grid cell takes the NWM cell that holds its
+centre. The porosity is yours: `--porosity` (one value), `--porosity-file`
+(an ESRI ASCII grid on the run's grid) or `--porosity-table` (a CSV
+`key,porosity`) over the `soil.asc` and `soil_keys.txt` that
+`prepare_rasters.py --soil` wrote in `--soil DIR`. None is built in;
+Table 4-7 of Rossman and Huber (2016), after Rawls et al. (1983), gives
+porosities by soil class.
+
+`--out` gets `deficit.asc`, `moisture.inputs` (`flume.infiltration.type =
+green_ampt` and the `deficit_file` line; the conductivity and suction stay
+yours) and `moisture.txt` (the grid, the file, its valid time and NWM
+version, the NWM cells under the grid, the layer weights and the range of
+every layer read, the porosity, the minimum, mean and maximum of the
+moisture, porosity and deficit, and the cells wetter than their
+porosity). The three are written as `.part` files and renamed at the end,
+`moisture.txt` last.
+
+`--download` takes the file valid at `--time` (UTC, with its offset, on a
+whole hour) from one of two public archives on NOAA's Open Data
+Dissemination buckets, with no login:
+
+| `--source` | Times | File |
+| --- | --- | --- |
+| `operational` | hourly; from 2025-01-01 when read on 10 December 2026 (the AWS registry calls the bucket a rolling four-week archive) | `noaa-nwm-pds`: `nwm.<date>/analysis_assim/nwm.t<HH>z.analysis_assim.land.tm00.conus.nc` |
+| `retrospective` | every 3 h, 1979-02-01 to 2023-02-01 | `noaa-nwm-retrospective-3-0-pds`: `CONUS/netcdf/LDASOUT/<year>/<date><HH>00.LDASOUT_DOMAIN1` |
+
+A file is 130 to 180 MB and is written whole into `--data` as
+`nwm_<source>_land_<YYYYMMDDHH>.nc`. A file of that name already there is
+read again, after its valid time is checked against `--time`.
+`--moisture FILE` takes a land file of your own instead (for 2023 and
+2024, which neither archive holds, or an operational file the bucket no
+longer keeps).
+
+The porosity is read, and with `--download` the grid checked to lie inside
+the NWM CONUS grid, before anything is downloaded. A download shorter than
+its `Content-Length` is not kept. The run stops on: a grid cell outside the
+file or on NWM's no-data (water, outside the domain) in a layer that is
+read; a moisture outside 0 to 1 (a file whose `_FillValue` or
+`scale_factor` was lost); `SOIL_M` not in m3 m-3, with no layer dimension
+of 4, or with more than one time; a porosity not above 0
+and at most 1, a porosity grid on another grid, a soil key with no row; a
+cell whose moisture is above its porosity, unless `--wet-as-saturated`,
+which starts it saturated (deficit 0) and counts it in `moisture.txt`.
+
+The NWM x and y are float32 values stored as float64; on the file of
+2025-02-13 12 UTC they were up to 0.074 m off the 1 km grid of its
+`GeoTransform`. They are fitted by least squares and taken up to 2e-4 of a
+cell off the fit (`moisture.COORD_TOL`; the other NetCDF readers take
+1e-6). On that file (60 x 60 cells of 50 m at Altadena, California) and
+on the retrospective file of 2013-09-12 00 UTC (100 x 80 cells of 50 m at
+Boulder, Colorado), the deficit of every cell matched a reading through
+the `GeoTransform` to 1e-8, the float32 rounding of `SOIL_M`.
+
+What it does not do: the NWM moisture is a model state, not a measurement.
+The operational analysis assimilates streamflow, not soil moisture; the
+retrospective assimilates nothing. It is stored to 0.01 m3/m3; half a step
+is 9 % of a deficit of 0.053, so wet cells are the most uncertain. The
+wetting front reaches F / theta_d, deepest on wet soil (0.36 m in an hour
+in the wet half of `Tests/SoilMoisture`); take `--depth` about that depth.
+A 1 km cell
+is large next to FLUME's cells, so the grid is blocky. `SOIL_M` includes
+ice, and Green-Ampt is not valid on frozen soil. Only the `conus` files are
+read. The layer thicknesses are those of the Noah-MP namelist of WRF-Hydro
+(`soil_thick_input`), the code of the NWM; the files do not hold them, and
+the NWM output page gives the top two layers as 0.4 m, which agrees.
+
+### Options of prepare_moisture.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--crs` | required | The run's coordinate system, a projected system in metres. |
+| `--lower X0 Y0` | required | m: the lower left corner of the grid, `flume.prob_lo`. |
+| `--cells NX NY` | required | The cells of the grid, `flume.n_cell`; each at least 1. |
+| `--cell DX` | required | m, above 0: the cell size. |
+| `--out DIR` | required | The directory of the three files; made if missing. Not an existing file, and no double quote in its path (it goes in `moisture.inputs`). |
+| `--moisture FILE` | none | An NWM land file (operational `analysis_assim` land or retrospective `LDASOUT`). Not with `--download`; one of the two is needed. |
+| `--download` | off | Fetch the file valid at `--time`; needs `--data`, `--source` and `--time`. |
+| `--data DIR` | none | Only with `--download`: where the file is written or found. Not an existing file. |
+| `--source` | none | Only with `--download`: `operational` or `retrospective` (table above). |
+| `--time T` | none | Only with `--download`: ISO 8601 with its offset (Z for UTC), on a whole hour, not in the future; in the archive's range, and on 00, 03, ... 21 UTC for `retrospective`. |
+| `--porosity P` | none | Above 0 and at most 1: the porosity of every cell. One of `--porosity`, `--porosity-file` and `--porosity-table` is needed. |
+| `--porosity-file ASC` | none | An ESRI ASCII grid on the run's grid, each value above 0 and at most 1. |
+| `--porosity-table CSV` | none | Lines `key,porosity` after that header, with `--soil`; each key on the grid needs a row; every row's value above 0 and at most 1. |
+| `--soil DIR` | none | With `--porosity-table`: the `--out` of `prepare_rasters.py --soil`, holding `soil.asc` on the run's grid and `soil_keys.txt`. |
+| `--depth D` | 0.1 | m, above 0 and at most 2.0: the soil whose mean moisture is taken. |
+| `--wet-as-saturated` | off | A cell wetter than its porosity starts saturated (deficit 0) instead of stopping the run. |
+
 ### A site: domain and river boundaries
 
 Running FLUME for many sites needs each run laid out without hand work.
@@ -1927,6 +2037,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Flood input format of ERAD | ERAD, *Energy Resilience Analysis for electric Distribution systems*, National Laboratory of the Rockies, <https://github.com/NLR-Distribution-Suite/erad> (read at commit bf6d6a5, 4 November 2026: `erad/models/hazard/flood.py`, `erad/models/asset.py`, `erad/engine/hazard_calcs.py`); docs <https://nlr-distribution-suite.github.io/erad/> | BSD 3-Clause. Only the field names, units and the depth rule are followed; no ERAD code is copied, and erad is not needed except for `--hazard-system` |
 | Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
+| Soil moisture (`prepare_moisture.py`) | NOAA Office of Water Prediction, *National Water Model*: operational output on the NOAA Open Data Dissemination (NODD) bucket `noaa-nwm-pds`, <https://registry.opendata.aws/noaa-nwm-pds/>, and the *NOAA National Water Model CONUS Retrospective Dataset* v3.0, bucket `noaa-nwm-retrospective-3-0-pds`, <https://registry.opendata.aws/nwm-archive/>; about the model <https://water.noaa.gov/about/nwm>. Layer thicknesses from the Noah-MP namelist template of WRF-Hydro, <https://github.com/NCAR/wrf_hydro_nwm_public>. Read on 10 December 2026. | NOAA data disseminated through NODD are open to the public and can be used as desired; NOAA asks for attribution, that no NOAA endorsement or affiliation be implied, and that modified data not be presented as original. The deficit grids written here are modified (sampled, averaged over layers and subtracted from a porosity). Nothing is redistributed; the tests use synthetic files |
 | Burn severity codes (`prepare_burn.py --source mtbs`) | The class definitions of the *Monitoring Trends in Burn Severity (MTBS)* program of the U.S. Geological Survey and the USDA Forest Service, FAQ "What are the MTBS thematic burn severity data class descriptions?", <https://www.mtbs.gov/faqs>; the BARC classes of the USGS BAER Imagery Support program, <https://burnseverity.cr.usgs.gov/baer/>. Both read on 5 December 2026. | Only the code definitions are used; nothing is downloaded or redistributed. The tests use synthetic rasters |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
@@ -1953,6 +2064,11 @@ Watershed Boundary Dataset. Thanks to the Monitoring Trends in Burn
 Severity program (U.S. Geological Survey and USDA Forest Service) and the
 USGS BAER Imagery Support program for burn severity maps of every large US
 fire and for documenting their classes.
+Thanks to the NOAA Office of Water Prediction for the National Water Model
+and its open operational and retrospective output, to the WRF-Hydro team
+at NCAR for the model code and its documented namelists, and to the NOAA
+Open Data Dissemination program and Amazon Web Services for hosting the
+files.
 Thanks to the ERAD developers at the National Laboratory of the Rockies
 (A. Latif, K. Duwadi, K. Sedzro, S. A. Abraham, B. Palmintier) for ERAD
 and its open flood model. The sewer coupling runs EPA SWMM 5.2 of the U.S.
@@ -2163,6 +2279,22 @@ such plotfiles. The tool was also run on the plotfiles of a real FLARE run
 (FLARE 7cab28c, `Exec/RegTests/FireBurnout/inputs_base`, 60 s of grass
 fire on 1.25 m fire cells): the fraction was above 0 in exactly the 926
 fire cells whose `fire_arrival_time` was 0 or more, and 0 in every other. Across those cells f = 1 - exp(-age / tau) with tau 6.3 to 6.6 s.
+
+The soil moisture tests (`tests/test_prepare_moisture.py`) write NWM land
+files with netCDF4 in the layout of the real ones (checked on the
+operational file of 2025-02-13 12 UTC and the retrospective file of
+2013-09-12 00 UTC) and work out each cell's deficit from the file's
+`GeoTransform` with pyproj and floor(), not with the tool's reader. 15
+one-line changes to the code (the weights not divided by the depth, the
+sign of the deficit, always the top layer, the 3-hour check, the wet-cell
+stop, the coordinate tolerance, the valid-time check of a reused file,
+reading the layers below `--depth`, and after the review the 0-to-1 check,
+the length check of a download, the table row check, the coverage check
+and its call, the future-time check and the porosity read before the
+download) were each caught. The CTests
+`moisture_prep_uniform` and `moisture_prep_half_wet` (`Tests/SoilMoisture`)
+run FLUME on the grid the tool writes; a change in FLUME that gives every
+cell the largest deficit fails `moisture_prep_half_wet`.
 
 The NetCDF tests write each GeoTIFF of the bed and class tests as a NetCDF
 file as well, in every order of rows and columns, packed with
