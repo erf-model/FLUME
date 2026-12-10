@@ -161,5 +161,6 @@ where its rain can be the surface precipitation of ERF's microphysics
    UrbanRainLabExample
    ManholeExample
    BrooklynExample
+   MontecitoExample
    TestCatalog
    References

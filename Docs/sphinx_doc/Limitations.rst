@@ -205,8 +205,9 @@ See :doc:`theory/SourceTerms`.
   relaxes each factor toward 1 by a law and times the user gives; it holds no
   recovery times either (:ref:`burn recovery <sec:BurnRecovery>`). A storm on a
   fresh burn scar can become a debris flow, which could reach a site sooner and
-  stand deeper than clear water (:ref:`sec:BurnScarExample`); FLUME has no
-  field case of a debris flow yet.
+  stand deeper than clear water (:ref:`sec:BurnScarExample`).
+  :ref:`sec:MontecitoExample` compares the debris-flow laws with a mapped
+  field event.
 - **Suspended sediment** is one class carried with the water, with
   clear-water momentum: no density or exchange terms, no bed load formula,
   no grain-size mixture. The settling velocity, porosity and erosion
@@ -227,7 +228,11 @@ See :doc:`theory/SourceTerms`.
   the yield, and at second order a layer against a wall within a few
   percent of its yield depth can move a few cells before it stops. Rain is
   not bulked; sub-grid channels keep their Manning law
-  (:ref:`sec:DebrisFriction`).
+  (:ref:`sec:DebrisFriction`). On the Montecito fans the inundation matches
+  the map as well as the models of Barnhart et al. (2021), but on the
+  Montecito domain, with the expert FLO-2D values and the inflow peak of
+  Rickenmann (1999), the peak depth is 1.9 m too high, on average, in the
+  kilometre below the canyon mouth (:ref:`sec:MontecitoExample`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
   conductivity factor from the ratio of burned to unburned infiltration
   rates of the Los Angeles County method, applied to the Green-Ampt
@@ -371,7 +376,10 @@ See :doc:`Building` and :doc:`Testing`.
 - **CI runs on Linux and Windows.** macOS is not tested. Windows is tested
   with MSVC on one rank, without MPI; MSVC does not trap invalid
   floating-point operations.
-- **Single precision is tested on one rank only,** without MPI.
+- **Single precision is tested with GCC on Linux, in Release only.** The
+  1-rank tests run in a build without MPI. The tests on 2 or more ranks,
+  and the checks of their output, run in a build with MPI and AMReX's
+  testing mode.
 - **SWMM is tested with GCC and MSVC on CPUs only.**
 - **The preprocessing tools' tests do not run in CI;** they need Python
   packages the CI does not install.

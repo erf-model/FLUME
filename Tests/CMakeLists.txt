@@ -1911,6 +1911,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/TideRain/TideRainTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Substation/SubstationTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/BurnScar/BurnScarTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/EatonLasFlores/EatonLasFloresTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/Montecito/MontecitoTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/SteepSlopes/SteepSlopesTests.cmake)
 
 # --- flume.max_dt: the longest step, s (finite, > 0) ------------------------
@@ -2034,6 +2035,66 @@ add_test(NAME test_timeout_scale
                  ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR} ${FLUME_TEST_TIMEOUT_SCALE}
                  $<CONFIG>)
 set_tests_properties(test_timeout_scale PROPERTIES LABELS "regression" TIMEOUT 60)
+
+# The label mpi marks every test with PROCESSORS of 2 or more (the tests
+# that start 2 or more ranks), every test that needs one of them through a
+# fixture, at any depth (for example a 1-rank check of the files a 3-rank
+# run wrote), and test_mpi_label, so that it also runs in that build. The
+# CI's single-precision MPI job runs only these
+# (ctest -L '^mpi$'); the other 1-rank tests run in single precision in
+# the job without MPI. This block stays last for the same reason as the
+# one below. test_mpi_label checks the labels against the launcher in
+# each test's command and the fixtures.
+if(FLUME_MPI)
+    add_test(NAME test_mpi_label
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_mpi_label.py
+                     ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR}
+                     "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" $<CONFIG>)
+    set_tests_properties(test_mpi_label PROPERTIES LABELS "regression" TIMEOUT 60)
+    get_property(flume_all_tests DIRECTORY PROPERTY TESTS)
+    set(mpi_tests test_mpi_label)
+    set(mpi_fixtures "")
+    foreach(t IN LISTS flume_all_tests)
+        get_test_property(${t} PROCESSORS procs)
+        if(procs MATCHES "^[0-9]+$" AND procs GREATER_EQUAL 2)
+            list(APPEND mpi_tests ${t})
+            get_test_property(${t} FIXTURES_SETUP setup)
+            if(setup)
+                list(APPEND mpi_fixtures ${setup})
+            endif()
+        endif()
+    endforeach()
+    # Tests that need a fixture set up by a test already in the set, until
+    # a pass adds none.
+    set(grew TRUE)
+    while(grew)
+        set(grew FALSE)
+        foreach(t IN LISTS flume_all_tests)
+            if(t IN_LIST mpi_tests)
+                continue()
+            endif()
+            get_test_property(${t} FIXTURES_REQUIRED needs)
+            if(NOT needs)
+                continue()
+            endif()
+            foreach(f IN LISTS needs)
+                if(f IN_LIST mpi_fixtures)
+                    list(APPEND mpi_tests ${t})
+                    get_test_property(${t} FIXTURES_SETUP setup)
+                    if(setup)
+                        list(APPEND mpi_fixtures ${setup})
+                    endif()
+                    set(grew TRUE)
+                    break()
+                endif()
+            endforeach()
+        endforeach()
+    endwhile()
+    foreach(t IN LISTS mpi_tests)
+        set_property(TEST ${t} APPEND PROPERTY LABELS mpi)
+    endforeach()
+endif()
+
 if(FLUME_TEST_TIMEOUT_SCALE GREATER 1)
     get_property(flume_all_tests DIRECTORY PROPERTY TESTS)
     foreach(t IN LISTS flume_all_tests)

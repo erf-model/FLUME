@@ -121,8 +121,9 @@ of the network (:doc:`TestCatalog`, Drainage network). With
 ``FLUME_ENABLE_TESTS=OFF`` only the library and ``flume`` are built.
 
 The continuous integration builds SWMM and runs its tests with gcc on
-Linux (MPI with double precision, and no MPI with single precision) and
-with MSVC on Windows (no MPI, double precision). Other combinations (Clang,
+Linux (MPI with double precision, no MPI with single precision, and MPI
+with single precision for the tests on 2 or more ranks) and with MSVC on
+Windows (no MPI, double precision). Other combinations (Clang,
 GPU backends, ``FLUME_WITH_ERF``) are not tested with SWMM.
 
 CMake options
@@ -155,7 +156,9 @@ CMake options
      - Register the tests with CTest. Needs Python 3.
    * - ``FLUME_WERROR``
      - ``OFF``
-     - Warnings in FLUME's sources are errors. CPU builds only.
+     - Warnings in FLUME's sources are errors. CPU builds only. With GCC,
+       ``FLUME_TESTING=ON`` and an optimised build, ``array-bounds`` stays
+       a warning: GCC reports it in AMReX headers on a path no run takes.
    * - ``FLUME_MPIEXEC_PREFLAGS``
      - empty
      - Extra ``mpiexec`` flags for the tests, for example

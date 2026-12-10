@@ -23,6 +23,12 @@ Grid, output and time loop
        ``FLUME_TEST_TIMEOUT_SCALE``: pinned for four tests set in different
        places, and no limit below the smallest one (60 s) times the scale,
        which a test left unscaled would show.
+   * - ``test_mpi_label``
+     - The label ``mpi`` marks exactly the tests whose command starts the
+       MPI launcher on 2 or more ranks, the tests that require a fixture
+       set up by one of them (at any depth), and this test. Each test that
+       starts 2 or more ranks has at least that many ``PROCESSORS``.
+       Registered only with ``FLUME_MPI=ON``.
    * - ``skeleton_parmparse_*``
      - A run given ``amrex.parmparse.verbose`` (``= 1``, ``= 0``) or
        ``amrex.parmparse.v`` ends with exit code 0 and reports no unused
@@ -1924,6 +1930,29 @@ itself needs downloads and is not a test; these check its parts.
        for 600 s. At every line the rain, intercepted and stored columns
        against the closed form, and the depth in the foot of the L and at
        the cell its north-south mirror would hold, to 1000 epsilons.
+
+Montecito debris flows
+----------------------
+
+Files in ``Tests/Montecito`` (:ref:`sec:MontecitoExample`). The case
+itself needs downloads and is not a test; this checks its parts.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``montecito_helpers``
+     - ``test_montecito.py``: the peak of Rickenmann (1999), its triangle's
+       volume (also at a quarter of the peak) and the water part before
+       the bulking; the shares of Gartner et al. (2014); the confusion
+       counts on a grid with cells outside the scored area; the scores of
+       Barnhart et al. (2021) worked by hand, and with the weights of their
+       Table 2 against four rows of it to 8e-4; a priority-flood drainage
+       of walled valleys with and without a pit and a corner outlet reached
+       on a diagonal; the deposit surface, exact at its points and 0
+       outside the mapped area. Needs numpy; not registered without it.
 
 Steep slopes
 ------------
