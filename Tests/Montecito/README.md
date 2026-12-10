@@ -267,7 +267,25 @@ Lowering the Rickenmann peak removes most of it; the friction law and its
 values change it too (the Voellmy runs D and E stand 0.7 to 0.8 m lower
 than B). The peak was varied only with the values of run B, on this
 domain. The Rickenmann triangle puts each basin's volume through in
-about 3 minutes (4,500 m3/s on Montecito Creek). Barnhart's models used
+about 3 minutes (4,500 m3/s on Montecito Creek).
+
+**A check by continuity.** The peak a section can pass is at most its
+width times its mean depth times the speed. In the top km of the
+Montecito domain the mapped inundation is 43 to 287 m wide (lines of
+constant y from 3,815,100 to 3,815,900 m; 121 m at 3,815,500 m), and the
+28 observed peak depths average 1.45 m. Kean et al. (2019b) estimate
+speeds up to 4 m/s from superelevation at 26 sites; the speeds of the
+damage inventory of the data release on this domain reach 3.1 m/s
+(median estimate) and 4.3 m/s (84th percentile). At 4 m/s the mapped
+sections carry about 250 to 1,700 m3/s (700 m3/s at 121 m wide). Even
+with every cell as deep as the deepest flow measured above the thalweg
+on the upper fan (3 to 6 m), the sections 121 m wide or narrower carry
+at most about 2,900 m3/s. The Rickenmann peak, 4,500 m3/s, cannot pass
+the mapped footprint at the observed depths and speeds; a model that
+carries it must run deeper, faster or wider than the map. The quarter
+peak, about 1,100 m3/s, lies within the range, and the excess falls to
++0.5 m. This points to the Rickenmann peak, a regression with wide
+scatter, as the main cause of the excess for this event. Barnhart's models used
 the same triangle with a smaller Delta_o on this domain (0.14 to 0.32
 against FLUME's 0.44 to 0.48), so the peak is not the only cause; the
 bed, the 5 m grid and the friction remain open. The peak factor is a
