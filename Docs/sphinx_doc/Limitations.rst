@@ -395,3 +395,9 @@ See :doc:`Preprocessing`.
   river discharge from GEOGLOWS, which is global.
 - **No datum conversion.** The tools assume NAVD88 and do not convert.
 - **No built-in Manning or soil tables.** The tables are inputs.
+- **Starting soil moisture** comes from the National Water Model, a model
+  state on 1 km cells stored to 0.01 m³/m³, over the lower 48 states only,
+  with no file for February 2023 to December 2024 in the two public
+  archives. No soil moisture is assimilated in either. It includes frozen
+  water. The porosity is an input; a cell wetter than its
+  porosity stops unless ``--wet-as-saturated`` (:ref:`sec:SoilMoisturePrep`).

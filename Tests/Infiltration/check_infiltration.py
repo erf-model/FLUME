@@ -28,6 +28,14 @@ Modes:
     domain whose water moves at a uniform velocity) the discharge h (U, V)
     instead: water that infiltrates takes its share of the discharge.
 
+    --deficit-map FILE takes THETA of each cell from the raster cell that
+    holds its centre (THETA is then ignored). --loss-only checks
+    infiltrated_depth only, not the depth and the discharge: for a domain
+    where water moves between cells that infiltrate at different rates,
+    where F still follows each cell's own closed form while the cell's
+    surface stays saturated (or dry, before ponding) whatever water runs
+    onto it.
+
     --ledger-eps L checks each cell's own balance as well: depth plus
     infiltrated_depth equal to H0 + R t within L epsilons of H0 + R t, a
     tolerance that does not grow with the steps. Also in --curve-number
@@ -109,8 +117,10 @@ def read_raster(path):
     x0, y0, cs = head["xllcorner"], head["yllcorner"], head["cellsize"]
 
     def at(x, y):
-        i = min(int(math.floor((x - x0) / cs)), nx - 1)
-        j = min(int(math.floor((y - y0) / cs)), ny - 1)
+        i = int(math.floor((x - x0) / cs))
+        j = int(math.floor((y - y0) / cs))
+        if not (0 <= i < nx and 0 <= j < ny):
+            sys.exit(f"FAIL: ({x}, {y}) is outside the raster {path}")
         return values[ny - 1 - j][i]
     return at
 
@@ -205,8 +215,12 @@ def main():
     p.add_argument("--velocity", nargs=2, type=float, default=(0.0, 0.0), metavar=("U", "V"))
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--ledger-eps", type=float)
+    p.add_argument("--deficit-map")
+    p.add_argument("--loss-only", action="store_true")
     p.add_argument("--steady-tol", action="store_true")
     a = p.parse_args()
+    if (a.deficit_map or a.loss_only) and not a.green_ampt:
+        p.error("--deficit-map and --loss-only go with --green-ampt")
 
     found = sorted(d for d in Path(".").iterdir()
                    if d.is_dir() and re.fullmatch(re.escape(a.prefix) + r"\d{5,}", d.name))
@@ -235,31 +249,43 @@ def main():
 
     if a.green_ampt:
         k = a.green_ampt[0] * MM_PER_H
-        m = a.green_ampt[1] * MM * a.green_ampt[2]
+        theta_at = (read_raster(a.deficit_map) if a.deficit_map
+                    else (lambda x, y: a.green_ampt[2]))
         worst = 0.0
         for f, head, cells, _ in data:
             t, step = head["time"], head["step"]
-            want_f = green_ampt(t, k, m, rain, a.initial_depth)
-            want_h = a.initial_depth + rain * t - want_f
             scale = a.initial_depth + rain * t
             growth = 1 if a.steady_tol else max(step, 1)
-            tol = a.tol_eps * eps * scale * growth + a.rtol_f * want_f
-            if want_f > 0.0:
-                tol += a.time_shift * k * (1.0 + m / want_f)
+            shown = {}
             for (i, j), v in cells.items():
+                m = a.green_ampt[1] * MM * theta_at(*centre(head, i, j))
+                if m not in shown:
+                    shown[m] = green_ampt(t, k, m, rain, a.initial_depth)
+                want_f = shown[m]
+                want_h = scale - want_f
+                tol = a.tol_eps * eps * scale * growth + a.rtol_f * want_f
+                if want_f > 0.0:
+                    tol += a.time_shift * k * (1.0 + m / want_f)
                 if a.ledger_eps is not None:
                     ledger(f, i, j, v, scale)
-                err = max(abs(v[I_F] - want_f), abs(v[I_H] - want_h))
+                err = abs(v[I_F] - want_f)
+                if not a.loss_only:
+                    err = max(err, abs(v[I_H] - want_h))
                 worst = max(worst, err)
                 if err > tol:
                     fail(f"{f.name} cell ({i}, {j}): infiltrated {v[I_F]!r}, depth {v[I_H]!r};"
                          f" expected {want_f!r}, {want_h!r} (tol {tol:.3g})")
+                if a.loss_only:
+                    continue
                 u, w = a.velocity
                 q_tol = 4.0 * eps * abs(v[I_H]) * max(abs(u), abs(w))
                 if abs(v[I_QX] - v[I_H] * u) > q_tol or abs(v[I_QY] - v[I_H] * w) > q_tol:
                     fail(f"{f.name} cell ({i}, {j}): discharge ({v[I_QX]!r}, {v[I_QY]!r}),"
                          f" expected depth x ({u!r}, {w!r})")
-            print(f"{f.name}: t = {t} s, F = {want_f * 1e3:.6f} mm, depth {want_h * 1e3:.6f} mm")
+            print(f"{f.name}: t = {t} s, F = "
+                  + ", ".join(f"{x * 1e3:.6f} mm" for x in shown.values())
+                  + (f", depth {(scale - next(iter(shown.values()))) * 1e3:.6f} mm"
+                     if len(shown) == 1 else f" ({len(shown)} deficits)"))
         print(f"largest difference {worst:.3g} m")
 
     elif a.curve_number is not None:

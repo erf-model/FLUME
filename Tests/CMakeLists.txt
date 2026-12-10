@@ -1987,6 +1987,9 @@ if(flume_prep_import EQUAL 0)
     # A burn severity grid of tools/prepare_burn.py read by FLUME
     # (Tests/BurnPrep/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/BurnPrep/BurnPrepTests.cmake)
+    # A Green-Ampt deficit grid of tools/prepare_moisture.py read by FLUME
+    # (Tests/SoilMoisture/README.md); needs netCDF4 as well.
+    include(${CMAKE_CURRENT_SOURCE_DIR}/SoilMoisture/SoilMoistureTests.cmake)
     # A run laid out by tools/prepare_site.py (Tests/SiteBuilder/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/SiteBuilder/SiteBuilderTests.cmake)
     # A network of tools/prepare_sewer.py coupled to the surface
@@ -1996,7 +1999,8 @@ if(flume_prep_import EQUAL 0)
     endif()
 else()
     message(STATUS "FLUME: tools_pytest, gauge_scores*, erad_export, flood_map_geotiff, "
-                   "burn_prep*, site_builder* and sewer_prep* not registered (one of pytest, numpy, "
+                   "burn_prep*, moisture_prep*, site_builder* and sewer_prep* not registered (one of "
+                   "pytest, numpy, "
                    "scipy, rasterio, pyproj, shapely, geopandas, pandas missing)")
 endif()
 # Design storms of tools/prepare_design_storm.py, which needs numpy only

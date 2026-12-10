@@ -2133,6 +2133,22 @@ Water balance, flood maps and gauges
        to 3; dNBR and FLARE 16 of each). Labels ``regression`` and ``tools``;
        registered when the packages of ``tools/`` import; without MPI only
        the ``_prep`` tests run.
+   * - ``moisture_prep_uniform_prep``, ``moisture_prep_uniform``, ``moisture_prep_half_wet_prep``, ``moisture_prep_half_wet``, ``moisture_prep_half_wet_balance``
+     - ``tools/prepare_moisture.py`` on a synthetic National Water Model
+       land file (Lambert grid of 1 km on a sphere, float32 coordinates,
+       ``SOIL_M`` packed by 0.01 in four layers; ``Tests/SoilMoisture``,
+       :ref:`sec:SoilMoisturePrep`), onto 8 x 8 cells of 10 m in the same
+       Lambert system: the deficit of every cell against the values written
+       by hand. ``moisture_prep_uniform`` (3 ranks): 0.3 in every cell, and
+       every value of every cell equal to ``infiltration_green_ampt_rain`` (4
+       ranks) to the bit. ``moisture_prep_half_wet`` (2 ranks): deficit 0.053
+       in the west half and 0.303 in the east half, standing 1 m higher;
+       each cell's infiltrated depth against its own closed form (ponding at
+       253.9 s and 1451.4 s; ``check_infiltration.py --deficit-map
+       --loss-only``), within 2.4e-17 m; ``_balance``: the domain's water to
+       round-off. Labels ``regression`` and ``tools``; registered when the
+       packages of ``tools/`` and netCDF4 import; without MPI only the
+       ``_prep`` tests run.
    * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``, ``site_builder_gauge_prep``, ``site_builder_gauge``
      - ``tools/prepare_site.py`` on a synthetic river network (four
        reaches, two stored with their vertices running upstream), then

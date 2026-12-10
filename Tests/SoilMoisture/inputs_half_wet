@@ -1,0 +1,25 @@
+# Green-Ampt under constant rain on a grid whose deficit varies in space,
+# from tools/prepare_moisture.py (Tests/SoilMoisture/README.md, mode
+# half_wet): 36 mm/h on sandy loam (K = 10.922 mm/h, psi = 109.982 mm),
+# deficit 0.053 in the west half (wet soil) and 0.303 in the east half
+# (dry soil). The east half stands 1 m above the west half
+# (flume.bed.file), so water that ponds in the west half stays there and
+# no water reaches the east half from the west. The west half ponds at
+# F_s = K psi 0.053 / (36 - K) = 2.539 mm, after 253.9 s; the east half
+# at 14.514 mm, after 1451.4 s. Its water then runs down into the west
+# half, which is saturated by then, so each cell's infiltrated depth
+# follows its own closed form throughout.
+flume.n_cell        = 8 8
+flume.prob_lo       = -688039.0 34400.0
+flume.prob_hi       = -687959.0 34480.0
+flume.max_grid_size = 4
+flume.plot_file     = rhw
+flume.plot_int      = 50
+flume.stop_time     = 3600.0
+
+flume.rain.type     = constant
+flume.rain.rate     = 36.0
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 10.922
+flume.infiltration.green_ampt.suction      = 109.982

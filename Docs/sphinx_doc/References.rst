@@ -86,6 +86,15 @@ References
   (2022). A unified formula for discharge capacity of street inlets for
   urban flood management. *Journal of Hydrology* 609, 127667.
   https://doi.org/10.1016/j.jhydrol.2022.127667
+* NOAA Office of Water Prediction. *National Water Model*, operational
+  output on the NOAA Open Data Dissemination bucket ``noaa-nwm-pds``
+  (https://registry.opendata.aws/noaa-nwm-pds/), and the *NOAA National
+  Water Model CONUS Retrospective Dataset* v3.0
+  (https://registry.opendata.aws/nwm-archive/). About the model:
+  https://water.noaa.gov/about/nwm. Layer thicknesses from the Noah-MP
+  namelist template of WRF-Hydro, ``src/template/NoahMP/namelist.hrldas``
+  of https://github.com/NCAR/wrf_hydro_nwm_public (read on 10 December
+  2026).
 * NRCS (2004). *National Engineering Handbook, Part 630 Hydrology*, chapter
   10: Estimation of direct runoff from storm rainfall. United States
   Department of Agriculture, Natural Resources Conservation Service.
