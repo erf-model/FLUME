@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Write the gridded rain of a FLUME run from NOAA MRMS radar rain or a CF NetCDF file.
+"""Write the gridded rain of a FLUME run from NOAA MRMS radar rain, HRRR forecast
+rain or a CF NetCDF file.
 
 usage: prepare_rain.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                        --start YYYY-MM-DDTHH:MM --end YYYY-MM-DDTHH:MM --out DIR
                        (--data DIR [--download]
                         [--product MultiSensor_QPE_01H_Pass2|RadarOnly_QPE_15M|PrecipRate]
+                        | --hrrr YYYY-MM-DDTHH:MM --data DIR [--download]
+                          [--hrrr-step 60|15] [--members N]
                         | --netcdf FILE [--rain-var NAME] [--time-label end|start])
                        [--rain-cell M]
 
@@ -16,6 +19,15 @@ MRMS: --download fetches the MRMS files of (start, end] from the NOAA Open
 Data Dissemination bucket on AWS into DIR/<product>/, keeping any file
 already there. Without it the files must be in DIR/<product>/ under their
 MRMS names, .grib2.gz or .grib2.
+
+HRRR: --hrrr is the forecast cycle (UTC, a whole hour, at or before
+--start); the rain of each interval of --hrrr-step minutes (60 default, or
+15 from 2020-12-02) of that cycle over (start, end] is read from
+DIR/hrrr/, and with --download only the rain message of each file is
+fetched from the NOAA bucket on AWS. --members N (default 1) takes the N
+cycles --hrrr, --hrrr - 1 h, ...: a time-lagged ensemble. With N > 1 each
+member is written to <out>/hrrr_t<YYYYMMDDHH>/ as below, and <out>/members.csv
+is a scenario table for tools/run_scenarios.py (see tools/README.md).
 
 NetCDF: --netcdf reads a rain variable with a CF time and two axes in x and
 y, a rate (mm/h, mm/s, kg m-2 s-1, ...) or a depth per interval (mm, kg m-2,
@@ -36,7 +48,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flume_prep import mrms, ncrain  # noqa: E402
+from flume_prep import hrrr, mrms, ncrain  # noqa: E402
 from flume_prep.grid import Grid, PrepError, seconds_text, time_stamp, write_asc  # noqa: E402
 
 DEFAULT_PRODUCT = "MultiSensor_QPE_01H_Pass2"
@@ -54,6 +66,9 @@ def parse(argv):
     p.add_argument("--rain-cell", type=float)
     p.add_argument("--data", type=Path)
     p.add_argument("--download", action="store_true")
+    p.add_argument("--hrrr")
+    p.add_argument("--hrrr-step", type=int)
+    p.add_argument("--members", type=int)
     p.add_argument("--netcdf", type=Path)
     p.add_argument("--rain-var")
     p.add_argument("--time-label", choices=("end", "start"))
@@ -62,20 +77,38 @@ def parse(argv):
 
 
 def _check_source(a):
-    """One source: MRMS (--data, --download, --product) or --netcdf (--rain-var,
+    """One source: MRMS (--data, --download, --product), HRRR (--hrrr with
+    --data, --download, --hrrr-step, --members) or --netcdf (--rain-var,
     --time-label)."""
     if (a.data is None) == (a.netcdf is None):
-        raise PrepError("give one source of rain: --data DIR (MRMS) or --netcdf FILE")
+        raise PrepError("give one source of rain: --data DIR (MRMS, or HRRR with --hrrr) "
+                        "or --netcdf FILE")
+    nc = [o for o, v in (("--rain-var", a.rain_var), ("--time-label", a.time_label))
+          if v is not None]
+    hr = [o for o, v in (("--hrrr", a.hrrr), ("--hrrr-step", a.hrrr_step),
+                         ("--members", a.members)) if v is not None]
     if a.netcdf is not None:
-        given = [o for o, v in (("--data", a.data), ("--product", a.product),
-                                ("--download", a.download or None)) if v is not None]
-        if given:
-            raise PrepError(f"{', '.join(given)}: for MRMS rain, not with --netcdf")
-    else:
-        given = [o for o, v in (("--rain-var", a.rain_var), ("--time-label", a.time_label))
+        if a.product is not None:
+            raise PrepError("--product: for MRMS rain, not with --netcdf")
+        given = [o for o, v in (("--data", a.data), ("--download", a.download or None))
                  if v is not None]
-        if given:
-            raise PrepError(f"{', '.join(given)}: for --netcdf, not with MRMS rain (--data)")
+        if given + hr:
+            raise PrepError(f"{', '.join(given + hr)}: for MRMS or HRRR rain, not with "
+                            f"--netcdf")
+    elif a.hrrr is not None:
+        if nc:
+            raise PrepError(f"{', '.join(nc)}: for --netcdf, not with HRRR rain (--hrrr)")
+        if a.product is not None:
+            raise PrepError("--product: for MRMS rain, not with --hrrr")
+        if a.members is not None and not 1 <= a.members <= hrrr.MAX_MEMBERS:
+            raise PrepError(f"--members {a.members}: from 1 to {hrrr.MAX_MEMBERS}")
+        if a.hrrr_step is not None and a.hrrr_step not in hrrr.STEPS:
+            raise PrepError(f"--hrrr-step {a.hrrr_step}: 60 or 15 (minutes)")
+    else:
+        if nc:
+            raise PrepError(f"{', '.join(nc)}: for --netcdf, not with MRMS rain (--data)")
+        if hr:
+            raise PrepError(f"{', '.join(hr)}: need --hrrr CYCLE")
 
 
 def _grid_name(t):
@@ -140,6 +173,64 @@ class _Mrms:
                                 f"rows {w.row0} to {w.row0 + w.nrow - 1}")]
 
 
+class _Hrrr:
+    """One HRRR cycle as a source of rain: (t0 s, t1 s, rate mm/h) per interval."""
+
+    def __init__(self, a, rain, start, end, log, cycle, todo, weights=None):
+        self.cycle, self.step, self.start = cycle, a.hrrr_step or 60, start
+        self.todo = todo                       # [(t0, t1, lead, label)] from hrrr.intervals
+        self.folder = folder = a.data.resolve() / "hrrr"
+        self.files, self.fetched = [], 0
+        for t0, t1, lead, label in todo:
+            p = folder / hrrr.file_name(cycle, self.step, t1)
+            if not p.is_file():
+                if not a.download:
+                    raise PrepError(f"--data {folder}: no {p.name} (the rain of "
+                                    f"{t0:%Y-%m-%dT%H:%M} to {t1:%Y-%m-%dT%H:%M} of the "
+                                    f"cycle {cycle:%Y-%m-%dT%H:%M}); give --download")
+                folder.mkdir(parents=True, exist_ok=True)
+                log(f"HRRR {cycle:%Y-%m-%dT%H}Z f{lead:02d} {label}")
+                hrrr.download(cycle, self.step, lead, label, p)
+                self.fetched += 1
+            self.files.append(p)
+        _, tr, shape, crs = hrrr.read(self.files[0], cycle, todo[0][0], todo[0][1])
+        # every member is on the same HRRR grid: the weights of the first serve all,
+        # and read() checks each file's grid against them
+        self.weights = weights or mrms.Weights(rain, tr, shape, src_crs=crs, label="HRRR",
+                                               missing="below 0 or not finite")
+        self.header = f"HRRR cycle {cycle:%Y-%m-%dT%H:%M}Z, {self.step}-minute rain"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def grids(self):
+        w = self.weights
+        for (t0, t1, _, _), p in zip(self.todo, self.files):
+            vals, _, _, _ = hrrr.read(p, self.cycle, t0, t1, w)
+            r = w.apply(vals, p.name)
+            yield ((t0 - self.start).total_seconds(), (t1 - self.start).total_seconds(),
+                   r * (60.0 / self.step))
+
+    def facts(self):
+        w = self.weights
+        source = f"local {self.folder}"
+        if self.fetched:
+            source += (f", {self.fetched} of {len(self.files)} rain messages downloaded from "
+                       f"{hrrr.BUCKET}")
+        return [("product", f"HRRR APCP, {self.step}-minute intervals"),
+                ("hrrr_cycle", f"{self.cycle:%Y-%m-%dT%H:%M}Z"),
+                ("hrrr_leads_h", f"{self.todo[0][2]} to {self.todo[-1][2]}"),
+                ("source", source), ("@times", None),
+                ("step_s", 60 * self.step), ("files", len(self.files)), ("@rain", None),
+                ("rain_method", f"exact area weights of the HRRR cells ({w.n_edge} of "
+                                f"{w.rain.nx * w.rain.ny} rain cells cut by an HRRR edge)"),
+                ("hrrr_window", f"cols {w.col0} to {w.col0 + w.ncol - 1} "
+                                f"rows {w.row0} to {w.row0 + w.nrow - 1}")]
+
+
 class _NetCdf:
     """A CF NetCDF rain variable as a source: (t0 s, t1 s, rate mm/h) per interval."""
 
@@ -190,9 +281,76 @@ def run(a, log=print):
     if end <= start:
         raise PrepError(f"--end {end:%Y-%m-%dT%H:%M} must be after --start "
                         f"{start:%Y-%m-%dT%H:%M}")
-    T = (end - start).total_seconds()
     out = a.out.resolve()
-    source = (_NetCdf if a.netcdf is not None else _Mrms)(a, rain, start, end, log)
+    if a.hrrr is None:
+        source = (_NetCdf if a.netcdf is not None else _Mrms)(a, rain, start, end, log)
+        return _write(out, source, grid, rain, k, start, end)[0]
+    newest = mrms.parse_time(a.hrrr, "--hrrr")
+    hrrr.check_cycle(newest)
+    n = a.members or 1
+    step = a.hrrr_step or 60
+    cycles = [newest - dt.timedelta(hours=i) for i in range(n)]
+    for c in cycles[1:]:
+        hrrr.check_cycle(c, f"--members {n}: the cycle")
+    # every member's intervals first: a period no member covers stops before a download
+    todo = [hrrr.intervals(c, start, end, step) for c in cycles]
+    folder = a.data.resolve() / "hrrr"
+    for c, t in zip(cycles, todo):
+        missing = [(lead, label, hrrr.file_name(c, step, t1)) for t0, t1, lead, label in t
+                   if not (folder / hrrr.file_name(c, step, t1)).is_file()]
+        if missing and not a.download:
+            raise PrepError(f"--data {folder}: no {missing[0][2]} ({len(missing)} of the "
+                            f"{len(t)} rain messages of the cycle {c:%Y-%m-%dT%H:%M} are not "
+                            f"there); give --download")
+        if missing:
+            # the last file of each member first: a forecast too short, or a file the
+            # bucket lacks, stops before anything is fetched or written
+            hrrr.check_available(c, step, *missing[-1][:2])
+    # the outputs of an earlier run of the other layout go first: the table and the
+    # members of a run with members, or the rain of a run with one
+    for old in ("members.csv", "members.txt"):
+        (out / old).unlink(missing_ok=True)
+    old_members = sorted(out.glob("hrrr_t??????????")) if out.is_dir() else []
+    for d in old_members:
+        if (d / "rain.inputs").is_file() or (d / "rain").is_dir():
+            shutil.rmtree(d)
+    if n > 1:
+        for old in ("rain.inputs", "rain.txt"):
+            (out / old).unlink(missing_ok=True)
+        for old in ("rain", "rain.part"):
+            if (out / old).is_dir():
+                shutil.rmtree(out / old)
+    if n == 1:
+        source = _Hrrr(a, rain, start, end, log, cycles[0], todo[0])
+        return _write(out, source, grid, rain, k, start, end)[0]
+    out.mkdir(parents=True, exist_ok=True)
+    rows, stats, weights = [], [], None
+    for c, t in zip(cycles, todo):
+        name = f"hrrr_t{c:%Y%m%d%H}"
+        source = _Hrrr(a, rain, start, end, log, c, t, weights)
+        weights = source.weights
+        _, st = _write(out / name, source, grid, rain, k, start, end)
+        rows.append(f"{name},hrrr,{name}/rain.inputs,{c:%Y-%m-%dT%H:%M}Z,{t[0][2]}\n")
+        stats.append((name, c, st))
+    # members.txt, then members.csv last: the table is there only for a complete set
+    lines = [f"# HRRR time-lagged members of {start:%Y-%m-%dT%H:%M}Z to {end:%Y-%m-%dT%H:%M}Z,"
+             f" {step}-minute rain, newest cycle first\n"
+             "# member cycle depth_mean_mm depth_max_mm rate_max_mm_h\n"]
+    for name, c, st in stats:
+        lines.append(f"{name} {c:%Y-%m-%dT%H:%M}Z {st[0]:.6g} {st[1]:.6g} {st[2]:.6g}\n")
+    means = sorted(st[0] for _, _, st in stats)
+    lines.append(f"# depth_mean_mm over the members: min {means[0]:.6g} "
+                 f"median {float(np.median(means)):.6g} max {means[-1]:.6g}\n")
+    (out / "members.txt").write_text("".join(lines))
+    (out / "members.csv").write_text("name,group,files,tag_cycle,tag_first_lead_h\n"
+                                      + "".join(rows))
+    return out
+
+
+def _write(out, source, grid, rain, k, start, end):
+    """Write the rain of `source` into `out`: rain/, rain.inputs and rain.txt.
+    Returns `out` and (mean depth over the domain, largest depth, largest rate)."""
+    T = (end - start).total_seconds()
     with source as src:
         # the old outputs go first, and the grids are written into rain.part, which
         # becomes rain at the end: a run that stops leaves no index of two runs
@@ -245,11 +403,12 @@ def run(a, log=print):
             lines.append(f"rain_cell {rain.cell!r}\nrain_cells {rain.nx} {rain.ny}\n")
         else:
             lines.append(f"{key} {val}\n")
-    lines.append(f"depth_mean_mm {(depth * inside).sum() / inside.sum():.6g}\n"
+    mean = (depth * inside).sum() / inside.sum()
+    lines.append(f"depth_mean_mm {mean:.6g}\n"
                  f"depth_max_mm {depth.max():.6g}\n"
                  f"rate_max_mm_h {peak:.6g}\n")
     (out / "rain.txt").write_text("".join(lines))
-    return out
+    return out, (float(mean), float(depth.max()), peak)
 
 
 def main(argv=None):
@@ -258,7 +417,9 @@ def main(argv=None):
         out = run(a)
     except PrepError as e:
         sys.exit(f"prepare_rain.py: {e}")
-    print((out / "rain.txt").read_text(), end="")
+    report = out / ("members.txt" if (out / "members.txt").is_file() and a.hrrr is not None
+                    and (a.members or 1) > 1 else "rain.txt")
+    print(report.read_text(), end="")
 
 
 if __name__ == "__main__":

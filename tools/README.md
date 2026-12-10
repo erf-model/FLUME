@@ -20,7 +20,8 @@ that every number in a run comes from a source you chose. Tables taken from
 published papers are planned for a later PR.
 
 `prepare_rain.py` writes the gridded rain of a run from NOAA MRMS radar
-rain or from a CF NetCDF file: an index file for `flume.rain.type = gridded`
+rain, from the forecast rain of NOAA's HRRR model (one forecast, or
+several successive ones as an ensemble) or from a CF NetCDF file: an index file for `flume.rain.type = gridded`
 and one grid of the rate (mm/h) per interval, on cells of the run's
 coordinate system. Each rain cell is the mean of the source cells over it,
 weighted by the exact area each shares with it, so the rain volume is that
@@ -111,11 +112,13 @@ the user's three thresholds. It reads local files only.
 | `prepare_rain.py` | The rain command. Its options are in the table below. |
 | `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights (also used for NetCDF rain). |
 | `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
+| `flume_prep/hrrr.py` | HRRR forecast rain: the intervals and leads of a cycle, the file addresses, the byte range of the rain message from the `.idx` file, the download of that message alone, and the checks of each message (element, unit, cycle, interval, 3 km cells). |
 | `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
 | `tests/test_flume_prep.py` | 55 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `tests/test_prepare_hrrr.py` | 16 tests of the HRRR rain on synthetic GRIB2 messages in the layout of the real ones: the intervals, leads and labels of 60- and 15-minute rain, the limits (before the cycle, off the steps, past 48 h, 15-minute rain before December 2020, a cycle not on the hour, before the bucket or in the future), the byte range from an index (with the first hour listed twice, as in the files of 2014-2016), each check of a message, the volume against HRRR cells drawn as polygons and cut with shapely, 15-minute depths as rates, three members and their scenario table read by `run_scenarios.py`, the options, a stand-in for the bucket (only the rain message is fetched; a message cut short stops), members that stop before a download (a forecast the bucket does not hold, a local message of a later member that is not there), runs of one layout into the folder of the other, and errors other than a missing file passed on whole. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `tests/test_netcdf_surge.py` | 65 tests of the wind and pressure on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
@@ -380,6 +383,84 @@ run that stops while writing leaves `rain.part`, which the next run
 removes. `rain.txt` records the file, the variable, its kind and units, where
 the intervals came from, their number and the same depths as for MRMS.
 
+### Forecast rain from HRRR
+
+`--hrrr CYCLE` takes the rain from a forecast of the High-Resolution Rapid
+Refresh (HRRR), the 3 km model of NOAA over the conterminous US, started
+every hour. For example, four forecasts of the storm of 13 February 2025
+over the basin of `Tests/EatonLasFlores`:
+
+```bash
+python3 tools/prepare_rain.py --crs EPSG:26911 \
+    --lower 395900 3784950 --cells 180 490 --cell 5 --rain-cell 100 \
+    --start 2025-02-13T18:00Z --end 2025-02-14T03:00Z \
+    --hrrr 2025-02-13T12:00Z --members 4 --data data --download --out hrrr
+```
+
+**What is read.** The total precipitation (APCP, kg m-2 = mm) of each
+interval of the cycle over `--start` to `--end`: with `--hrrr-step 60`
+(the default) the message `{h-1}-{h} hour acc fcst` of the file of
+forecast hour h (`hrrr.tCCz.wrfsfcfHH.grib2`), with `--hrrr-step 15` the
+message `{m-15}-{m} min acc fcst` of the sub-hourly file
+(`wrfsubhfHH.grib2`), which holds it from 2 December 2020 on. A depth D of
+S minutes becomes the rate D 60/S mm/h, held over its interval. The run's
+`--start` must be at or after the cycle and both times on the steps of the
+cycle; the forecast must reach `--end`. HRRR runs to 18 h every hour (15 h
+in 2014-2016), and to 48 h at 00, 06, 12 and 18 UTC since December 2020
+(36 h from July 2018); its 15-minute files go to 18 h. The script stops
+beyond 48 h, or 18 h for 15-minute rain, at once. Within that, the length
+depends on the cycle, and the bucket lacks some files (12 UTC on
+12 July 2018 has none past 14 h): before it fetches anything, the script
+reads the index of each member's last file, and stops with its address if
+the bucket does not hold it. Without `--download`, every member's messages
+must be in `DIR/hrrr/` before anything is written.
+
+**Files.** Each message is kept in `DIR/hrrr/` as
+`hrrr.<YYYYMMDD>.t<HH>z.apcp<step>m.m<minute>.grib2`, the minute that ends
+its interval. With `--download` only the rain message of each file is
+fetched, by the byte range its `.idx` file gives: about 0.5 MB in place of
+about 130 MB. The index must hold exactly one such message, and the bytes
+received must be one whole GRIB2 message of the length it states, or the
+script stops. A message already in `DIR/hrrr/` is not fetched again.
+
+**Checks.** Each message must be APCP in kg m-2, its reference time the
+cycle, its interval the one asked for (GDAL's `GRIB_FORECAST_SECONDS` the
+start and `GRIB_VALID_TIME` the end), on HRRR's Lambert conformal grid of
+3 km cells, and every message on the grid of the first. The area weights
+are those of MRMS, with the HRRR cells drawn in the run's system. A value
+below 0 or not finite under the rain grid stops the script.
+
+**Members.** `--members N` (1 to 24) takes the cycles CYCLE, CYCLE - 1 h,
+..., CYCLE - (N-1) h: a time-lagged ensemble, each forecast of the same
+period made from older data. Every member must cover the period; the
+script checks them all, as above, before it fetches anything. With N > 1 each member
+is written to `OUT/hrrr_t<YYYYMMDDHH>/` (its `rain/`, `rain.inputs` and
+`rain.txt`), and `OUT/members.txt` lists each member's depths and the
+spread of the mean depth. `OUT/members.csv` is written last, a scenario
+table for `run_scenarios.py` (group `hrrr`, the member's `rain.inputs` as
+its file, and as tags its cycle and `first_lead_h`, the forecast hour of
+the file that holds its first interval):
+
+```text
+name,group,files,tag_cycle,tag_first_lead_h
+hrrr_t2025021312,hrrr,hrrr_t2025021312/rain.inputs,2025-02-13T12:00Z,7
+hrrr_t2025021311,hrrr,hrrr_t2025021311/rain.inputs,2025-02-13T11:00Z,8
+```
+
+Add the columns of your run (such as `flume.stop_time`) to it, or give its
+rows with the `files` of your own table. `run_scenarios.py` then runs one
+case per member and gathers the spread of the results. The members are
+weighted equally; HRRR gives no weight or probability to a member. A
+run into an `--out` of an earlier run removes the outputs of the other
+layout: the members, `members.csv` and `members.txt` for one member, the
+top-level `rain/`, `rain.inputs` and `rain.txt` for several, and the
+members an earlier run had beyond this one's. Other files are kept.
+
+`depth_mean_mm` is the mean, over the run's domain, of the rain FLUME
+applies: a rain cell larger than the run's cells that reaches past the
+domain counts only its part inside. It is not the mean of the HRRR cells
+over the domain; the two differ where the rain cells overhang it.
+
 ### Options of prepare_rain.py
 
 `--crs`, `--lower`, `--cells` and `--cell` are those of
@@ -390,13 +471,16 @@ the intervals came from, their number and the same depths as for MRMS.
 | `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. Another offset stops. For MRMS, a whole multiple of the product's step past midnight. |
 | `--end` | required | The end of the rain, as `--start`. After `--start`. For MRMS, a whole multiple of the step past midnight, and at most 50000 files from `--start`. |
 | `--rain-cell` | the run cell | The rain grid's cell (m). A whole multiple of `--cell`. |
-| `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). Exactly one of `--data` and `--netcdf` is required. |
-| `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf`. |
-| `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. Not allowed with `--netcdf`. |
+| `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). With `--hrrr`, the messages are read from `DIR/hrrr/`. Exactly one of `--data` and `--netcdf` is required. |
+| `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf` or `--hrrr`. |
+| `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. With `--hrrr`: fetch the rain message of each interval not yet in `DIR/hrrr/` from the HRRR bucket, which starts on 30 July 2014. Not allowed with `--netcdf`. |
+| `--hrrr CYCLE` | none | HRRR forecast rain, with `--data`: the cycle, UTC, on a whole hour, from 30 July 2014 and not in the future; at or before `--start`. |
+| `--hrrr-step` | `60` | With `--hrrr`: `60` or `15`, the minutes of each rain interval. 15 needs cycles from 2 December 2020 on. `--start` and `--end` must be whole steps from each cycle, and `--end` at most 48 h after it (18 h with 15), and within the forecast the bucket holds. |
+| `--members` | `1` | With `--hrrr`: from 1 to 24, the number of cycles, each one hour before the last. Above 1, one folder per member and `members.csv` (see above). |
 | `--netcdf FILE` | none | NetCDF rain: a CF NetCDF file (NetCDF-3, or NetCDF-4 named `.nc`, `.nc4`, `.cdf` or `.netcdf`). |
-| `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data`. |
-| `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds or with `--data`. |
-| `--out DIR` | required | Where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
+| `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data` or `--hrrr`. |
+| `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds, with `--data` or with `--hrrr`. |
+| `--out DIR` | required | With `--members` above 1, one folder per member, `hrrr_t<YYYYMMDDHH>/`, holding what follows, and `members.txt` and `members.csv` (see Forecast rain from HRRR). Otherwise: where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for HRRR the cycle, step and leads, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
 
 ### Wind and pressure from a NetCDF file
 
@@ -2026,6 +2110,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Land cover | J. Dewitz (2023), *National Land Cover Database (NLCD) 2021 Products* (ver. 2.0, June 2026), U.S. Geological Survey data release, <https://doi.org/10.5066/P9JZ7AO3>; served by the Multi-Resolution Land Characteristics Consortium, <https://www.mrlc.gov/geoserver/mrlc_download/wcs>. The earlier years are on the same service. | USGS data are in the U.S. public domain |
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
+| Forecast rain | NOAA *High-Resolution Rapid Refresh (HRRR)*, NOAA Global Systems Laboratory and NCEP Environmental Modeling Center, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-hrrr-pds/> (read on 10 December 2026). Cite as "NOAA High-Resolution Rapid Refresh (HRRR) was accessed on [date] from https://registry.opendata.aws/noaa-hrrr-pds.", with the date of `rain.txt`. | As for MRMS: open to the public; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates. Nothing is redistributed; the tests use synthetic messages |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous`, and for `prepare_site.py --gauges-source usgs` `time-series-metadata` (read on 4 December 2026) | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
 | River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. With `--gauges-source usgs` a second file holds the reaches of the search box with their contributing areas (`USContArea`, `DSContArea`), not modified. Nothing is redistributed |
@@ -2041,8 +2126,10 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Burn severity codes (`prepare_burn.py --source mtbs`) | The class definitions of the *Monitoring Trends in Burn Severity (MTBS)* program of the U.S. Geological Survey and the USDA Forest Service, FAQ "What are the MTBS thematic burn severity data class descriptions?", <https://www.mtbs.gov/faqs>; the BARC classes of the USGS BAER Imagery Support program, <https://burnseverity.cr.usgs.gov/baer/>. Both read on 5 December 2026. | Only the code definitions are used; nothing is downloaded or redistributed. The tests use synthetic rasters |
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
-tables, and to the NOAA Open Data Dissemination program and Amazon Web
-Services for hosting it. Thanks to the U.S. Geological Survey for the 3DEP
+tables, to the NOAA Global Systems Laboratory and the NCEP Environmental
+Modeling Center for HRRR and its open forecasts, and to the NOAA Open Data
+Dissemination program and Amazon Web Services for hosting them. Thanks to
+the U.S. Geological Survey for the 3DEP
 elevation and the NLCD, to the Multi-Resolution Land Characteristics Consortium for serving the
 NLCD, to the Natural Resources Conservation Service for SSURGO and Soil
 Data Access, and to the City of New York for its open building footprints.

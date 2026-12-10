@@ -135,6 +135,50 @@ on AWS (https://registry.opendata.aws/noaa-mrms-pds); it is open to the
 public, and NOAA asks for attribution. Nothing is redistributed in the
 repository.
 
+.. _sec:HrrrRain:
+
+Forecast rain from HRRR
+-----------------------
+
+``tools/prepare_rain.py --hrrr CYCLE`` takes the rain from a forecast of
+the High-Resolution Rapid Refresh (HRRR), NOAA's 3 km model over the
+conterminous US, started every hour. It reads the total precipitation
+(APCP) of each hour of the cycle, or of each 15 minutes
+(``--hrrr-step 15``, in the files from 2 December 2020 on), over the run's
+period. A depth :math:`D` (mm) over :math:`S` minutes is the rate
+
+.. math::
+
+   r = D \, \frac{60}{S} \quad (\mathrm{mm/h}),
+
+held over its interval. **Why the one-interval messages:** each HRRR file
+also holds the total since the cycle started. A difference of two totals
+carries the packing error of both; in a real file the total to 2 h and the
+two hourly messages differ by up to 0.005 mm in a cell. The one-interval
+message carries only its own. With ``--download`` only
+the rain message of each file is fetched, by the byte range of the file's
+``.idx`` index: about 0.5 MB of a file of about 130 MB. The index of each
+member's last file is read before anything is fetched, so a forecast that
+does not reach the run's end stops the script at once. Each message must
+be APCP in kg m\ :sup:`-2`, of the cycle and the interval asked for, on 3 km
+cells; the area weights are those of MRMS above.
+
+``--members N`` takes N cycles, each one hour before the last: a
+time-lagged ensemble, N forecasts of the same period. Each member is
+written to its own folder, and ``members.csv`` is a scenario table for
+``tools/run_scenarios.py`` (:ref:`sec:ScenarioRuns`), one case per member.
+The members are weighted equally.
+
+For the storm of 13 February 2025 over the Las Flores Canyon basin
+(``Tests/EatonLasFlores``), from 18 UTC to 03 UTC, the cycles of 09 to
+12 UTC give 52.6 to 62.1 mm over its domain, against 46.4 mm of MRMS
+(``Tests/HrrrRain/README.md``). ``tools/README.md`` lists the options, the
+checks and the tests. HRRR is from the NOAA Global Systems Laboratory and
+the NCEP Environmental Modeling Center, through the NOAA Open Data
+Dissemination program on AWS (https://registry.opendata.aws/noaa-hrrr-pds);
+it is open to the public, and NOAA asks for attribution. Nothing is
+redistributed in the repository.
+
 Gridded rain from a NetCDF file
 -------------------------------
 
