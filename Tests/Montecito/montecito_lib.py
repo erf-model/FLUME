@@ -264,8 +264,10 @@ def cm(omega, delta_o, delta_u):
 
 
 def cm_table2(omega, delta_o, delta_u):
-    """Cm as Barnhart et al. (2021) Table 2 reports it: all 18 rows there
-    fit 0.5 Omega_Tm + 0.125 min(Delta_o, 1) + 0.125 Delta_u to within
-    0.0007, while Eq 8 as printed gives the depth terms twice that weight
-    (0.05 to 0.10 more). Use this one to compare with Table 2."""
+    """Cm as Barnhart et al. (2021) Table 2 reports it: all 18 columns
+    there fit 0.5 Omega_Tm + 0.125 min(Delta_o, 1) + 0.125 Delta_u to
+    within 0.0007 (the rounding of three-digit inputs), while Eq 8 as
+    printed gives the depth terms twice that weight (0.06 to 0.13 more).
+    It equals Eq 8 with the depth term halved, (Delta_o + Delta_u) / 2.
+    Use this one to compare with Table 2."""
     return 0.5 * omega + 0.125 * (min(delta_o, 1.0) + delta_u)

@@ -55,19 +55,32 @@ def last_plotfile(run):
     return plts[-1]
 
 
-def score(case, data, name, run):
+def score(case, data, name, run, end_time=7200.0):
+    """Barnhart's scores of the last plotfile of run, which must be at
+    end_time s or later (0 accepts any)."""
     import geopandas as gpd
     from rasterio.features import rasterize
     from rasterio.transform import from_origin
+    for what, path in (("--case", case / "domains.geojson"), ("--data", data / P.GDB_REL),
+                       ("--run", run)):
+        if not path.exists():
+            sys.exit(f"compare_montecito.py: {what}: {path} does not exist")
     plt = last_plotfile(run)
     head, f = plotfile.read(plt, only=["max_depth", "bed_elevation"])
+    if head["time"] < end_time - 1e-6:
+        sys.exit(f"compare_montecito.py: {plt} is at {head['time']:.1f} s, before {end_time:g} s; "
+                 f"the run has not finished (--time 0 scores it anyway)")
     d = f["max_depth"][::-1, :]  # north row first, as the rasters
     x0, y0 = head["prob_lo"][:2]
     ny, nx = d.shape
+    for k, n in ((0, nx), (1, ny)):
+        size = (head["prob_hi"][k] - head["prob_lo"][k]) / n
+        if abs(size - P.CELL) > 1e-6 * P.CELL:
+            sys.exit(f"compare_montecito.py: {plt} has cells of {size:g} m; the case is on {P.CELL:g} m")
     t = from_origin(x0, y0 + ny * P.CELL, P.CELL, P.CELL)
     parts = P.polygon_parts(data / P.GDB_REL)
-    own = [parts.geometry[i] for i in P.GROUPS[name]]
-    other = [parts.geometry[i] for k, ids in P.GROUPS.items() if k != name for i in ids]
+    own = P.group_parts(parts, name)
+    other = [g for k in P.GROUPS if k != name for g in P.group_parts(parts, k)]
     dom = gpd.read_file(case / "domains.geojson")
     hull = dom.geometry[dom["domain"] == name].iloc[0]
     bas = gpd.read_file(case / "basins.geojson").set_crs(P.EPSG, allow_override=True)
@@ -78,7 +91,9 @@ def score(case, data, name, run):
             return np.zeros((ny, nx), bool)
         return rasterize([(g, 1) for g in geoms], out_shape=(ny, nx), transform=t, fill=0,
                          dtype="uint8").astype(bool)
-    scored = r([hull]) & ~r(other) & ~r(bas)
+    bed = f["bed_elevation"][::-1, :]
+    # the sea (bed at or below 0 m NAVD88; prepare_montecito.py OCEAN_BED) is not scored
+    scored = r([hull]) & ~r(other) & ~r(bas) & (bed > 0.0)
     observed = r(own)
     tp, fp, fn = L.confusion(d, observed, scored)
     om = L.omega_tm(tp, fp, fn)
@@ -95,7 +110,7 @@ def score(case, data, name, run):
     do, du = L.depth_deltas(dobs, dmod)
     c = L.cm(om, do, du)
     c2 = L.cm_table2(om, do, du)
-    grids = dict(depth=d, bed=f["bed_elevation"][::-1, :], scored=scored, observed=observed,
+    grids = dict(depth=d, bed=bed, scored=scored, observed=observed,
                  extent=(x0, x0 + nx * P.CELL, y0, y0 + ny * P.CELL),
                  px=pts.geometry.x.to_numpy()[ok], py=pts.geometry.y.to_numpy()[ok],
                  dobs=dobs, dmod=dmod)
@@ -112,8 +127,12 @@ def main():
     p.add_argument("--domain", required=True, choices=list(P.GROUPS))
     p.add_argument("--run", required=True, help="run folder with the plotfiles")
     p.add_argument("--label", default="FLUME", help="name of the run in the table")
+    p.add_argument("--time", type=float, default=7200.0,
+                   help="s: the last plotfile must be at this time or later (0: any)")
     a = p.parse_args()
-    s = score(Path(a.case), Path(a.data), a.domain, Path(a.run))
+    if not a.time >= 0:
+        sys.exit(f"compare_montecito.py: --time must be at least 0, got {a.time}")
+    s = score(Path(a.case), Path(a.data), a.domain, Path(a.run), a.time)
     print(f"{a.domain} {a.label}: {s['plotfile']} at {s['time']:.0f} s")
     print(f"  inundated > 0.5 m: simulated {s['area_sim']:.3f} km2, mapped {s['area_obs']:.3f} km2; "
           f"TP {s['tp']} FP {s['fp']} FN {s['fn']} cells")

@@ -115,6 +115,17 @@ def step_bed(a):
         take = np.isnan(bed) & np.isfinite(b2)
         bed[take] = b2[take]
     n_fill = int(np.isfinite(bed).sum()) - n_first
+    # Cells neither 1 m survey covers: the USGS 10 m DEM, bilinear, on land;
+    # the sea (10 m DEM at or below 0 m, or empty) at OCEAN_BED.
+    dem10 = data / "dem_10m" / "USGS_13_n35w120.tif"
+    if not dem10.exists():
+        fail(f"{dem10} is missing (README.md, How to run)")
+    coarse, _ = dem10_utm(dem10, bounds, res=CELL)
+    gap = np.isnan(bed)
+    land = gap & np.isfinite(coarse) & (coarse > 0.0)
+    sea = gap & ~land
+    bed[land] = coarse[land]
+    bed[sea] = OCEAN_BED
     ny, nx = bed.shape
     mask = rasterize(((g, 1) for g in poly.geometry), out_shape=(ny, nx),
                      transform=transform, fill=0, dtype="uint8").astype(bool)
@@ -123,18 +134,17 @@ def step_bed(a):
     xc, yc = np.meshgrid(x, y)
     px, py, pv = deposit_points(gdb)
     dep = L.idw_surface(xc, yc, mask, px, py, pv, power=2.0)
-    out = Path(a.out)
+    out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     write_tif(out / "bed_post.tif", bed, transform)
     write_tif(out / "deposit.tif", dep, transform)
     write_tif(out / "bed.tif", bed - dep, transform)
-    empty = int(np.isnan(bed).sum())
     print(f"grid {nx} x {ny} cells of {CELL:g} m, x {bounds[0]:.0f}-{bounds[2]:.0f}, "
           f"y {bounds[1]:.0f}-{bounds[3]:.0f}")
     print(f"cells from CA_Montecito_2018: {n_first}; filled from SoCal 2018: {n_fill}; "
-          f"empty: {empty} ({100.0 * empty / bed.size:.1f} %)")
+          f"from the 10 m DEM: {int(land.sum())}; sea at {OCEAN_BED:g} m: {int(sea.sum())}")
     print(f"inundated cells: {mask.sum()} ({mask.sum() * CELL * CELL / 1e6:.2f} km2); "
-          f"empty among them: {int(np.isnan(bed[mask]).sum())}")
+          f"from the 10 m DEM among them: {int(land[mask].sum())}; sea: {int(sea[mask].sum())}")
     print(f"deposit points: {pv.size}; surface in the polygon mean {dep[mask].mean():.3f} m, "
           f"max {dep[mask].max():.2f} m; volume {dep[mask].sum() * CELL * CELL:.0f} m3")
 
@@ -142,10 +152,13 @@ def step_bed(a):
 # The parts of the mapped inundation polygon (exploded, in the order the
 # release stores them) that belong to each of the three domains of Barnhart
 # et al. (2021): Montecito Creek; San Ysidro and Oak; Romero and Buena
-# Vista. Checked by area against Kean et al. (2019) Table 5. Toro Canyon and
-# the Carpinteria flows (parts 8 to 14 except 2, 3, 5, 6, 7) are not in
-# Barnhart's domains.
+# Vista. Their areas (PART_M2, m2 in UTM 11N) agree with Kean et al. (2019b)
+# Table 5; group_parts stops if a part's area differs by more than 0.1 %, so
+# another storage order cannot change the groups silently. Toro Canyon and
+# the Carpinteria flows (parts 8 to 14) are not in Barnhart's domains.
 GROUPS = {"Montecito": [0], "SanYsidro": [4, 2, 3], "Romero": [1, 5, 6, 7]}
+PART_M2 = {0: 998572.0, 4: 1056046.0, 2: 10448.0, 3: 14792.0, 1: 758747.0, 5: 35409.0,
+           6: 1016.0, 7: 393.0}
 # Barnhart et al. (2021), Sections 2 and 5.3.
 VOLUME = {"Montecito": 531000.0, "SanYsidro": 522000.0, "Romero": 332000.0}
 CONC = {"Montecito": 0.435, "SanYsidro": 0.588, "Romero": 0.425}
@@ -157,6 +170,20 @@ def polygon_parts(gdb):
     import geopandas as gpd
     p = gpd.read_file(gdb, layer="Montecito_Inundation_poly", engine="pyogrio").to_crs(EPSG)
     return p.explode(index_parts=False).reset_index(drop=True)
+
+
+def group_parts(parts, name):
+    """The mapped polygons of one domain, each checked by its area."""
+    out = []
+    for i in GROUPS[name]:
+        if i >= len(parts):
+            fail(f"the inundation layer has {len(parts)} parts; part {i} of {name} is missing")
+        g = parts.geometry[i]
+        if abs(g.area - PART_M2[i]) > 1e-3 * PART_M2[i]:
+            fail(f"part {i} of {name} is {g.area:.0f} m2, not {PART_M2[i]:.0f} m2: "
+                 f"the release stores its parts in another order")
+        out.append(g)
+    return out
 
 
 def dem10_utm(path, bounds, res=10.0):
@@ -194,6 +221,11 @@ def step_layout(a):
     parts = polygon_parts(data / GDB_REL)
     bounds = (254000.0, 3810500.0, 264000.0, 3822000.0)
     dem, t = dem10_utm(data / "dem_10m" / "USGS_13_n35w120.tif", bounds)
+    if np.isnan(dem).any():
+        # an empty cell would be an outlet and cut the basins short
+        fail(f"the 10 m DEM leaves {int(np.isnan(dem).sum())} cells of the drainage grid empty")
+    edge = np.zeros(dem.shape, bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
     ny, nx = dem.shape
     order, recv = L.drainage_tree(dem)
     cell_km2 = abs(t.a * t.e) / 1e6
@@ -204,11 +236,11 @@ def step_layout(a):
         reproject(rasterio.band(src, 1), sbs, src_transform=src.transform, src_crs=src.crs,
                   dst_transform=t, dst_crs=f"EPSG:{EPSG}", resampling=Resampling.nearest)
     modhigh = (sbs == 3) | (sbs == 4)
-    out = Path(a.out)
+    out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     domains, inflows, basins = {}, [], []
-    for name, ids in GROUPS.items():
-        domains[name] = unary_union(parts.geometry[ids]).convex_hull.buffer(a.grow)
+    for name in GROUPS:
+        domains[name] = unary_union(group_parts(parts, name)).convex_hull.buffer(a.grow)
     masks = {k: rasterize([(h, 1)], out_shape=dem.shape, transform=t, fill=0,
                           dtype="uint8").astype(bool).ravel() for k, h in domains.items()}
     for name in GROUPS:
@@ -236,10 +268,14 @@ def step_layout(a):
             x = t.c + (j + 0.5) * t.a
             y = t.f + (i + 0.5) * t.e
             catch = catches[q].reshape(dem.shape)
+            if (catch & edge).any():
+                fail(f"{name}_{k + 1}: its basin reaches the edge of the drainage grid")
             relief = float(np.nanmax(dem[catch]) - dem[i, j])
             bmh = float(modhigh[catch].sum()) * cell_km2
             r = int(recv[q])
-            di, dj = (r // nx - i, r % nx - j) if r >= 0 else (1, 0)
+            if r < 0:
+                fail(f"{name}_{k + 1}: the entry cell is an outlet; no flow direction")
+            di, dj = r // nx - i, r % nx - j
             # the same channel --upstream m up-canyon: follow the donor
             # with the largest drainage area
             u, walked = q, 0.0
@@ -302,7 +338,7 @@ RAMMS_EXPERT = dict(mu=0.05, xi=1000.0)
 RAMMS_BEST = {"Montecito": dict(log_vt=5.62, mu=0.00274, xi=232.0),
               "SanYsidro": dict(log_vt=5.57, mu=0.00187, xi=1560.0),
               "Romero": dict(log_vt=5.54, mu=0.01070, xi=707.0)}
-OCEAN_BED = -2.0     # m NAVD88, for cells the DEM leaves empty (the sea)
+OCEAN_BED = -2.0     # m NAVD88, the sea: cells no DEM covers above 0 m (step bed)
 LINE_LENGTH = 40.0   # m, each inflow line across its channel
 
 
@@ -348,7 +384,7 @@ def step_decks(a):
     import json
     import geopandas as gpd
     import rasterio
-    out = Path(a.out)
+    out = Path(a.out).resolve()
     bedfile = out / ("bed_post.tif" if a.no_deposit else "bed.tif")
     with rasterio.open(bedfile) as r:
         bed = r.read(1)
@@ -377,8 +413,9 @@ def step_decks(a):
         if j0 < 0 or i0 < 0 or j1 > bed.shape[1] or i1 > bed.shape[0]:
             fail(f"{name}: the domain's rectangle leaves the bed grid")
         b = bed[i0:i1, j0:j1].copy()
-        sea = int(np.isnan(b).sum())
-        b[np.isnan(b)] = OCEAN_BED
+        if np.isnan(b).any():
+            fail(f"{name}: the bed has empty cells; run step bed again")
+        sea = int((b <= 0.0).sum())
         tag = ("_nodeposit" if a.no_deposit else "") + ("_up" if a.upstream_inflows else "") \
             + ("" if a.line_length == LINE_LENGTH else f"_w{a.line_length:g}") \
             + ("" if a.peak_factor == 1 else f"_p{a.peak_factor:g}")
@@ -389,6 +426,9 @@ def step_decks(a):
         for f in rows:
             if a.upstream_inflows:
                 f = dict(f, x=f["up_x"], y=f["up_y"], flow_di=f["up_di"], flow_dj=f["up_dj"])
+            # The points are centres of 10 m cells, on corners of the 5 m
+            # grid; half a cell moves the line's centre to a 5 m cell centre.
+            f = dict(f, x=f["x"] + 0.5 * CELL, y=f["y"] + 0.5 * CELL)
             # across the flow: the flow vector (dx, dy) = (dj, -di)
             fx, fy = f["flow_dj"], -f["flow_di"]
             nrm = np.hypot(fx, fy)
@@ -447,19 +487,24 @@ def main():
                    help="km2: smallest channel that gets an inflow")
     p.add_argument("--min-burned", type=float, default=0.25,
                    help="smallest fraction of a basin at moderate or high severity")
-    p.add_argument("--data", required=True, help="data folder (FLUME-pf10-data)")
+    p.add_argument("--data", help="data folder of the downloads (README.md); bed and layout")
     p.add_argument("--out", required=True, help="output folder")
     p.add_argument("--margin", type=float, default=500.0, help="m around the polygon")
     p.add_argument("--north", type=float, default=1500.0, help="m above the polygon")
     a = p.parse_args()
-    if not (a.margin >= 0 and a.north >= 0):
-        fail("--margin and --north must be at least 0")
-    if not (a.grow >= 0 and a.min_area > 0 and 0 <= a.min_burned <= 1):
-        fail("--grow must be at least 0, --min-area above 0, --min-burned in [0, 1]")
-    if not (0 <= a.upstream <= 2000 and 5 <= a.line_length <= 500):
-        fail("--upstream must be in [0, 2000] m and --line-length in [5, 500] m")
-    if not 0 < a.peak_factor <= 1:
-        fail("--peak-factor must be above 0 and at most 1")
+    if a.step in ("bed", "layout") and not a.data:
+        fail(f"step {a.step} needs --data")
+    for opt, v, ok, rule in (
+            ("--margin", a.margin, a.margin >= 0, "at least 0"),
+            ("--north", a.north, a.north >= 0, "at least 0"),
+            ("--grow", a.grow, a.grow >= 0, "at least 0"),
+            ("--min-area", a.min_area, a.min_area > 0, "above 0"),
+            ("--min-burned", a.min_burned, 0 <= a.min_burned <= 1, "in [0, 1]"),
+            ("--upstream", a.upstream, 0 <= a.upstream <= 2000, "in [0, 2000]"),
+            ("--line-length", a.line_length, 5 <= a.line_length <= 500, "in [5, 500]"),
+            ("--peak-factor", a.peak_factor, 0 < a.peak_factor <= 1, "above 0 and at most 1")):
+        if not ok:
+            fail(f"{opt} must be {rule}, got {v}")
     {"bed": step_bed, "layout": step_layout, "decks": step_decks}[a.step](a)
 
 

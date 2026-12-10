@@ -38,6 +38,8 @@ def main():
         name, _, folder = r.partition(":")
         if name not in P.GROUPS or not folder:
             sys.exit(f"plot_montecito.py: --runs takes domain:folder with domain one of {list(P.GROUPS)}, got {r}")
+        if name in runs:
+            sys.exit(f"plot_montecito.py: --runs gives {name} twice")
         runs[name] = Path(folder)
     import matplotlib
     matplotlib.use("Agg")

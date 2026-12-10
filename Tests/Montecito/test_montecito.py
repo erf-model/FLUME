@@ -196,6 +196,54 @@ def test_idw():
     check(fails(M.idw_surface, xc, yc, mask, px, py, [0.0, -1.0]), "a depth below 0 stops")
 
 
+def keys(text):
+    """{key: value string} of a deck fragment."""
+    out = {}
+    for line in text.splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def test_decks():
+    import prepare_montecito as P
+    # Barnhart et al. (2021): Table 1 expert values (FLO-2D: mu_f 10 Pa s,
+    # Ys 100 Pa, K 10^3.36, n 0.027; RAMMS: mu 0.05, xi 1000 m/s2), Section 2
+    # volumes and concentrations, Table 2 best overall Vt and values.
+    vols = {"Montecito": (531000, 0.435, 300000), "SanYsidro": (522000, 0.588, 215000),
+            "Romero": (332000, 0.425, 191000)}
+    best = {"Montecito": (5.59, 1.0, 0.150, 2.43, 0.15, 5.62, 0.00274, 232),
+            "SanYsidro": (5.47, -0.437, 0.919, 2.55, 0.0774, 5.57, 0.00187, 1560),
+            "Romero": (5.38, 1.130, -0.336, 2.99, 0.0282, 5.54, 0.01070, 707)}
+    for name, (vt, c, water) in vols.items():
+        runs = {r[0]: r for r in P.runs_for(name)}
+        check(sorted(runs) == ["A", "B", "C", "D", "E"], f"{name}: runs A to E")
+        a, b, cc, d, e = (keys(runs[x][3]) for x in "ABCDE")
+        check(runs["A"][1] == water and runs["A"][2] is None, f"{name} A: water volume, no bulking")
+        check(a == {"flume.friction.model": "manning", "flume.friction.manning": "0.027"},
+              f"{name} A: Manning 0.027 only")
+        check(runs["B"][1] == vt and runs["B"][2] == c, f"{name} B: total volume and C")
+        check(b == {"flume.friction.model": "quadratic", "flume.friction.yield_stress": "100 0",
+                    "flume.friction.viscosity": "10 0", "flume.friction.laminar_resistance": "2290.87",
+                    "flume.friction.manning": "0.027", "flume.debris.concentration": f"{c:g}"},
+              f"{name} B: FLO-2D expert values")
+        lv, lmu, lys, lk, n, lve, mu, xi = best[name]
+        check(close(runs["C"][1], 10 ** lv) and runs["C"][2] == c, f"{name} C: Table 2 Vt")
+        check(close(float(cc["flume.friction.viscosity"].split()[0]), 10 ** lmu, 1e-5)
+              and close(float(cc["flume.friction.yield_stress"].split()[0]), 10 ** lys, 1e-5)
+              and close(float(cc["flume.friction.laminar_resistance"]), 10 ** lk, 1e-5)
+              and close(float(cc["flume.friction.manning"]), n, 1e-5)
+              and cc["flume.friction.viscosity"].split()[1] == "0"
+              and cc["flume.friction.yield_stress"].split()[1] == "0", f"{name} C: Table 2 FLO-2D values")
+        check(runs["D"][1] == vt and runs["D"][2] is None, f"{name} D: total volume, no bulking")
+        check(d == {"flume.friction.model": "voellmy", "flume.friction.voellmy_mu": "0.05",
+                    "flume.friction.voellmy_xi": "1000"}, f"{name} D: RAMMS expert values only")
+        check(close(runs["E"][1], 10 ** lve) and runs["E"][2] is None, f"{name} E: Table 2 Vt")
+        check(e == {"flume.friction.model": "voellmy", "flume.friction.voellmy_mu": f"{mu:g}",
+                    "flume.friction.voellmy_xi": f"{xi:g}"}, f"{name} E: Table 2 RAMMS values only")
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
