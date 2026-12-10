@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Score a Montecito run (row PF-10) the way Barnhart et al. (2021) did.
+
+Reads max_depth from the last plotfile of a run (flume.flood_maps = 1) and
+compares it on the run's 5 m grid with the mapped inundation polygon and
+the peak-depth points of Kean et al. (2019):
+  scored cells: the domain (domains.geojson), less the polygons of the
+  other domains' creeks and the basins above the inflows (basins.geojson),
+  so only the fan below the inflows counts, as in Barnhart Section 6.
+Prints TP, FP, FN, Omega_Tm, the threat score, Delta_o, Delta_u (our
+reading of Barnhart Eqs 5-6, montecito_lib.depth_deltas), Cm, the number of
+depth points, their mean residual, and Barnhart Table 2 beside them.
+
+Needs geopandas, rasterio and pyogrio (README.md).
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import montecito_lib as L  # noqa: E402
+import prepare_montecito as P  # noqa: E402
+from flume_prep import plotfile  # noqa: E402
+
+# Barnhart et al. (2021) Table 2, best overall simulation: Omega_Tm, Delta_o,
+# Delta_u, Cm.
+TABLE2 = {
+    "Montecito": {"RAMMS": (0.482, 0.252, 0.202, 0.298), "FLO-2D": (0.418, 0.317, 0.209, 0.275),
+                  "D-Claw": (0.461, 0.138, 0.317, 0.288)},
+    "SanYsidro": {"RAMMS": (0.514, 0.299, 0.396, 0.344), "FLO-2D": (0.526, 0.516, 0.249, 0.359),
+                  "D-Claw": (0.487, 0.281, 0.382, 0.327)},
+    "Romero": {"RAMMS": (0.639, 0.331, 0.424, 0.414), "FLO-2D": (0.615, 0.312, 0.470, 0.405),
+               "D-Claw": (0.614, 0.313, 0.398, 0.396)},
+}
+NM = {"Montecito": 223, "SanYsidro": 143, "Romero": 258}
+
+
+def last_plotfile(run):
+    plts = sorted((p for p in run.glob("plt*") if (p / "Header").exists()),
+                  key=lambda p: int("".join(c for c in p.name if c.isdigit()) or -1))
+    if not plts:
+        sys.exit(f"compare_montecito.py: no plotfile in {run}")
+    return plts[-1]
+
+
+def score(case, data, name, run):
+    import geopandas as gpd
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+    plt = last_plotfile(run)
+    head, f = plotfile.read(plt, only=["max_depth"])
+    d = f["max_depth"][::-1, :]  # north row first, as the rasters
+    x0, y0 = head["prob_lo"][:2]
+    ny, nx = d.shape
+    t = from_origin(x0, y0 + ny * P.CELL, P.CELL, P.CELL)
+    parts = P.polygon_parts(data / P.GDB_REL)
+    own = [parts.geometry[i] for i in P.GROUPS[name]]
+    other = [parts.geometry[i] for k, ids in P.GROUPS.items() if k != name for i in ids]
+    dom = gpd.read_file(case / "domains.geojson")
+    hull = dom.geometry[dom["domain"] == name].iloc[0]
+    bas = gpd.read_file(case / "basins.geojson").set_crs(P.EPSG, allow_override=True)
+    bas = list(bas.geometry)
+
+    def r(geoms):
+        if not geoms:
+            return np.zeros((ny, nx), bool)
+        return rasterize([(g, 1) for g in geoms], out_shape=(ny, nx), transform=t, fill=0,
+                         dtype="uint8").astype(bool)
+    scored = r([hull]) & ~r(other) & ~r(bas)
+    observed = r(own)
+    tp, fp, fn = L.confusion(d, observed, scored)
+    om = L.omega_tm(tp, fp, fn)
+    ts = L.threat_score(tp, fp, fn)
+    # peak-depth points in the scored area
+    pts = gpd.read_file(data / P.GDB_REL, layer="Inundation", engine="pyogrio").to_crs(P.EPSG)
+    pts = pts[pts["Max_Flow_Depth_m"].notna() & (pts["Max_Flow_Depth_m"] > 0)]
+    j = np.floor((pts.geometry.x.to_numpy() - x0) / P.CELL).astype(int)
+    i = np.floor((y0 + ny * P.CELL - pts.geometry.y.to_numpy()) / P.CELL).astype(int)
+    ok = (i >= 0) & (i < ny) & (j >= 0) & (j < nx)
+    ok[ok] = scored[i[ok], j[ok]]
+    dobs = pts["Max_Flow_Depth_m"].to_numpy(float)[ok]
+    dmod = d[i[ok], j[ok]]
+    do, du = L.depth_deltas(dobs, dmod)
+    c = L.cm(om, do, du)
+    return dict(plotfile=plt.name, time=head["time"], tp=tp, fp=fp, fn=fn, omega=om, ts=ts,
+                do=do, du=du, cm=c, n=int(ok.sum()), bias=float(np.mean(dmod - dobs)),
+                area_sim=float((d[scored] > L.DEPTH_THRESHOLD).sum() * P.CELL ** 2 / 1e6),
+                area_obs=float(observed[scored].sum() * P.CELL ** 2 / 1e6))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--case", required=True, help="case folder of prepare_montecito.py")
+    p.add_argument("--data", required=True, help="data folder (FLUME-pf10-data)")
+    p.add_argument("--domain", required=True, choices=list(P.GROUPS))
+    p.add_argument("--run", required=True, help="run folder with the plotfiles")
+    p.add_argument("--label", default="FLUME", help="name of the run in the table")
+    a = p.parse_args()
+    s = score(Path(a.case), Path(a.data), a.domain, Path(a.run))
+    print(f"{a.domain} {a.label}: {s['plotfile']} at {s['time']:.0f} s")
+    print(f"  inundated > 0.5 m: simulated {s['area_sim']:.3f} km2, mapped {s['area_obs']:.3f} km2; "
+          f"TP {s['tp']} FP {s['fp']} FN {s['fn']} cells")
+    print(f"  depth points {s['n']} (Barnhart {NM[a.domain]}); mean d_mod - d_obs {s['bias']:+.2f} m")
+    print(f"  {'model':10s} {'Omega_Tm':>9s} {'Delta_o':>8s} {'Delta_u':>8s} {'Cm':>7s} {'TS':>6s}")
+    print(f"  {a.label:10s} {s['omega']:9.3f} {s['do']:8.3f} {s['du']:8.3f} {s['cm']:7.3f} {s['ts']:6.3f}")
+    for m, (om, do, du, c) in TABLE2[a.domain].items():
+        print(f"  {m:10s} {om:9.3f} {do:8.3f} {du:8.3f} {c:7.3f} {1 - om:6.3f}")
+
+
+if __name__ == "__main__":
+    main()
