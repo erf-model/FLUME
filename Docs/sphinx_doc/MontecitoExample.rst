@@ -260,9 +260,11 @@ so it is not one run.
   The friction changes it too: the Voellmy runs D and E stand 0.7 to
   0.8 m lower than B. By continuity, the mapped sections in that
   kilometre (43 to 287 m wide, observed depths 1.45 m on average) carry
-  about 250 to 1,700 m\ :sup:`3`/s at the 4 m/s that Kean et al. (2019)
-  give as the largest speed, against the Rickenmann peak of about
-  4,500 m\ :sup:`3`/s; a quarter of that peak lies within the range. The Rickenmann triangle puts each basin's volume
+  about 250 to 1,700 m\ :sup:`3`/s at 4 m/s and 420 to
+  2,800 m\ :sup:`3`/s at 6.8 m/s, the top of the speeds Kean et al. (2019)
+  measured in the source basins, against the Rickenmann peak of about
+  4,500 m\ :sup:`3`/s; a quarter of that peak lies within both ranges.
+  The bound uses the mean of the point depths, so it is an estimate. The Rickenmann triangle puts each basin's volume
   through in about 3 minutes; Barnhart's models used the same triangle
   with a smaller :math:`\Delta_o`, so the peak is not the only cause. The
   peak test is a sensitivity test, not Barnhart's method; the table keeps

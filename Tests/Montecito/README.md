@@ -273,16 +273,17 @@ about 3 minutes (4,500 m3/s on Montecito Creek).
 width times its mean depth times the speed. In the top km of the
 Montecito domain the mapped inundation is 43 to 287 m wide (lines of
 constant y from 3,815,100 to 3,815,900 m; 121 m at 3,815,500 m), and the
-28 observed peak depths average 1.45 m. Kean et al. (2019b) estimate
-speeds up to 4 m/s from superelevation at 26 sites; the speeds of the
-damage inventory of the data release on this domain reach 3.1 m/s
-(median estimate) and 4.3 m/s (84th percentile). At 4 m/s the mapped
-sections carry about 250 to 1,700 m3/s (700 m3/s at 121 m wide). Even
-with every cell as deep as the deepest flow measured above the thalweg
-on the upper fan (3 to 6 m), the sections 121 m wide or narrower carry
-at most about 2,900 m3/s. The Rickenmann peak, 4,500 m3/s, cannot pass
-the mapped footprint at the observed depths and speeds; a model that
-carries it must run deeper, faster or wider than the map. The quarter
+28 observed peak depths average 1.45 m. The speeds of the damage
+inventory of the data release on this domain reach 3.1 m/s (median
+estimate) and 4.3 m/s (84th percentile). In the source basins,
+superelevation gives 4.5 m/s +/- 50 % (Kean et al. 2019b, as quoted by
+Barnhart et al. 2021), so at most about 6.8 m/s. At the observed mean
+depth the mapped sections carry about 250 to 1,700 m3/s at 4 m/s and
+about 420 to 2,800 m3/s at 6.8 m/s. The Rickenmann peak, 4,500 m3/s, is
+above both ranges; a model that carries it must run deeper, faster or
+wider than the map. This bound uses the mean of the point depths; a
+section deeper in its channel (3 to 6 m measured above the thalweg on
+the upper fan) carries more, so it is an estimate, not a proof. The quarter
 peak, about 1,100 m3/s, lies within the range, and the excess falls to
 +0.5 m. This points to the Rickenmann peak, a regression with wide
 scatter, as the main cause of the excess for this event. Barnhart's models used
