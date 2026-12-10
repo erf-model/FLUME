@@ -1505,6 +1505,109 @@ read_inputs (const amrex::Geometry* host_grid)
         defer("flume.friction.manning_file cannot be used with flume.friction.manning: the file"
               " gives the coefficient of every cell");
     }
+
+    // friction.model: manning (default), quadratic or voellmy. The keys of
+    // the other laws are read so that the message names them.
+    if (pp.contains("friction.model")) {
+        require_count(pp, "friction.model", 1);
+        std::string v;
+        pp.get("friction.model", v);
+        if (v == "manning") {
+            in.friction_model = FrictionModel::manning;
+            if (!(in.friction_manning > amrex::Real(0.0)) && in.friction_manning_file.empty()) {
+                defer("flume.friction.model = manning needs flume.friction.manning above 0 or"
+                      " flume.friction.manning_file: without either the run has no friction");
+            }
+        } else if (v == "quadratic") {
+            in.friction_model = FrictionModel::quadratic;
+        } else if (v == "voellmy") {
+            in.friction_model = FrictionModel::voellmy;
+        } else {
+            amrex::Abort("flume.friction.model must be manning, quadratic or voellmy; it is " + v);
+        }
+    }
+    {
+        // A real in [lo, hi] (an end is left out when its flag is false).
+        const auto check_range = [] (const std::string& key, double v, double lo, bool lo_in,
+                                     double hi, const char* unit) {
+            const bool ok = (lo_in ? v >= lo : v > lo) && v <= hi;
+            if (!ok) {
+                amrex::Abort("flume." + key + " must be " + (lo_in ? ">= " : "> ")
+                             + all_digits(lo) + " and <= " + all_digits(hi) + " (" + unit
+                             + "); it is " + all_digits(v));
+            }
+        };
+        // alpha beta of an exponential law of the concentration.
+        const auto read_exp_law = [&] (const std::string& key, amrex::Array<double, 2>& law,
+                                       double alpha_hi, const char* alpha_unit) {
+            if (!pp.contains(key)) { return false; }
+            if (pp.countval(key.c_str()) != 2) {
+                amrex::Abort("flume." + key + " needs exactly 2 values (alpha beta); it has "
+                             + std::to_string(pp.countval(key.c_str())));
+            }
+            amrex::Vector<double> v;
+            pp.getarr(key, v);
+            for (int q = 0; q < 2; ++q) {
+                if (!std::isfinite(v[q])) {
+                    amrex::Abort("flume." + key + " must be two finite reals (alpha beta)");
+                }
+            }
+            check_range(key + " (alpha)", v[0], 0.0, true, alpha_hi, alpha_unit);
+            // exp(60) = 1.1e26 stays finite in single precision.
+            check_range(key + " (beta)", v[1], 0.0, true, 60.0, "no unit");
+            law = {{v[0], v[1]}};
+            return true;
+        };
+        const bool quadratic = in.friction_model == FrictionModel::quadratic;
+        const bool voellmy = in.friction_model == FrictionModel::voellmy;
+        const bool has_yield = read_exp_law("friction.yield_stress", in.friction_yield_stress,
+                                            1.0e5, "Pa");
+        const bool has_viscosity = read_exp_law("friction.viscosity", in.friction_viscosity,
+                                                1.0e4, "Pa s");
+        const bool has_k = query_finite(pp, "friction.laminar_resistance",
+                                        in.friction_laminar_resistance);
+        if (has_k) {
+            check_range("friction.laminar_resistance", in.friction_laminar_resistance, 24.0, true,
+                        1.0e5, "no unit");
+        }
+        const bool has_mu = query_finite(pp, "friction.voellmy_mu", in.friction_voellmy_mu);
+        if (has_mu) {
+            check_range("friction.voellmy_mu", in.friction_voellmy_mu, 0.0, true, 1.0, "no unit");
+        }
+        const bool has_xi = query_finite(pp, "friction.voellmy_xi", in.friction_voellmy_xi);
+        if (has_xi) {
+            check_range("friction.voellmy_xi", in.friction_voellmy_xi, 0.0, false, 1.0e5, "m/s2");
+        }
+        const bool manning = in.friction_manning > amrex::Real(0.0)
+                             || !in.friction_manning_file.empty();
+        if (quadratic) {
+            if (!has_yield || !has_viscosity) {
+                defer("flume.friction.model = quadratic needs flume.friction.yield_stress and"
+                      " flume.friction.viscosity (alpha beta of each)");
+            }
+            if (!manning) {
+                defer("flume.friction.model = quadratic needs flume.friction.manning above 0, or"
+                      " flume.friction.manning_file: the turbulent and dispersive slope is a"
+                      " Manning slope");
+            }
+        } else if (has_yield || has_viscosity || has_k) {
+            defer("flume.friction.yield_stress, viscosity and laminar_resistance are read only"
+                  " with flume.friction.model = quadratic");
+        }
+        if (voellmy) {
+            if (!has_mu || !has_xi) {
+                defer("flume.friction.model = voellmy needs flume.friction.voellmy_mu and"
+                      " flume.friction.voellmy_xi");
+            }
+            if (manning_value || !in.friction_manning_file.empty()) {
+                defer("flume.friction.manning and manning_file cannot be used with"
+                      " flume.friction.model = voellmy: the Voellmy law has no Manning term");
+            }
+        } else if (has_mu || has_xi) {
+            defer("flume.friction.voellmy_mu and voellmy_xi are read only with"
+                  " flume.friction.model = voellmy");
+        }
+    }
     // A normal_depth segment takes the Manning coefficient of its boundary
     // cells: without friction there is no normal depth. The cells of a map
     // are checked where the map is read (FLUME_RatingCurve.cpp).
@@ -2530,6 +2633,52 @@ read_inputs (const amrex::Geometry* host_grid)
                           + m.second + ": it keeps the bed elevation of the start");
                 }
             }
+        }
+    }
+
+    // debris.*: a concentration that is not transported. With the
+    // flume.sediment.* keys the quadratic law takes the transported
+    // concentration of each cell instead.
+    {
+        const bool quadratic = in.friction_model == FrictionModel::quadratic;
+        double c = 0.0;
+        if (query_finite(pp, "debris.concentration", c)) {
+            if (!(c > 0.0 && c <= 0.7)) {
+                amrex::Abort("flume.debris.concentration must be > 0 and <= 0.7 (no unit); it is "
+                             + all_digits(c));
+            }
+            in.debris_concentration = c;
+            bool enters = !in.inflows.empty();
+            for (const auto& seg : in.bc_segments) {
+                enters = enters || seg.type == BoundaryType::discharge;
+            }
+            for (const auto& ch : in.channels) {
+                enters = enters || ch.inflow.has_value() || !ch.inflow_file.empty();
+            }
+            if (in.sediment) {
+                defer("flume.debris.concentration cannot be used with the flume.sediment.* keys:"
+                      " the sediment gives the concentration of each cell");
+            } else if (!quadratic && !enters) {
+                defer("flume.debris.concentration is read only with flume.friction.model ="
+                      " quadratic, or with a discharge that enters (flume.bc.<name>.type ="
+                      " discharge, flume.inflows.names or flume.channels.<name>.inflow or"
+                      " .inflow_file) to bulk");
+            }
+        }
+        if (query_finite(pp, "debris.relative_density", in.debris_relative_density)) {
+            if (!(in.debris_relative_density > 0.0 && in.debris_relative_density <= 20.0)) {
+                amrex::Abort("flume.debris.relative_density must be > 0 and <= 20 (no unit); it is "
+                             + all_digits(in.debris_relative_density));
+            }
+            if (!quadratic || !in.debris_concentration) {
+                defer("flume.debris.relative_density is read only with flume.friction.model ="
+                      " quadratic and flume.debris.concentration (with the flume.sediment.* keys"
+                      " the quadratic law takes flume.sediment.relative_density)");
+            }
+        }
+        if (quadratic && !in.sediment && !in.debris_concentration) {
+            defer("flume.friction.model = quadratic needs a concentration:"
+                  " flume.debris.concentration, or the flume.sediment.* keys");
         }
     }
 

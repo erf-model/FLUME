@@ -1,0 +1,25 @@
+# A dam break of a Bingham mixture on a flat bed between walls: 240 x 4
+# cells of 0.25 m, the mixture 1 m deep over 0 <= x < 10 m and none beyond.
+# The quadratic law of O'Brien, Julien and Fullerton (1993, Eq. 9) with the
+# Glenwood 1 sample of O'Brien and Julien (1988, Table 2) at C = 0.5:
+# tau_y = 79.8 Pa, rho_m = 1825 kg/m3, so Y = tau_y / rho_m = 0.0437 m2/s2.
+# The flow stops; the deposit the yield holds has h dh/dx = -Y / g (Huang
+# and Garcia 1998, Eq. 4.47 with theta = 0), front x_f = 29.3 m
+# (check_debris.py deposit). The tests give the concentration, fixed
+# (flume.debris.concentration) or carried by the sediment.
+flume.n_cell        = 240 4
+flume.prob_hi       = 60.0 1.0
+flume.max_grid_size = 64
+flume.plot_file     = dep
+flume.stop_time     = 200.0
+flume.order         = 2
+
+flume.friction.model        = quadratic
+flume.friction.manning      = 0.05
+flume.friction.yield_stress = 3.45e-3 20.1
+flume.friction.viscosity    = 2.83e-4 23.0
+
+flume.bed.elevation              = 0.0
+flume.init.surface_elevation     = 1.0
+flume.init.dam_position          = 10.0
+flume.init.dam_surface_elevation = 0.0

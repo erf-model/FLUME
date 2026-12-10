@@ -41,7 +41,8 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         if (canopy) { sources.push_back(std::move(canopy)); }
     }
     for (const auto& spec : in.inflows) {
-        sources.push_back(std::make_unique<InflowSource>(spec, geom, ba, dm, buildings));
+        sources.push_back(std::make_unique<InflowSource>(spec, geom, ba, dm, buildings,
+                                                         in.bulking_factor()));
     }
     if (in.infiltration_type == InfiltrationType::green_ampt) {
         sources.push_back(std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings, burn));
@@ -104,18 +105,17 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     }
     if (surge != nullptr && surge->has_wind()) {
         sources.push_back(std::make_unique<WindStress>(*surge, in.dry_depth));
-        if (in.friction_manning_file.empty() && !(in.friction_manning > amrex::Real(0.0))) {
+        if (in.friction_manning_file.empty() && !(in.friction_manning > amrex::Real(0.0))
+            && in.friction_model != FrictionModel::voellmy) {
             amrex::Print() << "FLUME: surge: note: wind without friction"
                               " (flume.friction.manning = 0): nothing limits the speed of thin"
                               " water at a shore, and the time step falls with it\n";
         }
     }
-    if (!in.friction_manning_file.empty()) {
-        sources.push_back(std::make_unique<Friction>(ba, dm, geom, in.friction_manning_file,
-                                                     in.gravity, in.dry_depth, burn));
-    } else if (in.friction_manning > amrex::Real(0.0)) {
-        sources.push_back(std::make_unique<Friction>(ba, dm, in.friction_manning, in.gravity,
-                                                     in.dry_depth, burn));
+    // The quadratic law needs a Manning coefficient (checked in the inputs).
+    if (!in.friction_manning_file.empty() || in.friction_manning > amrex::Real(0.0)
+        || in.friction_model == FrictionModel::voellmy) {
+        sources.push_back(std::make_unique<Friction>(in, geom, ba, dm, burn));
     }
     std::string names;
     for (const auto& s : sources) {

@@ -74,6 +74,12 @@ lists the checks that apply to every key.
        weirs, bridges, buildings, gauges with critical levels,
        ``normal_depth`` or ``rating_curve`` segments, an air pressure or
        ERF's terrain (:ref:`sec:InputsSediment`).
+   * - Debris-flow friction
+     - ``flume.friction.model = quadratic`` needs its yield stress and
+       viscosity laws, a Manning coefficient and a concentration;
+       ``voellmy`` needs :math:`\mu` and :math:`\xi` and no Manning
+       coefficient. ``flume.debris.concentration`` is not used with the
+       sediment keys (:ref:`sec:InputsDebris`).
    * - Drainage network
      - A build with ``FLUME_WITH_SWMM=ON`` and SWMM 5.2. The ``.inp`` file
        uses CMS flow units and ``ALLOW_PONDING NO``, and has no
@@ -193,21 +199,35 @@ See :doc:`theory/SourceTerms`.
 - **Gridded rain** files must not change during the run.
 - **Burn severity** scales the Green-Ampt conductivity, the Manning coefficient
   and the canopy capacity by input factors of at most 1; FLUME holds no values
-  for them. It has no factor for the curve number, and no ash, sediment or
-  debris flow (:ref:`sec:BurnSeverity`). Recovery with the time since the fire
+  for them. It has no factor for the curve number, and no ash
+  (:ref:`sec:BurnSeverity`); sediment and debris-flow friction are separate
+  models (:ref:`sec:Sediment`, :ref:`sec:DebrisFriction`). Recovery with the time since the fire
   relaxes each factor toward 1 by a law and times the user gives; it holds no
   recovery times either (:ref:`burn recovery <sec:BurnRecovery>`). A storm on a
   fresh burn scar can become a debris flow, which could reach a site sooner and
-  stand deeper than the clear water FLUME computes
-  (:ref:`sec:BurnScarExample`).
+  stand deeper than clear water (:ref:`sec:BurnScarExample`); FLUME has no
+  field case of a debris flow yet.
 - **Suspended sediment** is one class carried with the water, with
   clear-water momentum: no density or exchange terms, no bed load formula,
   no grain-size mixture. The settling velocity, porosity and erosion
   coefficient are inputs; FLUME holds no values for them. The transport is
   first order in space at either order. On the dam break of Cao et al.
   (2004) FLUME's scour is shallower than the published one
-  (:ref:`sec:CaoDamBreak`). It is not a debris-flow model
-  (:ref:`sec:Sediment`).
+  (:ref:`sec:CaoDamBreak`). Alone it is not a debris-flow model
+  (:ref:`sec:Sediment`); with ``flume.friction.model = quadratic`` it gives
+  the concentration of the friction law.
+- **Debris-flow friction** (``quadratic``, ``voellmy``) changes only the
+  friction slope: the pressure and inertia are those of water. The quadratic
+  law adds the yield and viscous slopes; for laminar flow it runs faster
+  than the exact Bingham law, by 6 % when the yield depth is a tenth of the
+  depth and by 60 % when it is half. The Voellmy law takes
+  :math:`\cos\theta = 1`. At first order (the default) the reduced drive on
+  a slope decides whether a layer starts: use ``flume.order = 2``. A
+  deposit is held by a lock on still faces; near a wall it stands below
+  the yield, and at second order a layer against a wall within a few
+  percent of its yield depth can move a few cells before it stops. Rain is
+  not bulked; sub-grid channels keep their Manning law
+  (:ref:`sec:DebrisFriction`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
   conductivity factor from the ratio of burned to unburned infiltration
   rates of the Los Angeles County method, applied to the Green-Ampt

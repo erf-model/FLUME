@@ -418,6 +418,54 @@ Friction
      - ESRI ASCII grid of the coefficient; each cell takes the raster cell
        that holds its centre. Values at least 0. Not with
        ``flume.friction.manning``.
+   * - ``flume.friction.model``
+     - string
+     - ``manning``
+     - The friction law (:ref:`sec:DebrisFriction`): ``manning``,
+       ``quadratic`` (the yield, viscous and Manning slopes of a debris
+       flow, O'Brien et al. 1993) or ``voellmy`` (Coulomb friction and a
+       turbulent term, RAMMS). ``quadratic`` needs
+       ``flume.friction.yield_stress``, ``flume.friction.viscosity``, a
+       Manning coefficient above 0 (``flume.friction.manning`` or
+       ``flume.friction.manning_file``) and a concentration
+       (``flume.debris.concentration`` or the ``flume.sediment.*`` keys).
+       ``voellmy`` needs ``flume.friction.voellmy_mu`` and
+       ``flume.friction.voellmy_xi`` and takes no Manning coefficient.
+       ``manning``, given, needs a Manning coefficient above 0 (without
+       the key, no coefficient means no friction).
+   * - ``flume.friction.yield_stress``
+     - 2 reals
+     - none
+     - :math:`\alpha_2\ \beta_2` of the yield stress
+       :math:`\tau_y = \alpha_2 e^{\beta_2 C}`: :math:`\alpha_2` in Pa, at
+       least 0 and at most 1e5; :math:`\beta_2` at least 0 and at most 60.
+       Read only with ``flume.friction.model = quadratic``. O'Brien and
+       Julien (1988, Table 2) give :math:`\alpha` in dynes/cm\ :sup:`2`;
+       divide by 10 for Pa.
+   * - ``flume.friction.viscosity``
+     - 2 reals
+     - none
+     - :math:`\alpha_1\ \beta_1` of the viscosity
+       :math:`\eta = \alpha_1 e^{\beta_1 C}`: :math:`\alpha_1` in Pa s, at
+       least 0 and at most 1e4; :math:`\beta_1` at least 0 and at most 60.
+       Read only with ``flume.friction.model = quadratic``. Poise divided by
+       10 is Pa s.
+   * - ``flume.friction.laminar_resistance``
+     - real
+     - ``24``
+     - The resistance parameter :math:`K` of the viscous slope, no unit. At
+       least 24 (smooth, wide) and at most 1e5. Read only with
+       ``flume.friction.model = quadratic``.
+   * - ``flume.friction.voellmy_mu``
+     - real
+     - none
+     - The Coulomb friction coefficient :math:`\mu`, no unit. At least 0 and
+       at most 1. Read only with ``flume.friction.model = voellmy``.
+   * - ``flume.friction.voellmy_xi``
+     - real
+     - none
+     - The turbulent coefficient :math:`\xi`, m/s\ :sup:`2`. Above 0 and at
+       most 1e5. Read only with ``flume.friction.model = voellmy``.
 
 Rain
 ----
@@ -729,6 +777,43 @@ naming it.
        ``flume.sediment.erosion_coefficient`` above 0. They do not recover
        with ``flume.burn.recovery``. The Manning factor of the burn table
        raises the erosion too, through :math:`\theta`.
+
+.. _sec:InputsDebris:
+
+Debris flow
+-----------
+
+A concentration of solids that is not transported, for the quadratic law
+and for bulking (:ref:`sec:DebrisFriction`). Not with the
+``flume.sediment.*`` keys: with them the quadratic law takes the
+concentration of each cell from the sediment.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.debris.concentration``
+     - real
+     - none
+     - Volume concentration of solids :math:`C`, the same in every cell, no
+       unit. Above 0 and at most 0.7. Read only with
+       ``flume.friction.model = quadratic`` or with water that enters
+       (a ``discharge`` segment, ``flume.inflows.names`` or
+       ``flume.channels.<name>.inflow`` or ``.inflow_file``). Every inflow
+       hydrograph is multiplied by :math:`1 / (1 - C)`: the water that
+       enters carries its solids. Rain is not.
+   * - ``flume.debris.relative_density``
+     - real
+     - ``1.65``
+     - :math:`s = \rho_s / \rho_w - 1` of the solids, no unit, for the
+       density of the mixture :math:`\rho_m = 1000 (1 + s C)` kg/m\ :sup:`3`.
+       Above 0 and at most 20. Read only with
+       ``flume.friction.model = quadratic`` and
+       ``flume.debris.concentration``.
 
 Evaporation
 -----------

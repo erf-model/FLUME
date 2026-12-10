@@ -272,9 +272,14 @@ Flood::build (const amrex::MultiFab* host_bed)
     m_stage = std::make_unique<Stage>(in, m_geom);
     {
         // A normal_depth segment takes the Manning coefficient of its cells.
+        // The Voellmy law has none.
         const amrex::MultiFab* manning = nullptr;
+        Friction* friction = nullptr;
         for (const auto& s : m_sources) {
-            if (const auto* f = dynamic_cast<const Friction*>(s.get())) { manning = &f->manning(); }
+            if (auto* f = dynamic_cast<Friction*>(s.get())) {
+                friction = f;
+                if (f->has_manning()) { manning = &f->manning(); }
+            }
         }
         m_rating = std::make_unique<RatingCurve>(in, m_geom, m_bed, manning);
         // The sediment acts last, after friction, on the state at the end of
@@ -285,6 +290,12 @@ Flood::build (const amrex::MultiFab* host_bed)
             m_sediment = sed.get();
             m_sources.push_back(std::move(sed));
             amrex::Print() << "FLUME: sources: sediment acts after the others\n";
+        }
+        // The quadratic law takes the concentration of the sediment.
+        m_friction = friction;
+        if (friction != nullptr && friction->needs_sediment()) {
+            AMREX_ALWAYS_ASSERT(m_sediment != nullptr);
+            friction->use_sediment(m_sediment->sediment_volume(), in.sediment_relative_density);
         }
     }
     if (in.skip_dry_cells != 0) {
@@ -405,6 +416,12 @@ Flood::advance_stage (amrex::Real dt, double dt_weight, double time_end, double 
                                     wet_bed_slope, skip, boxes);
     } else {
         compute_fluxes(m_flux, m_state, bed, m_in.gravity, m_in.dry_depth, skip, boxes);
+    }
+    // A law with a yield holds still water at a face the pressure cannot
+    // push past it, before the laws of segments, weirs and bridges.
+    if (m_friction != nullptr && m_friction->locks_faces()) {
+        if (m_friction->needs_sediment()) { m_sediment->fill_ghost_cells(); }
+        m_friction->lock_faces(m_flux, m_state, bed, m_geom, m_in.order, wet_bed_slope, boxes);
     }
     if (!m_rating->empty()) { m_rating->close_inflow(m_flux); }
     // Before the outflow limit, which leaves water that enters as it is.

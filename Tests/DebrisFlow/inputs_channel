@@ -1,0 +1,14 @@
+# A sub-grid channel fed with water that enters bulked: the deck of
+# Tests/Channels/Pseudo2D (a channel along the middle of three rows of 10 m
+# cells, its banks 5 m above its bed) without its inflow. The tests give the
+# inflow (flume.channels.c.inflow or .inflow_file), the bed, the channel and
+# the concentration (DebrisFlowTests.cmake).
+flume.n_cell        = 20 3
+flume.prob_hi       = 200.0 30.0
+flume.max_grid_size = 32
+flume.plot_file     = chn
+flume.order         = 2
+flume.cfl           = 0.5
+flume.log_int       = 1000
+
+flume.channels.names = c

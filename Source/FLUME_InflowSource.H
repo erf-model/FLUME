@@ -64,8 +64,11 @@ public:
     //! Read the hydrograph (collective) and find the cells. Aborts, naming
     //! the inflow's location or line key, when a cell of the inflow is a
     //! building cell (`buildings` above 0; may be null).
+    //! `bulking` (>= 1) multiplies the discharge of the file: 1 / (1 - C)
+    //! with flume.debris.concentration = C, else 1.
     InflowSource (const InflowSpec& spec, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-                  const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings);
+                  const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
+                  double bulking);
 
     [[nodiscard]] std::string name () const override { return "inflow_" + m_name; }
 

@@ -143,13 +143,18 @@ line_cells (double x0, double y0, double x1, double y1, const amrex::Geometry& g
 
 InflowSource::InflowSource (const InflowSpec& spec, const amrex::Geometry& geom,
                             const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
-                            const amrex::MultiFab* buildings)
+                            const amrex::MultiFab* buildings, double bulking)
     : m_name(spec.name),
-      m_q([&spec] {
+      m_q([&spec, bulking] {
           std::vector<double> time;
           std::vector<double> q;
           read_time_table("flume.inflows." + spec.name + ".file", spec.file, "discharge", "m3/s",
                           time, q);
+          if (bulking != 1.0) {
+              for (double& v : q) { v *= bulking; }
+              amrex::Print() << "FLUME: inflow " << spec.name << ": discharge bulked by "
+                             << bulking << "\n";
+          }
           return TimeTable(std::move(time), std::move(q), spec.interpolation);
       }()),
       m_carry(ba, dm, 1, 0), m_cell_area(cell_area(geom))

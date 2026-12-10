@@ -240,7 +240,7 @@ flume_add_abort_test(abort_burn_conductivity_without_green_ampt
     ARGS ${ok} flume.rain.type=constant flume.rain.rate=10 flume.friction.manning=0.03
          flume.interception.capacity=1 ${burn_grid} flume.burn.table=${burn_table})
 flume_add_abort_test(abort_burn_manning_without_friction
-    EXPECT "class 1 has a manning factor of 0\\.(9000000|8999999)[0-9]*, but the run has no friction"
+    EXPECT "class 1 has a manning factor of 0\\.(9000000|8999999)[0-9]*, but the run has no Manning friction"
     ARGS ${burn_ga_deck} ${burn_grid} flume.burn.table=${burn_table} flume.friction.manning=0)
 flume_add_abort_test(abort_burn_canopy_without_interception
     EXPECT "class 1 has a canopy factor of 0\\.6999999[0-9]*, but the run has no interception"

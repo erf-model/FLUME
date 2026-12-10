@@ -25,6 +25,12 @@ References
   dam-break hydraulics over erodible sediment bed. *Journal of Hydraulic
   Engineering* 130(7), 689-703. (As cited by Benkhaldoun et al. 2012; not
   read for FLUME.)
+* M. Christen, J. Kowalski and P. Bartelt (2010). RAMMS: Numerical
+  simulation of dense snow avalanches in three-dimensional terrain. *Cold
+  Regions Science and Technology* 63, 1-14.
+  https://doi.org/10.1016/j.coldregions.2010.04.005. Erratum: *Cold Regions
+  Science and Technology* 65 (2011), 273.
+  https://doi.org/10.1016/j.coldregions.2010.09.006
 * G. Chen and S. Noelle (2015). A new hydrostatic reconstruction scheme
   motivated by the wet-dry front. Preprint 440, IGPM, RWTH Aachen
   University. https://www.igpm.rwth-aachen.de/forschung/preprints/440
@@ -112,3 +118,17 @@ References
   runoff and dissolved pollutant transport processes over idealized urban
   catchments. *Frontiers in Earth Science* 8, 305. CC BY.
   https://doi.org/10.3389/feart.2020.00305
+* S. Gibson, L. Z. Moura, C. Ackerman, N. Ortman, R. Amorim, I. Floyd, M. Eom,
+  C. Creech and A. Sánchez (2022). Prototype scale evaluation of
+  non-Newtonian algorithms in HEC-RAS: mud and debris flow case studies of
+  Santa Barbara and Brumadinho. *Geosciences* 12(3), 134.
+  https://doi.org/10.3390/geosciences12030134 (CC BY 4.0)
+* X. Huang and M. H. Garcia (1998). A Herschel-Bulkley model for mud flow
+  down a slope. *Journal of Fluid Mechanics* 374, 305-333.
+  https://doi.org/10.1017/S0022112098002845
+* J. S. O'Brien and P. Y. Julien (1988). Laboratory analysis of mudflow
+  properties. *Journal of Hydraulic Engineering* 114(8), 877-887.
+  https://doi.org/10.1061/(ASCE)0733-9429(1988)114:8(877)
+* J. S. O'Brien, P. Y. Julien and W. T. Fullerton (1993). Two-dimensional
+  water flood and mudflow simulation. *Journal of Hydraulic Engineering*
+  119(2), 244-261. https://doi.org/10.1061/(ASCE)0733-9429(1993)119:2(244)

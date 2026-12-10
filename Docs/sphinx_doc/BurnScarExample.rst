@@ -13,8 +13,9 @@ the details.
 
 The water is clear water. A storm on a fresh burn scar carries ash, soil
 and rock and can become a debris flow: deeper, faster and denser than
-clear water. FLUME does not model it. A debris flow could reach the
-assets sooner and stand deeper on them than the clear water here.
+clear water. This example does not model it; the debris-flow friction
+of :ref:`sec:DebrisFriction` is not used here. A debris flow could reach
+the assets sooner and stand deeper on them than the clear water here.
 
 The catchment
 -------------

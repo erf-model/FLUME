@@ -1086,6 +1086,55 @@ one cell (the published answers are figures only). 1000 x 2 cells, under
      - Grains of 8 mm at 10 min, on 1 rank, so that builds without MPI
        run it.
 
+Debris-flow friction and bulking
+--------------------------------
+
+Decks in ``Tests/DebrisFlow`` (:ref:`sec:DebrisFriction`, ``README.md``),
+checked by ``check_debris.py``, which computes each answer from the keys on
+its own.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``debris_quadratic_uniform``, ``_steady``
+     - Uniform flow down a plane with the quadratic law: the Riccati closed
+       form at 20 s and when steady.
+   * - ``debris_quadratic_sediment``
+     - The same with :math:`C` from the transported sediment.
+   * - ``debris_quadratic_below_yield``, ``_above_yield``
+     - At 0.98 of the yield depth every cell stays at rest exactly; at 1.02
+       the flow is the steady root.
+   * - ``debris_voellmy_uniform``, ``_steady``
+     - Uniform flow with the Voellmy law: accelerating and steady.
+   * - ``debris_voellmy_slowing``, ``_stops``
+     - Below :math:`\mu` the tangent law of slowing flow, then rest exactly.
+   * - ``debris_lock_*``
+     - A still step at 0.99 of the yield of its face stays to the bit
+       (quadratic, sediment, Voellmy); at 1.01 it moves.
+   * - ``debris_voellmy_order1``, ``_order1_held``
+     - At first order: the closed form with the drive
+       :math:`g S (h - S \Delta x / 2)`; a layer that drive cannot start stays
+       at rest exactly.
+   * - ``debris_deposit``, ``debris_deposit_sediment_reference``
+     - A dam break stops: the front within a cell of the closed form, the
+       surface at the yield within 0.5 %; :math:`C` fixed, or carried by the
+       sediment.
+   * - ``debris_restart_np4_np4``, ``_np4_np3``
+     - A restart of the sediment run from step 2000 gives every plotfile of
+       the reference to the bit.
+   * - ``debris_bulking_boundary``, ``_source``, ``_channel``, ``_channel_file``
+     - The water that enters is 1.25 times the hydrograph at :math:`C = 0.2`:
+       boundary segments, inflows inside, sub-grid channels.
+   * - ``debris_manning_named``
+     - ``flume.friction.model = manning`` gives the plotfiles of the default
+       byte for byte.
+   * - ``abort_debris_*``
+     - Each key and each rule between the keys stops the run with its
+       message.
+
 Evaporation
 -----------
 

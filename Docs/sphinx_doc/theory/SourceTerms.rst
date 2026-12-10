@@ -1279,9 +1279,11 @@ of them changed, or added, or removed, stops.
 **Limitations.**
 
 * The factors are inputs. FLUME holds no values for them.
-* Clear water only. Ash, sediment, bulking and debris flows are not
-  modelled; a debris flow could arrive sooner and stand deeper than the
-  clear water computed.
+* The burn factors act on clear water. Ash is not modelled. Sediment
+  (:ref:`sec:Sediment`) and debris-flow friction and bulking
+  (:ref:`sec:DebrisFriction`) are separate models that a burn run can
+  turn on; without them a debris flow could arrive sooner and stand deeper
+  than the clear water computed.
   :ref:`sec:BurnScarExample` runs one storm on a steep catchment unburned
   and burned.
 * Recovery is a relaxation of each factor toward 1 with times the user
@@ -1432,3 +1434,162 @@ scheme converges at first order in the MacDonald channels of SWASHES.
 * In a stiff film at second order the second stage starts from a discharge
   that friction has not damped; the outflow limit keeps the depth
   non-negative.
+
+.. _sec:DebrisFriction:
+
+Debris-flow friction and bulking
+--------------------------------
+
+``flume.friction.model`` picks the friction law. ``manning`` (the default)
+is the law of :ref:`sec:Friction`, unchanged to the bit. The two other laws
+add a yield: a mixture that the driving force cannot push past it stays at
+rest. Both act on the momentum only, in the place of Manning friction. The
+mass and momentum equations keep the density of water; the density of the
+mixture :math:`\rho_m` enters only the friction slope.
+
+**Quadratic law** (``quadratic``). O'Brien, Julien and Fullerton (1993,
+Eq. 9) write the friction slope of a hyperconcentrated flow as the sum of a
+yield slope, a viscous slope and a turbulent and dispersive slope:
+
+.. math::
+
+   g h S_f = Y + a |\mathbf{q}| + b |\mathbf{q}|^2 , \qquad
+   Y = \frac{\tau_y}{\rho_m} , \quad
+   a = \frac{K \eta}{8 \rho_m h^2} , \quad
+   b = \frac{g n^2}{h^{7/3}} ,
+
+with
+
+- :math:`\tau_y = \alpha_2 e^{\beta_2 C}` the yield stress and
+  :math:`\eta = \alpha_1 e^{\beta_1 C}` the viscosity (O'Brien and Julien
+  1988, Eqs. 3 and 4; ``flume.friction.yield_stress`` and
+  ``flume.friction.viscosity``);
+- :math:`C` the volume concentration of solids:
+  ``flume.debris.concentration``, or the concentration :math:`hc/h` of each
+  cell when the sediment is on (:ref:`sec:Sediment`);
+- :math:`\rho_m = 1000 (1 + s C)` kg/m\ :sup:`3`, with :math:`s`
+  ``flume.debris.relative_density`` or ``flume.sediment.relative_density``;
+- :math:`K` the laminar resistance (``flume.friction.laminar_resistance``,
+  24 for a smooth wide channel), and :math:`n` the Manning coefficient of
+  the cell (with the factor of its burn class, :ref:`sec:BurnSeverity`).
+
+With :math:`K = 24` the viscous slope is the laminar Bingham term
+:math:`3 \eta u / (\rho_m h)` of HEC-RAS (Gibson et al. 2022).
+
+**Voellmy law** (``voellmy``). Christen, Kowalski and Bartelt (2010, Eq. 5,
+as corrected in 2011) write the basal friction of RAMMS as
+
+.. math::
+
+   g h S_f = \mu g h + \frac{g |\mathbf{q}|^2}{\xi h^2} ,
+
+so :math:`Y = \mu g h`, :math:`a = 0` and :math:`b = g / (\xi h^2)`
+(``flume.friction.voellmy_mu`` and ``flume.friction.voellmy_xi``). The
+normal force takes :math:`\cos\theta = 1`.
+
+**Implicit update.** With :math:`\mathbf{q}^*` and :math:`h` from the
+explicit terms, the step is backward Euler in :math:`|\mathbf{q}|` with the
+direction of :math:`\mathbf{q}^*` held:
+
+.. math::
+
+   |\mathbf{q}| = 0 \ \text{ if } |\mathbf{q}^*| \le \Delta t\, Y ,
+   \qquad \text{else} \qquad
+   |\mathbf{q}| = \frac{2 e}{A + \sqrt{A^2 + 4 b \Delta t\, e}} , \quad
+   e = |\mathbf{q}^*| - \Delta t\, Y , \quad A = 1 + a \Delta t .
+
+**Why.** The yield is a force that does not depend on the speed. An
+explicit step would reverse a slow flow; this one stops it, and a cell
+whose driving force is below the yield stays at rest exactly. The form is
+the root of the quadratic that avoids cancellation. As for Manning friction
+(the case :math:`Y = a = 0`), :math:`|\mathbf{q}| \le |\mathbf{q}^*|`,
+the step sets no limit on :math:`\Delta t`, and the steady state of uniform
+flow on a plane is the balance :math:`g h S = Y + a q + b q^2` for any
+:math:`\Delta t`. It acts in the stages as Manning friction does.
+
+**The face lock.** The cell update alone cannot hold a deposit at rest. The
+flux between two still cells of different depth moves water whatever
+friction then does to the discharge, so a deposit would creep without end:
+a Bingham dam break crept 30, 31, 32 and 33.3 m in 50, 100, 200 and 400 s
+against a closed-form front of 29.3 m. FLUME therefore locks a face across
+direction :math:`d` between cells L and R when
+
+- both cells hold no discharge and at least one is wet, and
+- the pressure force across the face is at most the yield of the face:
+
+.. math::
+
+   \frac{g\, |h_R^2 - h_L^2|}{2 \Delta x_d} \le Y_0 + \kappa\, \frac{h_L + h_R}{2} ,
+
+with :math:`h_L, h_R` the depths the scheme presents to the face (those
+of the fluxes, at either order),
+:math:`Y_0` the smaller yield :math:`\tau_y/\rho_m` of the wet cells
+(quadratic; 0 for Voellmy) and :math:`\kappa = \mu g` (Voellmy; 0 for
+quadratic). A locked face passes no mass and no momentum along it; its
+normal momentum flux is that of the scheme, which friction then holds. It
+is set after the fluxes of the scheme and before the laws of boundary
+segments and weirs, which replace the flux of their faces; a bridge blends
+its law with the locked flux. A face where water moves is not changed. With
+the lock the dam break stops at 29.5 m, within a cell of the closed form,
+and stays there. The closed form is a lower bound of the run-out: near the
+wall the deposit stands below the yield, so more of the volume lies
+downstream.
+
+**Bulking.** With ``flume.debris.concentration`` :math:`C`, every inflow
+hydrograph (``discharge`` segments, ``flume.inflows`` and the inflows of
+sub-grid channels) is multiplied by :math:`1/(1 - C)` once, when it is
+read: the given discharge is that of the water, and the solids come with
+it. The water balance counts the bulked volume.
+
+**Limitations.**
+
+* The quadratic law adds the yield and viscous slopes. For laminar uniform
+  flow the exact Bingham law (Huang and Garcia 1998, Eq. 2.10 with
+  :math:`n = 1`) gives a discharge smaller by the factor
+  :math:`(1 - \tfrac32 \zeta + \tfrac12 \zeta^3)/(1 - \zeta)`, with
+  :math:`\zeta = \tau_y / (\rho_m g h S)` the yield depth over the depth. The
+  additive law is faster by 0.5 % at :math:`\zeta = 0.01`, 6 % at 0.1 and
+  60 % at 0.5. The Manning slope narrows the gap where it is the larger
+  term. FLUME does not solve the exact law.
+* The density of the mixture is in the friction only. For a uniform
+  mixture the pressure and gravity per unit mass do not depend on the
+  density, so nothing is lost; where the concentration varies in space
+  (sediment) the term of the density gradient is left out. The
+  concentration does not change with the flow unless the sediment carries
+  it.
+* The Voellmy law takes :math:`\cos\theta = 1` and no curvature term. It
+  has no Manning coefficient, so a burn table with a Manning factor other
+  than 1 stops the run.
+* **At first order** (``flume.order = 1``, the default) the bed drives a
+  layer on a slope :math:`S` with :math:`g S (h - S \Delta x / 2)`, not
+  :math:`g h S` (see :ref:`sec:Friction`). With a yield this decides whether
+  a layer starts and where it stops. Voellmy, :math:`\mu = 0.2`, slope
+  0.3, :math:`\Delta x` = 1 m, from rest: a layer 0.15 m deep stays at rest
+  at first order and flows at second order, as the closed form does; at
+  0.5 m the discharge at 5 s is 0.237 m\ :sup:`2`/s at first order and
+  1.88 m\ :sup:`2`/s at second (closed form 1.884). Where
+  :math:`S \Delta x / (2h)` approaches 1 the slope is not felt at all.
+  The run prints a note; use ``flume.order = 2`` for these laws. The
+  front of the dam break depends on the step at first order (29.5 to
+  30.5 m for CFL numbers 0.25 to 0.9).
+* **Next to a wall at second order** the limiter flattens the first cell,
+  and the drive the scheme gives the cells there differs from
+  :math:`g h S` by a fraction of the order of :math:`S \Delta x / h`. A layer
+  on a slope against a wall within that fraction of its yield depth moves
+  over a few cells before it stops: at 0.98 of the yield depth, slope
+  0.02, :math:`\Delta x` = 1 m (:math:`S \Delta x / h` = 0.09), the depth
+  near the wall ends 2 % off; at 0.8 every cell stays at rest. Away from
+  walls, and on periodic or flat beds, a layer below its yield stays at
+  rest exactly.
+* With ``flume.subcell_reconstruction = 1`` a film thinner than the drop of
+  the bed over a cell presents no depth to the lower side of a face, so the
+  lock judges that face by :math:`g h^2 / (2 \Delta x)`; the cell can then
+  start, and the face opens one stage later. No water is lost.
+* A sub-grid channel keeps its own Manning law, and ``normal_depth`` and
+  ``rating_curve`` segments use the clear-water Manning normal depth, with
+  any of the three laws.
+* Near a wall the deposit of a dam break stands below the yield: the flow
+  carries water forward before it stops, and the lock then holds what is
+  left. The lock holds only still cells; it does not model a plug that
+  moves over a sheared layer.
+* Rain is not bulked.
