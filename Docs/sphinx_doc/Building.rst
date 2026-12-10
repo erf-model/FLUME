@@ -156,7 +156,9 @@ CMake options
      - Register the tests with CTest. Needs Python 3.
    * - ``FLUME_WERROR``
      - ``OFF``
-     - Warnings in FLUME's sources are errors. CPU builds only.
+     - Warnings in FLUME's sources are errors. CPU builds only. With GCC,
+       ``FLUME_TESTING=ON`` and an optimised build, ``array-bounds`` stays
+       a warning: GCC reports it in AMReX headers on a path no run takes.
    * - ``FLUME_MPIEXEC_PREFLAGS``
      - empty
      - Extra ``mpiexec`` flags for the tests, for example

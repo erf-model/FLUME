@@ -80,6 +80,17 @@ foreach(tgt flume_lib flume)
         target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
         if(FLUME_WERROR)
             target_compile_options(${tgt} PRIVATE -Werror)
+            # GCC (15 and 16) with AMReX's assertions (FLUME_TESTING) in an
+            # optimised build reports array-bounds in AMReX headers inlined
+            # into FLUME: amrex::BATbndryReg indexes an IntVect with the
+            # direction of an Orientation, which is -1 only when default
+            # built. Inlining past BL_ASSERT(i >= 0) makes a path with
+            # vect[-1] that no run takes. The warning stays; it is not an
+            # error there.
+            if(FLUME_TESTING AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+                target_compile_options(${tgt} PRIVATE
+                    $<$<NOT:$<CONFIG:Debug>>:-Wno-error=array-bounds>)
+            endif()
         endif()
     endif()
 endforeach()
