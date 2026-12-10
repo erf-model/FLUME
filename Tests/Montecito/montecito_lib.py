@@ -261,3 +261,11 @@ def depth_deltas(d_obs, d_mod):
 def cm(omega, delta_o, delta_u):
     """Eqs 7-8: Cm = (2 Omega_Tm + min(Delta_o, 1) + Delta_u)/4."""
     return 0.25 * (2.0 * omega + min(delta_o, 1.0) + delta_u)
+
+
+def cm_table2(omega, delta_o, delta_u):
+    """Cm as Barnhart et al. (2021) Table 2 reports it: all 18 rows there
+    fit 0.5 Omega_Tm + 0.125 min(Delta_o, 1) + 0.125 Delta_u to within
+    0.0007, while Eq 8 as printed gives the depth terms twice that weight
+    (0.05 to 0.10 more). Use this one to compare with Table 2."""
+    return 0.5 * omega + 0.125 * (min(delta_o, 1.0) + delta_u)

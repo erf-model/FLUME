@@ -86,7 +86,8 @@ def score(case, data, name, run):
     dmod = d[i[ok], j[ok]]
     do, du = L.depth_deltas(dobs, dmod)
     c = L.cm(om, do, du)
-    return dict(plotfile=plt.name, time=head["time"], tp=tp, fp=fp, fn=fn, omega=om, ts=ts,
+    c2 = L.cm_table2(om, do, du)
+    return dict(cm2=c2, plotfile=plt.name, time=head["time"], tp=tp, fp=fp, fn=fn, omega=om, ts=ts,
                 do=do, du=du, cm=c, n=int(ok.sum()), bias=float(np.mean(dmod - dobs)),
                 area_sim=float((d[scored] > L.DEPTH_THRESHOLD).sum() * P.CELL ** 2 / 1e6),
                 area_obs=float(observed[scored].sum() * P.CELL ** 2 / 1e6))
@@ -105,10 +106,13 @@ def main():
     print(f"  inundated > 0.5 m: simulated {s['area_sim']:.3f} km2, mapped {s['area_obs']:.3f} km2; "
           f"TP {s['tp']} FP {s['fp']} FN {s['fn']} cells")
     print(f"  depth points {s['n']} (Barnhart {NM[a.domain]}); mean d_mod - d_obs {s['bias']:+.2f} m")
-    print(f"  {'model':10s} {'Omega_Tm':>9s} {'Delta_o':>8s} {'Delta_u':>8s} {'Cm':>7s} {'TS':>6s}")
-    print(f"  {a.label:10s} {s['omega']:9.3f} {s['do']:8.3f} {s['du']:8.3f} {s['cm']:7.3f} {s['ts']:6.3f}")
+    print("  Cm Eq 8 is (2 Omega_Tm + Delta_o + Delta_u)/4 as printed; Cm Tab 2 is")
+    print("  0.5 Omega_Tm + 0.125 (Delta_o + Delta_u), the weights Barnhart's Table 2 values")
+    print("  follow (montecito_lib.cm_table2). Compare Cm Tab 2 with Table 2.")
+    print(f"  {'model':10s} {'Omega_Tm':>9s} {'Delta_o':>8s} {'Delta_u':>8s} {'Cm Eq 8':>8s} {'Cm Tab 2':>9s} {'TS':>6s}")
+    print(f"  {a.label:10s} {s['omega']:9.3f} {s['do']:8.3f} {s['du']:8.3f} {s['cm']:8.3f} {s['cm2']:9.3f} {s['ts']:6.3f}")
     for m, (om, do, du, c) in TABLE2[a.domain].items():
-        print(f"  {m:10s} {om:9.3f} {do:8.3f} {du:8.3f} {c:7.3f} {1 - om:6.3f}")
+        print(f"  {m:10s} {om:9.3f} {do:8.3f} {du:8.3f} {L.cm(om, do, du):8.3f} {c:9.3f} {1 - om:6.3f}")
 
 
 if __name__ == "__main__":

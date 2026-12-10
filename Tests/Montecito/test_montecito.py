@@ -129,6 +129,13 @@ def test_cm():
     check(close(M.cm(0.4, 2.0, 0.1), (0.8 + 1.0 + 0.1) / 4.0), "Delta_o capped at 1: Cm 0.475")
     check(close(M.cm(0.4, 0.3, 0.1), (0.8 + 0.3 + 0.1) / 4.0), "below the cap: Cm 0.3")
     check(close(M.cm(0.0, 0.0, 0.0), 0.0), "perfect: 0")
+    # Barnhart et al. (2021) Table 2: Omega_Tm, Delta_o, Delta_u, printed Cm
+    for row, (om, do, du, c) in {"FLO-2D M": (0.418, 0.317, 0.209, 0.275),
+                                 "RAMMS SY": (0.514, 0.299, 0.396, 0.344),
+                                 "D-Claw R": (0.614, 0.313, 0.398, 0.396),
+                                 "FLO-2D SY conditional": (0.522, 0.857, 0.181, 0.391)}.items():
+        check(abs(M.cm_table2(om, do, du) - c) < 8e-4, f"Table 2 weights give Barnhart's printed Cm, {row}")
+    check(close(M.cm_table2(0.4, 2.0, 0.1), 0.2 + 0.125 * 1.1), "Table 2 weights cap Delta_o at 1")
 
 
 def valley(pit):
