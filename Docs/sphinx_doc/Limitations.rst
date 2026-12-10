@@ -371,7 +371,10 @@ See :doc:`Building` and :doc:`Testing`.
 - **CI runs on Linux and Windows.** macOS is not tested. Windows is tested
   with MSVC on one rank, without MPI; MSVC does not trap invalid
   floating-point operations.
-- **Single precision is tested on one rank only,** without MPI.
+- **Single precision is tested with GCC on Linux, in Release only.** The
+  1-rank tests run in a build without MPI. The tests on 2 or more ranks,
+  and the checks of their output, run in a build with MPI and AMReX's
+  testing mode.
 - **SWMM is tested with GCC and MSVC on CPUs only.**
 - **The preprocessing tools' tests do not run in CI;** they need Python
   packages the CI does not install.
