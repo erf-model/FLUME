@@ -131,7 +131,11 @@ Three workflows run on every pull request to ``development``.
        with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. Windows
        with MSVC, no MPI, double precision and SWMM: build with warnings
        as errors, then the 1-rank tests. CUDA (Linux and Windows), HIP and
-       SYCL: compile only.
+       SYCL: compile only. The jobs that run tests install Python 3.12 with
+       ``numpy`` and ``pytest`` at the versions pinned in
+       ``.github/ci-requirements.txt``, so the ``tools`` tests that need
+       only these two are registered there; the geospatial packages of
+       ``tools_pytest`` are not installed.
    * - ``style.yml``
      - ``codespell``, no tabs, no trailing whitespace, ``actionlint``.
    * - ``docs.yml``

@@ -1,0 +1,13 @@
+# Python packages of the CI jobs that run tests (.github/workflows/ci.yml),
+# with Python 3.12. numpy registers the design storms, the scenario runs and
+# las_flores_helpers; pytest adds tools_prepare_design_storm and
+# tools_run_scenarios (Docs/sphinx_doc/Testing.rst). Every package is pinned,
+# the ones pytest pulls in too, so that a new release changes nothing until
+# this file does. None of these tests downloads data.
+numpy==2.5.5
+pytest==9.2.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+colorama==0.4.6 ; sys_platform == "win32"

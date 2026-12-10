@@ -7,6 +7,12 @@ name: CI
 # Two submodules are needed: ERF, and the AMReX that ERF pins. ERF's other
 # submodules are not fetched. Submodules/SWMM (EPA SWMM) is fetched with them
 # and used by the rows with FLUME_WITH_SWMM=ON.
+#
+# The jobs that run tests install Python 3.12 with the pinned packages of
+# .github/ci-requirements.txt (numpy and pytest). Without numpy, CMake leaves
+# out the design storms, the scenario runs, las_flores_helpers and the
+# tools_* tests that need only numpy and pytest. The geospatial packages of
+# tools_pytest (rasterio, geopandas, ...) are not installed.
 on:
   push:
     branches: [development]
@@ -92,6 +98,16 @@ jobs:
       - name: AMReX from the ERF submodule
         run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/ci-requirements.txt
+
+      - name: Python packages of the tests
+        run: python -m pip install -r .github/ci-requirements.txt
+
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
@@ -167,6 +183,16 @@ jobs:
       - name: AMReX from the ERF submodule
         run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/ci-requirements.txt
+
+      - name: Python packages of the tests
+        run: python -m pip install -r .github/ci-requirements.txt
+
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
@@ -230,6 +256,16 @@ jobs:
       - name: AMReX from the ERF submodule
         run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/ci-requirements.txt
+
+      - name: Python packages of the tests
+        run: python -m pip install -r .github/ci-requirements.txt
+
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
@@ -278,6 +314,16 @@ jobs:
 
       - name: AMReX from the ERF submodule
         run: git -C Submodules/ERF submodule update --init --depth 1 Submodules/AMReX
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/ci-requirements.txt
+
+      - name: Python packages of the tests
+        run: python -m pip install -r .github/ci-requirements.txt
 
       - name: Install build dependencies
         run: |
@@ -381,8 +427,8 @@ jobs:
   # errors (/W4 /WX), then the tests that need one rank, as in STEER's
   # Windows job (erf-model/steer). SWMM is on, so EPA SWMM is built with
   # MSVC and its tests run. MSVC does not trap floating-point exceptions;
-  # that check stays with the Linux GCC rows. No Python packages beyond the
-  # standard library are installed, as in the Linux jobs.
+  # that check stays with the Linux GCC rows. The Python packages of the
+  # tests are those of the Linux jobs (.github/ci-requirements.txt).
   # ---------------------------------------------------------------------
   windows:
     name: Windows MSVC Release
@@ -403,7 +449,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.x'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/ci-requirements.txt
+
+      - name: Python packages of the tests
+        run: python -m pip install -r .github/ci-requirements.txt
 
       - name: Set up MSVC
         # vcvarsall in place of ilammy/msvc-dev-cmd, which has no Node 24 release.

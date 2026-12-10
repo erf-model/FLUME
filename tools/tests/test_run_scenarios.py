@@ -27,6 +27,14 @@ PFDS = TOOLS.parent / "Tests" / "DesignStorm" / "rock_valley_ia_pds_inches.csv"
 QUIET = dict(log=lambda m: None)
 
 
+def sh_path(p):
+    """A folder as `pwd` in sh prints it: /c/x/y for C:\\x\\y under Git for Windows."""
+    p = str(Path(p).resolve())
+    if sys.platform == "win32" and len(p) > 1 and p[1] == ":":
+        return "/" + p[0].lower() + p[2:].replace("\\", "/")
+    return p
+
+
 def setup(tmp_path, table, *extra):
     (tmp_path / "deck").write_text("flume.stop_time = 1\n")
     (tmp_path / "walls.inputs").write_text("flume.walls = 1\n")
@@ -76,7 +84,7 @@ def test_run_all_script_runs(tmp_path):
                        env={"NP": "0", "FLUME": str(fake), "PATH": "/usr/bin:/bin"})
     deck = (tmp_path / "deck").resolve()
     assert (out / "first" / "run.out").read_text().split() == [
-        str((out / "first").resolve()), str(deck), "FILE=scenario.inputs"]
+        sh_path(out / "first"), str(deck), "FILE=scenario.inputs"]
     assert (out / "second" / "run.out").exists()
     assert r.returncode == 1 and r.stdout.splitlines() == ["scenario second failed"]
     # a finished run records the inputs it read; a failed one does not
@@ -97,7 +105,7 @@ def test_run_all_script_runs(tmp_path):
                    env={"NP": "2", "FLUME": str(fake), "LAUNCHER": f"{launch} -np 2",
                         "PATH": "/usr/bin:/bin"})
     assert (out / "first" / "run.out").read_text().split() == [
-        "launched", "-np", "2", str((out / "first").resolve()), str(deck),
+        "launched", "-np", "2", sh_path(out / "first"), str(deck),
         "FILE=scenario.inputs"]
 
 
@@ -597,7 +605,7 @@ def test_run_array_script_runs_one_task(tmp_path, with_sites):
                            env={**env, "SLURM_ARRAY_TASK_ID": str(task)})
         f = out / folder
         assert (f / "run.out").read_text().split() == [
-            str(f.resolve()), str((tmp_path / deck).resolve()), "FILE=scenario.inputs"]
+            sh_path(f), str((tmp_path / deck).resolve()), "FILE=scenario.inputs"]
         ok = folder.endswith("first")
         assert r.returncode == (0 if ok else 1)
         assert (f / "run.hash").exists() == ok
@@ -674,7 +682,7 @@ def test_scripts_stop_on_a_relative_flume_in_no_folder(tmp_path, script, env):
                        cwd=tmp_path, env={**base, "FLUME": "bin/fake",
                                           "CDPATH": str(tmp_path / "cdp")})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert (out / "first" / "run.out").read_text() == f"ran {fake.resolve()}\n"
+    assert (out / "first" / "run.out").read_text() == f"ran {sh_path(fake)}\n"
 
 
 def test_run_array_names_a_failed_run(tmp_path):
