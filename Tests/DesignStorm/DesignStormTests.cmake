@@ -43,7 +43,7 @@ foreach(storm "nrcs;nrcs_25y_1h;3600;64.262;216.00;1"
     flume_add_regtest(design_storm_${name} NPROCS ${np}
         INPUTS ${dst_dir}/inputs
         ARGS FILE=${dst_prep}/${dir}/rain.inputs flume.stop_time=${stop}
-        OUTPUT "rain: hyetograph from [^\n]*${dir}/hyetograph\\.txt, step in time, up to ${peak_re}"
+        OUTPUT "rain: hyetograph from [^\n]*${dir}.hyetograph\\.txt, step in time, up to ${peak_re}"
         CHECK ${Python3_EXECUTABLE} ${dst_dir}/check_design_storm.py storm
               ${dst_prep}/${dir}/hyetograph.txt ${depth})
     if(TEST design_storm_${name})

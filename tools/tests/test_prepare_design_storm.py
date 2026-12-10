@@ -353,6 +353,10 @@ def test_atlas14_96_hours_takes_the_4_day_row(tmp_path):
                        rtol=1e-9)
 
 
+# --out as the error names it: Path() turns / into \ on Windows.
+QUOTED_OUT = re.escape("--out " + str(Path('/tmp/a"b')))
+
+
 @pytest.mark.parametrize("extra, message", [
     (["--ari", "30"], r"--ari 30: not a return period"),
     (["--ari", "25", "--duration", "5"], r"--duration 5\.0: with --pattern nrcs one of 1, 2, 3"),
@@ -375,7 +379,7 @@ def test_atlas14_96_hours_takes_the_4_day_row(tmp_path):
     (["--ari", "25", "--start", "inf"], r"--start inf: from 0 to 1e\+09 s"),
     (["--ari", "25", "--start", "-1800"], r"--start -1800\.0: from 0 to 1e\+09 s"),
     (["--ari", "25", "--start", "1e20"], r"--start 1e\+20: from 0 to 1e\+09 s"),
-    (["--ari", "25", "--out", "/tmp/a\"b"], r"--out /tmp/a\"b: a path with a double quote"),
+    (["--ari", "25", "--out", "/tmp/a\"b"], QUOTED_OUT + ": a path with a double quote"),
     (["--ari", "25", "--lat", "40"], r"--lat: only with --download"),
     (["--ari", "25", "--download", "--lat", "40"], "--download needs --lat and --lon"),
     (["--ari", "25", "--download", "--lat", "91", "--lon", "0"], r"--lat 91.0: from -90"),
@@ -622,7 +626,8 @@ def point_server(points, calls, temporal=None):
 
 def sites_args(tmp_path, rows, *extra, head="name,lon,lat"):
     f = tmp_path / "sites.csv"
-    f.write_text(head + "\n" + "".join(r + "\n" for r in rows))
+    # bytes, so that a newline inside a quoted name stays \n on Windows
+    f.write_bytes((head + "\n" + "".join(r + "\n" for r in rows)).encode())
     return pds.parse(["--sites", str(f), "--out", str(tmp_path / "out"), *extra])
 
 
