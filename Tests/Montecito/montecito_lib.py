@@ -86,6 +86,77 @@ def gartner_weights(bmh, relief):
     return w / w.sum()
 
 
+# ---------------------------------------------------------------- drainage
+
+def drainage_tree(dem):
+    """Priority-flood drainage on a grid (Barnes et al. 2014 style): cells
+    are taken lowest first from the domain edge inward; each cell drains to
+    the neighbour (of 8) that reached it, so pits and flats drain through
+    their spill point without changing the DEM. NaN cells are outlets, like
+    the edge. Returns (order, receiver): order lists the flat indices from
+    outlets upward; receiver[k] is the flat index cell k drains to (-1 for
+    an outlet)."""
+    import heapq
+    z = np.asarray(dem, float)
+    if z.ndim != 2 or min(z.shape) < 2:
+        fail("the DEM must be a 2-D grid of at least 2 x 2 cells")
+    ny, nx = z.shape
+    n = ny * nx
+    zf = z.ravel()
+    done = np.zeros(n, bool)
+    recv = np.full(n, -1, np.int64)
+    order = np.empty(n, np.int64)
+    heap = []
+    cnt = 0
+    edge = np.zeros((ny, nx), bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    edge |= np.isnan(z)
+    for k in np.flatnonzero(edge.ravel()):
+        zk = zf[k] if np.isfinite(zf[k]) else -np.inf
+        heap.append((zk, cnt, k))
+        cnt += 1
+        done[k] = True
+    heapq.heapify(heap)
+    nb = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+    m = 0
+    while heap:
+        zk, _, k = heapq.heappop(heap)
+        order[m] = k
+        m += 1
+        i, j = divmod(k, nx)
+        for di, dj in nb:
+            ii, jj = i + di, j + dj
+            if 0 <= ii < ny and 0 <= jj < nx:
+                q = ii * nx + jj
+                if not done[q]:
+                    done[q] = True
+                    recv[q] = k
+                    heapq.heappush(heap, (max(zf[q], zk), cnt, q))
+                    cnt += 1
+    return order, recv
+
+
+def accumulation(order, receiver):
+    """Number of cells draining through each cell, itself included."""
+    acc = np.ones(order.size, np.int64)
+    for k in order[::-1]:
+        r = receiver[k]
+        if r >= 0:
+            acc[r] += acc[k]
+    return acc
+
+
+def catchment(order, receiver, cell):
+    """Bool array (flat) of the cells that drain through cell."""
+    inc = np.zeros(order.size, bool)
+    inc[cell] = True
+    for k in order:
+        r = receiver[k]
+        if r >= 0 and inc[r]:
+            inc[k] = True
+    return inc
+
+
 # ---------------------------------------------------------------- deposit
 
 def idw_surface(xc, yc, mask, px, py, pv, power=2.0, chunk=20000):

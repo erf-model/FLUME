@@ -126,6 +126,37 @@ def test_cm():
     check(close(M.cm(0.0, 0.0, 0.0), 0.0), "perfect: 0")
 
 
+def valley(pit):
+    # 7 x 7: the edge is a wall of 100 m except one outlet at (6, 3) at 0 m;
+    # inside, a V valley falling south toward it. With pit, the centre
+    # cell is a hole that must spill to the outlet.
+    i, j = np.mgrid[0:7, 0:7]
+    z = np.abs(j - 3) + (6 - i) + 1.0
+    z[0, :] = z[-1, :] = z[:, 0] = z[:, -1] = 100.0
+    z[6, 3] = 0.0
+    if pit:
+        z[3, 3] = -5.0
+    return z
+
+
+def test_drainage():
+    for pit in (False, True):
+        z = valley(pit)
+        order, recv = M.drainage_tree(z)
+        tag = "with a pit" if pit else "no pit"
+        check(np.array_equal(np.sort(order), np.arange(49)), f"{tag}: every cell once in the order")
+        acc = M.accumulation(order, recv)
+        out = 6 * 7 + 3
+        check(acc[out] == 26, f"{tag}: the 25 inner cells and the outlet drain through the outlet")
+        inc = M.catchment(order, recv, out)
+        check(inc.sum() == acc[out], f"{tag}: catchment size equals the accumulation")
+        check(recv[3 * 7 + 3] >= 0, f"{tag}: the centre drains")
+        pos = {k: n for n, k in enumerate(order)}
+        check(all(recv[k] < 0 or pos[recv[k]] < pos[k] for k in range(49)),
+              f"{tag}: each cell comes after the cell it drains to")
+    check(fails(M.drainage_tree, np.zeros(3)), "a 1-D DEM stops")
+
+
 def test_idw():
     x = np.arange(5) * 5.0 + 2.5
     xc, yc = np.meshgrid(x, x)
