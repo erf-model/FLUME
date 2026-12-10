@@ -73,7 +73,7 @@ python3 <repo>/Tests/Interception/check_interception.py icm \
 | `interception_never_full` | C = 50 mm: 36 mm in every store, the ground dry |
 | `interception_capacity_zero` | C = 0: every store exactly 0, 36 mm on the ground |
 | `interception_many_steps` | a pond of 0.5 m on 2 cm cells, 132934 steps to 300 s; store exact (0.8 epsilons in single precision, where the test fails without the compensated sum) |
-| `interception_map` | 1200 stores full, 200 cells with no canopy at exactly 0, 200 cells holding all 18 mm; 11.2 m3 intercepted and 17.6 m3 on the surface of 28.8 m3 of rain; store to 0.6 epsilons, sum to 2.3e-14 |
+| `interception_map` | 1200 stores full, 200 cells with no canopy at exactly 0, 200 cells holding all 18 mm; 11.2 m3 intercepted and 17.6 m3 on the surface of 28.8 m3 of rain; store to 0.6 epsilons, sum to 2.3e-14 (bound 1e-12 plus 16 epsilons, `--balance-eps`; single precision 2.3 epsilons, from the rounding of the flowing water over 5889 steps) |
 | `interception_curve_number` | CN 75: 31.14 mm lost of 34 mm of throughfall (199.276 m3), 18.324 m3 on the surface |
 | `interception_restart_np1`, `_np2_np1_boxes_8` | 158 plotfiles identical to those of the run without a break; the log byte for byte on the same rank count, to 3.9e-15 on another |
 

@@ -12,10 +12,12 @@ set(dr_dir ${CMAKE_CURRENT_SOURCE_DIR}/Drains)
 # (Tests/Drains/inputs_uniform): orifice flow to 0.4469 m at 30.4 s, then
 # weir flow, to 8.3 mm at 600 s. The water stays level and still, so every
 # cell must hold the closed-form depth at the time of each plotfile, to 16
-# epsilons of 0.8 m (the run is within 1 epsilon), with no discharge.
+# epsilons of 0.8 m (the run is within 1 epsilon), with no discharge. The
+# line prints min(10, digits10) digits of amrex::Real: 0.4469472041 in
+# double precision, 0.446947 in single; the regex takes 8 digits or exactly 6.
 flume_add_regtest(drains_uniform NPROCS 4
     INPUTS ${dr_dir}/inputs_uniform
-    OUTPUT "drain inlet d at \\(15, 15\\) m in cell \\(1, 1\\): perimeter 2 m, open area 0\\.5 m2, weir coefficient 1\\.66, orifice coefficient 0\\.67; orifice above a depth of 0\\.44694720[0-9]* m"
+    OUTPUT "drain inlet d at \\(15, 15\\) m in cell \\(1, 1\\): perimeter 2 m, open area 0\\.5 m2, weir coefficient 1\\.66, orifice coefficient 0\\.67; orifice above a depth of 0\\.446947(20[0-9]*)? m"
     CHECK ${check_dr} uni --uniform 0.8 --grate 2 0.5 --all-inlets --n-plotfiles 6)
 # The same from 0.3 m, below the switch depth: weir flow only.
 flume_add_regtest(drains_uniform_weir NPROCS 1

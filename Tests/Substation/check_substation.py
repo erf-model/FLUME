@@ -37,8 +37,13 @@ walled (wall, pump, gated outfall):
   * yard volume: at every plotfile, the water in the yard (the sum of
     depth x cell area) is the rain on the yard (9600 / 60000 of the rain
     column) less the pumped column plus the outfall's end1 column, to
-    1e-9 of the rain on the yard. No other path leads in or out, so this
-    also checks that the wall holds at its corners.
+    1e-9 of the rain on the yard plus YARD_EPS epsilons (of the state,
+    from the header of water_balance.txt; 512 walled, 1536 no_pump, 1024
+    gate_open and overtopped) of the most water the yard holds at a
+    plotfile. No other path leads in or out, so this
+    also checks that the wall holds at its corners. The epsilons are the
+    rounding of the depths, which every step leaves in the state: 3 to 11
+    epsilons in double precision, 111 to 370 in single (README).
   * gate: the end1 column never rises (no water comes in). Between two log
     lines at which the ditch gauge stands at least GATE_MARGIN = 0.01 m
     above the sump gauge, the column does not change; between two at which
@@ -49,8 +54,10 @@ walled (wall, pump, gated outfall):
     of this run (outlet gauge minus sump gauge, below 1.5 m at every
     line) keeps the curve at 0.05 m3/s, so in an
     interval in which the pump runs throughout it rises by exactly that,
-    to 1e-9. At least 50 such intervals occur, and the pump has moved at
-    least 100 m3.
+    to 1e-9 plus PUMP_EPS = 64 epsilons of it (a single-precision run
+    rounds the depth of the sump cell at every step: within 14 epsilons
+    of 0.05 m3/s x the time). At least 50 such intervals occur, and the
+    pump has moved at least 100 m3.
   * assets: none is flooded at any log line.
 
 no_pump: as walled without the pump (no pumped column).
@@ -84,6 +91,7 @@ sys.dont_write_bytecode = True  # no __pycache__ in the source tree
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
+import check_balance as cb  # noqa: E402
 import check_plotfile as cp  # noqa: E402
 from flume_test_io import read_table  # noqa: E402
 import prepare_substation as site  # noqa: E402
@@ -94,6 +102,10 @@ STILL_TOL = 0.005      # m, the yard against the river at the end of the hold
 STILL_FROM = 5000.0    # s
 END_TIME = 10800.0     # s, flume.stop_time of inputs_substation
 G = 9.81               # m/s2, flume.gravity default
+# Epsilons of the most water in the yard (yard volume), per mode: four
+# times or more of what a single-precision run needs (README).
+YARD_EPS = {"walled": 512, "no_pump": 1536, "gate_open": 1024, "overtopped": 1024}
+PUMP_EPS = 64          # epsilons of the volume of a full-rate interval (pump)
 WALLS = ("west", "east", "south", "north")
 # The side of each weir that is the yard: lo is the side of the lower x or y.
 YARD_SIDE = {"west": "hi", "east": "lo", "south": "hi", "north": "lo"}
@@ -111,6 +123,7 @@ class Log:
 
     def __init__(self):
         names, rows = read_table("water_balance.txt")
+        self.eps = cb.read_log("water_balance.txt")[0]
         self.cols = {n: [r[k] for r in rows] for k, n in enumerate(names)}
         self.step = [round(s) for s in self.cols["step"]]
         self.t = self.cols["time"]
@@ -174,12 +187,12 @@ def yard_volume(plt):
     return step, head["time"], v
 
 
-def check_yard_volume(log, with_weirs):
+def check_yard_volume(log, with_weirs, mode):
     """Water in the yard = rain on it - pumped + outfall end1 (+ weirs)."""
     x0, x1, y0, y1 = site.YARD
     share = (x1 - x0) * (y1 - y0) / (site.LX * site.LY)
     rain_yard = share * site.LX * site.LY * site.rain_depth(site.RAIN_TIMES[-1])
-    worst = 0.0
+    rows = []
     for plt in plotfiles():
         step, t, v = yard_volume(plt)
         if step not in log.step:
@@ -191,11 +204,18 @@ def check_yard_volume(log, with_weirs):
             expect -= log.col("pumped_sump")[k]
         if with_weirs:
             expect += sum(log.col(f"weir_wall_{w}_{YARD_SIDE[w]}")[k] for w in WALLS)
+        rows.append((plt, t, v, expect))
+    held = max(v for _, _, v, _ in rows)
+    tol = 1e-9 * rain_yard + YARD_EPS[mode] * log.eps * held
+    worst = 0.0
+    for plt, t, v, expect in rows:
         worst = max(worst, abs(v - expect))
-        if abs(v - expect) > 1e-9 * rain_yard:
-            fail(f"{plt} ({t:.1f} s): {v:.9g} m3 in the yard, the balance gives {expect:.9g} m3")
-    print(f"yard volume: closes at every plotfile to {worst:.2g} m3 (rain on the yard "
-          f"{rain_yard:g} m3)")
+        if abs(v - expect) > tol:
+            fail(f"{plt} ({t:.1f} s): {v:.9g} m3 in the yard, the balance gives {expect:.9g} m3"
+                 f" (allowed {tol:.3g} m3)")
+    print(f"yard volume: closes at every plotfile to {worst:.2g} m3 = "
+          f"{worst / (log.eps * held):.3g} eps of the most water in the yard, {held:.4g} m3 "
+          f"(allowed {tol:.3g} m3; rain on the yard {rain_yard:g} m3)")
 
 
 def check_wall_shut(log):
@@ -245,13 +265,14 @@ def check_pump(log):
     lift = max(o - s for o, s in zip(log.eta["outlet"], log.eta["sump"]))
     p = log.col("pumped_sump")
     full = 0
+    rtol = 1e-9 + PUMP_EPS * log.eps
     for k in range(log.n - 1):
         dt = log.t[k + 1] - log.t[k]
         d = p[k + 1] - p[k]
-        if d < -1e-12 * max(1.0, p[-1]) or d > q1 * dt * (1.0 + 1e-9):
+        if d < -1e-12 * max(1.0, p[-1]) or d > q1 * dt * (1.0 + rtol):
             fail(f"pump moved {d:.6g} m3 in {dt:.4g} s at {log.t[k + 1]:.1f} s; the curve allows "
                  f"0 to {q1 * dt:.6g}")
-        if abs(d - q1 * dt) <= 1e-9 * q1 * dt:
+        if abs(d - q1 * dt) <= rtol * q1 * dt:
             full += 1
     if full < 50 or p[-1] < 100.0:
         fail(f"pump: {full} intervals at the full rate, {p[-1]:.1f} m3 moved; "
@@ -304,7 +325,7 @@ def mode_baseline(log):
 
 def mode_walled(log):
     check_wall_shut(log)
-    check_yard_volume(log, with_weirs=False)
+    check_yard_volume(log, with_weirs=False, mode="walled")
     check_gate(log)
     check_pump(log)
     check_assets(log, flooded=False)
@@ -314,14 +335,14 @@ def mode_no_pump(log):
     if log.has("pumped_sump"):
         fail("a pumped_sump column in a run without the pump")
     check_wall_shut(log)
-    check_yard_volume(log, with_weirs=False)
+    check_yard_volume(log, with_weirs=False, mode="no_pump")
     check_gate(log)
     check_assets(log, flooded=False)
 
 
 def mode_gate_open(log):
     check_wall_shut(log)
-    check_yard_volume(log, with_weirs=False)
+    check_yard_volume(log, with_weirs=False, mode="gate_open")
     c = log.col("culvert_outfall_end1")
     came_in = 0.0
     for k in range(log.n - 1):
@@ -336,7 +357,7 @@ def mode_gate_open(log):
 
 
 def mode_overtopped(log):
-    check_yard_volume(log, with_weirs=True)
+    check_yard_volume(log, with_weirs=True, mode="overtopped")
     perim = 2.0 * ((site.YARD[1] - site.YARD[0]) + (site.YARD[3] - site.YARD[2]))
     law = site.WALL_COEFF * (2.0 / 3.0) ** 1.5 * math.sqrt(G)
     yard_in = [sum(log.col(f"weir_wall_{w}_{YARD_SIDE[w]}")[k] for w in WALLS)

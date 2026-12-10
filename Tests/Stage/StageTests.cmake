@@ -32,22 +32,40 @@ endforeach()
 # 3e-8 of it (second order; first order 8.5e-9 m and 1e-9). The same basin
 # with a flat smooth bed and water 0.5 m deep drains to 0.3 m: 320 m3 leave,
 # within 7e-5 (second order) of the 480 m3 that stay.
+#
+# Column out_sea adds up some 10500 steps, and with them the rounding each
+# step leaves in the depths. In single precision it is off its closed form
+# by 237 epsilons of the volume (fill, order 1), 12 (fill, order 2) and 58
+# (drain, order 1). In double precision it equals the change of the stored
+# volume to 1e-13, so its error there is that of the stored volume (1.2e-9
+# fill order 1 up to 4.7e-5 drain order 2, within --rtol). Single less
+# double is 237, 12 and 64 epsilons; --rtol-out-eps allows four times or
+# more: 1024, 64 and 256 epsilons (2.3e-13 or less in double precision).
+# The rounding grows with the steps: a longer run needs more.
 foreach(o 1 2)
+    set(st_fill_out_eps 64)
+    if(o EQUAL 1)
+        set(st_fill_out_eps 1024)
+    endif()
     flume_add_regtest(stage_fill_order${o} NPROCS 3
         INPUTS ${st_dir}/inputs_fill
         ARGS flume.order=${o}
         OUTPUT "boundary segment sea: stage on xlo, cells 2 to 5 in y"
-        CHECK ${check_st} fill --segment sea --level 0.3 --mode fill --rtol 1e-6)
+        CHECK ${check_st} fill --segment sea --level 0.3 --mode fill --rtol 1e-6
+              --rtol-out-eps ${st_fill_out_eps})
     # The surface is within 5.6e-7 m of the level at order 1.
     set(st_drain_rtol 3e-4)
+    set(st_drain_out_eps 0)
     if(o EQUAL 1)
         set(st_drain_rtol 6e-6)
+        set(st_drain_out_eps 256)
     endif()
     flume_add_regtest(stage_drain_order${o} NPROCS 2
         INPUTS ${st_dir}/inputs_fill
         ARGS flume.order=${o} flume.bed.slope=0\ 0 flume.bed.noise=0
              flume.init.surface_elevation=0.5
-        CHECK ${check_st} fill --segment sea --level 0.3 --mode fill --rtol ${st_drain_rtol})
+        CHECK ${check_st} fill --segment sea --level 0.3 --mode fill --rtol ${st_drain_rtol}
+              --rtol-out-eps ${st_drain_out_eps})
     if(TEST stage_fill_order${o})
         set_tests_properties(stage_fill_order${o} stage_drain_order${o} PROPERTIES TIMEOUT 300)
     endif()
@@ -227,6 +245,25 @@ flume_add_regtest(stage_bore_file_linear_differs NPROCS 1
 #   2      120    1.4 %   1.6 %   2.0 %   1.1 %
 #   2      240    0.67 %  0.65 %  0.82 %  0.28 %
 #   1      240    1.0 %   8.5 %   11 %    18 %
+#
+# In single precision the wave, 1e-4 of the depth, moves the surface of a
+# cell from the next (2.5 m away) by 2.6e-5 m, some 27 roundings of the
+# 10 m depth.
+# The gauge near the side reads as in double precision; farther in, the
+# rounding adds to the error (single less double, in rho = eps H / A =
+# 1.19e-3, eps the machine epsilon):
+#
+#   order  cells  root mean square  late          volume
+#   2      120    2.9 rho           1.5 rho       8.5 rho
+#   2      240    22 rho            5.6 rho       36 rho
+#   1      240    40 rho            (not tested)  70 rho
+#
+# (late in units of rho P / (2 pi) = 0.0114 s). --rtol-eps, --late-eps and
+# --rtol-out-eps allow four times or more of each: 16, 8 and 40 (120
+# cells); 96, 24 and 144 (240 cells); 160, -, 288 (order 1). In double
+# precision rho is 2.2e-12 and they add 6.4e-10 or less. These are fits to
+# this deck, not a law in rho: with A = 1e-4 single precision needs about
+# twice as many rho, and with A = 1e-2 it matches double precision.
 set(st_tide ${st_dir}/inputs_tide)
 set(st_tide_args --segment sea --level 10 --mode tide --amplitude 1e-3 --period 60 --depth 10
                  --gauges near mid wall)
@@ -234,7 +271,8 @@ flume_add_regtest(stage_tide_order2 NPROCS 2
     INPUTS ${st_tide}
     ARGS flume.bc.sea.file=${st_dir}/tide.txt
     CHECK ${check_st} tide ${st_tide_args} --rtol 0.012 --rtol-out 0.004
-          --late 0.01 --late-gauges mid wall)
+          --late 0.01 --late-gauges mid wall --rtol-eps 96 --late-eps 24
+          --rtol-out-eps 144)
 # The gauge near the open end is left out of --late: its surface is late by
 # most of a step (0.077 s of 0.084 s) at any time of the level, as the
 # boundary cell is first-order accurate.
@@ -244,11 +282,13 @@ flume_add_regtest(stage_tide_order2_coarse NPROCS 2
          flume.gauges.near.location=2.5\ 2.5 flume.gauges.mid.location=302.5\ 2.5
          flume.gauges.wall.location=597.5\ 2.5
     CHECK ${check_st} tide ${st_tide_args} --rtol 0.03 --rtol-out 0.016
-          --late 0.03 --late-gauges mid wall)
+          --late 0.03 --late-gauges mid wall --rtol-eps 16 --late-eps 8
+          --rtol-out-eps 40)
 flume_add_regtest(stage_tide_order1 NPROCS 2
     INPUTS ${st_tide}
     ARGS flume.bc.sea.file=${st_dir}/tide.txt flume.order=1
-    CHECK ${check_st} tide ${st_tide_args} --rtol 0.16 --rtol-out 0.25)
+    CHECK ${check_st} tide ${st_tide_args} --rtol 0.16 --rtol-out 0.25
+          --rtol-eps 160 --rtol-out-eps 288)
 
 # --- Restart ------------------------------------------------------------------
 # The tide to 100 s with a checkpoint at step 600 (50.5 s, the level falling

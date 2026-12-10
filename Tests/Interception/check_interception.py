@@ -42,7 +42,9 @@ and the number with C = 0 that hold exactly 0 must be --expect-bare.
 --balance
     A closed domain: in every plotfile the sum over the cells of the depth
     and the depths lost is the number of cells times P, within --balance-rtol
-    of that.
+    plus --balance-eps epsilons of that (default 0). The depths of flowing
+    water round at every step, which the store's compensated sum does not
+    undo: --balance-eps is for that rounding, set per case.
 """
 import argparse
 import math
@@ -115,12 +117,15 @@ def main():
     p.add_argument("--ia-ratio", type=float, default=0.2)
     p.add_argument("--balance", action="store_true")
     p.add_argument("--balance-rtol", type=float, default=1.0e-12)
+    p.add_argument("--balance-eps", type=float, default=0.0)
     p.add_argument("--tol-eps", type=float, default=8.0)
     p.add_argument("--ledger-eps", type=float, default=4.0)
     p.add_argument("--expect-full", type=int)
     p.add_argument("--expect-bare", type=int)
     p.add_argument("--n-plotfiles", type=int, default=2)
     a = p.parse_args()
+    if not a.balance_eps >= 0.0:
+        sys.exit(f"FAIL: --balance-eps must be >= 0, not {a.balance_eps}")
     if (a.capacity is None) == (a.capacity_map is None):
         sys.exit("give --capacity or --capacity-map")
     if (a.rain is None) == (a.hyetograph is None):
@@ -152,7 +157,7 @@ def main():
                  f"{a.n_plotfiles}")
 
     errors = []
-    worst_s = worst_f = worst_l = worst_b = 0.0
+    worst_s = worst_f = worst_l = worst_b = worst_b_eps = 0.0
     full = bare = 0
     for plotfile in plotfiles:
         head, cells, real_size = cp.read_plotfile(plotfile, names)
@@ -216,7 +221,8 @@ def main():
             total += v[i_h] + lost
         if a.balance:
             want = len(cells) * rain
-            tol_b = a.balance_rtol * want
+            tol_b = (a.balance_rtol + a.balance_eps * eps) * want
+            worst_b_eps = max(worst_b_eps, abs(total - want) / (eps * want) if want else 0.0)
             err = abs(total - want)
             if tol_b > 0.0:
                 worst_b = max(worst_b, err / tol_b)
@@ -237,7 +243,7 @@ def main():
           f"{worst_s:.3g} of its tolerance"
           + (f", infiltrated_depth within {worst_f:.3g}" if a.curve_number is not None else "")
           + (f", each cell's water within {worst_l:.3g}" if a.flat else "")
-          + (f", the sum within {worst_b:.3g}" if a.balance else "")
+          + (f", the sum within {worst_b:.3g} ({worst_b_eps:.3g} eps)" if a.balance else "")
           + f"; {full} full store(s) at the end")
 
 

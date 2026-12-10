@@ -4,6 +4,7 @@ stage segment) against a closed form.
 
     check_stage.py <prefix> --segment NAME... --level L --mode MODE
         [--side xlo|xhi|ylo|yhi] [--rtol R] [--rtol-out R] [--tol-eps K]
+        [--rtol-eps E] [--late-eps E_late] [--rtol-out-eps E_out]
         [--gravity G] [--h0 H0] [--time T] [--start T0] [--v0 V0] [--u0 U0]
         [--late S [--late-gauges NAME...]] [--dt S]
         [--range A B] [--width W]
@@ -25,7 +26,10 @@ of a cell, from the plotfile, and g the gravity.
             is max(L - z, 0) within R (default 1e-3) of the largest such
             depth, the stored volume is the sum of max(L - z, 0) times the
             cell area within R, and out_NAME is the volume at the start less
-            that sum within R of the sum.
+            that sum within R + E_out eps of the sum (eps the machine
+            epsilon of the data; --rtol-out-eps, default 0). The column adds
+            up every step, and with it the rounding each step leaves in the
+            depths; the stored volume is the state of one step.
   riemann   A level L held from t = T0 (default 0) beside still water of
             depth H0 over a flat bed at z = 0 without friction, compared at
             the time T (default: the time of the plotfile) on the cells with
@@ -101,6 +105,15 @@ of a cell, from the plotfile, and g the gravity.
               g(t) = A P / (2 pi) (1 - cos(2 pi t / P)) for t > 0, else 0 ,
 
             within --rtol-out of W c A P / (2 pi).
+
+            With rho = eps H / A, the rounding of the depth over the
+            amplitude, --rtol-eps E adds E rho to R, --late-eps E_late adds
+            E_late rho P / (2 pi) (the time of a phase error E_late rho) to
+            S, and --rtol-out-eps E_out adds E_out rho to --rtol-out (all
+            default 0). A wave of 1e-4 of
+            the depth moves the surface of a cell by a few tens of roundings
+            of the depth in single precision: these are for that rounding,
+            set per case.
 """
 import argparse
 import math
@@ -190,6 +203,9 @@ def main():
     p.add_argument("--rtol", type=float, default=1e-3)
     p.add_argument("--rtol-out", type=float)
     p.add_argument("--tol-eps", type=float, default=64.0)
+    p.add_argument("--rtol-eps", type=float, default=0.0)
+    p.add_argument("--late-eps", type=float, default=0.0)
+    p.add_argument("--rtol-out-eps", type=float, default=0.0)
     p.add_argument("--gravity", type=float, default=9.81)
     p.add_argument("--h0", type=float)
     p.add_argument("--time", type=float)
@@ -207,6 +223,15 @@ def main():
     p.add_argument("--late-gauges", nargs="+")
     p.add_argument("--differs", action="store_true")
     a = p.parse_args()
+    for key, value, modes in (("--rtol-eps", a.rtol_eps, ("tide",)),
+                              ("--late-eps", a.late_eps, ("tide",)),
+                              ("--rtol-out-eps", a.rtol_out_eps, ("fill", "tide"))):
+        if not value >= 0.0:
+            sys.exit(f"FAIL: {key} must be >= 0, not {value}")
+        if value != 0.0 and a.mode not in modes:
+            sys.exit(f"FAIL: {key} is for --mode {' or '.join(modes)}, not {a.mode}")
+    if a.late_eps != 0.0 and a.late is None:
+        sys.exit("FAIL: --late-eps needs --late")
     g = a.gravity
     rtol_out = a.rtol if a.rtol_out is None else a.rtol_out
 
@@ -265,11 +290,13 @@ def main():
         else:
             volume = sum(want.values()) * area
             stored, left = log[-1][1], log[-1][2]
+            off = abs(left - (log[0][1] - volume))
             print(f"stage: stored {stored!r} m3, closed form {volume!r} m3;"
-                  f" out_{a.segment} {left!r} m3, closed form {log[0][1] - volume!r} m3")
+                  f" out_{a.segment} {left!r} m3, closed form {log[0][1] - volume!r} m3"
+                  f" ({off / volume / eps:.3g} eps of the sum)")
             if not abs(stored - volume) <= a.rtol * volume:
                 errors.append(f"stored volume {stored!r} m3, expected {volume!r}")
-            if not abs(left - (log[0][1] - volume)) <= a.rtol * volume:
+            if not off <= (a.rtol + a.rtol_out_eps * eps) * volume:
                 errors.append(f"out_{a.segment} {left!r} m3, expected {log[0][1] - volume!r}")
     elif a.mode == "step":
         if a.dt is None or len(log) < 2:
@@ -338,6 +365,10 @@ def main():
         if None in (a.amplitude, a.period, a.depth) or not a.gauges:
             sys.exit("FAIL: --mode tide needs --amplitude, --period, --depth and --gauges")
         c = math.sqrt(g * a.depth)
+        rho = eps * a.depth / a.amplitude
+        rtol_g = a.rtol + a.rtol_eps * rho
+        late_g = None if a.late is None else a.late + a.late_eps * rho * a.period / (2.0 * math.pi)
+        rtol_out += a.rtol_out_eps * rho
         length = hi - lo
         wave, volume = tide_series(a.amplitude, a.period, c, length)
         for name in a.gauges:
@@ -374,17 +405,18 @@ def main():
                   f" square error {rms / a.amplitude:.3g} A, largest {worst / a.amplitude:.3g} A,"
                   f" {late:.3e} s late")
             checked = a.late_gauges is None or name in a.late_gauges
-            if a.late is not None and checked and not abs(late) <= a.late:
-                errors.append(f"gauge {name}: {late:.3e} s late, above {a.late} s")
-            if not rms <= a.rtol * a.amplitude:
+            if late_g is not None and checked and not abs(late) <= late_g:
+                errors.append(f"gauge {name}: {late:.3e} s late, above {late_g:.3g} s")
+            if not rms <= rtol_g * a.amplitude:
                 errors.append(f"gauge {name}: root mean square error {rms / a.amplitude:.3g} A,"
-                              f" above {a.rtol} A")
+                              f" above {rtol_g:.3g} A")
         t_end = log[-1][0]
         want = -width * c * (volume(t_end) - volume(t_end - 2.0 * length / c))
         scale = width * c * a.amplitude * a.period / (2.0 * math.pi)
         left = log[-1][2]
         print(f"stage: out_{a.segment} {left!r} m3, closed form {want!r} m3"
-              f" ({abs(left - want) / scale:.3g} of W c A P / (2 pi))")
+              f" ({abs(left - want) / scale:.3g} of W c A P / (2 pi); allowed {rtol_out:.3g});"
+              f" rho = eps H / A = {rho:.3g}")
         if not abs(left - want) <= rtol_out * scale:
             errors.append(f"out_{a.segment} {left!r} m3, expected {want!r}")
 

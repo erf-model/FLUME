@@ -240,11 +240,19 @@ flume_add_regtest(culverts_gate_open_run_np2 NPROCS 2
 set(cu_gate_open ${cu_small} flume.culverts.c.flap_gate=1 flume.init.surface_elevation=3.0
                  flume.init.dam_surface_elevation=2.5 flume.stop_time=800
                  flume.plot_int=2000 flume.check_int=5000 flume.plot_file=plt)
+# The gated run to its end: the basins level at 2.8214 m. In single
+# precision they stop 1.9e-6 m apart, and from the time the levels meet
+# (513 s) to the end the culvert levels its two cells by a few last digits
+# per step, as in culverts_orifice_end_np2: the column of end 1 grows past
+# the gain of the basin by 5e-3 m3. The largest difference is then 213
+# epsilons of the 276 m3 of water, against 1e-6 of it in double precision
+# (the digits of the closed form); --rtol-eps 1024 allows 4.8 times that
+# (2.3e-13 in double precision).
 flume_add_regtest(culverts_gate_open_end_np3 NPROCS 3
     INPUTS ${cu_deck}
     ARGS ${cu_gate_open}
     CHECK ${check_cu_plt} volumes --low 203.1428571 --high 72.8571429 --end1 c=-12.8571429
-          --rtol 1e-6)
+          --rtol 1e-6 --rtol-eps 1024)
 if(TEST culverts_gate_open_end_np3)
     set_tests_properties(culverts_gate_open_end_np3 PROPERTIES
                          FIXTURES_SETUP culverts_gate_open_end_np3)

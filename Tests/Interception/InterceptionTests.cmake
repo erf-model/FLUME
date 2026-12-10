@@ -63,15 +63,18 @@ flume_add_regtest(interception_many_steps NPROCS 1
 # 12, 17.5 and 50 mm under a storm of 18 mm in two bursts. Water runs between
 # the cells, yet each store holds min(P, C) of its own cell: 1200 cells end
 # full, the 200 of the 0 mm column hold exactly 0, and the 200 of the 50 mm
-# column hold all 18 mm. On 4 ranks with 9 boxes (uneven).
+# column hold all 18 mm. On 4 ranks with 9 boxes (uneven). The water on
+# the surface and lost sums to the rain within 1e-12 plus 16 epsilons: the
+# flow's rounding over 5889 steps leaves the sum 3.2e-14 off in double
+# precision and 2.3 epsilons (2.7e-7) in single.
 flume_add_regtest(interception_map NPROCS 4
     INPUTS ${icp_dir}/inputs_map
     ARGS flume.rain.file=${icp_storm}
          flume.interception.capacity_file=${icp_dir}/capacity_columns.asc
     OUTPUT "FLUME: interception: capacity from 0 to 50 \\([^)]*capacity_columns\\.asc\\) mm"
     CHECK ${check_icp} icm --capacity-map ${icp_dir}/capacity_columns.asc
-          --hyetograph ${icp_storm} --balance --expect-full 1200 --expect-bare 200
-          --n-plotfiles 4)
+          --hyetograph ${icp_storm} --balance --balance-eps 16 --expect-full 1200
+          --expect-bare 200 --n-plotfiles 4)
 # Curve-number infiltration (CN 75) under the canopy of inputs_rain: the
 # loss of each cell is that of the throughfall, 34 mm at the end, not of the
 # 36 mm of rain.

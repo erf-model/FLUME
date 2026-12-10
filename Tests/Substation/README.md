@@ -169,8 +169,20 @@ The checks, against numbers that do not come from the solver:
   cell area over the 600 cells inside the wall) equals the rain on the yard
   (9600 / 60000 of the rain column), less the pumped column, plus the
   outfall's end1 column (plus the yard side of the weir columns when the
-  wall is overtopped), to 1e-9 of the rain on the yard. The runs close to
-  3e-13 m3 (2.5e-11 m3 overtopped). With no other way in or out, this also
+  wall is overtopped), to 1e-9 of the rain on the yard plus a number of epsilons
+  (of the state, from the header of `water_balance.txt`) of the most water
+  the yard holds at a plotfile. The epsilons are for the rounding of the
+  depths, which every step leaves in the state. The runs close to 3e-13 m3
+  (2.5e-11 m3 overtopped); in epsilons of the most water in the yard:
+
+  | Run | Most water in the yard | Double | Single | Allowed (`YARD_EPS`) |
+  | --- | --- | --- | --- | --- |
+  | walled | 110.8 m3 | 11 | 111 | 512 |
+  | no_pump | 315.7 m3 | 3.2 | 370 | 1536 |
+  | gate_open | 2519 m3 | 4.9 | 207 | 1024 |
+  | overtopped | 13550 m3 | 8.5 | 204 | 1024 |
+
+  Each allowance is 4.1 to 5.0 times what single precision needs. With no other way in or out, this also
   shows that the wall holds at its four corners.
 - **Gate.** The end1 column never rises. Between log lines at both of
   which the ditch stands 0.01 m or more above the sump, it does not change
@@ -178,8 +190,10 @@ The checks, against numbers that do not come from the solver:
   above the ditch and the floor of the barrel, it falls (107 intervals).
 - **Pump.** Between log lines the pumped column rises by at most 0.05 m3/s
   times the time; in 441 intervals (walled) it rises by exactly that, to
-  1e-9: the curve is flat below a lift of 1.5 m, and the lift (outlet
-  gauge minus sump gauge) stays below it.
+  1e-9 plus 64 epsilons of it: the curve is flat below a lift of 1.5 m,
+  and the lift (outlet gauge minus sump gauge) stays below it. A
+  single-precision run rounds the depth of the sump cell at every step and
+  stays within 14 epsilons.
 - **Gate open.** At least 50 m3 come in while the ditch stands above the
   sump, and B1 is flooded by at least 0.05 m.
 - **Overtopped.** In every log interval the water over the wall is at most
@@ -226,7 +240,7 @@ ctest -R substation
 | --- | --- |
 | `substation_setup` | writes the inputs into `Tests/run/substation_setup` |
 | `substation_baseline` | rain; still water at the river level to 5 mm; every asset flooded by 0.1 m |
-| `substation_walled` | rain; weir columns 0; yard volume to 1e-9; gate never lets water in, shut and open intervals; pump at exactly its curve; no asset flooded |
+| `substation_walled` | rain; weir columns 0; yard volume to 1e-9 plus 512 epsilons of the most water in the yard; gate never lets water in, shut and open intervals; pump at exactly its curve; no asset flooded |
 | `substation_no_pump` | as walled, without the pump |
 | `substation_gate_open` | rain; weir columns 0; yard volume; 50 m3 in through the open outfall; B1 flooded by 0.05 m |
 | `substation_overtopped` | rain; yard volume with the weirs; water over the wall under the free weir law; every asset flooded by 0.5 m |
