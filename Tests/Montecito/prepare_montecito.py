@@ -368,7 +368,8 @@ def step_decks(a):
         sea = int(np.isnan(b).sum())
         b[np.isnan(b)] = OCEAN_BED
         tag = ("_nodeposit" if a.no_deposit else "") + ("_up" if a.upstream_inflows else "") \
-            + ("" if a.line_length == LINE_LENGTH else f"_w{a.line_length:g}")
+            + ("" if a.line_length == LINE_LENGTH else f"_w{a.line_length:g}") \
+            + ("" if a.peak_factor == 1 else f"_p{a.peak_factor:g}")
         d = out / (name + tag)
         d.mkdir(exist_ok=True)
         write_asc(d / "bed.asc", b, x0, y0, CELL)
@@ -400,7 +401,7 @@ def step_decks(a):
             txt = [f"# run {label} of {name}: total volume {vt:.0f} m3"
                    + (f", C = {c}" if c else ", no bulking"), fric.rstrip()]
             for f, _ in lines:
-                hyd = L.triangle_hydrograph(f["share"] * vt)
+                hyd = L.triangle_hydrograph(f["share"] * vt, peak_factor=a.peak_factor)
                 if c:
                     hyd = L.water_part(hyd, c)
                 hf = d / f"hyd_{label}_{f['name']}.txt"
@@ -409,7 +410,7 @@ def step_decks(a):
                               + "".join(f"{tt:.3f} {q:.6g}\n" for tt, q in hyd))
                 txt.append(f"flume.inflows.{f['name']}.file = {hf}")
             (d / f"run_{label}.inputs").write_text("\n".join(txt) + "\n")
-            peak = max(L.rickenmann_peak(f["share"] * vt) for f, _ in lines)
+            peak = a.peak_factor * max(L.rickenmann_peak(f["share"] * vt) for f, _ in lines)
             summary.append(f"   run {label}: Vt {vt:.0f} m3, largest inflow peak {peak:.0f} m3/s")
         print("\n".join(summary))
 
@@ -423,6 +424,8 @@ def main():
                    help="decks: put each inflow line --upstream m up-canyon")
     p.add_argument("--line-length", type=float, default=LINE_LENGTH,
                    help="decks: m, length of each inflow line")
+    p.add_argument("--peak-factor", type=float, default=1.0,
+                   help="decks: scale each Rickenmann peak by this, in (0, 1]; duration grows by its inverse")
     p.add_argument("--domains", nargs="+", choices=list(GROUPS), default=list(GROUPS),
                    help="decks: domains to write")
     p.add_argument("--no-deposit", action="store_true",

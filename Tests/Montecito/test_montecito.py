@@ -52,6 +52,11 @@ def test_triangle():
     check(close(M.hydrograph_volume(h), 531000.0), "integral exact for Montecito's 531,000 m3")
     check(h[0][0] == 60.0, "start time kept")
     check(fails(M.triangle_hydrograph, 1e6, start=-1.0), "start below 0 stops")
+    h = M.triangle_hydrograph(1e6, peak_factor=0.25)
+    check(close(h[1][1], 2500.0) and close(h[2][0], 800.0), "quarter peak: 2500 m3/s, 800 s long")
+    check(close(M.hydrograph_volume(h), 1e6), "quarter peak keeps the volume")
+    check(fails(M.triangle_hydrograph, 1e6, peak_factor=0.0), "peak factor 0 stops")
+    check(fails(M.triangle_hydrograph, 1e6, peak_factor=1.5), "peak factor above 1 stops")
 
 
 def test_water_part():

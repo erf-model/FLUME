@@ -35,14 +35,18 @@ def rickenmann_peak(volume):
     return 0.1 * volume ** (5.0 / 6.0)
 
 
-def triangle_hydrograph(volume, start=0.0):
+def triangle_hydrograph(volume, start=0.0, peak_factor=1.0):
     """The triangle Barnhart et al. (2021, Section 5.3) gave RAMMS and
     FLO-2D: zero at start, the Rickenmann peak at mid-duration, zero at the
-    end, duration 2 V / Qp. With linear interpolation between the three
-    lines its integral is V exactly. Returns [(t, Q), ...]."""
+    end, duration 2 V / Qp. peak_factor in (0, 1] scales the peak down and
+    the duration up by its inverse (a sensitivity test, not Barnhart's).
+    With linear interpolation between the three lines its integral is V
+    exactly. Returns [(t, Q), ...]."""
     if not (math.isfinite(start) and start >= 0):
         fail(f"start must be finite and at least 0, got {start}")
-    qp = rickenmann_peak(volume)
+    if not (math.isfinite(peak_factor) and 0 < peak_factor <= 1):
+        fail(f"peak_factor must be above 0 and at most 1, got {peak_factor}")
+    qp = peak_factor * rickenmann_peak(volume)
     duration = 2.0 * volume / qp
     return [(start, 0.0), (start + 0.5 * duration, qp), (start + duration, 0.0)]
 
