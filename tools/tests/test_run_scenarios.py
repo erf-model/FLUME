@@ -105,7 +105,7 @@ def test_run_all_script_runs(tmp_path):
                    env={"NP": "2", "FLUME": str(fake), "LAUNCHER": f"{launch} -np 2",
                         "PATH": "/usr/bin:/bin"})
     assert (out / "first" / "run.out").read_text().split() == [
-        "launched", "-np", "2", str((out / "first").resolve()), str(deck),
+        "launched", "-np", "2", sh_path(out / "first"), str(deck),
         "FILE=scenario.inputs"]
 
 
