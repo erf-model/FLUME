@@ -1925,6 +1925,29 @@ itself needs downloads and is not a test; these check its parts.
        against the closed form, and the depth in the foot of the L and at
        the cell its north-south mirror would hold, to 1000 epsilons.
 
+Montecito debris flows
+----------------------
+
+Files in ``Tests/Montecito`` (:ref:`sec:MontecitoExample`). The case
+itself needs downloads and is not a test; this checks its parts.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``montecito_helpers``
+     - ``test_montecito.py``: the peak of Rickenmann (1999), its triangle's
+       volume (also at a quarter of the peak) and the water part before
+       the bulking; the shares of Gartner et al. (2014); the confusion
+       counts on a grid with cells outside the scored area; the scores of
+       Barnhart et al. (2021) worked by hand, and with the weights of their
+       Table 2 against four rows of it to 8e-4; a priority-flood drainage
+       of walled valleys with and without a pit and a corner outlet reached
+       on a diagonal; the deposit surface, exact at its points and 0
+       outside the mapped area. Needs numpy; not registered without it.
+
 Steep slopes
 ------------
 

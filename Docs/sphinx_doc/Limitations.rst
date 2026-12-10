@@ -205,8 +205,9 @@ See :doc:`theory/SourceTerms`.
   relaxes each factor toward 1 by a law and times the user gives; it holds no
   recovery times either (:ref:`burn recovery <sec:BurnRecovery>`). A storm on a
   fresh burn scar can become a debris flow, which could reach a site sooner and
-  stand deeper than clear water (:ref:`sec:BurnScarExample`); FLUME has no
-  field case of a debris flow yet.
+  stand deeper than clear water (:ref:`sec:BurnScarExample`).
+  :ref:`sec:MontecitoExample` compares the debris-flow laws with a mapped
+  field event.
 - **Suspended sediment** is one class carried with the water, with
   clear-water momentum: no density or exchange terms, no bed load formula,
   no grain-size mixture. The settling velocity, porosity and erosion
@@ -227,7 +228,10 @@ See :doc:`theory/SourceTerms`.
   the yield, and at second order a layer against a wall within a few
   percent of its yield depth can move a few cells before it stops. Rain is
   not bulked; sub-grid channels keep their Manning law
-  (:ref:`sec:DebrisFriction`).
+  (:ref:`sec:DebrisFriction`). On the Montecito fans the inundation matches
+  the map as well as the models of Barnhart et al. (2021), but with the
+  inflow peak of Rickenmann (1999) the flow stands 1.8 m too high, on average,
+  below the canyon mouths (:ref:`sec:MontecitoExample`).
 - **Burn factors from a manual.** :ref:`sec:LasFloresExample` takes its
   conductivity factor from the ratio of burned to unburned infiltration
   rates of the Los Angeles County method, applied to the Green-Ampt

@@ -60,7 +60,7 @@ def score(case, data, name, run):
     from rasterio.features import rasterize
     from rasterio.transform import from_origin
     plt = last_plotfile(run)
-    head, f = plotfile.read(plt, only=["max_depth"])
+    head, f = plotfile.read(plt, only=["max_depth", "bed_elevation"])
     d = f["max_depth"][::-1, :]  # north row first, as the rasters
     x0, y0 = head["prob_lo"][:2]
     ny, nx = d.shape
@@ -95,7 +95,11 @@ def score(case, data, name, run):
     do, du = L.depth_deltas(dobs, dmod)
     c = L.cm(om, do, du)
     c2 = L.cm_table2(om, do, du)
-    return dict(cm2=c2, plotfile=plt.name, time=head["time"], tp=tp, fp=fp, fn=fn, omega=om, ts=ts,
+    grids = dict(depth=d, bed=f["bed_elevation"][::-1, :], scored=scored, observed=observed,
+                 extent=(x0, x0 + nx * P.CELL, y0, y0 + ny * P.CELL),
+                 px=pts.geometry.x.to_numpy()[ok], py=pts.geometry.y.to_numpy()[ok],
+                 dobs=dobs, dmod=dmod)
+    return dict(grids=grids, cm2=c2, plotfile=plt.name, time=head["time"], tp=tp, fp=fp, fn=fn, omega=om, ts=ts,
                 do=do, du=du, cm=c, n=int(ok.sum()), bias=float(np.mean(dmod - dobs)),
                 area_sim=float((d[scored] > L.DEPTH_THRESHOLD).sum() * P.CELL ** 2 / 1e6),
                 area_obs=float(observed[scored].sum() * P.CELL ** 2 / 1e6))

@@ -9,7 +9,19 @@ surface (inverse distance of the deposit depths of Kean et al. 2019, 0
 outside the mapped inundation) is subtracted, as PF-10 decision 1 says.
 Writes bed_post.tif (no subtraction), deposit.tif and bed.tif.
 
-Needs rasterio and pyogrio (GDAL with OpenFileGDB); see README.md.
+Step `layout`: the three domains of Barnhart et al. (2021), each the convex
+hull of its creeks' mapped inundation grown by --grow m; a priority-flood
+drainage on the USGS 10 m DEM; an inflow where a channel of more than
+--min-area km2 enters a domain, its basin's area, relief and area burned at
+moderate or high severity, and the Gartner et al. (2014) shares. Writes
+domains.geojson, basins.geojson and inflows.json.
+
+Step `decks`: one folder per domain with bed.asc, case.inputs, an inflow
+line across each channel, and runs A to E (README.md) with a triangle
+hydrograph per inflow. --no-deposit, --upstream-inflows, --line-length and
+--peak-factor write variants in folders of their own.
+
+Needs rasterio, geopandas and pyogrio (GDAL with OpenFileGDB); see README.md.
 """
 import argparse
 import glob
@@ -446,6 +458,8 @@ def main():
         fail("--grow must be at least 0, --min-area above 0, --min-burned in [0, 1]")
     if not (0 <= a.upstream <= 2000 and 5 <= a.line_length <= 500):
         fail("--upstream must be in [0, 2000] m and --line-length in [5, 500] m")
+    if not 0 < a.peak_factor <= 1:
+        fail("--peak-factor must be above 0 and at most 1")
     {"bed": step_bed, "layout": step_layout, "decks": step_decks}[a.step](a)
 
 

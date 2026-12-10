@@ -1593,3 +1593,10 @@ it. The water balance counts the bulked volume.
   left. The lock holds only still cells; it does not model a plug that
   moves over a sheared layer.
 * Rain is not bulked.
+* On the debris flows of Montecito, 2018 (:ref:`sec:MontecitoExample`),
+  the mapped inundation is matched as well as by the three models of
+  Barnhart et al. (2021). With their inflow hydrographs, a triangle with the
+  peak of Rickenmann (1999), the flow surface stands 1.8 m above the
+  observed one in the kilometre below the canyon mouth (within 0.2 m
+  lower down); a quarter of that peak brings it to 0.4 m. The inflow, not
+  the friction law, sets that error.

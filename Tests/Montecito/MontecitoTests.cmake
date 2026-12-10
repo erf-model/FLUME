@@ -4,9 +4,10 @@
 #
 # montecito_helpers: the unit tests of montecito_lib.py, with no data:
 # the Rickenmann (1999) peak and triangle hydrograph, the water part
-# before FLUME's bulking, the Gartner et al. (2014) shares, the deposit
-# surface, and the scores of Barnhart et al. (2021) against values worked
-# by hand. Needs numpy; not registered without it.
+# before FLUME's bulking, the Gartner et al. (2014) shares, the drainage,
+# the deposit surface, and the scores of Barnhart et al. (2021) against
+# values worked by hand and four rows of their Table 2. Needs numpy; not
+# registered without it.
 set(montecito_dir ${CMAKE_CURRENT_SOURCE_DIR}/Montecito)
 
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"

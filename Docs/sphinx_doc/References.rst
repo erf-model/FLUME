@@ -132,3 +132,25 @@ References
 * J. S. O'Brien, P. Y. Julien and W. T. Fullerton (1993). Two-dimensional
   water flood and mudflow simulation. *Journal of Hydraulic Engineering*
   119(2), 244-261. https://doi.org/10.1061/(ASCE)0733-9429(1993)119:2(244)
+* K. R. Barnhart, R. P. Jones, D. L. George, B. W. McArdell, F. K. Rengers,
+  D. M. Staley and J. W. Kean (2021). Multi-model comparison of computed
+  debris flow runout for the 9 January 2018 Montecito, California
+  post-wildfire event. *Journal of Geophysical Research: Earth Surface*
+  126, e2021JF006245. https://doi.org/10.1029/2021JF006245
+* J. W. Kean, D. M. Staley, J. T. Lancaster, F. K. Rengers, B. J. Swanson,
+  J. A. Coe, J. L. Hernandez, A. J. Sigman, K. E. Allstadt and D. N.
+  Lindsay (2019). Debris-flow inundation and damage data from the 9 January
+  2018 Montecito debris-flow event. U.S. Geological Survey data release.
+  https://doi.org/10.5066/P9JQJU0E
+* J. W. Kean, D. M. Staley, J. T. Lancaster, F. K. Rengers, B. J. Swanson,
+  J. A. Coe et al. (2019). Inundation, flow dynamics, and damage in the 9
+  January 2018 Montecito debris-flow event, California, USA: Opportunities
+  and challenges for post-wildfire risk assessment. *Geosphere* 15(4),
+  1140-1163. https://doi.org/10.1130/GES02048.1
+* J. E. Gartner, S. H. Cannon and P. M. Santi (2014). Empirical models for
+  predicting volumes of sediment deposited by debris flows and
+  sediment-laden floods in the transverse ranges of southern California.
+  *Engineering Geology* 176, 45-56.
+  https://doi.org/10.1016/j.enggeo.2014.04.008
+* D. Rickenmann (1999). Empirical relationships for debris flows. *Natural
+  Hazards* 19(1), 47-77. https://doi.org/10.1023/A:1008064220727

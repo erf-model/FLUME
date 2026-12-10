@@ -166,6 +166,15 @@ def test_drainage():
         pos = {k: n for n, k in enumerate(order)}
         check(all(recv[k] < 0 or pos[recv[k]] < pos[k] for k in range(49)),
               f"{tag}: each cell comes after the cell it drains to")
+    # 4 x 4: the edge is a wall of 100 m except the corner (0, 0) at 0 m;
+    # the inner cells are 50 m. Cell (1, 1) touches the outlet only on a
+    # diagonal, so it must drain to it, and the other inner cells through it.
+    z = np.full((4, 4), 100.0)
+    z[1:3, 1:3] = 50.0
+    z[0, 0] = 0.0
+    order, recv = M.drainage_tree(z)
+    check(recv[1 * 4 + 1] == 0, "a cell next to the outlet on a diagonal drains to it")
+    check(M.accumulation(order, recv)[0] == 5, "the corner outlet drains the 4 inner cells")
     check(fails(M.drainage_tree, np.zeros(3)), "a 1-D DEM stops")
 
 
