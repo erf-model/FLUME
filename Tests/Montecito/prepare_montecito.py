@@ -228,9 +228,24 @@ def step_layout(a):
             bmh = float(modhigh[catch].sum()) * cell_km2
             r = int(recv[q])
             di, dj = (r // nx - i, r % nx - j) if r >= 0 else (1, 0)
+            # the same channel --upstream m up-canyon: follow the donor
+            # with the largest drainage area
+            u, walked = q, 0.0
+            while walked < a.upstream:
+                donors = np.flatnonzero(recv == u)
+                if donors.size == 0:
+                    fail(f"{name}_{k + 1}: the channel ends {walked:.0f} m above the inflow")
+                v = int(donors[np.argmax(A.ravel()[donors])])
+                walked += t.a * np.hypot(v // nx - u // nx, v % nx - u % nx)
+                u = v
+            ui, uj = divmod(u, nx)
+            ur = int(recv[u])
             inflows.append(dict(domain=name, name=f"{name}_{k + 1}", x=x, y=y,
                                 area_km2=float(catch.sum()) * cell_km2, relief_m=relief,
-                                bmh_km2=bmh, flow_di=int(di), flow_dj=int(dj)))
+                                bmh_km2=bmh, flow_di=int(di), flow_dj=int(dj),
+                                up_m=walked, up_x=t.c + (uj + 0.5) * t.a,
+                                up_y=t.f + (ui + 0.5) * t.e, up_di=int(ur // nx - ui),
+                                up_dj=int(ur % nx - uj)))
             for geom, v in shapes(catch.astype(np.uint8), mask=catch, transform=t):
                 basins.append(dict(type="Feature", geometry=geom,
                                    properties=dict(domain=name, name=f"{name}_{k + 1}")))
@@ -330,7 +345,15 @@ def step_decks(a):
     dom = gpd.read_file(out / "domains.geojson")
     for _, row in dom.iterrows():
         name = row["domain"]
+        if name not in a.domains:
+            continue
         x0, y0, x1, y1 = row.geometry.bounds
+        rows = [f for f in inflows if f["domain"] == name]
+        if a.upstream_inflows:
+            # the moved lines must lie inside the rectangle
+            for f in rows:
+                x0, x1 = min(x0, f["up_x"] - a.line_length), max(x1, f["up_x"] + a.line_length)
+                y0, y1 = min(y0, f["up_y"] - a.line_length), max(y1, f["up_y"] + a.line_length)
         x0 = np.floor((x0 - 100) / CELL) * CELL
         y0 = np.floor((y0 - 100) / CELL) * CELL
         x1 = np.ceil((x1 + 100) / CELL) * CELL
@@ -344,17 +367,20 @@ def step_decks(a):
         b = bed[i0:i1, j0:j1].copy()
         sea = int(np.isnan(b).sum())
         b[np.isnan(b)] = OCEAN_BED
-        d = out / (name + ("_nodeposit" if a.no_deposit else ""))
+        tag = ("_nodeposit" if a.no_deposit else "") + ("_up" if a.upstream_inflows else "") \
+            + ("" if a.line_length == LINE_LENGTH else f"_w{a.line_length:g}")
+        d = out / (name + tag)
         d.mkdir(exist_ok=True)
         write_asc(d / "bed.asc", b, x0, y0, CELL)
-        rows = [f for f in inflows if f["domain"] == name]
         lines = []
         for f in rows:
+            if a.upstream_inflows:
+                f = dict(f, x=f["up_x"], y=f["up_y"], flow_di=f["up_di"], flow_dj=f["up_dj"])
             # across the flow: the flow vector (dx, dy) = (dj, -di)
             fx, fy = f["flow_dj"], -f["flow_di"]
             nrm = np.hypot(fx, fy)
             px, py = -fy / nrm, fx / nrm
-            h = 0.5 * LINE_LENGTH
+            h = 0.5 * a.line_length
             lx0, ly0, lx1, ly1 = f["x"] - h * px, f["y"] - h * py, f["x"] + h * px, f["y"] + h * py
             for v, lo, hi in ((lx0, x0, x1), (lx1, x0, x1), (ly0, y0, y1), (ly1, y0, y1)):
                 if not lo <= v <= hi:
@@ -391,6 +417,14 @@ def step_decks(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("step", choices=["bed", "layout", "decks"])
+    p.add_argument("--upstream", type=float, default=200.0,
+                   help="layout: m up-canyon of each inflow for the moved inflow")
+    p.add_argument("--upstream-inflows", action="store_true",
+                   help="decks: put each inflow line --upstream m up-canyon")
+    p.add_argument("--line-length", type=float, default=LINE_LENGTH,
+                   help="decks: m, length of each inflow line")
+    p.add_argument("--domains", nargs="+", choices=list(GROUPS), default=list(GROUPS),
+                   help="decks: domains to write")
     p.add_argument("--no-deposit", action="store_true",
                    help="decks: use the bed without the deposit subtraction")
     p.add_argument("--grow", type=float, default=100.0, help="m around each domain's hull")
@@ -407,6 +441,8 @@ def main():
         fail("--margin and --north must be at least 0")
     if not (a.grow >= 0 and a.min_area > 0 and 0 <= a.min_burned <= 1):
         fail("--grow must be at least 0, --min-area above 0, --min-burned in [0, 1]")
+    if not (0 <= a.upstream <= 2000 and 5 <= a.line_length <= 500):
+        fail("--upstream must be in [0, 2000] m and --line-length in [5, 500] m")
     {"bed": step_bed, "layout": step_layout, "decks": step_decks}[a.step](a)
 
 
