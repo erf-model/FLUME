@@ -11,6 +11,14 @@ Prints TP, FP, FN, Omega_Tm, the threat score, Delta_o, Delta_u (our
 reading of Barnhart Eqs 5-6, montecito_lib.depth_deltas), Cm, the number of
 depth points, their mean residual, and Barnhart Table 2 beside them.
 
+Barnhart's paper does not agree with itself on two points, so both are
+printed and labelled: (1) Eq 8 weights extent and depth equally, but all
+18 Cm values of Table 2 follow 0.5 Omega_Tm + 0.125 (Delta_o + Delta_u)
+(within 0.0007); compare with Table 2 using "Cm Tab 2". (2) The text
+normalizes Delta_o and Delta_u by the sum of all residuals, which would
+make them add to 1; Table 2 rows do not, so we divide by the sum of
+observed depths (montecito_lib.depth_deltas), our reading.
+
 Needs geopandas, rasterio and pyogrio (README.md).
 """
 import argparse
