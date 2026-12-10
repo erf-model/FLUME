@@ -25,8 +25,10 @@ Grid, output and time loop
        which a test left unscaled would show.
    * - ``test_mpi_label``
      - The label ``mpi`` marks exactly the tests whose command starts the
-       MPI launcher on 2 or more ranks, and each of them has at least that
-       many ``PROCESSORS``. Registered only with ``FLUME_MPI=ON``.
+       MPI launcher on 2 or more ranks, the tests that require a fixture
+       set up by one of them (at any depth), and this test. Each test that
+       starts 2 or more ranks has at least that many ``PROCESSORS``.
+       Registered only with ``FLUME_MPI=ON``.
    * - ``skeleton_parmparse_*``
      - A run given ``amrex.parmparse.verbose`` (``= 1``, ``= 0``) or
        ``amrex.parmparse.v`` ends with exit code 0 and reports no unused

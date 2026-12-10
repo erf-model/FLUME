@@ -62,11 +62,12 @@ is either registered as disabled (``ctest`` shows it as ``Not Run
        out.
    * - ``mpi``
      - The tests that run on 2 or more MPI ranks (``PROCESSORS`` of 2 or
-       more), registered only with ``FLUME_MPI=ON``. The label is set at
-       the end of ``Tests/CMakeLists.txt``; ``test_mpi_label`` checks it
-       against the ranks in each test's command. ``ctest -L '^mpi$'``
-       runs them, with the 1-rank set-up runs they need; the CI runs them
-       in single precision.
+       more), the tests that need one of them through a fixture (for
+       example a 1-rank check of a 3-rank run's files), and
+       ``test_mpi_label``; registered only with ``FLUME_MPI=ON``. The
+       label is set at the end of ``Tests/CMakeLists.txt``.
+       ``ctest -L '^mpi$'`` runs them, with the 1-rank set-up runs they
+       need; the CI runs them in single precision.
    * - ``setup``
      - Some runs that only prepare the files of later tests (for example
        ``substation_setup``, ``erf_flume_town_setup``, and the altered ERF
@@ -124,7 +125,9 @@ Three workflows run on every pull request to ``development``.
        The GCC rows also build EPA SWMM and run its test
        (``FLUME_WITH_SWMM=ON``); the Clang row builds the default
        configuration. No MPI with single
-       precision: build and the 1-rank tests. GCC with MPI and ERF built
+       precision: build and the 1-rank tests. MPI with single precision
+       and AMReX's testing mode: build, then the tests labelled ``mpi``
+       (``ctest -L '^mpi$'``). GCC with MPI and ERF built
        with FLUME (``FLUME_WITH_ERF=ON``): build, then every test. Windows
        with MSVC, no MPI, double precision and SWMM: build with warnings
        as errors, then the 1-rank tests. CUDA (Linux and Windows), HIP and

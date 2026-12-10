@@ -260,13 +260,13 @@ jobs:
 
   # ---------------------------------------------------------------------
   # MPI, single precision: build, then the tests that run on 2 or more
-  # ranks (label mpi, set at the end of Tests/CMakeLists.txt), with the
-  # 1-rank set-up runs they need. The 1-rank tests run in single precision
-  # in the job above. Open MPI as in the cpu job; AMReX's assertions and
+  # ranks and the 1-rank checks of their output (label mpi, set at the end
+  # of Tests/CMakeLists.txt), with the 1-rank set-up runs they need. The
+  # other 1-rank tests run in single precision in the job above. Open MPI as in the cpu job; AMReX's assertions and
   # signalling-NaN fills are on (FLUME_TESTING=ON), as in the Debug rows.
   # ---------------------------------------------------------------------
   mpi-single:
-    name: MPI, single precision (tests on 2 or more ranks)
+    name: MPI, single precision (tests labelled mpi)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
