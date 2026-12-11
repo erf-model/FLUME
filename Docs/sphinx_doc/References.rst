@@ -167,3 +167,17 @@ References
   depression-filling and watershed-labeling algorithm for digital elevation
   models. *Computers & Geosciences* 62, 117-127.
   https://doi.org/10.1016/j.cageo.2013.04.024
+* NOAA Office of Water Prediction. *Analysis of Record for Calibration
+  (AORC)* version 1.1, on the NOAA Open Data Dissemination bucket
+  ``noaa-nws-aorc-v1-1-1km`` (https://registry.opendata.aws/noaa-nws-aorc/).
+* D. Gochis, R. Schumacher, K. Friedrich, N. Doesken, M. Kelsch, J. Sun,
+  K. Ikeda, D. Lindsey, A. Wood, B. Dolan, S. Matrosov, A. Newman,
+  K. Mahoney, S. Rutledge, R. Johnson, P. Kucera, P. Kennedy, D.
+  Sempere-Torres, M. Steiner, R. Roberts, J. Wilson, W. Yu, V.
+  Chandrasekar, R. Rasmussen, A. Anderson and B. Brown (2015). The Great
+  Colorado Flood of September 2013. *Bulletin of the American
+  Meteorological Society* 96(9), 1461-1487.
+  https://doi.org/10.1175/BAMS-D-13-00241.1
+* S. E. Yochum (2015). Colorado Front Range Flood of 2013: Peak flows and
+  flood frequencies. *Proceedings of the 3rd Joint Federal Interagency
+  Conference on Sedimentation and Hydrologic Modeling*, Reno, NV, 537-548.

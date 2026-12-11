@@ -1,0 +1,24 @@
+# Bear Creek above Evergreen, Colorado, in the storm of September 2013. The
+# case itself needs downloaded data and is not run here
+# (Tests/BearCreek/README.md). Included from Tests/CMakeLists.txt.
+# CMAKE_CURRENT_SOURCE_DIR is Tests/.
+#
+# bear_creek_helpers: the unit tests of the helpers of
+# prepare_bear_creek.py and compare_bear_creek.py, with no download (the
+# soil grids of two map units worked by hand from Table 4-7 of the SWMM
+# manual, the run domain, the row order of the grids, and the gauge
+# discharge from the cumulative outflow). Needs numpy; not registered
+# without it.
+set(bear_creek_dir ${CMAKE_CURRENT_SOURCE_DIR}/BearCreek)
+
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"
+                RESULT_VARIABLE bear_creek_py OUTPUT_QUIET ERROR_QUIET)
+if(bear_creek_py EQUAL 0)
+    add_test(NAME bear_creek_helpers
+        COMMAND ${Python3_EXECUTABLE} ${bear_creek_dir}/test_bear_creek.py)
+    set_tests_properties(bear_creek_helpers PROPERTIES LABELS "unit"
+                         PASS_REGULAR_EXPRESSION "all passed"
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+else()
+    message(STATUS "bear_creek_helpers not registered (numpy missing)")
+endif()

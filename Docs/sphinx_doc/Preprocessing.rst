@@ -179,6 +179,34 @@ Dissemination program on AWS (https://registry.opendata.aws/noaa-hrrr-pds);
 it is open to the public, and NOAA asks for attribution. Nothing is
 redistributed in the repository.
 
+.. _sec:AorcRain:
+
+Rain from AORC
+--------------
+
+``tools/prepare_rain.py --aorc`` takes the hourly rain of the Analysis of
+Record for Calibration (AORC) of the NOAA Office of Water Prediction,
+version 1.1: an analysis over the conterminous US on a longitude-latitude
+grid of 0.008333 degree (about 1 km), every hour from February 1979 on. It
+forces the retrospective runs of the National Water Model and covers the
+storms before MRMS and HRRR. The depth of each hour (mm) is the rate in
+mm/h, held over the hour; the time of a value is the end of its hour.
+**Why the end:** against the hourly gauge of the U.S. Climate Reference
+Network at Boulder 14 W, 9 to 17 September 2013, the correlation is 0.88
+with that reading and 0.64 or 0.58 with the hours shifted by one.
+
+The bucket holds one Zarr store per year. With ``--download`` only the
+metadata, the coordinate arrays and the chunks of ``APCP_surface`` under
+the rain grid in the hours asked for are fetched (139 files for the
+Bear Creek case, :ref:`sec:BearCreek`), and GDAL's Zarr driver reads the
+local copy. A chunk that is not there stops the script, as does a missing
+value under the grid. The area weights are those of MRMS above.
+``tools/README.md`` lists the options, the checks and the tests. AORC is
+from the NOAA Office of Water Prediction, through the NOAA Open Data
+Dissemination program on AWS (https://registry.opendata.aws/noaa-nws-aorc);
+it is open to the public, and NOAA asks for attribution. Nothing is
+redistributed in the repository.
+
 Gridded rain from a NetCDF file
 -------------------------------
 

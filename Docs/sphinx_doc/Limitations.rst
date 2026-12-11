@@ -189,6 +189,14 @@ See :doc:`theory/SourceTerms`.
 
 - **One storm.** Infiltration and the canopy store do not recover between
   storms: the soil does not drain and the leaves do not dry.
+- **Soil water.** Infiltrated water leaves the model: there is no soil
+  depth, so the soil never fills and stops taking water, and no flow
+  through the soil back to the channels. In basins whose flood comes from
+  shallow soils that fill (saturation excess) or drain to the streams
+  (subsurface stormflow), the run gives far too little flow. On Bear Creek
+  in September 2013, Green-Ampt from SSURGO takes almost all the rain, and
+  even its infiltration-excess bound gives less runoff than the gauge
+  passed (:ref:`sec:BearCreek`).
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that
   runs on from other cells.

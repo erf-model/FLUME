@@ -1911,6 +1911,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/TideRain/TideRainTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Substation/SubstationTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/BurnScar/BurnScarTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/EatonLasFlores/EatonLasFloresTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/BearCreek/BearCreekTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Montecito/MontecitoTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/SteepSlopes/SteepSlopesTests.cmake)
 
@@ -1993,6 +1994,9 @@ if(flume_prep_import EQUAL 0)
     # HRRR forecast rain of tools/prepare_rain.py --hrrr read by FLUME
     # (Tests/HrrrRain/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/HrrrRain/HrrrRainTests.cmake)
+    # AORC rain of tools/prepare_rain.py --aorc read by FLUME
+    # (Tests/AorcRain/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/AorcRain/AorcRainTests.cmake)
     # A run laid out by tools/prepare_site.py (Tests/SiteBuilder/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/SiteBuilder/SiteBuilderTests.cmake)
     # A network of tools/prepare_sewer.py coupled to the surface

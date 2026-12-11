@@ -1,0 +1,16 @@
+# AORC rain written by tools/prepare_rain.py --aorc on a closed,
+# flat, dry domain: 24 x 16 cells of 2 m in 6 boxes in UTM zone 11N from
+# (395000, 3783000), walls on all four sides, bed at 0. The rain is the
+# same in every cell, so the water stays level and still: the depth in
+# every cell is the rain fallen since the start. flume.rain.file is given
+# by the CTest (Tests/AorcRain/AorcRainTests.cmake).
+flume.n_cell        = 24 16
+flume.prob_lo       = 395000.0 3783000.0
+flume.prob_hi       = 395048.0 3783032.0
+flume.max_grid_size = 8
+flume.plot_file     = aflat
+flume.plot_int      = 50
+flume.stop_time     = 1200.0
+
+flume.rain.type          = gridded
+flume.rain.interpolation = step

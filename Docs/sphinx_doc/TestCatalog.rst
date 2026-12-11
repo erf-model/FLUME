@@ -1931,6 +1931,28 @@ itself needs downloads and is not a test; these check its parts.
        against the closed form, and the depth in the foot of the L and at
        the cell its north-south mirror would hold, to 1000 epsilons.
 
+A mountain basin under a gauged storm
+-------------------------------------
+
+Files in ``Tests/BearCreek`` (:ref:`sec:BearCreek`). The case itself
+needs downloads and is not a test.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``bear_creek_helpers``
+     - ``test_bear_creek.py``: the conductivity, suction, soil fraction and
+       whole-soil porosity of two map units (gravelly sandy loam with
+       bedrock, and rubble) and of a cell outside every map unit, worked
+       by hand from Table 4-7 of the SWMM manual; a basin with no soil
+       stops; the run domain and its two stops; the row order of the
+       grids; the gauge discharge as the centred window mean of a
+       cumulative outflow against a linear closed form; the Nash-Sutcliffe
+       efficiency. Needs numpy; not registered without it.
+
 Montecito debris flows
 ----------------------
 
@@ -2165,6 +2187,20 @@ Water balance, flood maps and gauges
        ``members.csv`` as written by hand and as ``run_scenarios.py`` reads
        it. Labels ``regression`` and ``tools``; registered when the packages
        of ``tools/`` import; without MPI only the ``_prep`` tests run.
+   * - ``aorc_prep_hourly_prep``, ``aorc_prep_hourly``, ``aorc_prep_two_hours_prep``, ``aorc_prep_two_hours``
+     - ``tools/prepare_rain.py --aorc`` on a synthetic AORC Zarr store
+       (``APCP_surface`` of 16-bit integers times 0.1, the hours labelled
+       by their ends, 0.008333 degree cells; ``Tests/AorcRain``,
+       :ref:`sec:AorcRain`) holding 99, 36, 72 and 5 mm in four hours,
+       onto 24 x 16 cells of 2 m in EPSG:26911: every rain grid, its times
+       and ``rain.inputs`` against the values written by hand (the hours
+       before and after the run must not appear). ``aorc_prep_hourly``
+       (2 ranks): 36 mm/h to 1200 s; ``aorc_prep_two_hours`` (1 rank):
+       36 then 72 mm/h to 5400 s. On a closed, flat, dry domain every cell
+       of every plotfile holds the rain fallen by its time
+       (``Tests/Rain/check_rain.py --uniform``). Labels ``regression`` and
+       ``tools``; registered when the packages of ``tools/`` import;
+       without MPI only the ``_prep`` tests run.
    * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``, ``site_builder_gauge_prep``, ``site_builder_gauge``
      - ``tools/prepare_site.py`` on a synthetic river network (four
        reaches, two stored with their vertices running upstream), then

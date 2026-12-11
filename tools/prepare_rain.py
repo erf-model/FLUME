@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the gridded rain of a FLUME run from NOAA MRMS radar rain, HRRR forecast
-rain or a CF NetCDF file.
+rain, AORC hourly rain or a CF NetCDF file.
 
 usage: prepare_rain.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                        --start YYYY-MM-DDTHH:MM --end YYYY-MM-DDTHH:MM --out DIR
@@ -8,6 +8,7 @@ usage: prepare_rain.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                         [--product MultiSensor_QPE_01H_Pass2|RadarOnly_QPE_15M|PrecipRate]
                         | --hrrr YYYY-MM-DDTHH:MM --data DIR [--download]
                           [--hrrr-step 60|15] [--members N]
+                        | --aorc --data DIR [--download]
                         | --netcdf FILE [--rain-var NAME] [--time-label end|start])
                        [--rain-cell M]
 
@@ -29,6 +30,12 @@ cycles --hrrr, --hrrr - 1 h, ...: a time-lagged ensemble. With N > 1 each
 member is written to <out>/hrrr_t<YYYYMMDDHH>/ as below, and <out>/members.csv
 is a scenario table for tools/run_scenarios.py (see tools/README.md).
 
+AORC: --aorc takes the hourly rain of the NOAA Analysis of Record for
+Calibration, version 1.1, from February 1979 on, for the hours from start
+to end (both on whole hours), from DIR/aorc/; with --download only the chunks of the AORC
+store that hold the grid in those hours are fetched from the NOAA bucket on
+AWS (see flume_prep/aorc.py).
+
 NetCDF: --netcdf reads a rain variable with a CF time and two axes in x and
 y, a rate (mm/h, mm/s, kg m-2 s-1, ...) or a depth per interval (mm, kg m-2,
 ...). The intervals come from the time bounds of the file or, without
@@ -48,7 +55,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flume_prep import hrrr, mrms, ncrain  # noqa: E402
+from flume_prep import aorc, hrrr, mrms, ncrain  # noqa: E402
 from flume_prep.grid import Grid, PrepError, seconds_text, time_stamp, write_asc  # noqa: E402
 
 DEFAULT_PRODUCT = "MultiSensor_QPE_01H_Pass2"
@@ -69,6 +76,7 @@ def parse(argv):
     p.add_argument("--hrrr")
     p.add_argument("--hrrr-step", type=int)
     p.add_argument("--members", type=int)
+    p.add_argument("--aorc", action="store_true")
     p.add_argument("--netcdf", type=Path)
     p.add_argument("--rain-var")
     p.add_argument("--time-label", choices=("end", "start"))
@@ -78,11 +86,11 @@ def parse(argv):
 
 def _check_source(a):
     """One source: MRMS (--data, --download, --product), HRRR (--hrrr with
-    --data, --download, --hrrr-step, --members) or --netcdf (--rain-var,
-    --time-label)."""
+    --data, --download, --hrrr-step, --members), AORC (--aorc with --data,
+    --download) or --netcdf (--rain-var, --time-label)."""
     if (a.data is None) == (a.netcdf is None):
-        raise PrepError("give one source of rain: --data DIR (MRMS, or HRRR with --hrrr) "
-                        "or --netcdf FILE")
+        raise PrepError("give one source of rain: --data DIR (MRMS, HRRR with --hrrr or "
+                        "AORC with --aorc) or --netcdf FILE")
     nc = [o for o, v in (("--rain-var", a.rain_var), ("--time-label", a.time_label))
           if v is not None]
     hr = [o for o, v in (("--hrrr", a.hrrr), ("--hrrr-step", a.hrrr_step),
@@ -92,9 +100,16 @@ def _check_source(a):
             raise PrepError("--product: for MRMS rain, not with --netcdf")
         given = [o for o, v in (("--data", a.data), ("--download", a.download or None))
                  if v is not None]
-        if given + hr:
-            raise PrepError(f"{', '.join(given + hr)}: for MRMS or HRRR rain, not with "
-                            f"--netcdf")
+        if given + hr + (["--aorc"] if a.aorc else []):
+            raise PrepError(f"{', '.join(given + hr + (['--aorc'] if a.aorc else []))}: for "
+                            f"MRMS, HRRR or AORC rain, not with --netcdf")
+    elif a.aorc:
+        if nc:
+            raise PrepError(f"{', '.join(nc)}: for --netcdf, not with AORC rain (--aorc)")
+        if hr:
+            raise PrepError(f"{', '.join(hr)}: for HRRR rain, not with --aorc")
+        if a.product is not None:
+            raise PrepError("--product: for MRMS rain, not with --aorc")
     elif a.hrrr is not None:
         if nc:
             raise PrepError(f"{', '.join(nc)}: for --netcdf, not with HRRR rain (--hrrr)")
@@ -231,6 +246,67 @@ class _Hrrr:
                                 f"rows {w.row0} to {w.row0 + w.nrow - 1}")]
 
 
+class _Aorc:
+    """AORC hourly rain as a source: (t0 s, t1 s, rate mm/h) per hour."""
+
+    def __init__(self, a, rain, start, end, log):
+        self.folder = folder = a.data.resolve() / "aorc"
+        self.start, self.hours = start, aorc.hours(start, end)
+        years = sorted({aorc.year_of(t) for t in self.hours})
+        self.fetched = 0
+        if a.download:
+            for y in years:
+                self.fetched += aorc.download_meta(folder, y, log)
+        self.stores = {y: aorc.Store(folder, y) for y in years}
+        first = self.stores[years[0]]
+        for y in years[1:]:
+            if not self.stores[y].same_grid(first):
+                raise PrepError(f"the AORC stores of {years[0]} and {y} are on different grids")
+        self.weights = w = mrms.Weights(rain, first.transform, first.shape, label="AORC",
+                                        missing="below 0 or not finite")
+        need = 0
+        for y in years:
+            s = self.stores[y]
+            names = s.chunks([s.index(t) for t in self.hours if aorc.year_of(t) == y], w)
+            need += len(names)
+            if a.download:
+                self.fetched += aorc.download_chunks(folder, y, names, log)
+            missing = [n for n in names if not (s.root / aorc.VARIABLE / n).is_file()]
+            if missing:
+                raise PrepError(f"--data {folder}: no {aorc.VARIABLE} chunk {missing[0]} of "
+                                f"{s.root.name} ({len(missing)} of the {len(names)} chunks that "
+                                f"hold the grid in these hours are not there); give --download")
+        self.chunks = need
+        self.header = "AORC v1.1 hourly rain"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def grids(self):
+        w = self.weights
+        for t1 in self.hours:
+            vals = self.stores[aorc.year_of(t1)].read(t1, w)
+            r = w.apply(vals, f"AORC hour ending {t1:%Y-%m-%dT%H:%M}")
+            t1s = (t1 - self.start).total_seconds()
+            yield t1s - 3600.0, t1s, r          # a depth of one hour is its rate in mm/h
+
+    def facts(self):
+        w = self.weights
+        source = f"local {self.folder}"
+        if self.fetched:
+            source += f", {self.fetched} files downloaded from {aorc.BUCKET}"
+        return [("product", f"AORC v1.1 {aorc.VARIABLE}, hourly"), ("source", source),
+                ("@times", None), ("step_s", 3600), ("hours", len(self.hours)),
+                ("chunks", self.chunks), ("@rain", None),
+                ("rain_method", f"exact area weights of the AORC cells ({w.n_edge} of "
+                                f"{w.rain.nx * w.rain.ny} rain cells cut by an AORC edge)"),
+                ("aorc_window", f"cols {w.col0} to {w.col0 + w.ncol - 1} "
+                                f"rows {w.row0} to {w.row0 + w.nrow - 1} from the north")]
+
+
 class _NetCdf:
     """A CF NetCDF rain variable as a source: (t0 s, t1 s, rate mm/h) per interval."""
 
@@ -283,7 +359,8 @@ def run(a, log=print):
                         f"{start:%Y-%m-%dT%H:%M}")
     out = a.out.resolve()
     if a.hrrr is None:
-        source = (_NetCdf if a.netcdf is not None else _Mrms)(a, rain, start, end, log)
+        kind = _NetCdf if a.netcdf is not None else _Aorc if a.aorc else _Mrms
+        source = kind(a, rain, start, end, log)
         return _write(out, source, grid, rain, k, start, end)[0]
     newest = mrms.parse_time(a.hrrr, "--hrrr")
     hrrr.check_cycle(newest)
