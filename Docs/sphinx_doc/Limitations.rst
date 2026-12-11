@@ -391,8 +391,8 @@ See :doc:`Preprocessing`.
 
 - **United States data for terrain and design storms.** The rasters come
   from 3DEP, NLCD and SSURGO, the design storms from NOAA Atlas 14, radar
-  rain from MRMS. Rain and wind can also come from any CF NetCDF file, and
-  river discharge from GEOGLOWS, which is global.
+  rain from MRMS, forecast rain from HRRR. Rain and wind can also come from
+  any CF NetCDF file, and river discharge from GEOGLOWS, which is global.
 - **No datum conversion.** The tools assume NAVD88 and do not convert.
 - **No built-in Manning or soil tables.** The tables are inputs.
 - **Starting soil moisture** comes from the National Water Model, a model
@@ -401,3 +401,10 @@ See :doc:`Preprocessing`.
   archives. No soil moisture is assimilated in either. It includes frozen
   water. The porosity is an input; a cell wetter than its
   porosity stops unless ``--wet-as-saturated`` (:ref:`sec:SoilMoisturePrep`).
+- **Forecast rain** comes from HRRR alone, over the lower 48 states, from
+  30 July 2014, at most 48 h ahead (18 h for most cycles, 15 h in
+  2014-2016), on 3 km cells, hourly or (from December 2020) every 15
+  minutes. Its ensemble is
+  time-lagged: successive cycles of the one model, equally weighted, not a
+  calibrated probability. The WPC forecasts and the GEFS and HREF
+  ensembles are not read (:ref:`sec:HrrrRain`).

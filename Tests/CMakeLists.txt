@@ -1990,6 +1990,9 @@ if(flume_prep_import EQUAL 0)
     # A Green-Ampt deficit grid of tools/prepare_moisture.py read by FLUME
     # (Tests/SoilMoisture/README.md); needs netCDF4 as well.
     include(${CMAKE_CURRENT_SOURCE_DIR}/SoilMoisture/SoilMoistureTests.cmake)
+    # HRRR forecast rain of tools/prepare_rain.py --hrrr read by FLUME
+    # (Tests/HrrrRain/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/HrrrRain/HrrrRainTests.cmake)
     # A run laid out by tools/prepare_site.py (Tests/SiteBuilder/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/SiteBuilder/SiteBuilderTests.cmake)
     # A network of tools/prepare_sewer.py coupled to the surface

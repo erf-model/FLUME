@@ -2149,6 +2149,22 @@ Water balance, flood maps and gauges
        round-off. Labels ``regression`` and ``tools``; registered when the
        packages of ``tools/`` and netCDF4 import; without MPI only the
        ``_prep`` tests run.
+   * - ``hrrr_prep_hourly_prep``, ``hrrr_prep_hourly``, ``hrrr_prep_quarter_prep``, ``hrrr_prep_quarter``, ``hrrr_prep_members_prep``
+     - ``tools/prepare_rain.py --hrrr`` on synthetic HRRR rain messages
+       (GRIB2 template 4.8, APCP over one interval, HRRR's Lambert grid of
+       3 km cells on a sphere; ``Tests/HrrrRain``, :ref:`sec:HrrrRain`),
+       onto 24 x 16 cells of 2 m in EPSG:26911: every rain grid, its times
+       and ``rain.inputs`` against the values written by hand.
+       ``hrrr_prep_hourly`` (2 ranks): 36 mm in one hour, 36 mm/h;
+       ``hrrr_prep_quarter`` (1 rank): 9 then 18 mm in two 15-minute
+       intervals, 36 then 72 mm/h. On a closed, flat, dry domain every cell
+       of every plotfile to 1200 s holds the rain fallen by its time
+       (12 and 15 mm at the end; ``Tests/Rain/check_rain.py --uniform``),
+       difference 0 m.
+       ``hrrr_prep_members_prep``: three cycles, a folder each and
+       ``members.csv`` as written by hand and as ``run_scenarios.py`` reads
+       it. Labels ``regression`` and ``tools``; registered when the packages
+       of ``tools/`` import; without MPI only the ``_prep`` tests run.
    * - ``site_builder_prep``, ``site_builder``, ``site_builder_width_prep``, ``site_builder_width``, ``site_builder_gauge_prep``, ``site_builder_gauge``
      - ``tools/prepare_site.py`` on a synthetic river network (four
        reaches, two stored with their vertices running upstream), then
