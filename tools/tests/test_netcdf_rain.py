@@ -489,7 +489,7 @@ def test_one_source_and_its_options(tmp_path):
     with pytest.raises(PrepError, match="give one source of rain"):
         prepare_rain.run(a, log=lambda *x: None)
     for extra, match in ((["--product", "PrecipRate"], "--product: for MRMS rain"),
-                         (["--download"], "--download: for MRMS or HRRR rain")):
+                         (["--download"], "--download: for MRMS, HRRR or AORC rain")):
         with pytest.raises(PrepError, match=match):
             prepare_rain.run(args(tmp_path, nc, *extra), log=lambda *x: None)
     a = args(tmp_path, nc, "--rain-var", "rain", "--time-label", "end")

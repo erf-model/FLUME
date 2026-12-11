@@ -221,8 +221,8 @@ class Weights:
                 raise PrepError(f"the rain grid, with one {label} cell around it, is not "
                                 f"inside the {label} cells read (x {tr.c:.10g} to "
                                 f"{tr.c + shape[1] * tr.a:.10g}, y "
-                                f"{tr.f + shape[0] * tr.e:.10g} to {tr.f:.10g}); the file "
-                                f"stops within one cell of the grid")
+                                f"{tr.f + shape[0] * tr.e:.10g} to {tr.f:.10g}); the "
+                                f"{label} cells end within one cell of the grid")
             raise PrepError("the rain grid is not inside the MRMS grid (CONUS, longitudes "
                             f"{tr.c:.2f} to {tr.c + shape[1] * tr.a:.2f}, latitudes "
                             f"{tr.f + shape[0] * tr.e:.2f} to {tr.f:.2f})")

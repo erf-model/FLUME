@@ -4,7 +4,6 @@
 from the tables the script cites, or against a closed form. Exit 1 on the
 first failure. Needs numpy.
 """
-import math
 import sys
 from pathlib import Path
 
@@ -12,6 +11,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prepare_las_flores as P  # noqa: E402
+from flume_prep import greenampt as G  # noqa: E402
+from flume_prep.grid import PrepError  # noqa: E402
 
 INCH = 25.4
 
@@ -26,27 +27,27 @@ def check(ok, what):
 def fails(f, *args):
     try:
         f(*args)
-    except SystemExit:
+    except (SystemExit, PrepError):
         return True
     return False
 
 
 def test_texture():
-    check(P.texture_class("Gravelly loam") == "loam", "gravelly loam is loam")
-    check(P.texture_class("Very cobbly loam") == "loam", "very cobbly loam is loam")
-    check(P.texture_class("Gravelly loamy sand") == "loamy sand", "gravelly loamy sand is loamy sand")
-    check(P.texture_class("Cobbly sandy loam") == "sandy loam", "cobbly sandy loam is sandy loam")
-    check(P.texture_class("Fine sandy loam") == "sandy loam", "fine sandy loam is sandy loam")
-    check(P.texture_class("Silt loam") == "silt loam", "silt loam stays silt loam")
-    check(P.texture_class(None) is None, "no texture is no soil")
-    check(fails(P.texture_class, "Muck"), "a texture outside Table 4-7 stops")
+    check(G.texture_class("Gravelly loam") == "loam", "gravelly loam is loam")
+    check(G.texture_class("Very cobbly loam") == "loam", "very cobbly loam is loam")
+    check(G.texture_class("Gravelly loamy sand") == "loamy sand", "gravelly loamy sand is loamy sand")
+    check(G.texture_class("Cobbly sandy loam") == "sandy loam", "cobbly sandy loam is sandy loam")
+    check(G.texture_class("Fine sandy loam") == "sandy loam", "fine sandy loam is sandy loam")
+    check(G.texture_class("Silt loam") == "silt loam", "silt loam stays silt loam")
+    check(G.texture_class(None) is None, "no texture is no soil")
+    check(fails(G.texture_class, "Muck"), "a texture outside Table 4-7 stops")
 
 
 def test_rawls_table():
     # Table 4-7 of the SWMM manual, the rows the case uses.
-    check(P.RAWLS["loam"] == (3.50, 0.13), "loam: 3.50 in, 0.13 in/h")
-    check(P.RAWLS["sandy loam"] == (4.33, 0.43), "sandy loam: 4.33 in, 0.43 in/h")
-    check(P.RAWLS["loamy sand"] == (2.41, 1.18), "loamy sand: 2.41 in, 1.18 in/h")
+    check(G.RAWLS["loam"] == (3.50, 0.13), "loam: 3.50 in, 0.13 in/h")
+    check(G.RAWLS["sandy loam"] == (4.33, 0.43), "sandy loam: 4.33 in, 0.43 in/h")
+    check(G.RAWLS["loamy sand"] == (2.41, 1.18), "loamy sand: 2.41 in, 1.18 in/h")
 
 
 def test_map_unit():
@@ -63,7 +64,7 @@ def test_map_unit():
         dict(pct=1, texdesc="Cobbly sandy loam", db=1.54, w3=15.5, frag=25),  # Modjeska family
         dict(pct=1, texdesc="Sandy loam", db=1.54, w3=18.4, frag=5),          # Vista family
     ]
-    k, s, d = P.map_unit_soil(comps)
+    k, s, d = G.map_unit_soil(comps)
     # By hand: loam 52 %, loamy sand 2 %, sandy loam 6 %, rock 40 % of 100.
     # Chilao: porosity (1 - 1.46/2.65)(1 - 0.20) = 0.35925, less 0.208.
     k_hand = (52 * 0.13 + 2 * 1.18 + 6 * 0.43) * INCH / 100
@@ -75,9 +76,9 @@ def test_map_unit():
     check(abs(s - s_hand) < 1e-12, f"suction of 465340 {s:.3f} mm = hand {s_hand:.3f}")
     check(abs(d - d_hand) < 1e-12 and abs(d - 0.09160) < 1e-5,
           f"deficit of 465340 {d:.5f} = hand {d_hand:.5f}, rock as 0, whole-soil porosity")
-    check(P.map_unit_soil([dict(pct=100, texdesc=None, db=None, w3=None, frag=0)]) == (0.0, None, None),
+    check(G.map_unit_soil([dict(pct=100, texdesc=None, db=None, w3=None, frag=0)]) == (0.0, None, None),
           "a map unit of rock alone takes no water")
-    check(fails(P.map_unit_soil, [dict(pct=50, texdesc="Loam", db=None, w3=20.0, frag=0)]),
+    check(fails(G.map_unit_soil, [dict(pct=50, texdesc="Loam", db=None, w3=20.0, frag=0)]),
           "a soil component with no bulk density stops")
 
 

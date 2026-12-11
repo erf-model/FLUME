@@ -21,7 +21,8 @@ published papers are planned for a later PR.
 
 `prepare_rain.py` writes the gridded rain of a run from NOAA MRMS radar
 rain, from the forecast rain of NOAA's HRRR model (one forecast, or
-several successive ones as an ensemble) or from a CF NetCDF file: an index file for `flume.rain.type = gridded`
+several successive ones as an ensemble), from NOAA's AORC hourly rain
+analysis (1979 on) or from a CF NetCDF file: an index file for `flume.rain.type = gridded`
 and one grid of the rate (mm/h) per interval, on cells of the run's
 coordinate system. Each rain cell is the mean of the source cells over it,
 weighted by the exact area each shares with it, so the rain volume is that
@@ -118,6 +119,11 @@ the user's three thresholds. It reads local files only.
 | `tests/test_flume_prep.py` | 55 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `flume_prep/aorc.py` | AORC hourly rain: the hours of a period, the store of each year, the download of its metadata and of the chunks that hold the grid, and the checks and read of each hour through GDAL's Zarr driver. |
+| `flume_prep/basin.py` | The D8 drainage basin of an outlet on a DEM, after a priority flood (moved from `Tests/EatonLasFlores`). |
+| `flume_prep/greenampt.py` | Green-Ampt soil from SSURGO: the texture classes and the conductivity, suction and porosity of Table 4-7 of the SWMM manual, a map unit's area-weighted values, and the Soil Data Access query (moved from `Tests/EatonLasFlores`, with the porosity and the first mineral horizon added). |
+| `tests/test_prepare_aorc.py` | 19 tests of the AORC rain on synthetic Zarr stores in the layout of the real ones: the hours of a period and whole hours, the hour each value belongs to (the end of its hour), the volume against AORC cells drawn as polygons and cut with shapely, the row order, a period across the new year (two stores), a stand-in for the bucket (only the chunks under the grid are fetched, and nothing twice), each check of a store (units, axes, spacing, an uneven axis, a grid outside the store, a missing chunk, a missing value, an hour the time axis lacks, the units and order of the time axis, an hour missing in the middle of it), the options, and the chunk names. No network. |
+| `tests/test_greenampt.py` | The Table 4-7 porosity, the horizons with no soil, a map unit without the deficit, the porosity of a map unit, the first mineral horizon, the Soil Data Access queries, the basin of a plane, and the outlet snapped near the edges of the grid or outside it. No network. |
 | `tests/test_prepare_hrrr.py` | 16 tests of the HRRR rain on synthetic GRIB2 messages in the layout of the real ones: the intervals, leads and labels of 60- and 15-minute rain, the limits (before the cycle, off the steps, past 48 h, 15-minute rain before December 2020, a cycle not on the hour, before the bucket or in the future), the byte range from an index (with the first hour listed twice, as in the files of 2014-2016), each check of a message, the volume against HRRR cells drawn as polygons and cut with shapely, 15-minute depths as rates, three members and their scenario table read by `run_scenarios.py`, the options, a stand-in for the bucket (only the rain message is fetched; a message cut short stops), members that stop before a download (a forecast the bucket does not hold, a local message of a later member that is not there), runs of one layout into the folder of the other, and errors other than a missing file passed on whole. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `tests/test_netcdf_surge.py` | 65 tests of the wind and pressure on synthetic CF NetCDF files. No network; skipped without netCDF4. |
@@ -461,6 +467,58 @@ applies: a rain cell larger than the run's cells that reaches past the
 domain counts only its part inside. It is not the mean of the HRRR cells
 over the domain; the two differ where the rain cells overhang it.
 
+### Rain from AORC
+
+`--aorc` takes the hourly rain of the Analysis of Record for Calibration
+(AORC) of the NOAA Office of Water Prediction, version 1.1: an analysis of
+surface weather over the conterminous US on a longitude-latitude grid of
+0.008333 degree (about 1 km), every hour from February 1979 on. It is the
+rain that forces the retrospective runs of the National Water Model, and
+it covers the storms before MRMS (October 2020 on the bucket) and HRRR
+(2014). For example, the storm of September 2013 over Bear Creek
+(`Tests/BearCreek`):
+
+```bash
+python3 tools/prepare_rain.py --crs EPSG:26913 \
+    --lower 443390 4377660 --cells 927 505 --cell 30 --rain-cell 120 \
+    --start 2013-09-12T18:00Z --end 2013-09-14T12:00Z \
+    --aorc --data data --download --out rain
+```
+
+**What is read.** `APCP_surface`, the total precipitation of one hour
+(kg m-2 = mm), of each hour from `--start` to `--end`, which must both be
+on whole hours. Its depth is the rate in mm/h, held over the hour. The
+time of a value is the end of its hour. Checked against the hourly gauge
+of the U.S. Climate Reference Network at Boulder 14 W (whose times are the
+ends of the hours) for 9 to 17 September 2013: the correlation of the
+hourly rain is 0.88 with the times as read, 0.64 with AORC an hour
+earlier and 0.58 an hour later. The store of a year holds the hours that
+end in it, from 00:00 on 1 January; a period across the new year reads two
+stores, which must be on the same grid.
+
+**Files.** The bucket holds one Zarr store per year,
+`https://noaa-nws-aorc-v1-1-1km.s3.amazonaws.com/<year>.zarr/`. With
+`--download` the script copies into `DIR/aorc/<year>.zarr/` the metadata
+of the store, its coordinate arrays (about 100 small files) and only the
+chunks of `APCP_surface` under the rain grid in the hours asked for. A
+chunk is a block of hours (144 in 2013) by 128 x 256 cells, 0.1 to 2 MB.
+The Bear Creek example fetches 139 files. A file already there is not
+fetched again. Without `--download` every chunk needed must be there: GDAL
+would fill a missing chunk with the fill value, so the script stops
+instead. GDAL's Zarr driver (through rasterio) reads the local copy.
+
+**Checks.** The variable must have the axes time, latitude, longitude,
+units `kg/m^2`, 16-bit integers with a scale factor, and evenly spaced
+latitudes and longitudes 0.008333 degree apart; each hour must be in the
+time axis, and no cell read may hold the missing value. The area weights
+are those of MRMS, with the AORC cells drawn in the run's system. A rain
+grid that reaches outside the AORC cells stops the script.
+
+AORC is an analysis, made from gauges, radar (Stage IV from 2002) and
+other analyses; in steep terrain away from gauges it can differ from the
+rain that fell. For 9 to 17 September 2013 at Boulder 14 W it gives 262 mm
+against the gauge's 212 mm.
+
 ### Options of prepare_rain.py
 
 `--crs`, `--lower`, `--cells` and `--cell` are those of
@@ -471,16 +529,17 @@ over the domain; the two differ where the rain cells overhang it.
 | `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. Another offset stops. For MRMS, a whole multiple of the product's step past midnight. |
 | `--end` | required | The end of the rain, as `--start`. After `--start`. For MRMS, a whole multiple of the step past midnight, and at most 50000 files from `--start`. |
 | `--rain-cell` | the run cell | The rain grid's cell (m). A whole multiple of `--cell`. |
-| `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). With `--hrrr`, the messages are read from `DIR/hrrr/`. Exactly one of `--data` and `--netcdf` is required. |
-| `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf` or `--hrrr`. |
-| `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. With `--hrrr`: fetch the rain message of each interval not yet in `DIR/hrrr/` from the HRRR bucket, which starts on 30 July 2014. Not allowed with `--netcdf`. |
+| `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). With `--hrrr`, the messages are read from `DIR/hrrr/`; with `--aorc`, the stores from `DIR/aorc/<year>.zarr/`. Exactly one of `--data` and `--netcdf` is required. |
+| `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf`, `--hrrr` or `--aorc`. |
+| `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. With `--hrrr`: fetch the rain message of each interval not yet in `DIR/hrrr/` from the HRRR bucket, which starts on 30 July 2014. With `--aorc`: fetch the metadata of each year's store and the chunks under the grid not yet in `DIR/aorc/`. Not allowed with `--netcdf`. |
+| `--aorc` | off | AORC hourly rain, with `--data`: `--start` and `--end` on whole hours, from 1 February 1979 00:00 UTC and not in the future. Not allowed with `--netcdf`, `--hrrr`, `--hrrr-step`, `--members` or `--product`. |
 | `--hrrr CYCLE` | none | HRRR forecast rain, with `--data`: the cycle, UTC, on a whole hour, from 30 July 2014 and not in the future; at or before `--start`. |
 | `--hrrr-step` | `60` | With `--hrrr`: `60` or `15`, the minutes of each rain interval. 15 needs cycles from 2 December 2020 on. `--start` and `--end` must be whole steps from each cycle, and `--end` at most 48 h after it (18 h with 15), and within the forecast the bucket holds. |
 | `--members` | `1` | With `--hrrr`: from 1 to 24, the number of cycles, each one hour before the last. Above 1, one folder per member and `members.csv` (see above). |
 | `--netcdf FILE` | none | NetCDF rain: a CF NetCDF file (NetCDF-3, or NetCDF-4 named `.nc`, `.nc4`, `.cdf` or `.netcdf`). |
 | `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data` or `--hrrr`. |
 | `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds, with `--data` or with `--hrrr`. |
-| `--out DIR` | required | With `--members` above 1, one folder per member, `hrrr_t<YYYYMMDDHH>/`, holding what follows, and `members.txt` and `members.csv` (see Forecast rain from HRRR). Otherwise: where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for HRRR the cycle, step and leads, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
+| `--out DIR` | required | With `--members` above 1, one folder per member, `hrrr_t<YYYYMMDDHH>/`, holding what follows, and `members.txt` and `members.csv` (see Forecast rain from HRRR). Otherwise: where `rain/index.txt`, the grids `rain/rain_<interval start>.asc`, `rain.inputs` and `rain.txt` go. `rain.txt` records the grid, the source and its date (for MRMS the product, for HRRR the cycle, step and leads, for AORC the hours and chunks, for NetCDF the variable, its units and intervals), the times, the mean depth over the domain (`depth_mean_mm`), the largest depth and the largest rate. |
 
 ### Wind and pressure from a NetCDF file
 
@@ -2111,6 +2170,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Soil map units and surface texture | Soil Survey Staff, Natural Resources Conservation Service, U.S. Department of Agriculture, *Soil Survey Geographic (SSURGO) Database*, through Soil Data Access, <https://sdmdataaccess.sc.egov.usda.gov> | USDA data are in the U.S. public domain |
 | Radar rain | NOAA *Multi-Radar/Multi-Sensor System (MRMS)*, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-mrms-pds>; product tables of the NOAA National Severe Storms Laboratory, <https://www.nssl.noaa.gov/projects/mrms/operational/tables.php>. Suggested citation: "NOAA Multi-Radar/Multi-Sensor System (MRMS) was accessed on [date] from https://registry.opendata.aws/noaa-mrms-pds.", with the date of `rain.txt`. | Open to the public, may be used as desired; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates |
 | Forecast rain | NOAA *High-Resolution Rapid Refresh (HRRR)*, NOAA Global Systems Laboratory and NCEP Environmental Modeling Center, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-hrrr-pds/> (read on 10 December 2026). Cite as "NOAA High-Resolution Rapid Refresh (HRRR) was accessed on [date] from https://registry.opendata.aws/noaa-hrrr-pds.", with the date of `rain.txt`. | As for MRMS: open to the public; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates. Nothing is redistributed; the tests use synthetic messages |
+| Hourly rain analysis | NOAA Office of Water Prediction, *Analysis of Record for Calibration (AORC)* version 1.1, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-nws-aorc/>, bucket `noaa-nws-aorc-v1-1-1km` (read on 10 December 2026). Cite as "NOAA Analysis of Record for Calibration (AORC) was accessed on [date] from https://registry.opendata.aws/noaa-nws-aorc.", with the date of `rain.txt`. The gauge check used the hourly data of the *U.S. Climate Reference Network* (NOAA National Centers for Environmental Information), station Boulder 14 W, <https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/>. | As for MRMS: open to the public; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded. Nothing is redistributed; the tests use synthetic stores |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous`, and for `prepare_site.py --gauges-source usgs` `time-series-metadata` (read on 4 December 2026) | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
 | River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. With `--gauges-source usgs` a second file holds the reaches of the search box with their contributing areas (`USContArea`, `DSContArea`), not modified. Nothing is redistributed |
@@ -2127,7 +2187,9 @@ holds two NOAA Atlas 14 files of one place (its README).
 
 Thanks to NOAA and the National Severe Storms Laboratory for MRMS and its
 tables, to the NOAA Global Systems Laboratory and the NCEP Environmental
-Modeling Center for HRRR and its open forecasts, and to the NOAA Open Data
+Modeling Center for HRRR and its open forecasts, to the NOAA Office of
+Water Prediction for AORC and to NCEI for the Climate Reference Network,
+and to the NOAA Open Data
 Dissemination program and Amazon Web Services for hosting them. Thanks to
 the U.S. Geological Survey for the 3DEP
 elevation and the NLCD, to the Multi-Resolution Land Characteristics Consortium for serving the

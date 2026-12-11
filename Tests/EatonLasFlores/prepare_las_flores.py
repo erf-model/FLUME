@@ -60,11 +60,8 @@ Needs numpy, rasterio, pyproj, shapely and the tools of the repository.
 import argparse
 import csv
 import datetime as dt
-import heapq
 import io
 import json
-import math
-import re
 import subprocess
 import sys
 import time
@@ -74,6 +71,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "tools"
+sys.path.insert(0, str(TOOLS))
+from flume_prep.basin import priority_flood_basin  # noqa: E402
+from flume_prep.greenampt import INCH, map_unit_soil  # noqa: E402
+from flume_prep.greenampt import sda_components as _sda_components  # noqa: E402
+from flume_prep.grid import PrepError  # noqa: E402
 
 CRS = "EPSG:26911"                 # UTM zone 11N, NAD83
 X0, Y0, NX, NY, CELL = 395900.0, 3784950.0, 180, 490, 5.0
@@ -90,19 +92,6 @@ HOLD_MM = 1.0e5                    # canopy store outside the basin, mm
 START = dt.datetime(2025, 2, 13, 18, 0)   # UTC, time 0 of the February runs
 END = dt.datetime(2025, 2, 14, 3, 0)      # UTC, end of their rain and of the run
 DESIGN_HOURS = 1                          # 2-year storm of DESIGN_HOURS h, run for twice that
-
-# EPA SWMM Hydrology Reference Manual Vol. I (EPA/600/R-15/162A, 2016),
-# Table 4-7 (Rawls et al. 1983): suction head (in) and conductivity (in/h).
-RAWLS = {
-    "sand": (1.95, 4.74), "loamy sand": (2.41, 1.18), "sandy loam": (4.33, 0.43),
-    "loam": (3.50, 0.13), "silt loam": (6.57, 0.26), "sandy clay loam": (8.60, 0.06),
-    "clay loam": (8.22, 0.04), "silty clay loam": (10.75, 0.04), "sandy clay": (9.41, 0.02),
-    "silty clay": (11.50, 0.02), "clay": (12.45, 0.01),
-}
-INCH = 25.4
-FRAGMENTS = re.compile(r"\b(very|extremely)?\s*(gravelly|cobbly|stony|bouldery|channery|flaggy|"
-                       r"cherty|shaly|slaty|rocky|paragravelly)\b\s*")
-PARTICLE_DENSITY = 2.65            # g/cm3, for porosity from bulk density
 
 # K = 0.677 I^-0.102 (I in in/h) of the LA County Hydrology Manual (2006),
 # Eq. 6.3.3, at the basin's peak 15-minute MRMS intensity (README.md).
@@ -175,125 +164,10 @@ def write_asc(path, a, fmt="%.4f"):
         np.savetxt(f, a[::-1], fmt=fmt)
 
 
-def priority_flood_basin(z, cell, outlet_ij, snap_cells):
-    """Basin draining to the snapped outlet on D8 after a priority flood.
-
-    z has row 0 = south. Each cell drains to the steepest of the neighbours
-    the flood reached before it, so a filled flat drains along the order of
-    the flood. Returns the mask, the snapped (j, i) and the drainage area in
-    cells of every cell."""
-    import numpy as np
-    ny, nx = z.shape
-    rank = np.full(z.shape, -1, dtype=np.int64)
-    w = z.astype(float).copy()
-    pq = []
-    for j in range(ny):
-        for i in range(nx):
-            if j in (0, ny - 1) or i in (0, nx - 1):
-                heapq.heappush(pq, (w[j, i], j, i))
-                rank[j, i] = -2
-    nb = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
-    order = []
-    while pq:
-        e, j, i = heapq.heappop(pq)
-        rank[j, i] = len(order)
-        order.append((j, i))
-        for dj, di in nb:
-            jj, ii = j + dj, i + di
-            if 0 <= jj < ny and 0 <= ii < nx and rank[jj, ii] == -1:
-                rank[jj, ii] = -2
-                w[jj, ii] = max(w[jj, ii], e)
-                heapq.heappush(pq, (w[jj, ii], jj, ii))
-    rec = {}
-    for j, i in order:
-        best = None
-        for dj, di in nb:
-            jj, ii = j + dj, i + di
-            if 0 <= jj < ny and 0 <= ii < nx and rank[jj, ii] < rank[j, i]:
-                key = ((w[j, i] - w[jj, ii]) / (cell * math.hypot(dj, di)), -rank[jj, ii])
-                if best is None or key > best[0]:
-                    best = (key, jj, ii)
-        if best:
-            rec[(j, i)] = (best[1], best[2])
-    acc = np.ones(z.shape)
-    for j, i in reversed(order):
-        if (j, i) in rec:
-            acc[rec[(j, i)]] += acc[j, i]
-    cj, ci = outlet_ij
-    r = snap_cells
-    sub = acc[cj - r:cj + r + 1, ci - r:ci + r + 1]
-    a, b = np.unravel_index(int(sub.argmax()), sub.shape)
-    oj, oi = cj - r + a, ci - r + b
-    basin = np.zeros(z.shape, bool)
-    basin[oj, oi] = True
-    for j, i in order:          # a cell comes after its receiver in the flood order
-        if (j, i) in rec and basin[rec[(j, i)]]:
-            basin[j, i] = True
-    return basin, (oj, oi), acc
-
-
 # ---------------------------------------------------------------- soil
 
-def texture_class(desc):
-    """Rawls class of an SSURGO texture description, coarse fragments dropped."""
-    if desc is None:
-        return None
-    t = FRAGMENTS.sub(" ", desc.lower())
-    t = " ".join(t.replace("-", " ").split())
-    t = {"coarse sandy loam": "sandy loam", "fine sandy loam": "sandy loam",
-         "very fine sandy loam": "sandy loam", "loamy coarse sand": "loamy sand",
-         "loamy fine sand": "loamy sand", "coarse sand": "sand", "fine sand": "sand"}.get(t, t)
-    if t not in RAWLS:
-        fail(f"texture '{desc}' has no class in Table 4-7 (RAWLS)")
-    return t
-
-
-def map_unit_soil(components):
-    """Green-Ampt conductivity (mm/h), suction (mm) and field-capacity
-    deficit of one map unit from its components: dicts with pct, texdesc,
-    db (fine-earth bulk density, g/cm3), w3 (water at 1/3 bar, % of the
-    whole soil) and frag (coarse fragments, % of the volume). Conductivity
-    and deficit are means over all components with rock as 0, suction over
-    the soil components (module docstring)."""
-    total = sum(c["pct"] for c in components)
-    if total <= 0:
-        fail("a map unit with no component percentages")
-    k = s = d = soil = 0.0
-    for c in components:
-        if c["texdesc"] is None and c["db"] is not None:
-            fail("a component with a surface horizon but no texture")
-        cls = texture_class(c["texdesc"])
-        if cls is None:
-            continue                 # rock outcrop, urban land, pits, dams: no infiltration
-        if c["db"] is None or c["w3"] is None:
-            fail(f"component of texture '{c['texdesc']}' has no bulk density or 1/3-bar water")
-        psi, ks = RAWLS[cls]
-        k += c["pct"] * ks * INCH
-        s += c["pct"] * psi * INCH
-        if not 0.0 <= c["frag"] < 100.0:
-            fail(f"component of texture '{c['texdesc']}' has {c['frag']} % coarse fragments")
-        porosity = (1.0 - c["db"] / PARTICLE_DENSITY) * (1.0 - c["frag"] / 100.0)
-        dc = porosity - c["w3"] / 100.0
-        if not dc > 0.0:
-            fail(f"component of texture '{c['texdesc']}' holds more water at 1/3 bar than its porosity")
-        d += c["pct"] * dc
-        soil += c["pct"]
-    if soil == 0:
-        return 0.0, None, None
-    return k / total, s / soil, d / total
-
-
 def sda_components(mukeys):
-    q = ("SELECT c.mukey, c.cokey, c.compname, c.comppct_r, tg.texdesc, ch.dbthirdbar_r, "
-         "ch.wthirdbar_r, (SELECT SUM(f.fragvol_r) FROM chfrags f WHERE f.chkey = ch.chkey) "
-         "AS fragvol FROM component c "
-         "LEFT JOIN chorizon ch ON ch.cokey = c.cokey AND ch.hzdept_r = 0 "
-         "LEFT JOIN chtexturegrp tg ON tg.chkey = ch.chkey AND tg.rvindicator = 'Yes' "
-         f"WHERE c.mukey IN ({','.join(repr(str(m)) for m in sorted(mukeys))}) "
-         "ORDER BY c.mukey, c.comppct_r DESC, c.cokey")
-    body = json.dumps({"query": q, "format": "JSON+COLUMNNAME"}).encode()
-    t = json.loads(fetch(SDA, body, {"Content-Type": "application/json"}))["Table"]
-    return [dict(zip(t[0], r)) for r in t[1:]]
+    return _sda_components(mukeys, fetch)
 
 
 # ---------------------------------------------------------------- rain
@@ -623,4 +497,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except PrepError as e:
+        fail(str(e))
