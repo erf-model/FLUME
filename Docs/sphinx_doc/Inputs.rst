@@ -592,6 +592,62 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
      - Initial abstraction ratio :math:`\lambda = I_a / S`. Finite, at least
        0 and below 1. Only with ``curve_number``.
 
+Soil water
+----------
+
+The model is in :ref:`sec:SoilWater`. Each parameter is one value for every
+cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
+holds its centre, and every cell of the domain must take a value in the
+range), not both. All five are required with ``column`` and allowed only
+with it. Building cells (``flume.buildings.file``) hold no soil water.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 12 50
+
+   * - Key
+     - Type
+     - Default
+     - Meaning and allowed values
+   * - ``flume.soil_water.type``
+     - string
+     - ``none``
+     - ``none`` (infiltrated water leaves the model) or ``column``.
+       ``column`` needs ``flume.infiltration.type = green_ampt``.
+   * - ``flume.soil_water.capacity``,
+       ``flume.soil_water.capacity_file``
+     - real or string
+     - required with ``column``
+     - Water the soil layer holds when full :math:`C`, mm: its porosity
+       times its depth. Finite, at least 0; 0 is a cell with no soil, which
+       takes no water. All of it drains: give the drainable water (above
+       field capacity).
+   * - ``flume.soil_water.initial``,
+       ``flume.soil_water.initial_file``
+     - real or string
+     - required with ``column``
+     - Water in the soil layer at the start :math:`S_0`, mm. Finite, at
+       least 0 and at most the capacity of the cell.
+   * - ``flume.soil_water.percolation``,
+       ``flume.soil_water.percolation_file``
+     - real or string
+     - required with ``column``
+     - Percolation rate of a full soil layer to the lower store :math:`P`,
+       mm/h. Finite, at least 0; 0 keeps the water in the soil layer.
+   * - ``flume.soil_water.return_time``,
+       ``flume.soil_water.return_time_file``
+     - real or string
+     - required with ``column``
+     - Time constant of the lower store :math:`k`, h. Finite, above 0. The
+       run also stops where :math:`P/C` or :math:`1/k` of a cell is above
+       :math:`10^{30}` 1/s.
+   * - ``flume.soil_water.deep_fraction``,
+       ``flume.soil_water.deep_fraction_file``
+     - real or string
+     - required with ``column``
+     - Fraction :math:`d` of the outflow of the lower store that leaves to
+       deep groundwater; the rest returns to the surface. Finite, from 0 to 1.
+
 Canopy interception
 -------------------
 

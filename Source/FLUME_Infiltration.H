@@ -19,6 +19,8 @@
 
 namespace flume {
 
+class SoilWater;
+
 /**
  * Infiltration: water that leaves the surface into the soil
  * (flume.infiltration.type, Docs/sphinx_doc/theory/SourceTerms.rst).
@@ -107,9 +109,15 @@ public:
     [[nodiscard]] std::string name () const override { return "green_ampt_infiltration"; }
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
 
+    //! With flume.soil_water.type = column: each cell takes no more than the
+    //! room of its soil layer, C - S, and adds what it takes to S
+    //! (FLUME_SoilWater.H). `soil` must outlive this source.
+    void set_soil_water (SoilWater* soil) { m_soil = soil; }
+
 private:
     amrex::MultiFab m_conductivity;  //!< K, m/s
     amrex::MultiFab m_storage;       //!< M = psi theta, m
+    SoilWater* m_soil = nullptr;
 };
 
 /**
@@ -215,12 +223,18 @@ curve_number_loss (amrex::Real p, amrex::Real s, amrex::Real ia) noexcept
 
 //! The step of GreenAmpt::apply on the valid cells of `state`, with K
 //! (`conductivity`, m/s) and M (`storage`, m) per cell; adds the depth
-//! removed to `infiltrated` (rounding carried in `infiltrated_carry`). The
-//! ghost cells of `state` are not read.
+//! removed to `infiltrated` (rounding carried in `infiltrated_carry`). With
+//! `capacity`, `soil` and `soil_carry` (all null or none), a cell removes
+//! no more than capacity - (soil + soil_carry), up to the rounding of the
+//! depth, and adds what it removes to soil, its rounding carried in
+//! soil_carry. The ghost cells of `state` are
+//! not read.
 void apply_green_ampt (amrex::MultiFab& state, const amrex::MultiFab& conductivity,
                        const amrex::MultiFab& storage, amrex::MultiFab& infiltrated,
                        amrex::MultiFab& infiltrated_carry, amrex::Real dry_depth,
-                       amrex::Real dt);
+                       amrex::Real dt, const amrex::MultiFab* capacity = nullptr,
+                       amrex::MultiFab* soil = nullptr,
+                       amrex::MultiFab* soil_carry = nullptr);
 
 //! The step of CurveNumber::apply on the valid cells of `state`: adds the
 //! step's rain `rain` (m) to `rain_total` (rounding carried in `rain_carry`)

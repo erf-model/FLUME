@@ -43,6 +43,10 @@ enum class DrainType : int { weir_orifice, approach_flow };
 //! The infiltration loss model (flume.infiltration.type).
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
+//! The water of the soil below each cell (flume.soil_water.type,
+//! FLUME_SoilWater.H).
+enum class SoilWaterType : int { none, column };
+
 //! The friction law of the bed (flume.friction.model, FLUME_Friction.H).
 enum class FrictionModel : int { manning, quadratic, voellmy };
 
@@ -754,6 +758,36 @@ struct Inputs
     //! (flume.infiltration.cn.ia_ratio; default 0.2; finite, >= 0 and < 1;
     //! read only with flume.infiltration.type = curve_number)
     amrex::Real cn_ia_ratio = amrex::Real(0.2);
+
+    //! The water of the soil below each cell (flume.soil_water.type;
+    //! default none; none or column; column needs
+    //! flume.infiltration.type = green_ampt). The five parameters below are
+    //! each one value or one file (_file), all required with column and read
+    //! only with it.
+    SoilWaterType soil_water_type = SoilWaterType::none;
+
+    //! Water the soil layer holds when full, mm (flume.soil_water.capacity;
+    //! finite, >= 0): its porosity times its depth. 0 is a cell with no soil
+    //! layer (rock), which takes no water.
+    SoilParameter sw_capacity;
+
+    //! Water in the soil layer at the start, mm (flume.soil_water.initial;
+    //! finite, >= 0; at most the capacity of each cell).
+    SoilParameter sw_initial;
+
+    //! Percolation rate of the full soil layer to the lower store, mm/h
+    //! (flume.soil_water.percolation; finite, >= 0); the rate is this times
+    //! the fraction of the capacity the layer holds.
+    SoilParameter sw_percolation;
+
+    //! Time constant of the lower store, h (flume.soil_water.return_time;
+    //! finite, > 0): it drains at its storage over this time.
+    SoilParameter sw_return_time;
+
+    //! Fraction of the outflow of the lower store lost to deep groundwater
+    //! (flume.soil_water.deep_fraction; finite, >= 0 and <= 1); the rest
+    //! returns to the surface water of the cell.
+    SoilParameter sw_deep_fraction;
 
     //! Whether a canopy intercepts rain: set when either key below is given.
     bool interception = false;

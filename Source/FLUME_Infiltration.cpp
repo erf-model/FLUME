@@ -3,6 +3,7 @@
 #include "FLUME_CellParameter.H"
 #include "FLUME_Forcing.H"
 #include "FLUME_RemoveWater.H"
+#include "FLUME_SoilWater.H"
 #include "FLUME_State.H"
 #include "FLUME_WaterBalance.H"
 
@@ -127,8 +128,13 @@ GreenAmpt::GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex
 void
 GreenAmpt::apply (amrex::MultiFab& state, const SourceContext& /*ctx*/, amrex::Real dt)
 {
-    apply_green_ampt(state, m_conductivity, m_storage, m_infiltrated, m_infiltrated_carry,
-                     m_dry_depth, dt);
+    if (m_soil != nullptr) {
+        apply_green_ampt(state, m_conductivity, m_storage, m_infiltrated, m_infiltrated_carry,
+                         m_dry_depth, dt, &m_soil->capacity, &m_soil->soil, &m_soil->soil_carry);
+    } else {
+        apply_green_ampt(state, m_conductivity, m_storage, m_infiltrated, m_infiltrated_carry,
+                         m_dry_depth, dt);
+    }
 }
 
 namespace {
@@ -184,13 +190,23 @@ CurveNumber::apply (amrex::MultiFab& state, const SourceContext& /*ctx*/, amrex:
 void
 apply_green_ampt (amrex::MultiFab& state, const amrex::MultiFab& conductivity,
                   const amrex::MultiFab& storage, amrex::MultiFab& infiltrated,
-                  amrex::MultiFab& infiltrated_carry, amrex::Real dry_depth, amrex::Real dt)
+                  amrex::MultiFab& infiltrated_carry, amrex::Real dry_depth, amrex::Real dt,
+                  const amrex::MultiFab* capacity, amrex::MultiFab* soil,
+                  amrex::MultiFab* soil_carry)
 {
+    AMREX_ALWAYS_ASSERT((capacity == nullptr) == (soil == nullptr)
+                        && (soil == nullptr) == (soil_carry == nullptr));
     const auto& s = state.arrays();
     const auto& kk = conductivity.const_arrays();
     const auto& mm = storage.const_arrays();
     const auto& ff = infiltrated.arrays();
     const auto& fc = infiltrated_carry.arrays();
+    // Without a soil layer these point at the infiltrated depth and are not
+    // read: the arrays of a kernel must exist.
+    const bool layer = soil != nullptr;
+    const auto& cc = layer ? capacity->const_arrays() : infiltrated.const_arrays();
+    const auto& sl = layer ? soil->arrays() : infiltrated_carry.arrays();
+    const auto& sk = layer ? soil_carry->arrays() : infiltrated_carry.arrays();
     // Each cell reads and writes only itself. In double precision.
     amrex::ParallelFor(state,
         [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
@@ -221,8 +237,31 @@ apply_green_ampt (amrex::MultiFab& state, const amrex::MultiFab& conductivity,
             // loses W; when ponded the rate K (1 + M / F) is at most i (F >= F_s),
             // so the loss is at most i dt = W in exact arithmetic: this guards
             // against rounding only.
-            const amrex::Real loss = (df < w) ? static_cast<amrex::Real>(df) : h;
+            amrex::Real loss = (df < w) ? static_cast<amrex::Real>(df) : h;
+            if (layer) {
+                // No more than the room of the soil layer (saturation excess).
+                const double room = static_cast<double>(cc[box_no](i, j, k))
+                                    - (static_cast<double>(sl[box_no](i, j, k))
+                                       + static_cast<double>(sk[box_no](i, j, k)));
+                if (!(room > 0.0)) { return; }
+                if (static_cast<double>(loss) > room) { loss = static_cast<amrex::Real>(room); }
+            }
+            const amrex::Real f_before = ff[box_no](i, j, k);
+            const amrex::Real c_before = fc[box_no](i, j, k);
             remove_water(a, ff[box_no](i, j, k), fc[box_no](i, j, k), i, j, k, h, loss, dry_depth);
+            if (layer) {
+                // The depth the state lost, as remove_water counted it.
+                // Added to S with its rounding carried (FLUME_SoilWater.H).
+                const double t = static_cast<double>(sl[box_no](i, j, k))
+                                 + static_cast<double>(sk[box_no](i, j, k))
+                                 + (static_cast<double>(ff[box_no](i, j, k))
+                                    - static_cast<double>(f_before))
+                                 + (static_cast<double>(fc[box_no](i, j, k))
+                                    - static_cast<double>(c_before));
+                const auto t_r = static_cast<amrex::Real>(t);
+                sl[box_no](i, j, k) = t_r;
+                sk[box_no](i, j, k) = static_cast<amrex::Real>(t - static_cast<double>(t_r));
+            }
         });
     amrex::Gpu::streamSynchronize();
 }

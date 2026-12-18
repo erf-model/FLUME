@@ -800,6 +800,56 @@ on smaller boxes.
        rain's negative carry does not take a depth below 0 in the next,
        dry step, and the water balances.
 
+Soil water
+----------
+
+Decks in ``Tests/SoilWater`` and ``Tests/Infiltration``, checked by
+``check_soil_water.py``, which computes the layer that fills and the exact
+solution of the two stores from the keys and compares each cell's ledger
+of the solver's own fields, and by
+``Tests/compare_plotfiles.py`` for the runs to the bit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``soil_water_fill``
+     - 36 mm/h on a layer of 30 mm holding 6 mm: all rain infiltrates up to
+       2400 s and none after (saturation excess).
+   * - ``soil_water_no_soil``
+     - Capacity 0 with a percolation rate: nothing infiltrates, and no
+       floating-point trap is raised (division by zero, invalid).
+   * - ``soil_water_drain``, ``_equal_rates``, ``_close_rates``
+     - No rain: the soil layer, the lower store, the returned water and the
+       deep loss against the exact solution, for distinct, equal and
+       nearly equal rates.
+   * - ``soil_water_drain_files``
+     - Every parameter from a file with two halves: each cell's stores
+       against the exact solution of its own values; in one half
+       :math:`P/C` is above :math:`1/k`.
+   * - ``soil_water_drain_small_steps``
+     - Steps far below the store times: in single precision the stores keep
+       their rounding, so each cell's ledger closes.
+   * - ``soil_water_never_full``
+     - A layer that never fills and does not percolate: every value of
+       every cell, and every step, of ``infiltration_green_ampt_rain``.
+   * - ``soil_water_balance``, ``_boxes``
+     - The sloped, walled domain with a hyetograph, a conductivity map and
+       buildings: the water balance with the ``soil_return`` column, each
+       cell's infiltrated water equal to what its stores gained and lost,
+       and buildings holding none; on other boxes and tiles, the same to
+       the bit.
+   * - ``soil_water_restart_np3_np3``, ``_np2_np4``
+     - Restarts while water runs: the plotfiles to the bit.
+   * - ``abort_soil_water_*``
+     - Keys out of range, missing, given twice or without the type, files
+       with a cell out of range, a start above the capacity, a rate above
+       :math:`10^{30}` 1/s, and restarts with other parameters or with soil
+       water on one side only: each stops the run with a message naming the
+       key or the sources.
+
 Storm-drain inlets
 ------------------
 
