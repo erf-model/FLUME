@@ -309,12 +309,13 @@ SoilReturn::read_checkpoint (const CheckpointReader& chk)
     // Each parameter of the checkpoint must be that of the inputs, cell by
     // cell, to the bit: with another capacity a layer could hold more than
     // it may, and with other rates the run would not be the run continued.
-    for (const auto& [key, mf] : {std::pair<std::string, const amrex::MultiFab*>{"capacity", &m_soil.capacity},
-                                  {"percolation", &m_soil.percolation},
-                                  {"outflow_rate", &m_soil.outflow_rate},
-                                  {"deep_fraction", &m_soil.deep_fraction}}) {
+    const char* const keys[4] = {"capacity", "percolation", "outflow_rate", "deep_fraction"};
+    const amrex::MultiFab* const fields[4] = {&m_soil.capacity, &m_soil.percolation,
+                                              &m_soil.outflow_rate, &m_soil.deep_fraction};
+    for (int n = 0; n < 4; ++n) {
+        const amrex::MultiFab* mf = fields[n];
         amrex::MultiFab saved(mf->boxArray(), mf->DistributionMap(), 1, 0);
-        chk.get_multifab(name() + "_" + key, saved);
+        chk.get_multifab(name() + "_" + keys[n], saved);
         amrex::MultiFab::Subtract(saved, *mf, 0, 0, 1, 0);
         if (saved.norm0(0, 0) != amrex::Real(0.0)) {
             chk.fail("its soil-water parameters (flume.soil_water.capacity, percolation,"

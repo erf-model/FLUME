@@ -123,6 +123,10 @@ flume_add_regtest(soil_water_never_full NPROCS 2
     CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py rga
           ${FLUME_TEST_RUN_DIR}/infiltration_green_ampt_rain --cells ${sw_fields})
 if(TEST soil_water_never_full AND TEST infiltration_green_ampt_rain)
+    # The reference run is the fixture (also set, to the same name, where
+    # Tests/SoilMoisture is registered).
+    set_tests_properties(infiltration_green_ampt_rain PROPERTIES
+                         FIXTURES_SETUP infiltration_green_ampt_rain)
     set_tests_properties(soil_water_never_full PROPERTIES
                          FIXTURES_REQUIRED infiltration_green_ampt_rain)
 endif()
