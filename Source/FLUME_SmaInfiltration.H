@@ -24,8 +24,8 @@ namespace flume {
 /**
  * Infiltration at a capacity that falls as the soil layer fills
  * (flume.infiltration.type = sma, Docs/sphinx_doc/theory/SourceTerms.rst):
- * the linear law of the soil moisture accounting of HEC-HMS as Woolridge
- * (2019) states it,
+ * the linear law of the soil moisture accounting of HEC-HMS (Technical
+ * Reference Manual, export of 18 October 2023, section 8.11, equation 29),
  *
  *   f = f_max (1 - S / C) ,
  *
