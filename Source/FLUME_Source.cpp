@@ -50,7 +50,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         // The soil water, right after the infiltration that fills it
         // (read_inputs requires green_ampt with it).
         std::unique_ptr<SoilReturn> soil;
-        if (in.soil_water_type == SoilWaterType::column) {
+        if (in.soil_water_type != SoilWaterType::none) {
             soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings);
             ga->set_soil_water(&soil->soil_water());
         }

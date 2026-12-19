@@ -1957,10 +1957,12 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
-    // soil_water.type: none or column. Its five parameters are each one value
-    // or one file (not both), all required with column and read only with
-    // it; the range of each value is checked here, that of each file's
-    // values when the file is read (FLUME_SoilWater.cpp). Column takes its
+    // soil_water.type: none, column or lateral. Its five parameters are each
+    // one value or one file (not both), all required with column and with
+    // lateral and read only with them; lateral also needs the
+    // transmissivity, read only with it. The range of each value is checked
+    // here, that of each file's values when the file is read
+    // (FLUME_SoilWater.cpp, FLUME_SoilLateral.cpp). The soil layer takes its
     // water from Green-Ampt infiltration.
     if (pp.contains("soil_water.type")) {
         require_count(pp, "soil_water.type", 1);
@@ -1970,15 +1972,21 @@ read_inputs (const amrex::Geometry* host_grid)
             in.soil_water_type = SoilWaterType::none;
         } else if (v == "column") {
             in.soil_water_type = SoilWaterType::column;
+        } else if (v == "lateral") {
+            in.soil_water_type = SoilWaterType::lateral;
         } else {
-            amrex::Abort("flume.soil_water.type must be none or column; it is " + v);
+            amrex::Abort("flume.soil_water.type must be none, column or lateral; it is " + v);
         }
     }
     {
-        const bool used = in.soil_water_type != SoilWaterType::none;
+        const bool lateral = in.soil_water_type == SoilWaterType::lateral;
+        const std::string type_name = lateral ? "lateral" : "column";
+        // `used`: whether the type of the inputs reads the key; `only`: the
+        // types that read it, for the message.
         const auto param = [&] (const std::string& name, SoilParameter& p, amrex::Real lo,
                                 bool lo_in, amrex::Real hi, bool hi_in,
-                                const std::string& range) {
+                                const std::string& range, bool used,
+                                const std::string& only) {
             const std::string key = "soil_water." + name;
             const bool value = query_finite(pp, key, p.value);
             const bool file = query_file(pp, key + "_file", p.file);
@@ -1995,24 +2003,30 @@ read_inputs (const amrex::Geometry* host_grid)
                       + ": the file gives the value of every cell");
             }
             if (used && !value && !file) {
-                defer("flume.soil_water.type = column needs flume." + key + " or flume." + key
-                      + "_file");
+                defer("flume.soil_water.type = " + type_name + " needs flume." + key
+                      + " or flume." + key + "_file");
             }
             if (!used && (value || file)) {
                 defer("flume." + key + (value ? "" : "_file")
-                      + " is read only with flume.soil_water.type = column");
+                      + " is read only with flume.soil_water.type = " + only);
             }
         };
         const amrex::Real inf = std::numeric_limits<amrex::Real>::infinity();
         const amrex::Real zero = amrex::Real(0.0);
-        param("capacity", in.sw_capacity, zero, true, inf, false, ">= 0 (mm)");
-        param("initial", in.sw_initial, zero, true, inf, false, ">= 0 (mm)");
-        param("percolation", in.sw_percolation, zero, true, inf, false, ">= 0 (mm/h)");
-        param("return_time", in.sw_return_time, zero, false, inf, false, "> 0 (h)");
+        const bool used = in.soil_water_type != SoilWaterType::none;
+        const std::string both = "column or lateral";
+        param("capacity", in.sw_capacity, zero, true, inf, false, ">= 0 (mm)", used, both);
+        param("initial", in.sw_initial, zero, true, inf, false, ">= 0 (mm)", used, both);
+        param("percolation", in.sw_percolation, zero, true, inf, false, ">= 0 (mm/h)", used,
+              both);
+        param("return_time", in.sw_return_time, zero, false, inf, false, "> 0 (h)", used, both);
         param("deep_fraction", in.sw_deep_fraction, zero, true, amrex::Real(1.0), true,
-              ">= 0 and <= 1");
+              ">= 0 and <= 1", used, both);
+        param("transmissivity", in.sw_transmissivity, zero, true, inf, false, ">= 0 (m2/h)",
+              lateral, "lateral");
         if (used && in.infiltration_type != InfiltrationType::green_ampt) {
-            defer("flume.soil_water.type = column needs flume.infiltration.type = green_ampt:"
+            defer("flume.soil_water.type = " + type_name
+                  + " needs flume.infiltration.type = green_ampt:"
                   " the soil layer takes the water that Green-Ampt infiltration removes");
         }
     }

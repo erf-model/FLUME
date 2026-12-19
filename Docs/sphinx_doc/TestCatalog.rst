@@ -919,6 +919,76 @@ of the solver's own fields, and by
        water on one side only: each stops the run with a message naming the
        key or the sources.
 
+Lateral flow of soil water
+--------------------------
+
+Decks in ``Tests/SoilLateral``, ``Tests/Infiltration`` and
+``Tests/SoilWater``, checked by
+``check_soil_lateral.py``, which computes each closed form from the keys,
+and by ``Tests/compare_plotfiles.py`` for the runs to the bit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``soil_lateral_pulse``, ``_boxes``
+     - A block of soil water on a plane that falls in x and y, cells of
+       5 m by 4 m: every cell against the trinomial of the scheme at 8
+       times, to round-off; the centre of the water against the Darcy
+       speed; the total; on other boxes and tiles, the same to the bit.
+   * - ``soil_lateral_pulse_west``, ``_y``
+     - The bed rising in x (the water moves towards x-), and falling in y
+       only.
+   * - ``soil_lateral_pulse_periodic``, ``_periodic_y``
+     - Periodic sides: the plane continued across them, the water going
+       round the domain; and a repeated bed with periodic sides in y.
+   * - ``soil_lateral_pulse_small_steps``
+     - 20000 steps that each move less than the rounding of a
+       single-precision layer: the layers keep their rounding.
+   * - ``soil_lateral_foot``
+     - A hillslope with no rain: no water on the surface until the foot
+       layers are full, then the Darcy flux of the slope above; in every
+       row the soil water plus the exfiltrated depth is what the row
+       started with; the surface holds the exfiltrated water.
+   * - ``soil_lateral_seep``
+     - The same with no soil layer in the foot column: it returns all it
+       receives, from the first step.
+   * - ``soil_lateral_step_bound``
+     - A dry domain with moist soil on a slope and no cap on the step: the
+       first step is the rain-limited step for four times the most a layer
+       hands across one face.
+   * - ``soil_lateral_flat_ponded``
+     - A flat bed under water: layers that Green-Ampt left above their
+       capacity by the rounding of the depth return nothing.
+   * - ``soil_lateral_rough_bed``, ``_seep``
+     - A rough bed, with ridges, pits and cells with up to four lower
+       neighbours: no layer below 0, also where a layer falls to the
+       smallest numbers the precision holds and in cells with no soil
+       layer and several donors; the water of the soil adds up.
+   * - ``soil_lateral_hillslope``
+     - Steady rain: each layer holds the rain of the slope above it up to
+       the column where that fills it; the layers below are full, and the
+       foot returns :math:`T |S|` per unit width.
+   * - ``soil_lateral_balance``, ``_boxes``
+     - The sloped, walled domain of ``soil_water_balance`` with lateral
+       flow and low buildings: the water balance with the ``soil_return``
+       column, the water of the soil added up over the cells, water
+       exfiltrated in some cells, and buildings holding none; on other boxes and tiles, the same to the
+       bit.
+   * - ``soil_lateral_zero_is_column``
+     - A transmissivity of 0: every value of every cell, and every step,
+       of ``soil_water_balance`` (type ``column``).
+   * - ``soil_lateral_restart_np3_np3``, ``_np2_np4``
+     - Restarts while water runs: the plotfiles to the bit.
+   * - ``abort_soil_lateral_*``
+     - The transmissivity out of range, not finite, missing, given twice,
+       with ``column`` or without a type, a file with a cell out of range,
+       a speed above :math:`10^{30}` m/s, ``lateral`` without Green-Ampt,
+       and restarts with another transmissivity or from the other type:
+       each stops the run with a message naming the key.
+
 Storm-drain inlets
 ------------------
 

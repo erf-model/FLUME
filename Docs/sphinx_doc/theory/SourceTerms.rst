@@ -574,8 +574,8 @@ beside it, so steps far below the recovery times lose nothing.
   routine takes the conductivity the burn factors give at the start.
 * Coupled to ERF, the plotfile holds the flood fields of the coupling only,
   so the four fields are not written there (nor is ``infiltrated_depth``).
-* With ``flume.soil_water.type = column`` (:ref:`sec:SoilWater`) the two
-  are not linked: the soil layer drains by its own law and the infiltration
+* With ``flume.soil_water.type = column`` or ``lateral``
+  (:ref:`sec:SoilWater`) the two are not linked: the soil layer drains by its own law and the infiltration
   capacity recovers by this routine. FLUME does not check that they
   describe the same soil.
 * The canopy store (:ref:`sec:Interception`) and the curve number do not
@@ -586,7 +586,8 @@ beside it, so steps far below the recovery times lose nothing.
 Soil water
 ----------
 
-With ``flume.soil_water.type = column`` the water that Green-Ampt takes
+With ``flume.soil_water.type = column`` (or ``lateral``, which adds
+:ref:`sec:SoilLateral`) the water that Green-Ampt takes
 stays in the soil below each cell, in two stores, and part of it comes back
 (``none``, the default, keeps the loss of :ref:`sec:Infiltration`: the water
 leaves the model). The stores follow the soil and groundwater layers of the
@@ -681,7 +682,8 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
 
 * The water returns to the cell above it. It does not flow through the soil
   down the slope, so a hillslope returns its water where it fell, not at the
-  foot of the slope or in the channel.
+  foot of the slope or in the channel. ``flume.soil_water.type = lateral``
+  (:ref:`sec:SoilLateral`) adds that flow.
 * Returned water can infiltrate again where the soil has room. Where the
   soil is full it runs off.
 * One layer of soil, with one capacity, percolation rate and return time per
@@ -710,6 +712,184 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
 * All five keys are required, also where some have no effect (with a
   percolation rate of 0 the lower store stays empty, so ``return_time``
   and ``deep_fraction`` do nothing).
+
+.. _sec:SoilLateral:
+
+Lateral flow of soil water
+--------------------------
+
+With ``flume.soil_water.type = lateral`` the soil layer of
+:ref:`sec:SoilWater` also hands water to the lower cells beside it, and a
+layer that receives more than it can hold returns the excess to the surface
+(exfiltration). A hillslope so returns its water at its foot and in the
+hollows, not where the rain fell. The two stores, their keys and their
+step are those of ``column``; ``lateral`` adds one key, the transmissivity.
+
+**The flux.** The saturated part of a soil layer carries water down the
+slope by Darcy's law. Per unit width, through the face between a cell and a
+lower neighbour,
+
+.. math::
+
+   q = T\, \frac{S}{C}\, \frac{z - z_{nb}}{d} ,
+
+with :math:`T` the transmissivity of the full layer of the higher cell
+(``transmissivity``, m2/h: its lateral conductivity times its depth),
+:math:`S/C` the part of that layer that is saturated, :math:`z` and
+:math:`z_{nb}` the bed elevations of the two cells and :math:`d` the
+distance between their centres. The gradient is the slope of the bed, not
+that of the water table (a kinematic flow). The flux is linear in
+:math:`S`: the water of the soil moves at the speed :math:`T s / C`, with
+:math:`s` the slope, which is the lateral conductivity times the slope over
+the drainable porosity. Only :math:`T/C` enters. With a lateral
+conductivity that is :math:`m` times the Green-Ampt conductivity :math:`K`
+and a soil depth :math:`D`, :math:`T = m K D`, with :math:`K` in m/h (the
+Green-Ampt key is in mm/h) and :math:`D` in m.
+
+**The step.** After the two stores have taken their step, each layer loses
+water to its lower neighbours at the rate
+
+.. math::
+
+   \lambda S , \qquad
+   \lambda = \frac{T}{C} \sum_{nb}
+   \frac{\max(z - z_{nb},\, 0)}{d_{nb}^{2}} ,
+
+the sum over the four neighbours. Over a step it loses
+:math:`S\,(1 - e^{-\lambda \Delta t})`, the exact solution of
+:math:`dS/dt = -\lambda S`, split between the lower neighbours in
+proportion to their terms of the sum. Each neighbour gains what was handed
+to it. Then a layer that received water and holds more than :math:`C`
+returns the excess to the surface of its cell, as rain (the depth added,
+the discharge kept).
+
+**Why this form.** A layer never hands on more than it holds, for any step,
+so the scheme is stable and no layer goes below zero, without a limit on
+the step. (The parts are rounded one by one; a layer whose rounded parts
+would add up to more than it holds, which happens only for the smallest
+numbers the precision holds, hands nothing on that step.) Each part
+is one number, taken from one layer and given to another, so the water of
+the soil adds up to round-off, on any boxes and ranks. The scheme is a
+donor-cell one, of first order in space and time:
+
+* The water moves at :math:`(T s / C)\,(1 - e^{-\lambda\Delta t}) /
+  (\lambda \Delta t)`, slower than Darcy's speed by at most the fraction
+  :math:`\lambda \Delta t / 2`.
+* A front spreads as it travels: after :math:`n` cells its standard
+  deviation is about :math:`\sqrt{n}` cells.
+* Infiltration enters at the start of a step and the layers hand water on
+  at its end, as for the two stores.
+
+On a plane, with equal steps, the scheme has a closed form: the water of
+one cell is spread over the cells below it as a trinomial (binomial on a
+slope in one direction). ``Tests/SoilLateral`` checks every cell against
+it to round-off.
+
+**Example.** Rain of :math:`R = 27` mm/h on a slope of 0.2, 60 m long in
+cells of 5 m, with :math:`C = 100` mm, :math:`T = 3.6` m2/h and a soil
+that takes the rain where it has room (``soil_lateral_hillslope``). In the
+steady state the layer of column :math:`i` (from the top, :math:`i = 0`)
+hands on the rain of the slope above its lower face,
+:math:`S_i = R\, x_i\, C / (T s)`, up to the distance
+:math:`T s / R = 26.7` m where that fills it. Below, the layers are full
+and the rain runs off; the foot returns :math:`T s` per unit width.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 14 14 14 14
+
+   * - Column
+     - 0
+     - 1
+     - 2
+     - 3
+     - 4
+   * - Closed form, mm
+     - 18.75
+     - 37.50
+     - 56.25
+     - 75.00
+     - 93.75
+   * - FLUME, first order, steps of 4.5 s, mm
+     - 18.73
+     - 37.50
+     - 56.27
+     - 75.03
+     - 93.80
+
+Columns 5 to 11 hold 100 mm (column 5 up to 0.011 mm less, between two
+steps). The run is of first order (``flume.order = 1``); the lateral flow
+sets the step (4.526 s; see Time step below). FLUME's values are the
+closed form plus :math:`(i - 1) R \Delta t / 2`, the splitting error
+named above. At second order, with the rain in the stages, about 0.4 % of
+a cell's rain moves on the surface to the next cell before it infiltrates,
+and column 0 holds 18.65 mm.
+
+**What is written.** The plotfiles also hold ``soil_exfiltrated_depth``,
+the depth each cell has had returned by a full layer since the start, m.
+``soil_returned_depth`` stays the return of the lower store. The
+``soil_return`` column of the water balance is the sum of the two. Summed
+over the cells, the infiltrated depth plus the starting water equals
+:math:`S + G` plus the returned, exfiltrated and deep-loss depths, to
+round-off; cell by cell it does not, since the water moves. The checkpoint
+also holds the exfiltrated depth and :math:`T/C`; a restart with another
+:math:`T/C` in any cell, or between ``lateral`` and ``column``, aborts.
+
+**Time step.** Exfiltration is a source of depth. A cell returns no more
+than it receives, and a layer hands at most :math:`r S \Delta t` across a
+face whose term of :math:`\lambda` is :math:`r`. Four times the largest
+:math:`r S` over the cells, at the start of the step, is added to the rate
+of the rain-limited step (:ref:`sec:RainStep`). It does not count the room
+the receiving layer has, so on a dry domain with moist soil on slopes it
+sets the step though no water reaches the surface: for
+:math:`T/C = 7\times10^{-4}` m/s, :math:`S = 0.2` m, a slope of 0.3 and
+cells of 10 m, steps of about 30 s with ``flume.cfl = 0.5``. The bound is
+not strict: :math:`S` is that of the start of the step, and the layers also
+hand on part of what infiltrates in the step. A cell with no soil layer and
+four donors, under rain :math:`R` that all infiltrates around it, gains up
+to :math:`R\,\Delta t\,(1 + 4 (1 - e^{-\lambda\Delta t}))` against the
+:math:`R\,\Delta t` plus the bound; for :math:`\lambda\Delta t` of
+0.01 that is 4 % more depth.
+
+A building cell hands nothing on and takes nothing. A cell with no soil
+layer (:math:`C = 0`) hands nothing on and returns all it receives to the
+surface: a seepage face, for example a rock outcrop or a channel bed. With
+:math:`T = 0` everywhere the run is that of ``column``, to the bit.
+
+**Limitations.**
+
+* The flux takes the drop of the bed over the horizontal distance
+  (:math:`\tan\theta`) and the vertical thickness of the layer. Darcy
+  flow along a slope of angle :math:`\theta` under a layer of that
+  thickness carries :math:`\cos^2\theta` of it: the flux here is high by
+  the factor :math:`1 + s^2`, 4 % at a slope of 0.2, 9 % at 0.3 and 2 at
+  45 degrees. On steep ground, lower :math:`T` by that factor.
+* The gradient is the slope of the bed between cell centres. Water does not
+  move on flat ground, a full layer does not hold back the layers above it,
+  and water does not spread out of a hollow through the soil: it collects
+  there and exfiltrates.
+* Four neighbours: no flow across cell corners.
+* On a periodic side the bed is the one FLUME uses there: with a slope that
+  is not continued across the side (``flume.bed.continue_slope = 0``), the
+  top cells hand water across the seam down the full drop of the domain.
+* No soil water crosses a side of the domain that is not periodic, also
+  where the side lets surface water out. It collects in the last cells,
+  exfiltrates there and leaves as surface water where the side allows.
+* The transmissivity is linear in the water of the layer; it does not fall
+  off with depth, as in TOPMODEL.
+* First order, with the spreading above. The speed is that of the higher
+  cell (donor cell).
+* Only the soil layer moves. The lower store returns its water to the cell
+  above it.
+* Exfiltrated water lands on the surface of its cell. With sub-grid
+  channels (:ref:`sec:Channels`) it does not enter the channel below
+  the bank directly.
+* The bed is that of the step: with a bed that changes
+  (:ref:`sec:Sediment`) the slopes follow it.
+* The limitations of :ref:`sec:SoilWater` hold: no field capacity, no
+  evaporation from the soil, one layer.
+* Not yet compared with a gauge. The values of :math:`T` for a basin are a
+  calibration, as :math:`P` and :math:`k` are.
 
 .. _sec:Drains:
 

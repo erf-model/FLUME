@@ -1,0 +1,33 @@
+# A hillslope returns its soil water at its foot (no rain, an impervious
+# surface: K = 0; no percolation; a closed domain). 24 x 4 cells of 5 m, bed
+# falling 0.2 towards x+. Every soil layer starts with S0 = 50 mm of its
+# C = 100 mm; T = 3.6 m2/h gives T / C = 0.01 m/s and lam = 0.01 * 0.2 / 5 =
+# 4e-4 1/s. The layers of the foot column hand nothing on: each receives
+# lam S0 from the column above, fills at t_f = (C - S0) / (lam S0) = 2500 s
+# (step 251 of flume.max_dt = 10 s) and from then on returns what it
+# receives to the surface, lam S0 (t - t_f), while the column above it still
+# holds S0 (check_soil_lateral.py --foot). The capacity and the initial
+# water come from the test (SoilLateralTests.cmake): 100 and 50 mm, or the
+# grids seep_*.asc, whose foot column has no soil layer.
+flume.n_cell        = 24 4
+flume.prob_hi       = 120.0 20.0
+flume.max_grid_size = 8
+flume.plot_file     = slf
+flume.plot_int      = 100
+flume.stop_time     = 5000.0
+flume.max_dt        = 10.0
+
+flume.friction.manning = 0.05
+flume.bed.elevation    = 30.0
+flume.bed.slope        = -0.2 0.0
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 0.0
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+
+flume.soil_water.type           = lateral
+flume.soil_water.percolation    = 0.0
+flume.soil_water.return_time    = 1.0
+flume.soil_water.deep_fraction  = 0.0
+flume.soil_water.transmissivity = 3.6

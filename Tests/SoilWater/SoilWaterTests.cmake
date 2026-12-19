@@ -196,8 +196,8 @@ set(sw flume.infiltration.type=green_ampt flume.infiltration.green_ampt.conducti
        flume.soil_water.deep_fraction=0.1)
 set(swk "flume\\.soil_water")
 flume_add_abort_test(abort_soil_water_type_unknown
-    EXPECT "${swk}\\.type must be none or column; it is lateral"
-    ARGS ${rok} ${sw} flume.soil_water.type=lateral)
+    EXPECT "${swk}\\.type must be none, column or lateral; it is sideways"
+    ARGS ${rok} ${sw} flume.soil_water.type=sideways)
 foreach(case
         "capacity|-5|>= 0 \\(mm\\)"
         "initial|-1|>= 0 \\(mm\\)"

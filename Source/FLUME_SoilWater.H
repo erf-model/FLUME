@@ -2,6 +2,7 @@
 #define FLUME_SOILWATER_H_
 
 #include "FLUME_Inputs.H"
+#include "FLUME_SoilLateral.H"
 #include "FLUME_Source.H"
 
 #include <AMReX_Algorithm.H>
@@ -14,6 +15,7 @@
 #include <AMReX_REAL.H>
 
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,8 +23,8 @@
 namespace flume {
 
 /**
- * The water of the soil below each cell (flume.soil_water.type = column,
- * Docs/sphinx_doc/theory/SourceTerms.rst): two stores per cell, after the
+ * The water of the soil below each cell (flume.soil_water.type = column or
+ * lateral, Docs/sphinx_doc/theory/SourceTerms.rst): two stores per cell, after the
  * soil and groundwater layers of the soil moisture accounting of HEC-HMS as
  * Woolridge (2019) used it in the Colorado Front Range.
  *
@@ -56,7 +58,9 @@ namespace flume {
  *
  * One object holds the stores; GreenAmpt fills S (GreenAmpt::set_soil_water)
  * and the SoilReturn source (below) moves the water after it, in the same
- * step.
+ * step. With flume.soil_water.type = lateral the soil layers also hand
+ * water to their lower neighbours (FLUME_SoilLateral.H), after the step of
+ * the two stores.
  */
 class SoilWater
 {
@@ -88,7 +92,10 @@ public:
 /**
  * The source that moves the water of the soil (SoilWater) once per step,
  * after the infiltration, and returns the outflow of the lower store to the
- * surface: column `soil_return` of the water balance (water added).
+ * surface: column `soil_return` of the water balance (water added). With
+ * flume.soil_water.type = lateral it then moves the water of the soil
+ * layers between the cells (SoilLateral) and returns what a full layer
+ * cannot take, in the same column.
  */
 class SoilReturn : public Source
 {
@@ -106,17 +113,21 @@ public:
     [[nodiscard]] double balance_volume () const override;
 
     //! The largest (1 - d)(a S + b G) at the start of the step (start_step):
-    //! a bound on the rate the stores return water over the step.
+    //! a bound on the rate the stores return water over the step. With
+    //! lateral flow, plus the bound of SoilLateral::max_rate on what a cell
+    //! exfiltrates.
     [[nodiscard]] double max_depth_rate (double t0, double t1) const override;
     std::optional<double> start_step (double time, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed) override;
 
     [[nodiscard]] std::vector<PlotField> plot_fields () const override
     {
-        return {{"soil_storage", &m_soil.soil},
-                {"lower_storage", &m_soil.lower},
-                {"soil_returned_depth", &m_soil.returned},
-                {"deep_loss_depth", &m_soil.deep}};
+        std::vector<PlotField> f = {{"soil_storage", &m_soil.soil},
+                                    {"lower_storage", &m_soil.lower},
+                                    {"soil_returned_depth", &m_soil.returned},
+                                    {"deep_loss_depth", &m_soil.deep}};
+        if (m_lateral) { f.emplace_back("soil_exfiltrated_depth", &m_lateral->exfiltrated); }
+        return f;
     }
 
     void write_checkpoint (CheckpointWriter& chk) const override;
@@ -124,8 +135,10 @@ public:
 
 private:
     SoilWater m_soil;
+    std::unique_ptr<SoilLateral> m_lateral;  //!< flume.soil_water.type = lateral, else null
+    amrex::Geometry m_geom;
     double m_cell_area = 0.0;
-    double m_max_rate = 0.0;  //!< max (1 - d)(a S + b G) at the start of the step, m/s
+    double m_max_rate = 0.0;  //!< the bound of max_depth_rate at the start of the step, m/s
 };
 
 /**

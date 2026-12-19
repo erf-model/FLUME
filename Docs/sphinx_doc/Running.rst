@@ -105,11 +105,18 @@ last state. An existing plotfile of the same name is first renamed to
      - m
      - Water in the soil layer and in the lower store below each cell
        (:ref:`sec:SoilWater`). Written only with
-       ``flume.soil_water.type = column``, as are the two below.
+       ``flume.soil_water.type = column`` or ``lateral``, as are
+       ``soil_returned_depth`` and ``deep_loss_depth``.
    * - ``soil_returned_depth``, ``deep_loss_depth``
      - m
-     - Depth of water the soil has returned to the surface of each cell
-       since the start, and depth lost to deep groundwater.
+     - Depth of water the lower store has returned to the surface of each
+       cell since the start, and depth lost to deep groundwater.
+   * - ``soil_exfiltrated_depth``
+     - m
+     - Depth of water a full soil layer has returned to the surface of each
+       cell since the start, out of what the layers beside it handed to it
+       (:ref:`sec:SoilLateral`). Written only with
+       ``flume.soil_water.type = lateral``.
    * - ``drained_depth``
      - m
      - Depth of water each cell has lost to a storm-drain inlet since the
@@ -248,8 +255,10 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
        ``flume.infiltration.type`` other than ``none``).
    * - ``soil_return``
      - Water the soil has returned to the surface (with
-       ``flume.soil_water.type = column``, :ref:`sec:SoilWater`). The water
-       in the soil stores is not counted in ``stored``.
+       ``flume.soil_water.type = column`` or ``lateral``,
+       :ref:`sec:SoilWater`; with ``lateral`` it includes the exfiltrated
+       water, :ref:`sec:SoilLateral`). The water in the soil stores is not
+       counted in ``stored``.
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
        ``flume.drains.names``).
@@ -516,7 +525,8 @@ that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
 curve number, the rain fallen on each cell; with the Green-Ampt recovery,
 its state and soil parameters, :ref:`sec:GreenAmptRecovery`), the soil-water stores, totals
-and parameters (:ref:`sec:SoilWater`), the store of the canopy, the
+and parameters (:ref:`sec:SoilWater`; with lateral flow also the exfiltrated
+depth and :math:`T/C`, :ref:`sec:SoilLateral`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
 demand still pending, the depth the rain and the inflows inside the domain
 still carry in their compensated sums, the state and totals of the pumps,
@@ -571,7 +581,9 @@ place of a ``file``, or the reverse, stops the restart), inflows inside the doma
 (``flume.inflows.*``) with a point in another cell or a line with other
 ends, soil water (``flume.soil_water.*``) with another capacity, percolation
 rate, return time or deep fraction in any cell (``initial`` may change,
-within its range: the stores continue from the checkpoint),
+within its range: the stores continue from the checkpoint), soil water of
+type ``lateral`` from a checkpoint of type ``column`` or the reverse, or
+with another transmissivity over capacity in any cell,
 the Green-Ampt recovery (``flume.infiltration.green_ampt.recovery``) on one
 side only, or with another conductivity, suction, deficit or burn factor in
 any cell,
