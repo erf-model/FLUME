@@ -230,7 +230,7 @@ flume_add_abort_test(abort_soil_water_without_type
     EXPECT "${swk}\\.percolation is read only with ${swk}\\.type = column"
     ARGS ${rok} flume.soil_water.percolation=10)
 flume_add_abort_test(abort_soil_water_without_green_ampt
-    EXPECT "${swk}\\.type = column needs flume\\.infiltration\\.type = green_ampt"
+    EXPECT "${swk}\\.type = column needs flume\\.infiltration\\.type = green_ampt or sma"
     ARGS ${rok} flume.infiltration.type=curve_number flume.infiltration.cn.number=75
          flume.rain.type=constant flume.rain.rate=10 flume.soil_water.type=column
          flume.soil_water.capacity=30 flume.soil_water.initial=5

@@ -204,7 +204,10 @@ See :doc:`theory/SourceTerms`.
   (:ref:`sec:GreenAmptRecovery`) lets the Green-Ampt capacity recover in
   cells with no water on them. It is an empirical routine with no link to
   evaporation, and the moisture deficit recovers no further than its
-  starting value. The curve number and the canopy have no recovery.
+  starting value. With ``flume.infiltration.type = sma``
+  (:ref:`sec:SmaInfiltration`) the capacity follows the water of the soil
+  layer and rises as the layer drains. The curve number and the canopy
+  have no recovery.
 - **Soil water.** By default (``flume.soil_water.type = none``)
   infiltrated water leaves the model: the soil never fills, and nothing
   flows back to the channels. In basins whose flood comes from shallow
@@ -221,6 +224,12 @@ See :doc:`theory/SourceTerms`.
   ground, no backwater in the soil), is of first order and spreads a front
   as a donor-cell scheme does, and lets no soil water through the sides of
   the domain. Neither has been run against a gauge yet.
+- **SMA infiltration** (``flume.infiltration.type = sma``,
+  :ref:`sec:SmaInfiltration`) is the linear capacity law
+  :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
+  factor, and not the further stores of the model Woolridge (2019)
+  describes. It acts before the stores of the soil in a step (first order in
+  the step where both act), and has not been run against a gauge yet.
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that
   runs on from other cells.

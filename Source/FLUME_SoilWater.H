@@ -32,7 +32,9 @@ namespace flume {
  *     depth to a restrictive layer; 0 for a cell with no soil, which takes
  *     no water). Green-Ampt infiltration
  *     (FLUME_Infiltration.H) fills it and takes no more than C - S: a full
- *     soil makes runoff (saturation excess). The depth the state loses is
+ *     soil makes runoff (saturation excess). SMA infiltration
+ *     (FLUME_SmaInfiltration.H) fills it at a capacity that falls with
+ *     C - S. The depth the state loses is
  *     the loss as the depth rounds it, so S can end above C by half the
  *     rounding of the water depth; such a cell takes no more water.
  *   - S drains to the lower store at the rate P S / C (P the percolation
@@ -56,8 +58,8 @@ namespace flume {
  * is full. It is the `soil_return` column of the water balance; the stores
  * are not part of the surface water, as the infiltrated water was not before.
  *
- * One object holds the stores; GreenAmpt fills S (GreenAmpt::set_soil_water)
- * and the SoilReturn source (below) moves the water after it, in the same
+ * One object holds the stores; GreenAmpt (GreenAmpt::set_soil_water) or
+ * SmaInfiltration fills S and the SoilReturn source (below) moves the water after it, in the same
  * step. With flume.soil_water.type = lateral the soil layers also hand
  * water to their lower neighbours (FLUME_SoilLateral.H), after the step of
  * the two stores.

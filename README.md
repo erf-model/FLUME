@@ -35,7 +35,7 @@ hydrostatic reconstruction), writing plotfiles.
 | Surge      | Wind stress and air pressure: uniform (constant, table) or grids; |
 |            | inside ERF, the wind of ERF's lowest cell, brought to 10 m, and   |
 |            | ERF's surface pressure, brought to FLUME's datum.                 |
-| Losses     | Infiltration (Green-Ampt, curve number); interception;            |
+| Losses     | Infiltration (Green-Ampt, curve number, SMA); interception;       |
 |            | evaporation; storm-drain inlets; burn severity factors on the     |
 |            | soil, friction and canopy.                                        |
 | Structures | Sewer network (SWMM); pumps, culverts, weirs (with breach),       |

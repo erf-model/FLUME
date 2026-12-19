@@ -558,8 +558,10 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
    * - ``flume.infiltration.type``
      - string
      - ``none``
-     - ``none``, ``green_ampt`` or ``curve_number``. ``curve_number`` needs
-       rain (``flume.rain.type``).
+     - ``none``, ``green_ampt``, ``curve_number`` or ``sma``.
+       ``curve_number`` needs rain (``flume.rain.type``). ``sma`` needs
+       ``flume.soil_water.type = column`` or ``lateral``. Any other value
+       stops the run.
    * - ``flume.infiltration.green_ampt.conductivity``,
        ``flume.infiltration.green_ampt.conductivity_file``
      - real or string
@@ -593,6 +595,18 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
        ``none``. Not the recovery of the burn factors
        (``flume.burn.recovery``). Any other value stops the run. Read only with
        ``flume.infiltration.type = green_ampt``.
+   * - ``flume.infiltration.sma.max_rate``,
+       ``flume.infiltration.sma.max_rate_file``
+     - real or string
+     - required with ``sma``
+     - Infiltration capacity of an empty soil layer :math:`f_{\max}`, mm/h:
+       the capacity is :math:`f_{\max} (1 - S/C)`, with :math:`S` and
+       :math:`C` the water and the capacity of the soil layer
+       (``flume.soil_water.*``; :ref:`sec:SmaInfiltration`). One value, or
+       an ESRI ASCII grid with a value for each cell (not both). Finite,
+       0 or more; 0 is an impervious cell. A cell whose
+       :math:`f_{\max}/C` is above :math:`10^{30}` 1/s stops the run. Read
+       only with ``flume.infiltration.type = sma``.
    * - ``flume.infiltration.cn.number``,
        ``flume.infiltration.cn.number_file``
      - real or string
@@ -632,7 +646,7 @@ range), not both. The first five are required with ``column`` and with
        layer and a lower store below each cell) or ``lateral`` (``column``,
        and the soil layers hand water to the lower cells beside them).
        ``column`` and ``lateral`` need
-       ``flume.infiltration.type = green_ampt``.
+       ``flume.infiltration.type = green_ampt`` or ``sma``.
    * - ``flume.soil_water.capacity``,
        ``flume.soil_water.capacity_file``
      - real or string
@@ -754,6 +768,8 @@ run. The recovery times are inputs; FLUME holds no values for them.
        :math:`C`. Each factor is above 0 and at most 1. A factor other than
        1 needs its process in the run: Green-Ampt infiltration, friction
        (``flume.friction.manning`` above 0 or a Manning map) or a canopy.
+       With ``flume.infiltration.type = sma`` the conductivity factor must
+       be 1: it has no factor for :math:`f_{\max}`.
        The check takes these factors, before recovery.
        Read only with ``flume.burn.severity_file``.
    * - ``flume.burn.recovery``
