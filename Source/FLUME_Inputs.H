@@ -41,7 +41,7 @@ enum class RainInterpolation : int { step, linear };
 enum class DrainType : int { weir_orifice, approach_flow };
 
 //! The infiltration loss model (flume.infiltration.type).
-enum class InfiltrationType : int { none, green_ampt, curve_number };
+enum class InfiltrationType : int { none, green_ampt, curve_number, sma };
 
 //! The recovery of the Green-Ampt infiltration capacity between storms
 //! (flume.infiltration.green_ampt.recovery, FLUME_GreenAmptRecovery.H).
@@ -729,8 +729,9 @@ struct Inputs
     std::optional<amrex::Real> buildings_height;
 
     //! The infiltration loss model (flume.infiltration.type; default none;
-    //! none, green_ampt or curve_number). Building cells
-    //! (flume.buildings.file) infiltrate nothing with either model.
+    //! none, green_ampt, curve_number or sma). Building cells
+    //! (flume.buildings.file) infiltrate nothing with any model. sma needs
+    //! flume.soil_water.type = column or lateral.
     InfiltrationType infiltration_type = InfiltrationType::none;
 
     //! Green-Ampt saturated hydraulic conductivity, mm/h
@@ -768,9 +769,16 @@ struct Inputs
     //! read only with flume.infiltration.type = curve_number)
     amrex::Real cn_ia_ratio = amrex::Real(0.2);
 
+    //! Infiltration capacity of an empty soil layer, mm/h
+    //! (flume.infiltration.sma.max_rate or .max_rate_file; finite, >= 0;
+    //! one of the two required with flume.infiltration.type = sma and read
+    //! only with it): the capacity is this times the fraction of the soil
+    //! layer that is empty (FLUME_SmaInfiltration.H). 0 is an impervious cell.
+    SoilParameter sma_max_rate;
+
     //! The water of the soil below each cell (flume.soil_water.type;
     //! default none; none, column or lateral; column and lateral need
-    //! flume.infiltration.type = green_ampt). The five parameters below are
+    //! flume.infiltration.type = green_ampt or sma). The five parameters below are
     //! each one value or one file (_file), all required with column and with
     //! lateral and read only with them. lateral is column with flow of the
     //! soil layer between cells (FLUME_SoilLateral.H).

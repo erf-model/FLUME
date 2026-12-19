@@ -1,0 +1,24 @@
+# SMA infiltration under ponding: 8 x 8 cells of 40 m in 4 boxes, walls on
+# all four sides, flat bed at 0, still water 0.5 m deep, no rain. An empty
+# soil layer takes f_max = 36 mm/h; the layer holds C = 100 mm, 20 mm of it
+# at the start, and does not percolate: a = f_max / C = 1e-4 1/s. Every cell
+# is the same, so the water stays level and still, and the layer fills as
+# S = C - (C - S0) e^(-a t): 90.77 mm after 6 h.
+flume.n_cell        = 8 8
+flume.prob_hi       = 320.0 320.0
+flume.max_grid_size = 4
+flume.plot_file     = smp
+flume.plot_int      = 250
+flume.stop_time     = 21600.0
+
+flume.init.surface_elevation = 0.5
+
+flume.infiltration.type         = sma
+flume.infiltration.sma.max_rate = 36.0
+
+flume.soil_water.type          = column
+flume.soil_water.capacity      = 100.0
+flume.soil_water.initial       = 20.0
+flume.soil_water.percolation   = 0.0
+flume.soil_water.return_time   = 1.0
+flume.soil_water.deep_fraction = 0.0

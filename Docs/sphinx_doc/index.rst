@@ -76,7 +76,8 @@ where its rain can be the surface precipitation of ERF's microphysics
        (:doc:`Preprocessing`)
    * - Losses
      - Infiltration: Green-Ampt, with an optional recovery of the soil
-       between storms, and the runoff curve number; storm-drain
+       between storms, the runoff curve number, and a capacity that falls
+       as a soil layer fills (SMA); storm-drain
        inlets (weir and orifice capacity, or capacity from the approach
        flow), one by one or from a list file; canopy interception (a storage
        capacity, one value or a map); evaporation at a prescribed rate;

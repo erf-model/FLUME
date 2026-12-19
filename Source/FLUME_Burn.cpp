@@ -149,7 +149,8 @@ Burn::Burn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray
         !in.friction_manning_file.empty() || in.friction_manning > amrex::Real(0.0),
         in.interception};
     const char* const process[n_columns] = {
-        "Green-Ampt infiltration (flume.infiltration.type = green_ampt)",
+        ("Green-Ampt infiltration (flume.infiltration.type = green_ampt; SMA infiltration"
+         " has no burn factor)"),
         ("Manning friction (flume.friction.manning above 0 or flume.friction.manning_file; the"
          " Voellmy law has none)"),
         "interception (flume.interception.capacity or flume.interception.capacity_file)"};
