@@ -10,6 +10,7 @@ add_library(flume_lib STATIC
     FLUME_AssetLevels.cpp
     FLUME_Burn.cpp
     FLUME_Sediment.cpp
+    FLUME_SoilLateral.cpp
     FLUME_SoilWater.cpp
     FLUME_Boundary.cpp
     FLUME_Bridges.cpp

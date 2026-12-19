@@ -49,7 +49,7 @@ enum class GreenAmptRecoveryType : int { none, swmm };
 
 //! The water of the soil below each cell (flume.soil_water.type,
 //! FLUME_SoilWater.H).
-enum class SoilWaterType : int { none, column };
+enum class SoilWaterType : int { none, column, lateral };
 
 //! The friction law of the bed (flume.friction.model, FLUME_Friction.H).
 enum class FrictionModel : int { manning, quadratic, voellmy };
@@ -769,10 +769,11 @@ struct Inputs
     amrex::Real cn_ia_ratio = amrex::Real(0.2);
 
     //! The water of the soil below each cell (flume.soil_water.type;
-    //! default none; none or column; column needs
+    //! default none; none, column or lateral; column and lateral need
     //! flume.infiltration.type = green_ampt). The five parameters below are
-    //! each one value or one file (_file), all required with column and read
-    //! only with it.
+    //! each one value or one file (_file), all required with column and with
+    //! lateral and read only with them. lateral is column with flow of the
+    //! soil layer between cells (FLUME_SoilLateral.H).
     SoilWaterType soil_water_type = SoilWaterType::none;
 
     //! Water the soil layer holds when full, mm (flume.soil_water.capacity;
@@ -797,6 +798,12 @@ struct Inputs
     //! (flume.soil_water.deep_fraction; finite, >= 0 and <= 1); the rest
     //! returns to the surface water of the cell.
     SoilParameter sw_deep_fraction;
+
+    //! Lateral transmissivity of the full soil layer, m2/h
+    //! (flume.soil_water.transmissivity or .transmissivity_file; finite,
+    //! >= 0; one of the two required with flume.soil_water.type = lateral
+    //! and read only with it): its lateral conductivity times its depth.
+    SoilParameter sw_transmissivity;
 
     //! Whether a canopy intercepts rain: set when either key below is given.
     bool interception = false;

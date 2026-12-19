@@ -1,0 +1,45 @@
+# A hillslope under steady rain: saturation from below. 12 x 4 cells of 5 m,
+# bed falling 0.2 towards x+, an outflow side at its foot. Rain of
+# R = 27 mm/h on a soil that takes it where it has room (K = 100 mm/h).
+# C = 100 mm and T = 3.6 m2/h give T / C = 0.01 m/s and lam = 4e-4 1/s. In
+# the steady state the layer of column i hands on the rain of the columns
+# 0..i: S_i = (i + 1) R / lam = 18.75 (i + 1) mm, up to column 4 (93.75 mm).
+# From column 5 down the layers are full (the flux T |S| of a full layer
+# carries the rain of 26.67 m of slope), and the rain there runs off. The
+# foot column receives lam C from the column above and returns it to the
+# surface (check_soil_lateral.py --hillslope). The layers start half full;
+# 30 h bring them to the steady state. First order (the default): at
+# second order the stages of a step move about 0.4 % of the rain of a cell
+# to the next cell before it infiltrates, and the layers are not those of
+# the closed form by that much.
+flume.n_cell        = 12 4
+flume.prob_hi       = 60.0 20.0
+flume.max_grid_size = 4
+flume.plot_file     = slh
+flume.plot_int      = 4000
+flume.stop_time     = 108000.0
+flume.max_dt        = 5.0
+
+flume.bc.segments = out
+flume.bc.out.side = xhi
+flume.bc.out.type = outflow
+
+flume.friction.manning = 0.05
+flume.bed.elevation    = 15.0
+flume.bed.slope        = -0.2 0.0
+
+flume.rain.type = constant
+flume.rain.rate = 27.0
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 100.0
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+
+flume.soil_water.type           = lateral
+flume.soil_water.capacity       = 100.0
+flume.soil_water.initial        = 50.0
+flume.soil_water.percolation    = 0.0
+flume.soil_water.return_time    = 1.0
+flume.soil_water.deep_fraction  = 0.0
+flume.soil_water.transmissivity = 3.6

@@ -233,7 +233,10 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
                                 &deep, &deep_carry, &add_carry, &step_return}) {
         mf->setVal(zero);
     }
-    amrex::Print() << "FLUME: soil water (column): capacity " << c << " mm, initial " << s
+    // With lateral flow, SoilLateral prints the key of that flow.
+    amrex::Print() << "FLUME: soil water ("
+                   << (in.soil_water_type == SoilWaterType::lateral ? "lateral" : "column")
+                   << "): capacity " << c << " mm, initial " << s
                    << " mm, percolation " << p << " mm/h, return time " << k
                    << " h, deep fraction " << d;
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) hold none"; }
@@ -243,15 +246,26 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
 SoilReturn::SoilReturn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
                         const amrex::DistributionMapping& dm,
                         const amrex::MultiFab* buildings)
-    : m_soil(in, geom, ba, dm, buildings), m_cell_area(cell_area(geom))
-{}
+    : m_soil(in, geom, ba, dm, buildings), m_geom(geom), m_cell_area(cell_area(geom))
+{
+    if (in.soil_water_type == SoilWaterType::lateral) {
+        m_lateral = std::make_unique<SoilLateral>(in, geom, ba, dm, m_soil.capacity, buildings);
+    }
+}
 
 void
-SoilReturn::apply (amrex::MultiFab& state, const SourceContext& /*ctx*/, amrex::Real dt)
+SoilReturn::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt)
 {
     SoilWater& w = m_soil;
     move_soil_water(w, dt);
     add_rain_depth(state, w.step_return, w.add_carry);
+    if (m_lateral) {
+        // After the two stores: the layers hand water down the slope, and
+        // what a full layer cannot take falls on its cell as the returned
+        // water does (the same carry: water not yet added to the state).
+        m_lateral->move(w, ctx.bed, ctx.geom, dt);
+        add_rain_depth(state, m_lateral->step_exfiltrated, w.add_carry);
+    }
 }
 
 double
@@ -259,14 +273,19 @@ SoilReturn::balance_volume () const
 {
     // What went to the state: the total handed to it, less what waits in
     // the carry of add_rain_depth.
-    return volume(m_cell_area, local_sum(m_soil.returned))
-           + volume(m_cell_area, local_sum(m_soil.returned_carry))
-           - volume(m_cell_area, local_sum(m_soil.add_carry));
+    double v = volume(m_cell_area, local_sum(m_soil.returned))
+               + volume(m_cell_area, local_sum(m_soil.returned_carry))
+               - volume(m_cell_area, local_sum(m_soil.add_carry));
+    if (m_lateral) {
+        v += volume(m_cell_area, local_sum(m_lateral->exfiltrated))
+             + volume(m_cell_area, local_sum(m_lateral->exfiltrated_carry));
+    }
+    return v;
 }
 
 std::optional<double>
 SoilReturn::start_step (double /*time*/, const amrex::MultiFab& /*state*/,
-                        const amrex::MultiFab& /*bed*/)
+                        const amrex::MultiFab& bed)
 {
     // The outflow of a step is at most S (1 - e^(-a dt)) + G (1 - e^(-b dt))
     // <= (a S + b G) dt, of which 1 - d returns. The water x that infiltrates
@@ -275,6 +294,12 @@ SoilReturn::start_step (double /*time*/, const amrex::MultiFab& /*state*/,
     // the rain plus (1 - d)(a S + b G) dt: the bound holds without a term
     // for x.
     m_max_rate = max_return_rate(m_soil);
+    // A cell exfiltrates no more than it receives from its neighbours, and
+    // a neighbour hands it at most S (1 - e^(-lam dt)) r / lam <= r S dt
+    // across their face (r the rate of that face). S is the layer at the
+    // start of the step: of the water x that infiltrates during the step a
+    // neighbour hands on at most lam dt x, which the bound leaves out.
+    if (m_lateral) { m_max_rate += m_lateral->max_rate(m_soil, bed, m_geom); }
     return std::nullopt;
 }
 
@@ -301,11 +326,21 @@ SoilReturn::write_checkpoint (CheckpointWriter& chk) const
     chk.put_multifab(name() + "_deep", m_soil.deep);
     chk.put_multifab(name() + "_deep_carry", m_soil.deep_carry);
     chk.put_multifab(name() + "_add_carry", m_soil.add_carry);
+    if (m_lateral) { m_lateral->write_checkpoint(chk, name()); }
 }
 
 void
 SoilReturn::read_checkpoint (const CheckpointReader& chk)
 {
+    const bool had = SoilLateral::in_checkpoint(chk, name());
+    if (had && !m_lateral) {
+        chk.fail("it was written with flume.soil_water.type = lateral, and the inputs have"
+                 " column");
+    }
+    if (!had && m_lateral) {
+        chk.fail("it was written with flume.soil_water.type = column, and the inputs have"
+                 " lateral");
+    }
     // Each parameter of the checkpoint must be that of the inputs, cell by
     // cell, to the bit: with another capacity a layer could hold more than
     // it may, and with other rates the run would not be the run continued.
@@ -331,6 +366,7 @@ SoilReturn::read_checkpoint (const CheckpointReader& chk)
     chk.get_multifab(name() + "_deep", m_soil.deep);
     chk.get_multifab(name() + "_deep_carry", m_soil.deep_carry);
     chk.get_multifab(name() + "_add_carry", m_soil.add_carry);
+    if (m_lateral) { m_lateral->read_checkpoint(chk, name()); }
 }
 
 } // namespace flume

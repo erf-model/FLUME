@@ -193,12 +193,12 @@ See :doc:`theory/SourceTerms`.
   is not taken and is not carried to the next step. Under 37 m of water
   with a conductivity of 7 mm/h, 10000 s infiltrate 5.1 mm in single
   precision and 49.8 mm in double; a soil layer
-  (``flume.soil_water.type = column``) under such water may not fill. The
+  (``flume.soil_water.type = column`` or ``lateral``) under such water may not fill. The
   water balance still closes. Use double precision for sinks under deep
   water.
 - **One storm.** By default infiltration and the canopy store do not
   recover between storms: the Green-Ampt infiltrated depth does not fall
-  (also with ``flume.soil_water.type = column``, whose soil layer does
+  (also with ``flume.soil_water.type = column`` or ``lateral``, whose soil layer does
   drain) and the leaves do not dry.
   ``flume.infiltration.green_ampt.recovery = swmm``
   (:ref:`sec:GreenAmptRecovery`) lets the Green-Ampt capacity recover in
@@ -215,7 +215,12 @@ See :doc:`theory/SourceTerms`.
   capacity and returns water from a lower store, but to the cell above it:
   water does not flow through the soil down the slope. All the water of
   that layer drains (no field capacity), so its inputs should be the
-  drainable water only.
+  drainable water only. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
+  the soil layer down the slope of the bed and returns water where a layer
+  is full. It follows the bed, not the water table (no flow on flat
+  ground, no backwater in the soil), is of first order and spreads a front
+  as a donor-cell scheme does, and lets no soil water through the sides of
+  the domain. Neither has been run against a gauge yet.
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that
   runs on from other cells.

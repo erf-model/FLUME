@@ -608,11 +608,14 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
 Soil water
 ----------
 
-The model is in :ref:`sec:SoilWater`. Each parameter is one value for every
+The model is in :ref:`sec:SoilWater` and :ref:`sec:SoilLateral`. Each
+parameter is one value for every
 cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
-range), not both. All five are required with ``column`` and allowed only
-with it. Building cells (``flume.buildings.file``) hold no soil water.
+range), not both. The first five are required with ``column`` and with
+``lateral`` and allowed only with them; ``transmissivity`` is required with
+``lateral`` and allowed only with it. Building cells
+(``flume.buildings.file``) hold no soil water.
 
 .. list-table::
    :header-rows: 1
@@ -625,12 +628,15 @@ with it. Building cells (``flume.buildings.file``) hold no soil water.
    * - ``flume.soil_water.type``
      - string
      - ``none``
-     - ``none`` (infiltrated water leaves the model) or ``column``.
-       ``column`` needs ``flume.infiltration.type = green_ampt``.
+     - ``none`` (infiltrated water leaves the model), ``column`` (a soil
+       layer and a lower store below each cell) or ``lateral`` (``column``,
+       and the soil layers hand water to the lower cells beside them).
+       ``column`` and ``lateral`` need
+       ``flume.infiltration.type = green_ampt``.
    * - ``flume.soil_water.capacity``,
        ``flume.soil_water.capacity_file``
      - real or string
-     - required with ``column``
+     - required with ``column`` or ``lateral``
      - Water the soil layer holds when full :math:`C`, mm: its porosity
        times its depth. Finite, at least 0; 0 is a cell with no soil, which
        takes no water. All of it drains: give the drainable water (above
@@ -638,28 +644,37 @@ with it. Building cells (``flume.buildings.file``) hold no soil water.
    * - ``flume.soil_water.initial``,
        ``flume.soil_water.initial_file``
      - real or string
-     - required with ``column``
+     - required with ``column`` or ``lateral``
      - Water in the soil layer at the start :math:`S_0`, mm. Finite, at
        least 0 and at most the capacity of the cell.
    * - ``flume.soil_water.percolation``,
        ``flume.soil_water.percolation_file``
      - real or string
-     - required with ``column``
+     - required with ``column`` or ``lateral``
      - Percolation rate of a full soil layer to the lower store :math:`P`,
        mm/h. Finite, at least 0; 0 keeps the water in the soil layer.
    * - ``flume.soil_water.return_time``,
        ``flume.soil_water.return_time_file``
      - real or string
-     - required with ``column``
+     - required with ``column`` or ``lateral``
      - Time constant of the lower store :math:`k`, h. Finite, above 0. The
        run also stops where :math:`P/C` or :math:`1/k` of a cell is above
        :math:`10^{30}` 1/s.
    * - ``flume.soil_water.deep_fraction``,
        ``flume.soil_water.deep_fraction_file``
      - real or string
-     - required with ``column``
+     - required with ``column`` or ``lateral``
      - Fraction :math:`d` of the outflow of the lower store that leaves to
        deep groundwater; the rest returns to the surface. Finite, from 0 to 1.
+   * - ``flume.soil_water.transmissivity``,
+       ``flume.soil_water.transmissivity_file``
+     - real or string
+     - required with ``lateral``
+     - Lateral transmissivity of a full soil layer :math:`T`, m2/h: its
+       lateral conductivity (m/h) times its depth (m). Finite, at least 0;
+       0 hands no water on (the ``column`` model). The run also stops where
+       :math:`T/C` of a cell is above :math:`10^{30}` m/s. Only with
+       ``lateral``.
 
 Canopy interception
 -------------------

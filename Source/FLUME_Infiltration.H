@@ -117,7 +117,7 @@ public:
     [[nodiscard]] std::string name () const override { return "green_ampt_infiltration"; }
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
 
-    //! With flume.soil_water.type = column: each cell takes no more than the
+    //! With flume.soil_water.type = column or lateral: each cell takes no more than the
     //! room of its soil layer, C - S, and adds what it takes to S
     //! (FLUME_SoilWater.H). `soil` must outlive this source.
     void set_soil_water (SoilWater* soil) { m_soil = soil; }

@@ -1,0 +1,33 @@
+# A block of soil water moves down a tilted plane (no rain, an impervious
+# surface: K = 0; no percolation). 32 x 24 cells of 5 m x 4 m, bed falling
+# 0.2 in x and 0.1 in y. The soil layers hold C = 100 mm when full (from
+# the test, SoilLateralTests.cmake, as is the starting water); the
+# transmissivity T = 3.6 m2/h gives T / C = 0.01 m/s, so the layers hand
+# water to x+ at lam_x = 0.01 * 0.2 / 5 = 4e-4 1/s and to y+ at
+# lam_y = 0.01 * 0.1 / 4 = 2.5e-4 1/s. pulse_initial.asc puts 60 mm in the
+# cells i = 3..5, j = 4..7. The surface stays dry, so every step is
+# flume.max_dt = 10 s (the lateral flow alone would allow 10.7 s), and the scheme has a closed form: after n steps the
+# water of one cell is spread over the cells (di, dj) below it as a
+# trinomial with the probabilities w lam_x / lam, w lam_y / lam and 1 - w,
+# w = 1 - e^(-lam dt), lam = lam_x + lam_y (check_soil_lateral.py --pulse).
+flume.n_cell        = 32 24
+flume.prob_hi       = 160.0 96.0
+flume.max_grid_size = 8
+flume.plot_file     = slp
+flume.plot_int      = 250
+flume.stop_time     = 20000.0
+flume.max_dt        = 10.0
+
+flume.bed.elevation = 50.0
+flume.bed.slope     = -0.2 -0.1
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 0.0
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+
+flume.soil_water.type           = lateral
+flume.soil_water.percolation    = 0.0
+flume.soil_water.return_time    = 1.0
+flume.soil_water.deep_fraction  = 0.0
+flume.soil_water.transmissivity = 3.6
