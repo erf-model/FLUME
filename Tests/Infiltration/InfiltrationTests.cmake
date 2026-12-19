@@ -153,7 +153,7 @@ set(cn flume.infiltration.type=curve_number flume.infiltration.cn.number=75
 set(gak "flume\\.infiltration\\.green_ampt")
 set(cnk "flume\\.infiltration\\.cn")
 flume_add_abort_test(abort_infiltration_type_unknown
-    EXPECT "flume\\.infiltration\\.type must be none, green_ampt or curve_number; it is horton"
+    EXPECT "flume\\.infiltration\\.type must be none, green_ampt, curve_number or sma; it is horton"
     ARGS ${rok} flume.infiltration.type=horton)
 foreach(case
         "conductivity|-1|>= 0 \\(mm/h\\)"

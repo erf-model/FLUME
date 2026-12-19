@@ -264,7 +264,7 @@ flume_add_abort_test(abort_soil_lateral_transmissivity_file_negative
     EXPECT "${swk}\\.transmissivity_file \\([^)]*negative\\.asc\\): 16 cell\\(s\\) of the domain take a value that is not >= 0 \\(m2/h\\)"
     ARGS ${rok} ${sl_no_t} flume.soil_water.transmissivity_file=${bad}/negative.asc)
 flume_add_abort_test(abort_soil_lateral_without_green_ampt
-    EXPECT "${swk}\\.type = lateral needs flume\\.infiltration\\.type = green_ampt"
+    EXPECT "${swk}\\.type = lateral needs flume\\.infiltration\\.type = green_ampt or sma"
     ARGS ${rok} flume.infiltration.type=curve_number flume.infiltration.cn.number=75
          flume.rain.type=constant flume.rain.rate=10 flume.soil_water.type=lateral
          flume.soil_water.capacity=30 flume.soil_water.initial=5

@@ -1,0 +1,30 @@
+# Water balance with SMA infiltration: the domain of
+# Tests/Infiltration/inputs_balance (40 x 40 cells of 1 m in 9 boxes, walls
+# on every side, second order, a bed that slopes towards x = 0 and y = 0),
+# with the same hyetograph and buildings. f_max is a map of columns
+# (Tests/Infiltration/conductivity_columns.asc: two impervious columns and
+# five values), given with the other files on the command line
+# (SmaInfiltrationTests.cmake). A soil layer of 8 mm, 2 mm at the start,
+# percolates at 20 mm/h to a lower store of 3 min; a fifth of its outflow is
+# lost deep.
+flume.n_cell        = 40 40
+flume.prob_hi       = 40.0 40.0
+flume.max_grid_size = 14
+flume.order         = 2
+flume.plot_file     = smb
+flume.plot_int      = 400
+flume.stop_time     = 1800.0
+
+flume.friction.manning = 0.03
+flume.bed.elevation    = 1.0
+flume.bed.slope        = 0.02 0.01
+
+flume.rain.type     = hyetograph
+
+flume.infiltration.type = sma
+
+flume.soil_water.capacity      = 8.0
+flume.soil_water.initial       = 2.0
+flume.soil_water.percolation   = 20.0
+flume.soil_water.return_time   = 0.05
+flume.soil_water.deep_fraction = 0.2

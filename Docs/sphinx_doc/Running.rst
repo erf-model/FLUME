@@ -524,7 +524,8 @@ With ``flume.check_int > 0`` the run writes a checkpoint directory
 that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
 curve number, the rain fallen on each cell; with the Green-Ampt recovery,
-its state and soil parameters, :ref:`sec:GreenAmptRecovery`), the soil-water stores, totals
+its state and soil parameters, :ref:`sec:GreenAmptRecovery`; with SMA
+infiltration, :math:`f_{\max}/C`, :ref:`sec:SmaInfiltration`), the soil-water stores, totals
 and parameters (:ref:`sec:SoilWater`; with lateral flow also the exfiltrated
 depth and :math:`T/C`, :ref:`sec:SoilLateral`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
@@ -586,7 +587,8 @@ type ``lateral`` from a checkpoint of type ``column`` or the reverse, or
 with another transmissivity over capacity in any cell,
 the Green-Ampt recovery (``flume.infiltration.green_ampt.recovery``) on one
 side only, or with another conductivity, suction, deficit or burn factor in
-any cell,
+any cell, SMA infiltration (``flume.infiltration.sma.max_rate``) with
+another maximum rate over capacity in any cell,
 a pump (``flume.pumps.*``) with its intake or its outlet in another
 cell (its rate, curve and levels may change; a pump given on and off
 levels at the restart is off, and the restart prints the state of every

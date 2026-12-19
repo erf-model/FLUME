@@ -1860,10 +1860,11 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
-    // infiltration.type: none, green_ampt or curve_number. Each soil
+    // infiltration.type: none, green_ampt, curve_number or sma. Each soil
     // parameter is one value or one file (not both), required with its model
     // and read only with it; the range of each value is checked here, that of
-    // each file's values when the file is read (FLUME_Infiltration.cpp).
+    // each file's values when the file is read (FLUME_Infiltration.cpp,
+    // FLUME_SmaInfiltration.cpp).
     if (pp.contains("infiltration.type")) {
         require_count(pp, "infiltration.type", 1);
         std::string v;
@@ -1874,9 +1875,11 @@ read_inputs (const amrex::Geometry* host_grid)
             in.infiltration_type = InfiltrationType::green_ampt;
         } else if (v == "curve_number") {
             in.infiltration_type = InfiltrationType::curve_number;
+        } else if (v == "sma") {
+            in.infiltration_type = InfiltrationType::sma;
         } else {
-            amrex::Abort("flume.infiltration.type must be none, green_ampt or curve_number; it is "
-                         + v);
+            amrex::Abort("flume.infiltration.type must be none, green_ampt, curve_number or sma;"
+                         " it is " + v);
         }
     }
     {
@@ -1915,6 +1918,7 @@ read_inputs (const amrex::Geometry* host_grid)
         const amrex::Real zero = amrex::Real(0.0);
         const bool ga = in.infiltration_type == InfiltrationType::green_ampt;
         const bool cn = in.infiltration_type == InfiltrationType::curve_number;
+        const bool sma = in.infiltration_type == InfiltrationType::sma;
         soil("green_ampt", "conductivity", in.ga_conductivity, zero, true, inf, false,
              ">= 0 (mm/h)", ga);
         soil("green_ampt", "suction", in.ga_suction, zero, true, inf, false, ">= 0 (mm)", ga);
@@ -1922,6 +1926,7 @@ read_inputs (const amrex::Geometry* host_grid)
              ">= 0 and <= 1", ga);
         soil("cn", "number", in.cn_number, zero, false, amrex::Real(100.0), true,
              "> 0 and <= 100", cn);
+        soil("sma", "max_rate", in.sma_max_rate, zero, true, inf, false, ">= 0 (mm/h)", sma);
         // green_ampt.recovery: none or swmm, read only with green_ampt.
         if (pp.contains("infiltration.green_ampt.recovery")) {
             require_count(pp, "infiltration.green_ampt.recovery", 1);
@@ -1963,7 +1968,8 @@ read_inputs (const amrex::Geometry* host_grid)
     // transmissivity, read only with it. The range of each value is checked
     // here, that of each file's values when the file is read
     // (FLUME_SoilWater.cpp, FLUME_SoilLateral.cpp). The soil layer takes its
-    // water from Green-Ampt infiltration.
+    // water from Green-Ampt or SMA infiltration, and SMA infiltration needs
+    // the layer.
     if (pp.contains("soil_water.type")) {
         require_count(pp, "soil_water.type", 1);
         std::string v;
@@ -2024,10 +2030,15 @@ read_inputs (const amrex::Geometry* host_grid)
               ">= 0 and <= 1", used, both);
         param("transmissivity", in.sw_transmissivity, zero, true, inf, false, ">= 0 (m2/h)",
               lateral, "lateral");
-        if (used && in.infiltration_type != InfiltrationType::green_ampt) {
+        if (used && in.infiltration_type != InfiltrationType::green_ampt
+            && in.infiltration_type != InfiltrationType::sma) {
             defer("flume.soil_water.type = " + type_name
-                  + " needs flume.infiltration.type = green_ampt:"
-                  " the soil layer takes the water that Green-Ampt infiltration removes");
+                  + " needs flume.infiltration.type = green_ampt or sma:"
+                  " the soil layer takes the water that the infiltration removes");
+        }
+        if (!used && in.infiltration_type == InfiltrationType::sma) {
+            defer("flume.infiltration.type = sma needs flume.soil_water.type = column or"
+                  " lateral: its capacity falls as that soil layer fills");
         }
     }
 

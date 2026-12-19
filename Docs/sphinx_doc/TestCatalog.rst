@@ -985,8 +985,68 @@ and by ``Tests/compare_plotfiles.py`` for the runs to the bit.
    * - ``abort_soil_lateral_*``
      - The transmissivity out of range, not finite, missing, given twice,
        with ``column`` or without a type, a file with a cell out of range,
-       a speed above :math:`10^{30}` m/s, ``lateral`` without Green-Ampt,
+       a speed above :math:`10^{30}` m/s, ``lateral`` without Green-Ampt or
+       SMA infiltration,
        and restarts with another transmissivity or from the other type:
+       each stops the run with a message naming the key.
+
+SMA infiltration
+----------------
+
+Decks in ``Tests/SmaInfiltration`` and ``Tests/SoilWater``, checked by
+``check_sma.py``, which computes each closed form from the keys, by the
+ledgers of ``check_soil_water.py`` and ``check_soil_lateral.py``, and by
+``Tests/compare_plotfiles.py`` for the runs to the bit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Test
+     - What it checks
+   * - ``sma_ponded``, ``_small_steps``
+     - Still water on a layer that does not percolate: the layer fills as
+       :math:`C - (C - S_0) e^{-a t}`, on the solver's steps and on steps
+       ten times shorter.
+   * - ``sma_rain``, ``_steps_of_7s``
+     - Steady rain below the capacity at the start: all the rain infiltrates
+       to :math:`t_p` = 6000 s, and the layer follows its closed form after,
+       on two sets of steps.
+   * - ``sma_rain_ponds_at_once``, ``_full_layer``
+     - Rain above the capacity at the start, and a layer that starts full
+       (the depth is all the rain).
+   * - ``sma_no_soil``, ``sma_zero_rate``
+     - A capacity of 0 (with the traps on division by zero and on invalid
+       operations) and a maximum rate of 0 take nothing.
+   * - ``sma_percolation``, ``_half_step``
+     - Infiltration and percolation together on steps of 4 and 2 s: every
+       soil field follows the two repeated step by step, and the layer is
+       within :math:`4.4 \times 10^{-3}` and :math:`2.2 \times 10^{-3}` mm
+       of the solution of the two acting together (first order).
+   * - ``sma_rain_small_steps``
+     - Rain so slow that a step adds less than the rounding of a
+       single-precision layer: each cell's ledger closes.
+   * - ``sma_large_rate_is_green_ampt``
+     - A very large maximum rate: every value of every cell, and every step,
+       of the Green-Ampt run on the same layer
+       (``sma_reference_green_ampt``).
+   * - ``sma_balance``, ``_boxes``
+     - A sloped, walled domain at second order with a burst of rain, a map
+       of the maximum rate and buildings: the water balance with the
+       ``soil_return`` column, each cell's ledger, the volumes infiltrated
+       and returned, and buildings holding none; on other boxes and tiles,
+       the same to the bit.
+   * - ``sma_lateral_balance``
+     - The same with lateral flow of the soil layer: the water of the soil
+       added up over the cells, and water returned by full layers.
+   * - ``sma_restart_np3_np3``, ``_np2_np4``
+     - Restarts while water runs: the plotfiles to the bit.
+   * - ``abort_sma_*``
+     - The maximum rate out of range, not finite, missing, given twice,
+       without ``sma`` or with ``green_ampt``, a file with a cell out of
+       range, a rate above :math:`10^{30}` 1/s, ``sma`` without soil water,
+       Green-Ampt keys with ``sma``, a burn conductivity factor, and
+       restarts with another maximum rate or from a Green-Ampt checkpoint:
        each stops the run with a message naming the key.
 
 Storm-drain inlets

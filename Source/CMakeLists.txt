@@ -43,6 +43,7 @@ add_library(flume_lib STATIC
     FLUME_Pumps.cpp
     FLUME_Rain.cpp
     FLUME_RainField.cpp
+    FLUME_SmaInfiltration.cpp
     FLUME_RainReplay.cpp
     FLUME_ReplayIndex.cpp
     FLUME_RatingCurve.cpp

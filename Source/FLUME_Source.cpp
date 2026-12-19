@@ -8,6 +8,7 @@
 #include "FLUME_Culverts.H"
 #include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
+#include "FLUME_SmaInfiltration.H"
 #include "FLUME_SoilWater.H"
 #ifdef FLUME_WITH_SWMM
 #include "FLUME_Sewer.H"
@@ -56,6 +57,13 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         }
         sources.push_back(std::move(ga));
         if (soil) { sources.push_back(std::move(soil)); }
+    } else if (in.infiltration_type == InfiltrationType::sma) {
+        // read_inputs requires the soil water with sma: the layer it fills.
+        AMREX_ALWAYS_ASSERT(in.soil_water_type != SoilWaterType::none);
+        auto soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings);
+        sources.push_back(std::make_unique<SmaInfiltration>(in, geom, ba, dm, buildings,
+                                                            soil->soil_water()));
+        sources.push_back(std::move(soil));
     } else if (in.infiltration_type == InfiltrationType::curve_number) {
         AMREX_ALWAYS_ASSERT(in.soil_water_type == SoilWaterType::none);
         // read_inputs requires rain with the curve number.

@@ -293,8 +293,9 @@ It adds the depth actually removed, :math:`h - h_{\mathrm{new}}` as stored
 plus :math:`F` of each cell stays the water it got, to a few epsilons over
 any number of steps. So the water balances: water on the surface plus :math:`F`, summed over
 the cells, is the initial water plus the rain, less what leaves through the
-sides. Building cells and cells with :math:`K_s = 0` or :math:`CN = 100`
-infiltrate nothing.
+sides. Building cells and cells with :math:`K_s = 0`, :math:`CN = 100` or
+:math:`f_{\max} = 0` infiltrate nothing. ``sma``, a capacity that falls as
+a soil layer fills, is in :ref:`sec:SmaInfiltration`.
 
 **Green-Ampt** (``green_ampt``), as in Rossman and Huber (2016, section
 4.4). With the saturated hydraulic conductivity :math:`K_s`, the suction
@@ -587,7 +588,8 @@ Soil water
 ----------
 
 With ``flume.soil_water.type = column`` (or ``lateral``, which adds
-:ref:`sec:SoilLateral`) the water that Green-Ampt takes
+:ref:`sec:SoilLateral`) the water that Green-Ampt or SMA infiltration
+(:ref:`sec:SmaInfiltration`) takes
 stays in the soil below each cell, in two stores, and part of it comes back
 (``none``, the default, keeps the loss of :ref:`sec:Infiltration`: the water
 leaves the model). The stores follow the soil and groundwater layers of the
@@ -600,7 +602,9 @@ structure, not the HEC-HMS equations: the equations below are FLUME's.
   porosity times the depth to a restrictive layer (``capacity``, mm).
   Green-Ampt adds its loss to :math:`S` and takes no more than the room
   :math:`C - S`: a full soil takes no water, so the rain runs off
-  (saturation excess). A cell with :math:`C = 0` (rock) takes no water.
+  (saturation excess). SMA infiltration fills :math:`S` at a capacity
+  that falls with the room. A cell with :math:`C = 0` (rock) takes no
+  water.
 * The soil drains to the **lower store** at the rate :math:`a S`, with
   :math:`a = P/C` and :math:`P` the percolation rate of a full layer
   (``percolation``, mm/h).
@@ -676,7 +680,8 @@ depth a cell gains in a step is at most its rain plus
 leaves the surface before any of it returns.
 
 Building cells hold no soil water: their soil starts empty and does not
-percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
+percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
+``sma``.
 
 **Limitations.**
 
@@ -703,7 +708,9 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
   Returned water that infiltrates again adds to :math:`F` and so lowers the
   rate toward :math:`K`. ``flume.infiltration.green_ampt.recovery = swmm``
   (:ref:`sec:GreenAmptRecovery`) lets the rate recover in dry cells, by its
-  own times, not by the water of the layer.
+  own times, not by the water of the layer. With
+  ``flume.infiltration.type = sma`` (:ref:`sec:SmaInfiltration`) the
+  capacity follows the water of the layer and rises as it drains.
 * Water that infiltrates takes its momentum with it and returned water
   brings none, as rain: on a full soil under flowing water this is a drag
   of about :math:`P/h` per second.
@@ -890,6 +897,115 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   evaporation from the soil, one layer.
 * Not yet compared with a gauge. The values of :math:`T` for a basin are a
   calibration, as :math:`P` and :math:`k` are.
+
+.. _sec:SmaInfiltration:
+
+SMA infiltration
+----------------
+
+With ``flume.infiltration.type = sma`` the infiltration capacity falls as
+the soil layer of :ref:`sec:SoilWater` fills. It is the linear law of the
+soil moisture accounting of HEC-HMS as Woolridge (2019) states it:
+
+.. math::
+
+   f = f_{\max} \left(1 - \frac{S}{C}\right),
+
+with :math:`S` the water of the soil layer, :math:`C` its capacity and
+:math:`f_{\max}` the capacity of an empty layer
+(``flume.infiltration.sma.max_rate``, mm/h, one value or a map). It needs
+``flume.soil_water.type = column`` or ``lateral``: the layer it fills.
+The step below is FLUME's.
+
+**Why.** Green-Ampt lowers its rate with the depth infiltrated since the
+start of the run, whatever the soil layer holds. Here the rate follows the
+layer: it falls as the layer fills and rises again as the layer drains
+(percolation, lateral flow), so the soil recovers between storms by its own
+water balance. With :math:`f_{\max}` from a field measurement and
+:math:`C` from soil data it has two parameters per cell. Woolridge (2019)
+lists maximum infiltration rates of 40 to 72 mm/h for Bear Creek.
+
+**The step.** Let :math:`R = C - S` be the room of the layer and
+:math:`a = f_{\max}/C`. Let :math:`W` be the water the cell holds at the
+end of the step (rain of the step and ponded water), counted as arriving at
+the steady rate :math:`i = W/\Delta t`, as Green-Ampt does. The layer
+takes water at the smaller of the supply and the capacity:
+
+.. math::
+
+   \frac{dR}{dt} = -\min(i,\ a R) .
+
+The loss of the step :math:`\Delta F` is the integral of the right side:
+
+* :math:`i \le a (R - W)`: the capacity stays above the supply, and the
+  cell loses all of :math:`W`;
+* :math:`i \ge a R`: the capacity limits from the start,
+  :math:`\Delta F = R \left(1 - e^{-a \Delta t}\right)`;
+* otherwise the cell loses all the water until the room has fallen to
+  :math:`R_s = i/a`, at :math:`t_s = (R - R_s)/i`, and the capacity limits
+  after: :math:`\Delta F = R - R_s\, e^{-a (\Delta t - t_s)}`.
+
+This is the exact solution for a steady supply, for any step. Under steady
+rain :math:`i < a (C - S_0)` on a layer that starts at :math:`S_0`, water
+first stays on the surface at
+
+.. math::
+
+   t_p = \frac{C - S_0 - i/a}{i}, \qquad
+   S(t) = C - \frac{i}{a}\, e^{-a (t - t_p)} \quad (t \ge t_p),
+
+and neither depends on the step. Under ponding from the start,
+:math:`S(t) = C - (C - S_0)\, e^{-a t}`.
+
+**What follows.**
+
+* The layer never fills completely: the capacity falls to 0 with the room.
+  In the limit of a large :math:`f_{\max}` the cell takes
+  :math:`\min(W, R)`, which is saturation excess alone. Near
+  :math:`W = R` the limit is approached as :math:`0.37 / (a \Delta t)`;
+  with :math:`a` of :math:`10^{20}` 1/s or more the run is that of
+  Green-Ampt with :math:`K_s` above the rain on the same layer, to the bit.
+* The depth removed is added to :math:`S` with its rounding carried, as with
+  Green-Ampt, so the water of the surface and of the soil adds up in both
+  precisions.
+* Building cells, cells with :math:`C = 0` and cells with
+  :math:`f_{\max} = 0` take nothing. A cell whose :math:`a` is above
+  :math:`10^{30}` 1/s stops the run at start-up.
+
+**Limitations.**
+
+* Infiltration acts before the two stores in a step, so infiltration and
+  percolation together are of first order in the step. Under ponding the
+  layer at the end of a step tends to :math:`S_e (1 - P \Delta t / 2C)`,
+  with :math:`S_e = C f_{\max} / (f_{\max} + P)` the steady state of the
+  two acting together. With :math:`f_{\max} = 36` mm/h, :math:`C = 100` mm
+  and :math:`P = 18` mm/h the layer differs from the solution of the two
+  acting together by :math:`4.4 \times 10^{-3}` mm at most over 2 h on
+  steps of 4 s, and by half that on steps of 2 s; the difference at the
+  steady state is :math:`6.7 \times 10^{-3}` mm on steps of 4 s. The layer
+  stays between 0 and :math:`C` for any step.
+* Water that runs onto a cell or already stands on it is counted as a
+  steady supply over the step, as with Green-Ampt. For water that stands
+  on the cell the loss of a step is then exact in the first two cases
+  above. In the third the step takes less than standing water would give,
+  never more: up to 9 % less in one step (at :math:`a \Delta t` near 3;
+  under 0.2 % for :math:`a \Delta t` of 0.01 or less). The rest stays on
+  the surface and is taken in the next step.
+* No suction and no ponded head: the capacity depends on the water of the
+  layer only. On a dry soil under a short, intense burst Green-Ampt gives
+  a higher early rate.
+* The law is linear in :math:`S`. The model Woolridge (2019) describes
+  has further stores (a canopy and a second reservoir for the subsurface
+  flow); FLUME has the two stores of :ref:`sec:SoilWater` and no drying of
+  the soil by evaporation.
+* The burn factors (:ref:`sec:BurnSeverity`) have no factor for
+  :math:`f_{\max}`: a conductivity factor other than 1 stops a run with
+  ``sma``. Give burned cells their own :math:`f_{\max}` in the map.
+* ``flume.infiltration.green_ampt.recovery`` is not read: the layer is the
+  memory of the soil.
+* The limitations of :ref:`sec:SoilWater` hold: no field capacity, one
+  layer. Not yet compared with a gauge; :math:`f_{\max}` for a basin is a
+  calibration unless measured.
 
 .. _sec:Drains:
 

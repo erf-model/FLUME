@@ -1,0 +1,27 @@
+# SMA infiltration under steady rain: 8 x 8 cells of 10 m in 4 boxes, closed,
+# flat and dry. Rain of 18 mm/h on a soil layer of C = 100 mm holding 20 mm,
+# with f_max = 36 mm/h and no percolation (a = 1e-4 1/s). The capacity at the
+# start is 36 x 0.8 = 28.8 mm/h, above the rain: all the rain infiltrates
+# until the capacity has fallen to the rain, at S = C (1 - 18 / 36) = 50 mm,
+# t_p = 30 mm / 18 mm/h = 6000 s. From then on the layer fills as
+# S = C - 50 mm e^(-a (t - t_p)) and the rest of the rain stays on the
+# surface. 4 h.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = smr
+flume.plot_int      = 100
+flume.stop_time     = 14400.0
+
+flume.rain.type     = constant
+flume.rain.rate     = 18.0
+
+flume.infiltration.type         = sma
+flume.infiltration.sma.max_rate = 36.0
+
+flume.soil_water.type          = column
+flume.soil_water.capacity      = 100.0
+flume.soil_water.initial       = 20.0
+flume.soil_water.percolation   = 0.0
+flume.soil_water.return_time   = 1.0
+flume.soil_water.deep_fraction = 0.0
