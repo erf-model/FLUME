@@ -596,7 +596,13 @@ leaves the model). The stores follow the soil and groundwater layers of the
 soil moisture accounting of HEC-HMS as Woolridge (2019) used it in the
 Colorado Front Range, where flow through shallow soils carried most of the
 flood of September 2013 (Woolridge and Niemann, 2018). FLUME takes their
-structure, not the HEC-HMS equations: the equations below are FLUME's.
+structure. The percolation from the soil layer, :math:`P S / C`, is that
+of HEC-HMS for a soil with no groundwater layer below (Hydrologic
+Engineering Center, 2023, section 8.11, equation 32). With a groundwater
+layer HEC-HMS multiplies it by the room left in that layer (its equation
+30); FLUME's lower store has no capacity, so that factor is not here.
+Neither are HEC-HMS's tension zone, its evapotranspiration and its second
+groundwater layer. The steps in time below are FLUME's.
 
 * The **soil layer** holds :math:`S` up to its capacity :math:`C`, the
   porosity times the depth to a restrictive layer (``capacity``, mm).
@@ -905,7 +911,8 @@ SMA infiltration
 
 With ``flume.infiltration.type = sma`` the infiltration capacity falls as
 the soil layer of :ref:`sec:SoilWater` fills. It is the linear law of the
-soil moisture accounting of HEC-HMS as Woolridge (2019) states it:
+soil moisture accounting of HEC-HMS (Hydrologic Engineering Center, 2023,
+section 8.11, equation 29), the model Woolridge (2019) ran on Bear Creek:
 
 .. math::
 
@@ -915,7 +922,31 @@ with :math:`S` the water of the soil layer, :math:`C` its capacity and
 :math:`f_{\max}` the capacity of an empty layer
 (``flume.infiltration.sma.max_rate``, mm/h, one value or a map). It needs
 ``flume.soil_water.type = column`` or ``lateral``: the layer it fills.
-The step below is FLUME's.
+
+The law is that of HEC-HMS; two things differ.
+
+* **The capacity.** In HEC-HMS the soil storage of the law includes the
+  tension zone, water that does not drain. FLUME's :math:`C` is the
+  water that can drain (:ref:`sec:SoilWater`), so a drained layer here
+  has the capacity :math:`f_{\max}` and a drained HEC-HMS soil has less.
+  The manual also notes that HEC-HMS applies the law only with a surface
+  storage method; without one it infiltrates at the maximum rate.
+* **The step in time.** HEC-HMS computes the potential infiltration of a
+  time step from the water of the layer at the beginning of the step
+  (read here as that rate times the step); the least of it, the water
+  available and the room of the layer infiltrates. FLUME integrates the
+  law over the step, as described below. The two agree as the step goes
+  to zero, and the beginning-of-step rate never takes less. Where the
+  capacity limits through a whole step it takes :math:`a R \Delta t`
+  (at most :math:`R`) against :math:`R (1 - e^{-a \Delta t})`, with
+  :math:`R` and :math:`a` as below: more by a fraction near
+  :math:`a \Delta t / 2` while :math:`a \Delta t` is well below 1, and
+  by 58 % at most, at :math:`a \Delta t = 1`. With steps of 1 s that is
+  under 0.2 % (:math:`f_{\max}` up to 100 mm/h, :math:`C` from 10 mm);
+  with :math:`f_{\max} = 30` mm/h and :math:`C = 150` mm it is 0.8 % on
+  steps of 5 min and 10 % on steps of 1 h. These are figures for one
+  step: the fuller layer takes less in the next, so the difference shows
+  in the timing of runoff more than in the volume of an event.
 
 **Why.** Green-Ampt lowers its rate with the depth infiltrated since the
 start of the run, whatever the soil layer holds. Here the rate follows the
@@ -994,10 +1025,14 @@ and neither depends on the step. Under ponding from the start,
 * No suction and no ponded head: the capacity depends on the water of the
   layer only. On a dry soil under a short, intense burst Green-Ampt gives
   a higher early rate.
-* The law is linear in :math:`S`. The model Woolridge (2019) describes
-  has further stores (a canopy and a second reservoir for the subsurface
-  flow); FLUME has the two stores of :ref:`sec:SoilWater` and no drying of
-  the soil by evaporation.
+* Only the infiltration law of the HEC-HMS method is here. That method
+  also has canopy and surface-depression storage, a tension zone in the
+  soil (water that only evapotranspiration removes, and that does not
+  percolate), evapotranspiration, and up to two groundwater layers, each
+  with a capacity (Hydrologic Engineering Center, 2023, section 8.11).
+  FLUME has the two stores of :ref:`sec:SoilWater` and no drying of the
+  soil by evaporation. Its canopy store (:ref:`sec:Interception`) is a
+  separate option.
 * The burn factors (:ref:`sec:BurnSeverity`) have no factor for
   :math:`f_{\max}`: a conductivity factor other than 1 stops a run with
   ``sma``. Give burned cells their own :math:`f_{\max}` in the map.

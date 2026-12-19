@@ -39,11 +39,13 @@ and `Tests/Raster/bad/negative.asc` for the abort tests.
 ## Data and acknowledgements
 
 No data are downloaded, and nothing needs to be. The decks are synthetic,
-written for these tests. The capacity law is the one D. D. Woolridge (2019),
-*An assessment of streamflow production mechanisms for dam safety
-applications in the Colorado Front Range*, M.S. thesis, Colorado State
-University, gives for the soil moisture accounting of HEC-HMS; the step and
-the closed forms are FLUME's.
+written for these tests. The capacity law is equation 29 of section 8.11
+of the *HEC-HMS Technical Reference Manual* (Hydrologic Engineering Center,
+U.S. Army Corps of Engineers, 2023), the model D. D. Woolridge (2019, *An
+assessment of streamflow production mechanisms for dam safety applications
+in the Colorado Front Range*, M.S. thesis, Colorado State University) ran
+on Bear Creek. HEC-HMS steps the law with the rate at the beginning of a
+time step; the step and the closed forms here are FLUME's.
 
 ## How to run
 

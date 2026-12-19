@@ -227,8 +227,11 @@ See :doc:`theory/SourceTerms`.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
-  factor, and not the further stores of the model Woolridge (2019)
-  describes. It acts before the stores of the soil in a step (first order in
+  factor, and not the other parts of the HEC-HMS method it comes from
+  (tension zone, evapotranspiration, surface storage, a capacity of the
+  groundwater layer). HEC-HMS steps it with the rate at the beginning of
+  a time step; FLUME integrates it over the step.
+  It acts before the stores of the soil in a step (first order in
   the step where both act), and has not been run against a gauge yet.
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that

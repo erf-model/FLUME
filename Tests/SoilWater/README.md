@@ -39,7 +39,10 @@ written for these tests. The structure of the two stores follows the soil
 and groundwater layers that D. D. Woolridge (2019), *An assessment of
 streamflow production mechanisms for dam safety applications in the
 Colorado Front Range*, M.S. thesis, Colorado State University, used in the
-soil moisture accounting of HEC-HMS; the equations are FLUME's.
+soil moisture accounting of HEC-HMS. The percolation P S / C has the form
+of equation 32 of section 8.11 of the *HEC-HMS Technical Reference Manual*
+(Hydrologic Engineering Center, U.S. Army Corps of Engineers, 2023); the
+steps in time and the closed forms are FLUME's.
 
 ## How to run
 

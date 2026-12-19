@@ -181,6 +181,10 @@ References
 * S. E. Yochum (2015). Colorado Front Range Flood of 2013: Peak flows and
   flood frequencies. *Proceedings of the 3rd Joint Federal Interagency
   Conference on Sedimentation and Hydrologic Modeling*, Reno, NV, 537-548.
+* Hydrologic Engineering Center (2023). *HEC-HMS Technical Reference
+  Manual* (export of 18 October 2023). U.S. Army Corps of Engineers,
+  Davis, CA. Section 8.11, Soil Moisture Accounting Loss Model.
+  https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm
 * D. D. Woolridge (2019). *An assessment of streamflow production
   mechanisms for dam safety applications in the Colorado Front Range.*
   M.S. thesis, Department of Civil and Environmental Engineering, Colorado
