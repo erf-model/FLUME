@@ -60,7 +60,7 @@ ctest -R green_ampt_recovery --output-on-failure
 By hand, from an empty directory:
 
 ```bash
-mpiexec -n 2 <build>/flume <repo>/Tests/GreenAmptRecovery/inputs_storms \
+<build>/flume <repo>/Tests/GreenAmptRecovery/inputs_storms \
     flume.rain.file=<repo>/Tests/GreenAmptRecovery/hyetograph_storms.txt
 python3 <repo>/Tests/GreenAmptRecovery/check_green_ampt_recovery.py gar \
     --soil 25.4 100 0.25 --dt 30 --storm 0 1800 76.2 --storm 14400 1800 76.2 \
@@ -81,7 +81,7 @@ python3 <repo>/Tests/GreenAmptRecovery/check_green_ampt_recovery.py gat \
 | Test | Result |
 | --- | --- |
 | `green_ampt_recovery_storms` | prints `upper zone 101.6 mm, time to recover 75 h, least dry time between storms 4.5 h`; infiltrated while it rains: 31.11, 19.56, 19.12 and 31.11 mm of the 38.1 mm of each storm (without recovery 31.11, 19.40, 16.47 and 15.31 mm); 246 plotfiles, worst error 0.052 of the tolerance (0.0018 in single precision) |
-| `green_ampt_recovery_storms_one_box` | the same run in one box on one rank: every value of every cell identical |
+| `green_ampt_recovery_storms_ranks`, `_one_box` | the same run on 3 ranks, and in one box: every value of every cell identical |
 | `green_ampt_recovery_none` | no recovery line in the output; the water balances |
 | `green_ampt_recovery_bounds` | F reaches 0 and D reaches D_max in the 3 dry hours and stay there |
 | `green_ampt_recovery_small_steps` | steps of 0.5 s for 2 h: the closed forms hold (in single precision too, where a dry step moves D by less than its rounding) |
@@ -91,7 +91,7 @@ python3 <repo>/Tests/GreenAmptRecovery/check_green_ampt_recovery.py gat \
 | `green_ampt_recovery_burn` | prints `upper zone 33.3118 mm, time to recover 228.748 h, least dry time between storms 13.7249 h` (K scaled by 0.25) |
 | `green_ampt_recovery_balance`, `_boxes` | the water balances to round-off; the same run on other boxes and tiles is identical in every cell |
 | `green_ampt_recovery_soil_water_fill`, `_soil_water` | the layer fills as without recovery; every cell's soil ledger closes |
-| `green_ampt_recovery_restart_np2_np2`, `_np1_np3`, `_moving` | the plotfiles of the run without a restart, to the bit |
+| `green_ampt_recovery_restart_np1_np1`, `_np1_np3`, `_moving` | the plotfiles of the run without a restart, to the bit |
 | `abort_green_ampt_recovery_*` | each malformed input or mismatched restart stops the run with the message that names the key |
 
 The numbers are what the runs give in double precision, not the bounds the

@@ -818,15 +818,15 @@ the runs to the bit.
 
    * - Tests
      - What is checked
-   * - ``green_ampt_recovery_storms``, ``_one_box``
+   * - ``green_ampt_recovery_storms``, ``_ranks``, ``_one_box``
      - Four storms on :math:`K_s = 1` in/h (:math:`L_u = 101.6` mm,
        :math:`1/k_r = 75` h, :math:`T_r = 4.5` h): every field of every
        plotfile against its closed form. Storm 2 comes before :math:`T_r`
        and goes on as the same storm; storm 3 after it, as a new storm with
        the recovered deficit; storm 4 after full recovery repeats storm 1.
        At the end of the rain of storm 4 the run has infiltrated at least
-       15 mm more than the run without recovery. On one box, the same to
-       the bit.
+       15 mm more than the run without recovery. On 3 ranks and in one box,
+       the same to the bit.
    * - ``green_ampt_recovery_none``
      - ``recovery = none`` on the same deck: prints no recovery line and
        the water balances. The old run of the comparison above.
@@ -859,7 +859,7 @@ the runs to the bit.
    * - ``green_ampt_recovery_soil_water_fill``, ``_soil_water``
      - With the soil water: the layer that fills follows its closed form,
        and with every store at work each cell's ledger closes.
-   * - ``green_ampt_recovery_restart_np2_np2``, ``_np1_np3``, ``_moving``
+   * - ``green_ampt_recovery_restart_np1_np1``, ``_np1_np3``, ``_moving``
      - Restarts in a dry spell, inside a storm that started from a
        recovered deficit, and while water runs: the plotfiles to the
        bit.

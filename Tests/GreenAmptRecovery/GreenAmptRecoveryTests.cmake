@@ -33,12 +33,14 @@ set(gar_fields --extra-var green_ampt_event_depth --extra-var green_ampt_upper_d
 # rains, with recovery 31.1 mm (--more-than, at the end of its rain).
 set(gar_storms --storm 0 1800 76.2 --storm 14400 1800 76.2 --storm 57600 1800 76.2
                --storm 432000 1800 76.2)
-flume_add_regtest(green_ampt_recovery_none NPROCS 2
+# Both runs are on 1 rank (4 boxes), so that they, and the tests that read
+# their directories, are also registered without MPI.
+flume_add_regtest(green_ampt_recovery_none NPROCS 1
     INPUTS ${gar_dir}/inputs_storms
     ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt ${gar_key}=none flume.check_int=900
     NO_OUTPUT "Green-Ampt recovery"
     CHECK ${check_inf} gar --balance --hyetograph ${gar_dir}/hyetograph_storms.txt --n-plotfiles 246)
-flume_add_regtest(green_ampt_recovery_storms NPROCS 2
+flume_add_regtest(green_ampt_recovery_storms NPROCS 1
     INPUTS ${gar_dir}/inputs_storms
     ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt flume.check_int=900
     OUTPUT "Green-Ampt recovery \\(swmm\\): upper zone 101\\.6 mm, time to recover 75 h, least dry time between storms 4\\.5 h"
@@ -53,7 +55,16 @@ if(TEST green_ampt_recovery_storms)
                          FIXTURES_SETUP green_ampt_recovery_storms
                          FIXTURES_REQUIRED green_ampt_recovery_none)
 endif()
-# The same on one rank in one box.
+# The same on 3 ranks (4 boxes, so one rank holds two), and in one box.
+flume_add_regtest(green_ampt_recovery_storms_ranks NPROCS 3
+    INPUTS ${gar_dir}/inputs_storms
+    ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py gar
+          ${FLUME_TEST_RUN_DIR}/green_ampt_recovery_storms --cells)
+if(TEST green_ampt_recovery_storms_ranks AND TEST green_ampt_recovery_storms)
+    set_tests_properties(green_ampt_recovery_storms_ranks PROPERTIES
+                         FIXTURES_REQUIRED green_ampt_recovery_storms)
+endif()
 flume_add_regtest(green_ampt_recovery_storms_one_box NPROCS 1
     INPUTS ${gar_dir}/inputs_storms
     ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt flume.max_grid_size=8
@@ -196,9 +207,9 @@ flume_add_regtest(green_ampt_recovery_soil_water NPROCS 3
 # 60000 s: water on the cells, which infiltrates with the M of the new
 # storm, 3.66 mm, not the 25 mm of the start) on others; and from step 3000
 # of the run with moving water.
-flume_add_restart_test(green_ampt_recovery_restart_np2_np2 REFERENCE green_ampt_recovery_storms
+flume_add_restart_test(green_ampt_recovery_restart_np1_np1 REFERENCE green_ampt_recovery_storms
     INPUTS ${gar_dir}/inputs_storms
-    FIRST_NPROCS 2 RESTART_NPROCS 2
+    FIRST_NPROCS 1 RESTART_NPROCS 1
     FIRST_ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt flume.check_int=900 flume.max_step=1000
     RESTART_ARGS flume.rain.file=${gar_dir}/hyetograph_storms.txt flume.check_int=900 flume.restart=chk00900
     CHECK_ARGS --prefix gar --gauges 0 --rewound --cut-line)
