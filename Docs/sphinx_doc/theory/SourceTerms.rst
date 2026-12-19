@@ -383,10 +383,13 @@ Table 4).
 
 **Limitations.**
 
-* One storm: the soil does not recover between storms (Rossman and Huber,
-  2016, section 4.4.2, not modelled). There a saturated soil takes
+* By default a run is one storm: the soil does not recover between storms.
+  ``flume.infiltration.green_ampt.recovery = swmm`` adds the recovery of
+  Rossman and Huber (2016, section 4.4.2) to Green-Ampt
+  (:ref:`sec:GreenAmptRecovery`). There a saturated soil takes
   :math:`75/\sqrt{K_s}` hours (:math:`K_s` in in/h) to recover fully: 106 h
-  for :math:`K_s = 12.7` mm/h, much longer than a flood of a few hours.
+  for :math:`K_s = 12.7` mm/h, much longer than a flood of a few hours. The
+  curve number has no recovery.
 * Green-Ampt leaves out the depth of the ponded water from the head that
   drives infiltration (Rossman and Huber, 2016, eq. 4-27, assume it small
   next to :math:`\psi_s`). Under deep ponding the loss is then low.
@@ -394,6 +397,189 @@ Table 4).
   a cell's loss follows its rain, whatever the soil under ponded water.
 * Infiltration is first order in time at both orders of the scheme, like
   the other sources.
+
+.. _sec:GreenAmptRecovery:
+
+Recovery of the infiltration capacity between storms
+----------------------------------------------------
+
+**Why.** Green-Ampt lowers the infiltration capacity of a cell as its
+cumulative infiltration :math:`F` grows, and by default :math:`F` only
+grows: a second storm after a dry spell meets soil as wet as at the end of
+the first. With ``flume.infiltration.green_ampt.recovery = swmm`` the soil
+of a cell with no water on it recovers. The routine is the empirical one of
+SWMM (Rossman and Huber, 2016, sections 4.4.2 and 4.4.3). ``none``, the
+default, keeps the run of one storm, to the bit.
+
+**What.** Three constants come from the conductivity of the cell alone.
+With :math:`s = \sqrt{K_s}`, :math:`K_s` in in/h (the :math:`K_s` the
+infiltration uses, after the burn factors of :ref:`sec:BurnSeverity`):
+
+.. math::
+
+   L_u = 4 s \ \text{in} , \qquad
+   k_r = \frac{s}{75} \ \text{h}^{-1} , \qquad
+   T_r = \frac{4.5}{s} \ \text{h}
+
+(their eqs. 4-33, 4-36 and 4-37). :math:`L_u` is the thickness of the upper
+soil zone, :math:`k_r` the recovery constant and :math:`T_r` the shortest
+dry time after which new rain is a new storm. For :math:`K_s = 0.5` and
+0.1 in/h, :math:`L_u` is 2.83 in (71.8 mm) and 1.26 in (32.1 mm), as in the
+manual; :math:`1/k_r` is 106 and 237 h and :math:`T_r` 6.4 and 14.2 h.
+
+Each cell keeps four values beside the infiltrated depth of the run:
+
+* :math:`F`, the infiltration of the storm in progress (m);
+* :math:`D = L_u \theta_{du}`, the water the upper zone lacks (m), with
+  :math:`\theta_{du}` the moisture deficit of the upper zone, between 0 and
+  :math:`D_{\max} = L_u \theta_{d\max}`; :math:`\theta_{d\max}` is the
+  ``deficit`` key;
+* :math:`M = \psi_s \theta_d`, with :math:`\theta_d` the deficit at the
+  start of the storm in progress (m);
+* :math:`T`, the time left before a dry cell starts a new storm (s).
+
+At the start :math:`F = 0`, :math:`D = D_{\max}`,
+:math:`M = \psi_s \theta_{d\max}` and :math:`T = 0`. In a step of
+:math:`\Delta t`, with :math:`W` the water the cell holds after the rain of
+the step:
+
+1. :math:`T \leftarrow \max(T - \Delta t, 0)`.
+2. If :math:`W = 0` the cell recovers. With
+   :math:`r = k_r D_{\max} \Delta t`,
+
+   .. math::
+
+      D \leftarrow \min(D + r, D_{\max}) , \qquad
+      F \leftarrow \max(F - r, 0) .
+
+   If :math:`T = 0` a new storm starts:
+   :math:`M = \psi_s \theta_{d\max}\, D / D_{\max}` and :math:`F = 0`.
+3. If :math:`W > 0` the cell infiltrates :math:`\Delta F` as in
+   :ref:`sec:Infiltration`, with this :math:`F` and :math:`M`. If
+   :math:`W/\Delta t > K_s`, :math:`T = T_r`. Then
+   :math:`F \leftarrow F + \Delta F` and
+   :math:`D \leftarrow \max(D - \Delta F, 0)`.
+
+The recovery is linear in time, so away from the dry time :math:`T_r` it
+depends little on the step: in the example below the third storm
+infiltrates 19.126, 19.125 and 19.125 mm with steps of 5, 30 and 120 s. The
+step that empties a cell and the step that starts a new storm are whole
+steps, so a storm that comes within one step of :math:`T_r` after the last
+one can be the same storm at one step size and a new storm at another
+(see the limitations).
+``infiltrated_depth`` and the ``infiltrated`` column of the water
+balance stay the water removed since the start of the run: the recovery
+changes the rate at which the soil takes water, not the water it has taken.
+
+**Example** (``Tests/GreenAmptRecovery``): :math:`K_s = 1` in/h
+(:math:`L_u = 101.6` mm, :math:`1/k_r = 75` h, :math:`T_r = 4.5` h),
+:math:`\psi_s = 100` mm, :math:`\theta_{d\max} = 0.25`, four storms of
+76.2 mm/h for 30 min (38.1 mm each) on a closed, flat domain:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 22 38 15 15
+
+   * - Storm
+     - Dry time before it
+     - State at its start
+     - Infiltrated while it rains, with recovery
+     - The same, without
+   * - 1
+     - (start)
+     - :math:`F = 0`, :math:`M = 25` mm
+     - 31.11 mm
+     - 31.11 mm
+   * - 2
+     - 3.3 h, below :math:`T_r`
+     - same storm: :math:`F = 36.97` mm, :math:`M = 25` mm
+     - 19.56 mm
+     - 19.40 mm
+   * - 3
+     - 11.0 h, above :math:`T_r`
+     - new storm: :math:`F = 0`, :math:`M = 3.66` mm
+     - 19.12 mm
+     - 16.47 mm
+   * - 4
+     - 103 h, above :math:`1/k_r`
+     - recovered: :math:`F = 0`, :math:`M = 25` mm
+     - 31.11 mm
+     - 15.31 mm
+
+**Fields and restart.** The plotfiles gain ``green_ampt_event_depth``
+(:math:`F`), ``green_ampt_upper_deficit`` (:math:`D`),
+``green_ampt_suction_storage`` (:math:`M`), all in m, and
+``green_ampt_dry_time_left`` (:math:`T`, s). The four values are in the
+checkpoint with :math:`K_s`, :math:`\psi_s \theta_{d\max}` and
+:math:`D_{\max}`: a restart with another conductivity, suction, deficit or
+burn factor in any cell stops, as does a restart with recovery from a
+checkpoint written without it, or the reverse. In single precision
+:math:`F`, :math:`D` and :math:`T` each keep the rounding of their value
+beside it, so steps far below the recovery times lose nothing.
+
+**Where FLUME differs.**
+
+* From the manual: FLUME keeps :math:`D = L_u \theta_{du}` in place of
+  :math:`\theta_{du}`, which is the same value in other units, and does not
+  let :math:`F` fall below 0 (the manual gives no bound). :math:`T` is set
+  to :math:`T_r` in the steps whose water is above :math:`K_s \Delta t`;
+  the manual also sets it in the step that empties a saturated cell, a
+  difference of at most one step in :math:`T`.
+* From the code of SWMM 5.2.4 (``infil.c``): there a step of rain below
+  :math:`K_s` with :math:`T \le 0` also starts a new storm, and an upper
+  zone that has recovered fully starts one whatever :math:`T`. FLUME
+  follows the scheme of the manual: a new storm starts only in a cell with
+  no water and :math:`T = 0`. SWMM also adds the ponded depth to the
+  suction head; FLUME does not (:ref:`sec:Infiltration`).
+
+**Limitations.**
+
+* The routine is empirical. It has no link to evaporation or to the weather
+  between the storms (Rossman and Huber, 2016, say the same of it), and the
+  three constants depend on :math:`K_s` only.
+* The deficit recovers up to the ``deficit`` key and no further. A run that
+  starts on wet soil (for example a deficit from
+  :ref:`sec:SoilMoisturePrep`) never becomes drier than its start.
+* A cell recovers only in steps where it holds no water at all after the
+  rain of the step. A cell under ponded or flowing water does not, however
+  thin the water. Nor does a cell whose rain all infiltrates or evaporates
+  within the step: its depth is 0 in every plotfile, but it is wet in the
+  sense of step 3. A cell emptied by evaporation, a drain or a pump
+  recovers from the next step.
+* Recovery can lower the infiltration of a storm. Rain below :math:`K_s`
+  fills the upper zone and does not set :math:`T`, so the first dry step
+  after it starts a new storm from the reduced deficit, where the run
+  without recovery keeps the full :math:`M` (and its :math:`F`). For
+  :math:`K_s = 2.54` mm/h, 2 mm/h for 2 h and then 30 mm/h for 2 h give
+  18.8 mm infiltrated with recovery and 20.1 mm without. This is the
+  scheme of the manual: the drizzle has wetted the soil.
+* The capacity is not continuous at :math:`T_r`. A storm just before it
+  goes on with the old :math:`F` and the full :math:`M`; a storm just after
+  it starts with :math:`F = 0` and the :math:`M` of the recovered deficit,
+  which can be small. In the example soil a second storm 3.3 h after the
+  cell dried infiltrates 19.6 mm as the same storm; one step later, as a
+  new storm with :math:`M = 1.5` mm, it infiltrates 16.3 mm. The table
+  above shows the same: storm 3, after 11.0 dry hours, infiltrates less
+  than storm 2 after 3.3. This is the scheme of the manual. Near
+  :math:`T_r` the step size and the precision can decide which of the two
+  a storm is.
+* Rain at a rate equal to :math:`K_s` sets :math:`T` or not by rounding
+  (the test is :math:`W/\Delta t > K_s`, as in the manual), and double and
+  single precision can differ there: in one case with rain equal to
+  :math:`K_s`, the next storm was the same storm in double and a new storm
+  in single, 1.4 % apart in infiltrated volume.
+* The key is not the recovery of the burn factors
+  (``flume.burn.recovery``, :ref:`burn recovery <sec:BurnRecovery>`), which acts over days
+  to years on the conductivity itself. The two can be on together; this
+  routine takes the conductivity the burn factors give at the start.
+* Coupled to ERF, the plotfile holds the flood fields of the coupling only,
+  so the four fields are not written there (nor is ``infiltrated_depth``).
+* With ``flume.soil_water.type = column`` (:ref:`sec:SoilWater`) the two
+  are not linked: the soil layer drains by its own law and the infiltration
+  capacity recovers by this routine. FLUME does not check that they
+  describe the same soil.
+* The canopy store (:ref:`sec:Interception`) and the curve number do not
+  recover.
 
 .. _sec:SoilWater:
 
@@ -513,7 +699,9 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
 * The Green-Ampt infiltrated depth :math:`F` does not fall when the layer
   drains, so the infiltration rate does not recover as the soil empties.
   Returned water that infiltrates again adds to :math:`F` and so lowers the
-  rate toward :math:`K`.
+  rate toward :math:`K`. ``flume.infiltration.green_ampt.recovery = swmm``
+  (:ref:`sec:GreenAmptRecovery`) lets the rate recover in dry cells, by its
+  own times, not by the water of the layer.
 * Water that infiltrates takes its momentum with it and returned water
   brings none, as rain: on a full soil under flowing water this is a drag
   of about :math:`P/h` per second.

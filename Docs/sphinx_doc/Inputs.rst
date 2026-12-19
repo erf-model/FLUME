@@ -580,6 +580,19 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
        initial moisture content (a fraction). Finite, from 0 to 1.
        ``tools/prepare_moisture.py`` writes the file from National Water
        Model soil moisture (:ref:`sec:SoilMoisturePrep`).
+   * - ``flume.infiltration.green_ampt.recovery``
+     - string
+     - ``none``
+     - ``none`` or ``swmm``. ``none``: a run is one storm, and the
+       infiltration capacity only falls. ``swmm``: the soil of a cell with
+       no water on it recovers between storms, with the lengths and times
+       that Rossman and Huber (2016, section 4.4.2) derive from
+       :math:`K_s` (:ref:`sec:GreenAmptRecovery`); the moisture deficit
+       recovers up to the value of the ``deficit`` key, not beyond. After
+       rain below :math:`K_s` a later storm can infiltrate less than with
+       ``none``. Not the recovery of the burn factors
+       (``flume.burn.recovery``). Any other value stops the run. Read only with
+       ``flume.infiltration.type = green_ampt``.
    * - ``flume.infiltration.cn.number``,
        ``flume.infiltration.cn.number_file``
      - real or string

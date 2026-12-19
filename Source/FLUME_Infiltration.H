@@ -14,12 +14,14 @@
 #include <AMReX_REAL.H>
 
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace flume {
 
 class SoilWater;
+struct GreenAmptRecovery;
 
 /**
  * Infiltration: water that leaves the surface into the soil
@@ -91,8 +93,11 @@ protected:
  *     never losing more than W.
  *
  * The integrated equation is exact for any step, so the ponded infiltration
- * does not depend on the step. The recovery of the soil between storms
- * (section 4.4.2) is not modelled: a run is one storm.
+ * does not depend on the step. By default a run is one storm: F is the
+ * infiltrated depth of the run and M does not change. With
+ * flume.infiltration.green_ampt.recovery = swmm the soil recovers in dry
+ * cells (section 4.4.2): F and M are those of the storm in progress
+ * (FLUME_GreenAmptRecovery.H).
  */
 class GreenAmpt : public Infiltration
 {
@@ -100,11 +105,14 @@ public:
     //! Fill K (m/s), M (m) from flume.infiltration.green_ampt.*; K = 0 in
     //! the cells where `buildings` (may be null) is above 0; with `burn`
     //! (may be null) K times the conductivity factor of each cell's burn
-    //! severity class (FLUME_Burn.H). Aborts, naming
+    //! severity class (FLUME_Burn.H). With
+    //! flume.infiltration.green_ampt.recovery = swmm the recovery takes its
+    //! lengths and times from this K. Aborts, naming
     //! the key and the file, when a cell takes a value out of range.
     GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
                const Burn* burn);
+    ~GreenAmpt () override;  // where GreenAmptRecovery is complete
 
     [[nodiscard]] std::string name () const override { return "green_ampt_infiltration"; }
     void apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real dt) override;
@@ -114,10 +122,22 @@ public:
     //! (FLUME_SoilWater.H). `soil` must outlive this source.
     void set_soil_water (SoilWater* soil) { m_soil = soil; }
 
+    //! With recovery also F, D, M and T of FLUME_GreenAmptRecovery.H, as
+    //! green_ampt_event_depth, green_ampt_upper_deficit (m),
+    //! green_ampt_suction_storage (m) and green_ampt_dry_time_left (s).
+    [[nodiscard]] std::vector<PlotField> plot_fields () const override;
+
+    //! Those of Infiltration, and with recovery its state. A checkpoint
+    //! written with recovery restarts only with it, and one written without
+    //! only without (read_checkpoint aborts otherwise).
+    void write_checkpoint (CheckpointWriter& chk) const override;
+    void read_checkpoint (const CheckpointReader& chk) override;
+
 private:
     amrex::MultiFab m_conductivity;  //!< K, m/s
     amrex::MultiFab m_storage;       //!< M = psi theta, m
     SoilWater* m_soil = nullptr;
+    std::unique_ptr<GreenAmptRecovery> m_recovery;  //!< null without recovery
 };
 
 /**

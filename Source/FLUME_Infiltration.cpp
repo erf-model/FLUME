@@ -2,6 +2,7 @@
 #include "FLUME_Burn.H"
 #include "FLUME_CellParameter.H"
 #include "FLUME_Forcing.H"
+#include "FLUME_GreenAmptRecovery.H"
 #include "FLUME_RemoveWater.H"
 #include "FLUME_SoilWater.H"
 #include "FLUME_State.H"
@@ -123,11 +124,65 @@ GreenAmpt::GreenAmpt (const Inputs& in, const amrex::Geometry& geom, const amrex
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) impervious"; }
     amrex::Print() << "\n";
     if (burn != nullptr) { burn->scale(m_conductivity, Burn::conductivity); }
+    // After the burn factors: the recovery takes K as the infiltration does.
+    if (in.ga_recovery == GreenAmptRecoveryType::swmm) {
+        m_recovery = std::make_unique<GreenAmptRecovery>(ba, dm, m_conductivity, deficit,
+                                                         m_storage);
+    }
+}
+
+GreenAmpt::~GreenAmpt () = default;
+
+std::vector<PlotField>
+GreenAmpt::plot_fields () const
+{
+    std::vector<PlotField> fields = Infiltration::plot_fields();
+    if (m_recovery) {
+        fields.push_back({"green_ampt_event_depth", &m_recovery->event});
+        fields.push_back({"green_ampt_upper_deficit", &m_recovery->upper});
+        fields.push_back({"green_ampt_suction_storage", &m_recovery->storage});
+        fields.push_back({"green_ampt_dry_time_left", &m_recovery->wait});
+    }
+    return fields;
+}
+
+void
+GreenAmpt::write_checkpoint (CheckpointWriter& chk) const
+{
+    Infiltration::write_checkpoint(chk);
+    if (m_recovery) { m_recovery->write_checkpoint(chk, m_conductivity, m_storage); }
+}
+
+void
+GreenAmpt::read_checkpoint (const CheckpointReader& chk)
+{
+    Infiltration::read_checkpoint(chk);
+    const bool had = GreenAmptRecovery::in_checkpoint(chk);
+    if (had && !m_recovery) {
+        chk.fail("it was written with flume.infiltration.green_ampt.recovery = swmm, and the"
+                 " inputs have no recovery");
+    }
+    if (!had && m_recovery) {
+        chk.fail("it was written without flume.infiltration.green_ampt.recovery, and the"
+                 " inputs have swmm");
+    }
+    if (m_recovery) { m_recovery->read_checkpoint(chk, m_conductivity, m_storage); }
 }
 
 void
 GreenAmpt::apply (amrex::MultiFab& state, const SourceContext& /*ctx*/, amrex::Real dt)
 {
+    if (m_recovery) {
+        if (m_soil != nullptr) {
+            apply_green_ampt_recovery(state, m_conductivity, m_storage, *m_recovery,
+                                      m_infiltrated, m_infiltrated_carry, m_dry_depth, dt,
+                                      &m_soil->capacity, &m_soil->soil, &m_soil->soil_carry);
+        } else {
+            apply_green_ampt_recovery(state, m_conductivity, m_storage, *m_recovery,
+                                      m_infiltrated, m_infiltrated_carry, m_dry_depth, dt);
+        }
+        return;
+    }
     if (m_soil != nullptr) {
         apply_green_ampt(state, m_conductivity, m_storage, m_infiltrated, m_infiltrated_carry,
                          m_dry_depth, dt, &m_soil->capacity, &m_soil->soil, &m_soil->soil_carry);

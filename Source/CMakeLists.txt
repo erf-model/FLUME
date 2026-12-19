@@ -32,6 +32,7 @@ add_library(flume_lib STATIC
     FLUME_HostWind.cpp
     FLUME_Inflow.cpp
     FLUME_InflowSource.cpp
+    FLUME_GreenAmptRecovery.cpp
     FLUME_Infiltration.cpp
     FLUME_Interception.cpp
     FLUME_IO.cpp

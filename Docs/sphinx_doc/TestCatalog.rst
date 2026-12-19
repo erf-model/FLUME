@@ -800,6 +800,75 @@ on smaller boxes.
        rain's negative carry does not take a depth below 0 in the next,
        dry step, and the water balances.
 
+Green-Ampt recovery between storms
+----------------------------------
+
+Decks in ``Tests/GreenAmptRecovery``, ``Tests/Infiltration``,
+``Tests/SoilWater`` and ``Tests/Burn``, checked by
+``check_green_ampt_recovery.py``, which computes the three constants of
+Rossman and Huber (2016, eqs. 4-33, 4-36 and 4-37), the Green-Ampt closed
+form of each storm from the state at its start, and the recovery of the dry
+cells from the keys (:ref:`sec:GreenAmptRecovery`); by the checkers of the
+infiltration and soil-water tests; and by ``Tests/compare_plotfiles.py`` for
+the runs to the bit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``green_ampt_recovery_storms``, ``_one_box``
+     - Four storms on :math:`K_s = 1` in/h (:math:`L_u = 101.6` mm,
+       :math:`1/k_r = 75` h, :math:`T_r = 4.5` h): every field of every
+       plotfile against its closed form. Storm 2 comes before :math:`T_r`
+       and goes on as the same storm; storm 3 after it, as a new storm with
+       the recovered deficit; storm 4 after full recovery repeats storm 1.
+       At the end of the rain of storm 4 the run has infiltrated at least
+       15 mm more than the run without recovery. On one box, the same to
+       the bit.
+   * - ``green_ampt_recovery_none``
+     - ``recovery = none`` on the same deck: prints no recovery line and
+       the water balances. The old run of the comparison above.
+   * - ``green_ampt_recovery_bounds``
+     - A burst of one step, then 3 h dry: :math:`F` stops at 0 and
+       :math:`D` at :math:`D_{\max}`.
+   * - ``green_ampt_recovery_small_steps``
+     - Steps of 0.5 s: in single precision a dry step moves :math:`D` by
+       less than its rounding, and the closed forms still hold.
+   * - ``green_ampt_recovery_two_soils``
+     - :math:`K_s = 0.1` and 0.5 in/h under rain below both: the upper
+       zones of 32.1 and 71.8 mm of the manual, and each cell's recovery
+       with its own constants; with :math:`T = 0` the first dry step starts
+       a new storm.
+   * - ``green_ampt_recovery_one_storm``, ``_ponded``, ``_cap``
+     - One storm with recovery follows the closed forms of the run without
+       it (the rain and the ponded decks), and a cell never loses more
+       water than it holds.
+   * - ``green_ampt_recovery_none_is_default``
+     - ``recovery = none`` gives every value of every cell of the run
+       without the key, to the bit.
+   * - ``green_ampt_recovery_burn``
+     - A burn factor of 0.25 on :math:`K_s` halves :math:`L_u` and doubles
+       the two times: the recovery takes the conductivity the infiltration
+       uses.
+   * - ``green_ampt_recovery_balance``, ``_boxes``
+     - The sloped, walled domain with a conductivity map and buildings
+       under two bursts with a dry spell: the water balances, and on other
+       boxes and tiles every value is the same to the bit.
+   * - ``green_ampt_recovery_soil_water_fill``, ``_soil_water``
+     - With the soil water: the layer that fills follows its closed form,
+       and with every store at work each cell's ledger closes.
+   * - ``green_ampt_recovery_restart_np2_np2``, ``_np1_np3``, ``_moving``
+     - Restarts in a dry spell, inside a storm that started from a
+       recovered deficit, and while water runs: the plotfiles to the
+       bit.
+   * - ``abort_green_ampt_recovery_*``
+     - A value other than ``none`` or ``swmm``, two values, the key without
+       Green-Ampt, and restarts with recovery on one side only or with
+       another conductivity, suction or deficit: each stops the run with a message
+       naming the key.
+
 Soil water
 ----------
 

@@ -43,6 +43,10 @@ enum class DrainType : int { weir_orifice, approach_flow };
 //! The infiltration loss model (flume.infiltration.type).
 enum class InfiltrationType : int { none, green_ampt, curve_number };
 
+//! The recovery of the Green-Ampt infiltration capacity between storms
+//! (flume.infiltration.green_ampt.recovery, FLUME_GreenAmptRecovery.H).
+enum class GreenAmptRecoveryType : int { none, swmm };
+
 //! The water of the soil below each cell (flume.soil_water.type,
 //! FLUME_SoilWater.H).
 enum class SoilWaterType : int { none, column };
@@ -746,6 +750,11 @@ struct Inputs
     //! finite, >= 0 and <= 1; one of the two required with green_ampt and
     //! read only with it)
     SoilParameter ga_deficit;
+
+    //! Recovery of the Green-Ampt infiltration capacity in dry cells
+    //! (flume.infiltration.green_ampt.recovery: none or swmm; read only with
+    //! flume.infiltration.type = green_ampt). none: a run is one storm.
+    GreenAmptRecoveryType ga_recovery = GreenAmptRecoveryType::none;
 
     //! Runoff curve number (flume.infiltration.cn.number or .number_file;
     //! finite, > 0 and <= 100; one of the two required with

@@ -1,0 +1,6 @@
+# Two light storms of 2 mm/h, below the conductivity of every cell: 2 h,
+# then 10 h dry, then 1 h. Time in s, rain rate in mm/h.
+0        2
+7200     0
+43200    2
+46800    0

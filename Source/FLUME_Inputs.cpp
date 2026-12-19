@@ -1922,6 +1922,24 @@ read_inputs (const amrex::Geometry* host_grid)
              ">= 0 and <= 1", ga);
         soil("cn", "number", in.cn_number, zero, false, amrex::Real(100.0), true,
              "> 0 and <= 100", cn);
+        // green_ampt.recovery: none or swmm, read only with green_ampt.
+        if (pp.contains("infiltration.green_ampt.recovery")) {
+            require_count(pp, "infiltration.green_ampt.recovery", 1);
+            std::string v;
+            pp.get("infiltration.green_ampt.recovery", v);
+            if (v == "none") {
+                in.ga_recovery = GreenAmptRecoveryType::none;
+            } else if (v == "swmm") {
+                in.ga_recovery = GreenAmptRecoveryType::swmm;
+            } else {
+                amrex::Abort("flume.infiltration.green_ampt.recovery must be none or swmm; it is "
+                             + v);
+            }
+            if (!ga) {
+                defer("flume.infiltration.green_ampt.recovery is read only with"
+                      " flume.infiltration.type = green_ampt");
+            }
+        }
         if (query_finite(pp, "infiltration.cn.ia_ratio", in.cn_ia_ratio)) {
             if (!(in.cn_ia_ratio >= zero && in.cn_ia_ratio < amrex::Real(1.0))) {
                 amrex::Abort("flume.infiltration.cn.ia_ratio must be >= 0 and < 1; it is "

@@ -218,7 +218,10 @@ def main():
     p.add_argument("--deficit-map")
     p.add_argument("--loss-only", action="store_true")
     p.add_argument("--steady-tol", action="store_true")
+    p.add_argument("--extra-var", action="append", default=[])
     a = p.parse_args()
+    # Fields the plotfiles hold after infiltrated_depth, read and not checked.
+    VARS.extend(a.extra_var)
     if (a.deficit_map or a.loss_only) and not a.green_ampt:
         p.error("--deficit-map and --loss-only go with --green-ampt")
 
