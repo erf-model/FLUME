@@ -2,7 +2,7 @@ Water balance
 =============
 
 The water on the surface changes only through the sources (rain and
-inflows inside the domain in, interception, infiltration, drain inlets and
+inflows inside the domain and the water the soil returns in, interception, infiltration, drain inlets and
 evaporation out, the pumps, culverts, weirs and bridges, which take water out and return it,
 the sub-grid channels and the sewer network) and through the faces of the outflow,
 zero-gradient, stage, normal-depth, rating-curve and discharge segments. The

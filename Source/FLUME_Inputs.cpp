@@ -1939,6 +1939,66 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
+    // soil_water.type: none or column. Its five parameters are each one value
+    // or one file (not both), all required with column and read only with
+    // it; the range of each value is checked here, that of each file's
+    // values when the file is read (FLUME_SoilWater.cpp). Column takes its
+    // water from Green-Ampt infiltration.
+    if (pp.contains("soil_water.type")) {
+        require_count(pp, "soil_water.type", 1);
+        std::string v;
+        pp.get("soil_water.type", v);
+        if (v == "none") {
+            in.soil_water_type = SoilWaterType::none;
+        } else if (v == "column") {
+            in.soil_water_type = SoilWaterType::column;
+        } else {
+            amrex::Abort("flume.soil_water.type must be none or column; it is " + v);
+        }
+    }
+    {
+        const bool used = in.soil_water_type != SoilWaterType::none;
+        const auto param = [&] (const std::string& name, SoilParameter& p, amrex::Real lo,
+                                bool lo_in, amrex::Real hi, bool hi_in,
+                                const std::string& range) {
+            const std::string key = "soil_water." + name;
+            const bool value = query_finite(pp, key, p.value);
+            const bool file = query_file(pp, key + "_file", p.file);
+            if (value) {
+                const bool ok = (lo_in ? p.value >= lo : p.value > lo)
+                                && (hi_in ? p.value <= hi : p.value < hi);
+                if (!ok) {
+                    amrex::Abort("flume." + key + " must be " + range + "; it is "
+                                 + all_digits(p.value));
+                }
+            }
+            if (value && file) {
+                defer("flume." + key + "_file cannot be used with flume." + key
+                      + ": the file gives the value of every cell");
+            }
+            if (used && !value && !file) {
+                defer("flume.soil_water.type = column needs flume." + key + " or flume." + key
+                      + "_file");
+            }
+            if (!used && (value || file)) {
+                defer("flume." + key + (value ? "" : "_file")
+                      + " is read only with flume.soil_water.type = column");
+            }
+        };
+        const amrex::Real inf = std::numeric_limits<amrex::Real>::infinity();
+        const amrex::Real zero = amrex::Real(0.0);
+        param("capacity", in.sw_capacity, zero, true, inf, false, ">= 0 (mm)");
+        param("initial", in.sw_initial, zero, true, inf, false, ">= 0 (mm)");
+        param("percolation", in.sw_percolation, zero, true, inf, false, ">= 0 (mm/h)");
+        param("return_time", in.sw_return_time, zero, false, inf, false, "> 0 (h)");
+        param("deep_fraction", in.sw_deep_fraction, zero, true, amrex::Real(1.0), true,
+              ">= 0 and <= 1");
+        if (used && in.infiltration_type != InfiltrationType::green_ampt) {
+            defer("flume.soil_water.type = column needs flume.infiltration.type = green_ampt:"
+                  " the soil layer takes the water that Green-Ampt infiltration removes");
+        }
+    }
+
     // interception.capacity or interception.capacity_file: optional, one of
     // the two; the value finite and >= 0, the file's values checked when the
     // file is read (FLUME_Interception.cpp). The canopy takes from the rain.

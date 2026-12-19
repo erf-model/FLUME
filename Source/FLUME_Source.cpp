@@ -8,6 +8,7 @@
 #include "FLUME_Culverts.H"
 #include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
+#include "FLUME_SoilWater.H"
 #ifdef FLUME_WITH_SWMM
 #include "FLUME_Sewer.H"
 #endif
@@ -45,8 +46,18 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
                                                          in.bulking_factor()));
     }
     if (in.infiltration_type == InfiltrationType::green_ampt) {
-        sources.push_back(std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings, burn));
+        auto ga = std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings, burn);
+        // The soil water, right after the infiltration that fills it
+        // (read_inputs requires green_ampt with it).
+        std::unique_ptr<SoilReturn> soil;
+        if (in.soil_water_type == SoilWaterType::column) {
+            soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings);
+            ga->set_soil_water(&soil->soil_water());
+        }
+        sources.push_back(std::move(ga));
+        if (soil) { sources.push_back(std::move(soil)); }
     } else if (in.infiltration_type == InfiltrationType::curve_number) {
+        AMREX_ALWAYS_ASSERT(in.soil_water_type == SoilWaterType::none);
         // read_inputs requires rain with the curve number.
         AMREX_ALWAYS_ASSERT(rain != nullptr);
         sources.push_back(std::make_unique<CurveNumber>(in, geom, ba, dm, buildings, *rain));

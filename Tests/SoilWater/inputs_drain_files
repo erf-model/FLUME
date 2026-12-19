@@ -1,0 +1,18 @@
+# The stores of inputs_drain with every parameter left to the command line:
+# for the runs that give them as files (flume.soil_water.*_file,
+# zone_*.asc, two halves of 4 x 8 cells with their own values). No rain, an
+# impervious surface (K = 0); 4 h. No flume.max_dt: the returned water
+# sets the first step from the dry start.
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = swd
+flume.plot_int      = 40
+flume.stop_time     = 14400.0
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 0.0
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+
+flume.soil_water.type          = column

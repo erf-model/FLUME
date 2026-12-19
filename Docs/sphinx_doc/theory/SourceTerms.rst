@@ -6,7 +6,7 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-storm-drain inlets, the drainage network (:ref:`sec:Sewer`), pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
+the soil water (:ref:`sec:SoilWater`), storm-drain inlets, the drainage network (:ref:`sec:Sewer`), pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
 Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
 is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
 the culverts; they only hold its two columns of the water balance, and the
@@ -394,6 +394,134 @@ Table 4).
   a cell's loss follows its rain, whatever the soil under ponded water.
 * Infiltration is first order in time at both orders of the scheme, like
   the other sources.
+
+.. _sec:SoilWater:
+
+Soil water
+----------
+
+With ``flume.soil_water.type = column`` the water that Green-Ampt takes
+stays in the soil below each cell, in two stores, and part of it comes back
+(``none``, the default, keeps the loss of :ref:`sec:Infiltration`: the water
+leaves the model). The stores follow the soil and groundwater layers of the
+soil moisture accounting of HEC-HMS as Woolridge (2019) used it in the
+Colorado Front Range, where flow through shallow soils carried most of the
+flood of September 2013 (Woolridge and Niemann, 2018). FLUME takes their
+structure, not the HEC-HMS equations: the equations below are FLUME's.
+
+* The **soil layer** holds :math:`S` up to its capacity :math:`C`, the
+  porosity times the depth to a restrictive layer (``capacity``, mm).
+  Green-Ampt adds its loss to :math:`S` and takes no more than the room
+  :math:`C - S`: a full soil takes no water, so the rain runs off
+  (saturation excess). A cell with :math:`C = 0` (rock) takes no water.
+* The soil drains to the **lower store** at the rate :math:`a S`, with
+  :math:`a = P/C` and :math:`P` the percolation rate of a full layer
+  (``percolation``, mm/h).
+* The lower store holds :math:`G` and drains at the rate :math:`b G`, with
+  :math:`b = 1/k` and :math:`k` the return time (``return_time``, h). A
+  fraction :math:`d` of that outflow (``deep_fraction``) leaves to deep
+  groundwater; the rest, :math:`(1 - d)\, b G`, returns to the surface water
+  of the same cell (subsurface stormflow).
+
+Between the infiltration of a step and the next, the stores obey
+
+.. math::
+
+   \frac{dS}{dt} = -a S , \qquad \frac{dG}{dt} = a S - b G ,
+
+which over a step :math:`\Delta t` have the exact solution
+
+.. math::
+
+   S_1 = S_0 e^{-a\Delta t} , \qquad
+   G_1 = G_0 e^{-b\Delta t} + a S_0 \Delta t\, e^{-\min(a,b)\Delta t}\,
+         \psi\big(|b - a|\,\Delta t\big) , \qquad
+   \psi(y) = \frac{1 - e^{-y}}{y} ,
+
+and the outflow of the lower store over the step is
+:math:`O = (S_0 - S_1) + (G_0 - G_1)`. The cell gets :math:`(1 - d)\,O`
+as rain does (the depth added, the discharge kept), and
+:math:`d\,O` leaves. The soil starts at :math:`S_0` (``initial``, mm, at
+most :math:`C`) and the lower store empty.
+
+**Why the exact solution.** The stores are linear with constant
+coefficients, so the step is exact for any :math:`\Delta t`: the stores are
+stable for any step, and the water of the soil adds up to round-off. The
+coupling with the surface is not exact: infiltration enters the soil at the
+start of a step and the return reaches the surface at its end, so the
+error is of first order in :math:`\Delta t/k` and :math:`P\,\Delta t/C`.
+For example, one flat cell with :math:`C = 5` mm, :math:`P = 100` mm/h,
+:math:`k = 600` s and :math:`d = 0`, under 36 mm/h for 2 h on a soil with
+:math:`K = 100` mm/h, ends with a depth 12.1 % too high with steps of
+100 s, 3.5 % with 25 s, 1.4 % with 10 s and 0.15 % with 1 s. Where the soil
+takes all the water, the depth at the end of a step is that step's return,
+:math:`(1 - d)\, b G\, \Delta t`, which waits to infiltrate again: a film
+proportional to the step (0.7 mm at 100 s in this example), which can flow
+and enter the flood maps. Nothing limits the step by :math:`k` or
+:math:`C/P`: keep it well below both with ``flume.max_dt``.
+In single precision each store is held with the rounding of its value,
+so small steps neither stall it nor create or lose water.
+:math:`\psi` is computed with ``expm1``, and as :math:`1 - y/2` for
+:math:`y < 10^{-8}`, so equal or close rates (:math:`a \approx b`) lose
+nothing; the form with :math:`e^{-\min(a,b)\Delta t}` does not overflow for
+any rates.
+
+**What is written.** The plotfiles hold ``soil_storage`` (:math:`S`),
+``lower_storage`` (:math:`G`), ``soil_returned_depth`` (the depth returned
+since the start) and ``deep_loss_depth`` (the depth lost to deep
+groundwater), in m. The water balance has the column ``soil_return``, the
+water returned to the surface; the stores are not surface water, as the
+infiltrated water was not before. So
+:math:`F = S + G + \text{returned} + \text{deep} - S_0` in each cell, to
+round-off. ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
+are gross: returned water that infiltrates again is counted again, so they
+can exceed the rain. The net loss to the soil is ``infiltrated`` less
+``soil_return``. The loss of a step is taken from the depth as the depth
+rounds it, so :math:`S` can end above :math:`C` by half the rounding of
+the water depth; such a cell takes no more water. The checkpoint holds the stores and the parameters; a restart
+whose inputs give other parameters aborts.
+
+**Time step.** The returned water is a source of depth. Its largest rate at
+the start of a step, :math:`\max (1 - d)(a S + b G)` over the cells, is
+added to the rain rate of the rain-limited step (:ref:`sec:RainStep`). The
+depth a cell gains in a step is at most its rain plus
+:math:`(1 - d)(a S + b G)\,\Delta t`: water that infiltrates in the step
+leaves the surface before any of it returns.
+
+Building cells hold no soil water: their soil starts empty and does not
+percolate. Soil water needs ``flume.infiltration.type = green_ampt``.
+
+**Limitations.**
+
+* The water returns to the cell above it. It does not flow through the soil
+  down the slope, so a hillslope returns its water where it fell, not at the
+  foot of the slope or in the channel.
+* Returned water can infiltrate again where the soil has room. Where the
+  soil is full it runs off.
+* One layer of soil, with one capacity, percolation rate and return time per
+  cell. The rates are linear in the storage.
+* The soil does not dry by evaporation: the evaporation of
+  :ref:`sec:Evaporation` takes surface water only.
+* The starting water of the soil layer (``initial``) and the Green-Ampt
+  moisture deficit are separate inputs; FLUME does not check that they
+  describe the same soil.
+* All the water of the soil layer drains: there is no field capacity, no
+  water the soil holds against gravity. ``capacity`` and ``initial`` should
+  be the drainable water (above field capacity), not all the pore water;
+  a layer started at its total moisture returns water the real soil would
+  keep.
+* The Green-Ampt infiltrated depth :math:`F` does not fall when the layer
+  drains, so the infiltration rate does not recover as the soil empties.
+  Returned water that infiltrates again adds to :math:`F` and so lowers the
+  rate toward :math:`K`.
+* Water that infiltrates takes its momentum with it and returned water
+  brings none, as rain: on a full soil under flowing water this is a drag
+  of about :math:`P/h` per second.
+* The burn factors (:ref:`sec:BurnSeverity`) scale the Green-Ampt
+  conductivity only, not the soil-water parameters.
+* All five keys are required, also where some have no effect (with a
+  percolation rate of 0 the lower store stays empty, so ``return_time``
+  and ``deep_fraction`` do nothing).
 
 .. _sec:Drains:
 

@@ -175,7 +175,9 @@ public:
  * cells get it, then one inflow inside the domain
  * per name of flume.inflows.names, in that order, then infiltration
  * (flume.infiltration.type), which so sees the rain and the inflows of the
- * step, then the
+ * step, then the soil water (flume.soil_water.type = column; column
+ * soil_return, FLUME_SoilWater.H), which moves what the infiltration put in
+ * the soil and returns part of it to the surface, then the
  * storm-drain inlets (flume.drains.names), which take what the soil left,
  * then, in a build with FLUME_WITH_SWMM, the drainage network
  * (flume.sewer.inp_file; column sewer_return, FLUME_Sewer.H), which returns

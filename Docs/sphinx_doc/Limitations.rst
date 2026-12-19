@@ -187,16 +187,30 @@ Rain and losses
 
 See :doc:`theory/SourceTerms`.
 
+- **Sinks under deep water in single precision.** Infiltration, the drain
+  inlets and evaporation take their loss from the depth. A loss per step
+  below half the rounding of the depth (about :math:`6 \times 10^{-8} h`)
+  is not taken and is not carried to the next step. Under 37 m of water
+  with a conductivity of 7 mm/h, 10000 s infiltrate 5.1 mm in single
+  precision and 49.8 mm in double; a soil layer
+  (``flume.soil_water.type = column``) under such water may not fill. The
+  water balance still closes. Use double precision for sinks under deep
+  water.
 - **One storm.** Infiltration and the canopy store do not recover between
-  storms: the soil does not drain and the leaves do not dry.
-- **Soil water.** Infiltrated water leaves the model: there is no soil
-  depth, so the soil never fills and stops taking water, and no flow
-  through the soil back to the channels. In basins whose flood comes from
-  shallow soils that fill (saturation excess) or drain to the streams
-  (subsurface stormflow), the run gives far too little flow. On Bear Creek
-  in September 2013, Green-Ampt from SSURGO takes almost all the rain, and
-  even its infiltration-excess bound gives less runoff than the gauge
-  passed (:ref:`sec:BearCreek`).
+  storms: the Green-Ampt infiltrated depth does not fall (also with
+  ``flume.soil_water.type = column``, whose soil layer does drain) and the
+  leaves do not dry.
+- **Soil water.** By default (``flume.soil_water.type = none``)
+  infiltrated water leaves the model: the soil never fills, and nothing
+  flows back to the channels. In basins whose flood comes from shallow
+  soils that fill (saturation excess) or drain to the streams (subsurface
+  stormflow), that run gives far too little flow; on Bear Creek in
+  September 2013, Green-Ampt from SSURGO takes almost all the rain
+  (:ref:`sec:BearCreek`). ``column`` (:ref:`sec:SoilWater`) gives the soil a
+  capacity and returns water from a lower store, but to the cell above it:
+  water does not flow through the soil down the slope. All the water of
+  that layer drains (no field capacity), so its inputs should be the
+  drainable water only.
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that
   runs on from other cells.

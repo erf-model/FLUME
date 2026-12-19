@@ -90,6 +90,15 @@ last state. An existing plotfile of the same name is first renamed to
      - Depth of water each cell has lost to the soil since the start
        (:ref:`sec:Infiltration`). Written only with
        ``flume.infiltration.type`` other than ``none``.
+   * - ``soil_storage``, ``lower_storage``
+     - m
+     - Water in the soil layer and in the lower store below each cell
+       (:ref:`sec:SoilWater`). Written only with
+       ``flume.soil_water.type = column``, as are the two below.
+   * - ``soil_returned_depth``, ``deep_loss_depth``
+     - m
+     - Depth of water the soil has returned to the surface of each cell
+       since the start, and depth lost to deep groundwater.
    * - ``drained_depth``
      - m
      - Depth of water each cell has lost to a storm-drain inlet since the
@@ -226,6 +235,10 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
    * - ``infiltrated``
      - Water lost to the soil, as a positive number (with
        ``flume.infiltration.type`` other than ``none``).
+   * - ``soil_return``
+     - Water the soil has returned to the surface (with
+       ``flume.soil_water.type = column``, :ref:`sec:SoilWater`). The water
+       in the soil stores is not counted in ``stored``.
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
        ``flume.drains.names``).
@@ -490,7 +503,8 @@ With ``flume.check_int > 0`` the run writes a checkpoint directory
 ``flume.check_int`` steps and at the last step. An existing directory of
 that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
-curve number, the rain fallen on each cell), the store of the canopy, the
+curve number, the rain fallen on each cell), the soil-water stores, totals
+and parameters (:ref:`sec:SoilWater`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
 demand still pending, the depth the rain and the inflows inside the domain
 still carry in their compensated sums, the state and totals of the pumps,
@@ -536,14 +550,17 @@ The run stops with a message naming ``flume.restart`` when the checkpoint
 does not match the inputs: another grid, domain or set of periodic sides,
 another list of sources, a bed that differs in any cell, other water-balance
 columns (rain, interception, inflows, infiltration, drain inlets, pumps,
-culverts, weirs, bridges, channels, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
+soil water, culverts, weirs, bridges, channels, evaporation, outflow, zero-gradient, stage, normal-depth, rating-curve and
 discharge segments), such segments on other faces, gauges in other cells, drain inlets with another
 name, cell, type, perimeter, area, coefficient or exponent (for a list
 file: another number of inlets or of cells, or other cells or numbers of
 inlets in them; the name of the file may change, but a ``location`` in
 place of a ``file``, or the reverse, stops the restart), inflows inside the domain
 (``flume.inflows.*``) with a point in another cell or a line with other
-ends, a pump (``flume.pumps.*``) with its intake or its outlet in another
+ends, soil water (``flume.soil_water.*``) with another capacity, percolation
+rate, return time or deep fraction in any cell (``initial`` may change,
+within its range: the stores continue from the checkpoint),
+a pump (``flume.pumps.*``) with its intake or its outlet in another
 cell (its rate, curve and levels may change; a pump given on and off
 levels at the restart is off, and the restart prints the state of every
 switched pump), a culvert (``flume.culverts.*``) with an end in another
