@@ -90,6 +90,17 @@ last state. An existing plotfile of the same name is first renamed to
      - Depth of water each cell has lost to the soil since the start
        (:ref:`sec:Infiltration`). Written only with
        ``flume.infiltration.type`` other than ``none``.
+   * - ``green_ampt_event_depth``, ``green_ampt_upper_deficit``,
+       ``green_ampt_suction_storage``
+     - m
+     - Infiltration of the storm in progress, water the upper soil zone
+       lacks, and suction head times the moisture deficit of the storm in
+       progress (:ref:`sec:GreenAmptRecovery`). Written only with
+       ``flume.infiltration.green_ampt.recovery = swmm``, as is the one
+       below.
+   * - ``green_ampt_dry_time_left``
+     - s
+     - Time left before a dry cell starts a new storm.
    * - ``soil_storage``, ``lower_storage``
      - m
      - Water in the soil layer and in the lower store below each cell
@@ -503,7 +514,8 @@ With ``flume.check_int > 0`` the run writes a checkpoint directory
 ``flume.check_int`` steps and at the last step. An existing directory of
 that name is first renamed, as plotfiles are. A checkpoint holds the step
 and the time, the state and the bed, the infiltrated depth (and, for the
-curve number, the rain fallen on each cell), the soil-water stores, totals
+curve number, the rain fallen on each cell; with the Green-Ampt recovery,
+its state and soil parameters, :ref:`sec:GreenAmptRecovery`), the soil-water stores, totals
 and parameters (:ref:`sec:SoilWater`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
 demand still pending, the depth the rain and the inflows inside the domain
@@ -560,6 +572,9 @@ place of a ``file``, or the reverse, stops the restart), inflows inside the doma
 ends, soil water (``flume.soil_water.*``) with another capacity, percolation
 rate, return time or deep fraction in any cell (``initial`` may change,
 within its range: the stores continue from the checkpoint),
+the Green-Ampt recovery (``flume.infiltration.green_ampt.recovery``) on one
+side only, or with another conductivity, suction, deficit or burn factor in
+any cell,
 a pump (``flume.pumps.*``) with its intake or its outlet in another
 cell (its rate, curve and levels may change; a pump given on and off
 levels at the restart is off, and the restart prints the state of every

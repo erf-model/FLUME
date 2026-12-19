@@ -1,0 +1,10 @@
+# Four storms of 76.2 mm/h (3 in/h) for 30 min each, with dry spells of
+# about 3 h, 10 h and 100 h between them. Time in s, rain rate in mm/h.
+0        76.2
+1800     0
+14400    76.2
+16200    0
+57600    76.2
+59400    0
+432000   76.2
+433800   0

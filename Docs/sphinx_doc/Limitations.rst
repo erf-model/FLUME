@@ -196,10 +196,15 @@ See :doc:`theory/SourceTerms`.
   (``flume.soil_water.type = column``) under such water may not fill. The
   water balance still closes. Use double precision for sinks under deep
   water.
-- **One storm.** Infiltration and the canopy store do not recover between
-  storms: the Green-Ampt infiltrated depth does not fall (also with
-  ``flume.soil_water.type = column``, whose soil layer does drain) and the
-  leaves do not dry.
+- **One storm.** By default infiltration and the canopy store do not
+  recover between storms: the Green-Ampt infiltrated depth does not fall
+  (also with ``flume.soil_water.type = column``, whose soil layer does
+  drain) and the leaves do not dry.
+  ``flume.infiltration.green_ampt.recovery = swmm``
+  (:ref:`sec:GreenAmptRecovery`) lets the Green-Ampt capacity recover in
+  cells with no water on them. It is an empirical routine with no link to
+  evaporation, and the moisture deficit recovers no further than its
+  starting value. The curve number and the canopy have no recovery.
 - **Soil water.** By default (``flume.soil_water.type = none``)
   infiltrated water leaves the model: the soil never fills, and nothing
   flows back to the channels. In basins whose flood comes from shallow

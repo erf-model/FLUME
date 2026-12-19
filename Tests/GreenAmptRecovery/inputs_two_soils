@@ -1,0 +1,21 @@
+# Recovery on two soils under light rain (hyetograph_light.txt): the west
+# half has K = 0.1 in/h = 2.54 mm/h, the east half K = 0.5 in/h = 12.7 mm/h
+# (two_soils.asc), the two examples of Rossman and Huber (2016) below
+# eq. 4-33: upper zones of 1.26 in (32.1 mm) and 2.83 in (71.8 mm). The rain
+# is below both, so every cell takes all of it and no water flows.
+flume.n_cell        = 8 8
+flume.prob_hi       = 800.0 800.0
+flume.max_grid_size = 4
+flume.plot_file     = gat
+flume.plot_int      = 60
+flume.max_dt        = 30.0
+flume.stop_time     = 54000.0
+
+flume.rain.type     = hyetograph
+flume.rain.file     = hyetograph_light.txt
+
+flume.infiltration.type                         = green_ampt
+flume.infiltration.green_ampt.conductivity_file = two_soils.asc
+flume.infiltration.green_ampt.suction           = 100.0
+flume.infiltration.green_ampt.deficit           = 0.25
+flume.infiltration.green_ampt.recovery          = swmm

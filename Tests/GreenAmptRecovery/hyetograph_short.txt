@@ -1,0 +1,6 @@
+# A burst of 76.2 mm/h for one step of 30 s (0.635 mm), 3 h dry, then
+# 76.2 mm/h for 30 min. Time in s, rain rate in mm/h.
+0        76.2
+30       0
+10800    76.2
+12600    0

@@ -1,0 +1,6 @@
+# Two bursts of 72 mm/h for 5 minutes with 10 dry minutes between them,
+# then dry. Time in s, rain rate in mm/h.
+0     72
+300   0
+900   72
+1200  0

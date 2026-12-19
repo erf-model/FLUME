@@ -1,0 +1,22 @@
+# Green-Ampt infiltration with recovery between storms: the closed, flat,
+# dry domain of 8 x 8 cells of 100 m under the four storms of
+# hyetograph_storms.txt. K = 1 in/h = 25.4 mm/h, so the upper zone is
+# L_u = 4 in = 101.6 mm, the time to recover 1 / k_r = 75 h and the least
+# dry time between storms T_r = 4.5 h (Rossman and Huber 2016, eqs. 4-33,
+# 4-36 and 4-37); psi = 100 mm and a moisture deficit of 0.25.
+flume.n_cell        = 8 8
+flume.prob_hi       = 800.0 800.0
+flume.max_grid_size = 4
+flume.plot_file     = gar
+flume.plot_int      = 60
+flume.max_dt        = 30.0
+flume.stop_time     = 441000.0
+
+flume.rain.type     = hyetograph
+flume.rain.file     = hyetograph_storms.txt
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 25.4
+flume.infiltration.green_ampt.suction      = 100.0
+flume.infiltration.green_ampt.deficit      = 0.25
+flume.infiltration.green_ampt.recovery     = swmm
