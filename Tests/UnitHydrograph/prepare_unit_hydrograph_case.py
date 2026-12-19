@@ -40,10 +40,12 @@ def volume(t, q):
 
 
 def run_tool(tools, out, basins, hyetograph):
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "basins.txt").write_text(basins)
+    # the basins file goes beside the out folder: the tool takes only a folder of its own
+    out.parent.mkdir(parents=True, exist_ok=True)
+    listed = out.parent / f"basins_{out.name}.txt"
+    listed.write_text(basins)
     r = subprocess.run([sys.executable, str(tools / "prepare_unit_hydrograph.py"), "--basins",
-                        str(out / "basins.txt"), "--hyetograph", str(HERE / hyetograph),
+                        str(listed), "--hyetograph", str(HERE / hyetograph),
                         "--out", str(out)], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"FAIL: prepare_unit_hydrograph.py: {r.stderr.strip()}")
