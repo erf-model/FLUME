@@ -1,7 +1,7 @@
 .. _sec:Preprocessing:
 
-Preprocessing: rasters, rain, gauges, a sewer network and design storms
-=======================================================================
+Preprocessing: rasters, rain, gauges, inflows, a sewer network and design storms
+================================================================================
 
 ``tools/prepare_rasters.py`` writes the ESRI ASCII grids of a run
 (:ref:`sec:RasterFiles`) for a place in the United States. Every grid is on
@@ -477,6 +477,108 @@ in the public domain (https://www.weather.gov/disclaimer); cite the volume
 of the place, for the Midwest S. Perica et al. (2013), *NOAA Atlas 14
 Volume 8 Version 2*. The hyetographs written from them are derived data,
 not NOAA products, and must not be presented as official.
+
+.. _sec:UnitHydrographInflow:
+
+Inflow of a basin outside the domain: a unit hydrograph
+-------------------------------------------------------
+
+A stream often enters the domain from a basin that is not in it, with no
+gauge upstream, and GEOGLOWS misses or smooths the peaks of short storms
+(above). ``tools/prepare_unit_hydrograph.py`` turns the rain on such a
+basin into the discharge at the place where its stream enters the domain,
+by the dimensionless unit hydrograph of the USDA NRCS *National Engineering
+Handbook*, Part 630, Chapter 16 (2007). It writes one hydrograph file per
+basin (:ref:`sec:HydrographFiles`) and the keys of an inflow inside the
+domain (``flume.inflows.*``, :ref:`sec:InflowSource`).
+
+The basin is one area :math:`A` with a time of concentration :math:`T_c`,
+both from the user. Time is cut into blocks of :math:`\Delta D` (by
+default :math:`2 T_c / 15`, the handbook's :math:`0.133\,T_c`). The rain
+of block :math:`i` is the mean over the basin, each rain cell weighted by
+its area inside the basin's polygon, or one hyetograph for every basin.
+Its rain excess :math:`P_i` (m) is what the losses leave: the runoff curve
+number on the accumulated rain :math:`P`,
+
+.. math::
+
+   Q = \frac{(P - I_a)^2}{P - I_a + S}\quad (P > I_a),\qquad
+   S = \frac{25400}{CN} - 254\ \mathrm{mm},\qquad I_a = \lambda S,
+
+with :math:`Q` the accumulated excess, :math:`CN` the curve number and
+:math:`\lambda` the initial abstraction ratio (0.2 by default), as in
+:ref:`sec:Infiltration`; or Green-Ampt at the mean rain rate of each
+block, with the capacity :math:`K(1 + \psi\,\Delta\theta / F)` at the
+infiltrated depth :math:`F`, where water above the capacity runs off at
+once. A block of excess gives the unit hydrograph
+
+.. math::
+
+   u_k = \frac{\mathrm{PRF}}{645.33}\,\frac{A}{T_p}\;
+         r\!\left(\frac{k\,\Delta D}{T_p}\right),\qquad
+   T_p = \frac{\Delta D}{2} + 0.6\,T_c,
+
+where :math:`u_k` is the discharge per unit of excess at :math:`k\,\Delta D`
+after the block starts, :math:`T_p` the time to peak, PRF the peak rate
+factor (645.33 is one inch on one square mile in ft\ :sup:`3`/s over one
+hour, so :math:`\mathrm{PRF}/645.33` has no units) and :math:`r` the
+dimensionless curve: the handbook's Table 16-2 with PRF = 484, or, with
+``prf=`` given, its gamma curve :math:`r(x) = e^m x^m e^{-m x}` with
+:math:`m` from :math:`\mathrm{PRF} = 645.33\,m^{m+1} / (e^m\,\Gamma(m+1))`.
+The inflow at :math:`n\,\Delta D` is
+
+.. math::
+
+   Q_n = c \sum_i P_i\,u_{n-i},\qquad
+   c = \frac{A}{\Delta D \sum_k u_k},
+
+read by FLUME linear in time (``interpolation = linear``).
+
+**Why the factor** :math:`c`: the sampled curve does not hold the unit
+volume exactly (the handbook's own hand-read ordinates held it to 0.2 %).
+With :math:`c` the inflow holds :math:`A \sum_i P_i` to round-off.
+:math:`c` is written in ``unit_hydrograph.txt``: 0.99953 for the standard
+curve at the default block, 0.997 to 1.001 over the blocks allowed, and up
+to 1.011 for the gamma curve at peak rate factors of 100 to 150. **What
+the peak rate factor does:** it sets the peak for a given volume. The
+handbook gives 484 as the standard, and about 600 in steep terrain to 100
+or less in flat, swampy country; the tool takes 100 to 600.
+
+Two things follow from reading the curve at the multiples of
+:math:`\Delta D`. With the default block :math:`T_p = 5\,\Delta D`, so
+the peak of the curve is one of the ordinates. With a block for which
+:math:`T_p/\Delta D` is not whole, the largest ordinate is up to 2 %
+(standard curve) or about 3 % (peak rate factor 600) below
+:math:`c\,(\mathrm{PRF}/645.33)\,A/T_p` and up to :math:`0.11\,T_p`
+from :math:`T_p`. And :math:`m` is found from the area under the gamma
+curve, while the handbook's tables for peak rate factors of 300 and below
+fit it to a sum at :math:`0.2\,T_p`: the ordinates differ from those
+tables by up to 0.005 (within 0.00014 for 350 to 600).
+
+The unit tests pin the method to the handbook's Example 16-1: the curve
+number runoff of Table 16-3, the unit hydrograph within 6 ft\ :sup:`3`/s
+of the ordinates the handbook read off its plot, and the flood peak at
+6.3 h: 2352 ft\ :sup:`3`/s before the factor :math:`c` and 2349 as the
+tool writes it, against 2356. The CTests ``unit_hydrograph_*``
+(``Tests/UnitHydrograph``) check one block of rain against the closed form
+(peak at :math:`T_p`, volume to round-off), run FLUME on the keys the tool
+writes, and set the method beside rain on the grid for an impermeable
+plane under a burst of half its time of concentration: the standard curve
+gives a peak 1.59 times that of the run, and a peak rate factor of 300 one
+1.04 times it. A plane is not the natural watershed the standard curve
+was drawn from; the difference shows how much the choice of the peak rate
+factor matters.
+
+What it is not: the method is linear (twice the excess gives twice the
+discharge at every time), with no base flow, no channel routing and no
+snow; the handbook suggests subareas of at most 20 square miles. The time
+of concentration and the curve number are the user's; neither is derived
+here. Rain on the whole catchment inside the domain needs none of this and
+is the reference where the catchment can be afforded. A run takes one
+``flume.inflows.names``: with the inflows of ``gauges.inputs`` too, write
+one line with all the names in the run's own deck and take the line out of
+the two written files. ``tools/README.md`` lists the options, the checks
+and the tests.
 
 .. _sec:ScenarioRuns:
 

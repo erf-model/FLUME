@@ -1,4 +1,4 @@
-# Preprocessing: rasters, rain, gauges, a sewer network and design storms from public data; burn severity from observed maps or a FLARE run; scenario runs; output for ERAD and GIS; a site builder
+# Preprocessing: rasters, rain, gauges, unit-hydrograph inflows, a sewer network and design storms from public data; burn severity from observed maps or a FLARE run; scenario runs; output for ERAD and GIS; a site builder
 
 ## Purpose
 
@@ -56,6 +56,13 @@ duration, in the NRCS nested distribution of the National Engineering
 Handbook or an Atlas 14 temporal distribution. The storm holds the Atlas 14
 depth of its duration exactly. With `--sites` it fetches the depths and
 writes the storm of every site of a CSV file, with one table of all sites.
+
+`prepare_unit_hydrograph.py` writes the inflow of basins outside the
+domain from their rain, for a stream with no gauge and a storm too short
+for GEOGLOWS: the mean rain of each basin, less its losses (a curve number
+or Green-Ampt), through the NRCS dimensionless unit hydrograph of the
+National Engineering Handbook. The inflow holds the rain excess times the
+area of the basin to round-off.
 
 `run_scenarios.py` runs FLUME over a table of scenarios, one row per run
 (for example return periods and samples, or a pump out of service), and
@@ -142,6 +149,9 @@ the user's three thresholds. It reads local files only.
 | `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
 | `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
 | `tests/test_prepare_design_storm.py` | 138 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
+| `prepare_unit_hydrograph.py` | The unit-hydrograph command. Its options and the values of a basin are in the tables below. |
+| `flume_prep/unit_hydrograph.py` | The dimensionless curve of NEH 630 Table 16-2, the gamma curve, the unit hydrograph and its sum over the blocks, the two loss rules, the rain of each block, the GeoJSON rings and the area of a polygon in each rain cell. |
+| `tests/test_prepare_unit_hydrograph.py` | 89 tests (one needs pyproj and is skipped without it) against the handbook's Example 16-1 and Table 16-5, closed forms of the losses and of one block of rain, polygons cut by a grid, and every check that must stop. No network. |
 | `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
 | `tests/test_run_scenarios.py` | 75 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files. No network. |
@@ -171,7 +181,8 @@ later), pyproj, shapely 2, geopandas and pandas. A NetCDF bed or land
 cover also needs netCDF4, and so does `prepare_moisture.py`. The tests also need pytest.
 `prepare_design_storm.py` needs numpy only, and so does
 `run_scenarios.py` when a row has a storm (the standard library
-otherwise).
+otherwise). `prepare_unit_hydrograph.py` needs numpy only, and pyproj
+with `--basin-crs`.
 
 ### What each step does
 
@@ -1116,6 +1127,117 @@ The out directory receives:
 | `--lat`, `--lon` | none | With `--download` only, and required there without `--sites`: degrees, -90 to 90 and -180 to 180, sent to 4 decimals. |
 | `--area` | none | With `--download` only; required with `atlas14` (with `--sites`, for every row without an `area`): 1, 2, 3 or 4. |
 | `--out DIR` | required | Where the three files go; with `--sites`, the folder of the site folders, `temporal/` and `sites.csv`. A path with a double quote stops the script. The deck holds an absolute path. |
+
+### Inflow of a basin outside the domain: a unit hydrograph
+
+`prepare_unit_hydrograph.py` is for a stream that enters the domain from a
+basin outside it, with no gauge, in a storm of hours: it turns the rain on
+the basin into a discharge at the place where the stream enters. The
+method is the dimensionless unit hydrograph of the USDA NRCS *National
+Engineering Handbook*, Part 630, Chapter 16 (2007); the equations are in
+`Docs/sphinx_doc/Preprocessing.rst`. The other route, rain on the whole
+catchment inside the domain, needs no tool and is the reference where the
+run can afford the catchment.
+
+The basins file lists one basin per line: a name, the place of the inflow
+in the run, then values as `key=value`:
+
+```text
+# name   where              values
+north    point 120 990      basin=north.geojson tc_h=1.5 cn=75
+west     line 0 400 0 460   basin=west.geojson tc_h=2.3 conductivity=3.3 suction=88.9 deficit=0.3 prf=400
+```
+
+| Value | Default | Allowed values and effect |
+| --- | --- | --- |
+| name | required | Letters, digits and `_`; each once, regardless of case. The inflow is `flume.inflows.<name>` and its water-balance column `inflow_<name>`. |
+| `point X Y` or `line X0 Y0 X1 Y1` | required | Where the inflow enters, m, on the coordinates of the run; written to `flume.inflows.<name>.location` or `.line` as given. Finite; the two ends of a line differ. FLUME checks that it is inside the domain. |
+| `basin=FILE` | required with `--rain` | A GeoJSON file of the basin: a Polygon or MultiPolygon, a Feature of one, or a FeatureCollection; holes are left out. In a FeatureCollection a feature that is not a polygon (an outlet point beside the basin) is left out and counted in `unit_hydrograph.txt`. The areas of all polygons are summed, so they must not overlap (a basin and one of its sub-basins in one file count twice). A path relative to the basins file. Not with `--hyetograph`. |
+| `area_km2=A` | required with `--hyetograph` | The area of the basin, km2, above 0. Not with `--rain`, where the area is that of the polygon. |
+| `tc_h=T` | required | The time of concentration, hours, above 0 and at most 1000. |
+| `cn=N` | one of `cn` and Green-Ampt | Runoff curve number, above 0 and at most 100; 100 is no loss. |
+| `ia_ratio=R` | `0.2` | Initial abstraction over the retention S, at least 0 and below 1. Only with `cn`; the curve number must match it, as for `flume.infiltration.cn.ia_ratio`. |
+| `conductivity=K`, `suction=P`, `deficit=D` | one of `cn` and Green-Ampt | Green-Ampt: mm/h, at least 0; mm, at least 0; 0 to 1. All three or none. |
+| `prf=F` | the standard curve | Peak rate factor, 100 to 600: the gamma curve of the handbook's Eq. 16-1 in place of its Table 16-2 (peak rate factor 484). |
+| `step_s=S` | 2/15 of the time of concentration | The block of time, s, above 0 and at most 0.25 Tp, which is 0.1714 of the time of concentration. |
+
+A value out of its range, a key given twice, an unknown key or a missing
+one stops the script with the line of the file, before anything is
+written. So does a block so short that the rain has over a million
+blocks, the unit hydrograph over a million ordinates, or the two counts a
+product over 1e10.
+
+**The rain.** `--rain DIR` is the out directory of a `prepare_rain.py` run
+(MRMS, HRRR, AORC or NetCDF) whose grid holds every basin; it is a second
+rain, apart from the rain of the run's own domain, made with the same
+`--start`: time 0 of the inflow is the `start` of its `rain.txt`. The rain
+of a basin at each time is the mean of the grid over its polygon, each rain
+cell weighted by its area inside, exact for straight edges. A basin with
+any part outside the rain grid stops the script, and the message gives
+the extent of the basin on the coordinate system of the rain, from which
+the `--lower`, `--cells` and `--cell` of that `prepare_rain.py` run
+follow. The polygon is on the coordinate system of the rain unless
+`--basin-crs` names its own (for example `EPSG:4326` for longitude and
+latitude, the usual system of a GeoJSON file). `--hyetograph FILE` is one rain for every basin, as
+`flume.rain.file` reads it (the `hyetograph.txt` of
+`prepare_design_storm.py`); its last rate must be 0.
+
+**The losses.** The curve number acts on the accumulated rain of the
+blocks, as in the handbook's Example 16-1. Green-Ampt takes the mean rate
+of each block: the soil takes all the rain until its capacity
+K (1 + suction x deficit / F) falls to the rain rate, then follows the
+ponded law exactly to the end of the block; water above the capacity
+runs off at once. Neither recovers in a dry spell.
+
+**The unit hydrograph.** Tp = step/2 + 0.6 Tc, peak (PRF / 645.33) A / Tp
+per unit of excess, ordinates from the curve at the multiples of the step.
+The ordinates are then scaled by one factor so that they hold the unit
+volume exactly; `unit_hydrograph.txt` gives the factor: 0.99953 for the
+standard curve at the default step, 0.997 to 1.001 over the steps
+allowed, up to 1.011 for the gamma curve at peak rate factors of 100 to
+150. The handbook's own ordinates for Example 16-1, read off a plot, hold
+the volume to 0.2 %. With the default step Tp is 5 steps, so the peak of
+the curve is one of the ordinates; with a `step_s` for which Tp / step is
+not whole, the largest ordinate is up to 2 % (standard curve) or about 3 %
+(peak rate factor 600) below that peak and up to 0.11 Tp from Tp. The exponent
+of the gamma curve is found from the area under it; the handbook's tables
+for peak rate factors of 300 and below fit it to a sum at 0.2 Tp, and the
+ordinates differ from those tables by up to 0.005.
+
+The out directory receives:
+
+- `inflow_<name>.txt`: lines of a time (s) and a discharge (m3/s), at the
+  multiples of the step, from 0 to 0. The values are at instants:
+  `interpolation = linear`.
+- `basin_<name>.txt`: the start of each block (s), its rain (mm) and its
+  rain excess (mm).
+- `unit_hydrograph.inputs`: `flume.inflows.names` and, for each basin, the
+  place, the file (an absolute path) and `interpolation = linear`. A run
+  takes one `flume.inflows.names`: with the inflows of `gauges.inputs`,
+  write one line with all the names in the run's own deck and take the
+  line out of both written files (each is written again by its script, so
+  the edit is repeated then). A basin and a gauge inflow must not share a
+  name.
+- `unit_hydrograph.txt`: the source of the rain, time 0, and for each
+  basin the area, the block, Tp, the curve, the peak of the unit
+  hydrograph, the volume factor, the losses, the rain and the rain excess
+  (mm), the peak and its time, the volume and the last time; with `--rain`
+  the number of polygons, of rain cells under them and of features left
+  out; a note for a basin above 20 square miles, and one for a basin with
+  no rain excess.
+
+Use `flume.stop_time` at or before the last time of interest; after its
+last time each inflow is 0.
+
+### Options of prepare_unit_hydrograph.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--basins FILE` | required | The basins file (above). |
+| `--rain DIR` | one of `--rain` and `--hyetograph` | The out directory of `prepare_rain.py`: `rain/index.txt`, its grids and `rain.txt`. |
+| `--hyetograph FILE` | one of `--rain` and `--hyetograph` | Lines of a time (s) and a rate (mm/h), held to the next time, the last rate 0. |
+| `--basin-crs CRS` | the coordinate system of the rain | The coordinate system of the polygons. Only with `--rain`; needs pyproj. |
+| `--out DIR` | required | A folder of this script's own: empty or new, or one it wrote before (it holds `unit_hydrograph.txt`), whose `inflow_*.txt`, `basin_*.txt` and two reports are removed first. Any other folder that is not empty stops the script: `prepare_gauges.py` writes `inflow_*.txt` too, and each script removes those of its folder. A path with a double quote stops the script. |
 
 ### Scenario runs
 
@@ -2144,6 +2266,18 @@ Limits:
   model (FLUME counts it as lost).
 - One intensity sizes every pipe, with no reduction for a longer time of
   concentration downstream, so the larger pipes are conservative.
+- A unit-hydrograph inflow is lumped and linear: one area, one time of
+  concentration, one loss rule and the mean rain of the basin; twice the
+  rain excess gives twice the discharge at every time. No base flow, no
+  routing along the channel, no snow, no recovery of the soil between
+  bursts. The time of concentration, the curve number and the peak rate
+  factor are the user's and set the answer: on a plane under a short burst
+  the standard factor of 484 gave a peak 1.59 times that of rain on the
+  grid, and 300 one 1.04 times it (`Tests/UnitHydrograph`). The handbook
+  suggests subareas of at most 20 square miles; the script notes a larger
+  one and goes on. The area of a polygon is that of its projection, so
+  the map scale of the coordinate system enters (under 0.1 % within a UTM
+  zone).
 - A design storm is the same in every cell: no areal reduction factor is
   applied to the point depth of Atlas 14, so over a large domain it is
   conservative. The return period is that of the rain, not of the flood.
@@ -2180,6 +2314,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Street centrelines | © OpenStreetMap contributors, <https://www.openstreetmap.org>, through the Overpass API of <https://overpass-api.de> | Open Database License 1.0, <https://www.openstreetmap.org/copyright>: credit "OpenStreetMap contributors" and keep the data under the ODbL. `sewer.txt` and the title of `network.inp` carry the credit. The public Overpass instance asks for fair use |
 | Precipitation-frequency depths and temporal distributions | NOAA Atlas 14, Precipitation Frequency Data Server (PFDS) of the NOAA National Weather Service, Office of Water Prediction, Hydrometeorological Design Studies Center, <https://hdsc.nws.noaa.gov/pfds/>: depths through `https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv`, temporal distributions of Volume 8 under `https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/`. Volume 8: S. Perica, D. Martin, S. Pavlovic, I. Roy, M. St. Laurent, C. Trypaluk, D. Unruh, M. Yekta and G. Bonnin (2013), *NOAA Atlas 14 Volume 8 Version 2, Precipitation-Frequency Atlas of the United States, Midwestern States*, NOAA, National Weather Service, Silver Spring, MD; the other volumes are cited in the same way. | Information on NWS web pages is in the public domain unless noted otherwise, <https://www.weather.gov/disclaimer>; do not claim it as your own, imply an NWS endorsement, or modify it and present it as official. The hyetographs written here are derived from it, not NOAA products |
 | Flood input format of ERAD | ERAD, *Energy Resilience Analysis for electric Distribution systems*, National Laboratory of the Rockies, <https://github.com/NLR-Distribution-Suite/erad> (read at commit bf6d6a5, 4 November 2026: `erad/models/hazard/flood.py`, `erad/models/asset.py`, `erad/engine/hazard_calcs.py`); docs <https://nlr-distribution-suite.github.io/erad/> | BSD 3-Clause. Only the field names, units and the depth rule are followed; no ERAD code is copied, and erad is not needed except for `--hazard-system` |
+| Unit-hydrograph method | USDA Natural Resources Conservation Service, *National Engineering Handbook, Part 630 Hydrology, Chapter 16: Hydrographs*, 210-VI-NEH, March 2007 | A U.S. Government publication. Only the method is used; Table 16-2 is in the code, and the numbers of Example 16-1 and Table 16-5 are pinned in the tests |
 | Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 | Soil moisture (`prepare_moisture.py`) | NOAA Office of Water Prediction, *National Water Model*: operational output on the NOAA Open Data Dissemination (NODD) bucket `noaa-nwm-pds`, <https://registry.opendata.aws/noaa-nwm-pds/>, and the *NOAA National Water Model CONUS Retrospective Dataset* v3.0, bucket `noaa-nwm-retrospective-3-0-pds`, <https://registry.opendata.aws/nwm-archive/>; about the model <https://water.noaa.gov/about/nwm>. Layer thicknesses from the Noah-MP namelist template of WRF-Hydro, <https://github.com/NCAR/wrf_hydro_nwm_public>. Read on 10 December 2026. | NOAA data disseminated through NODD are open to the public and can be used as desired; NOAA asks for attribution, that no NOAA endorsement or affiliation be implied, and that modified data not be presented as original. The deficit grids written here are modified (sampled, averaged over layers and subtracted from a porosity). Nothing is redistributed; the tests use synthetic files |
@@ -2206,6 +2341,9 @@ Hydrometeorological Design Studies Center of the NOAA National Weather
 Service and the authors of NOAA Atlas 14 for the precipitation-frequency
 estimates and the PFDS, and to the authors of NEH 630 chapter 4 and NRCS
 for a design-storm procedure documented in enough detail to reproduce.
+Thanks to the authors of NEH 630 chapter 16 and to NRCS for the
+dimensionless unit hydrograph and a worked example with every number
+printed.
 Thanks to the Iowa Department of Natural Resources and the Iowa Flood
 Center for the statewide 2D Base Level Engineering depth grids and for
 publishing them by HUC-8, and to the U.S. Geological Survey for the
@@ -2395,8 +2533,8 @@ python3 -m pytest tools/tests
 or, from a build directory where pytest and the packages import,
 `ctest -L tools` (the test `tools_pytest` runs every test file; it
 is not registered when they do not import, and where only pytest and numpy
-import, `tools_prepare_design_storm` and `tools_run_scenarios` run the tests
-of those two tools). The tests use synthetic rasters and polygons with
+import, `tools_prepare_design_storm`, `tools_run_scenarios` and
+`tools_prepare_unit_hydrograph` run the tests of those three tools). The tests use synthetic rasters and polygons with
 values known in closed form: a plane averaged onto the grid, footprints with
 holes and overlaps, classes on cells that straddle, each check that must
 stop, downloads recorded for another grid, a DEM in feet, an integer DEM
@@ -2594,6 +2732,21 @@ loop, the outlet pipe, the snapping, the float32 rounding of the rim
 outfall, the bounding box order, the bridge field, the row order of the bed,
 the surcharge depth of head mode and the grid checks) were each caught by
 at least one test.
+
+The unit-hydrograph tests pin the method to Example 16-1 of NEH 630
+chapter 16 (4.6 square miles, time of concentration 2.3 h, curve number
+85): the accumulated runoff of Table 16-3 to its two decimals (one entry,
+2.54 in at 4.8 h, is 2.529 by the equation), the sum over the blocks of
+the handbook's own ordinates and increments against all 46 values of
+Table 16-4 (peak 2356 ft3/s at 6.3 h), the computed unit hydrograph within
+6 ft3/s of the ordinates the handbook read off its plot, and the computed
+flood peak at 6.3 h, 2352 ft3/s before the volume factor and 2349 as the
+tool writes it. The exponents of the gamma curve are
+pinned to Table 16-5. Closed forms pin the rest: the volume to round-off
+for five peak rate factors and three steps, the peak of one block at Tp,
+Green-Ampt under steady rain with any number of blocks, and polygons with
+holes and concave rings cut by the rain cells. 48 one-line changes of the
+two files were each caught by at least one test.
 
 The design-storm tests pin the NRCS curve to the worked example of NEH
 630.0407 (Columbus, OH, 25-year): all 241 values of figures 4-65 to 4-69

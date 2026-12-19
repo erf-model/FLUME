@@ -437,6 +437,16 @@ See :doc:`Preprocessing`.
   from 3DEP, NLCD and SSURGO, the design storms from NOAA Atlas 14, radar
   rain from MRMS, forecast rain from HRRR. Rain and wind can also come from
   any CF NetCDF file, and river discharge from GEOGLOWS, which is global.
+- **Unit-hydrograph inflows are lumped and linear.**
+  ``tools/prepare_unit_hydrograph.py`` treats a basin outside the domain as
+  one area with one time of concentration, one loss rule and the mean rain
+  over it; no base flow, no channel routing, no snow, and no recovery of
+  the soil between bursts. The time of concentration, the curve number and
+  the peak rate factor are inputs. Polygons that overlap in one basin
+  file are counted twice. On a plane under a short burst the
+  standard factor of 484 gave a peak 1.59 times that of rain on the grid
+  (:ref:`sec:UnitHydrographInflow`). The handbook suggests subareas of at
+  most 20 square miles.
 - **No datum conversion.** The tools assume NAVD88 and do not convert.
 - **No built-in Manning or soil tables.** The tables are inputs.
 - **Starting soil moisture** comes from the National Water Model, a model

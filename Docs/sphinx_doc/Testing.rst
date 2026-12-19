@@ -57,8 +57,9 @@ is either registered as disabled (``ctest`` shows it as ``Not Run
      - The Python tests of ``tools/tests`` (``tools_pytest``) and the cases
        that run FLUME on what the tools write. Most are registered only when
        ``pytest``, ``numpy``, ``scipy``, ``rasterio``, ``pyproj``,
-       ``shapely``, ``geopandas`` and ``pandas`` import; the design storms
-       and scenario runs need ``numpy`` only. CMake says which were left
+       ``shapely``, ``geopandas`` and ``pandas`` import; the design storms,
+       the scenario runs and the unit-hydrograph inflows need ``numpy``
+       only. CMake says which were left
        out.
    * - ``mpi``
      - The tests that run on 2 or more MPI ranks (``PROCESSORS`` of 2 or
