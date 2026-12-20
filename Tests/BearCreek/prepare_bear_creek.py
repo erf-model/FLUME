@@ -3,11 +3,17 @@
 above Evergreen, Colorado, under the storm of 12-14 September 2013
 (README.md).
 
-    prepare_bear_creek.py --data DIR --out DIR [--download]
+    prepare_bear_creek.py --data DIR --out DIR [--download] [--window peak|storm]
+                          [--soil-water [--ssurgo-tables DIR]
+                           [--capacity drainable|porosity]
+                           [--capacity-factor F] [--initial-saturation S]
+                           [--percolation P] [--return-time K] [--deep-fraction D]]
 
 --data holds the downloads; with --download the script fetches what is
 missing there (open US public data, about 230 MB, 190 MB of it the
-National Water Model file). Without it every file must already be there. --out receives
+National Water Model file; --window storm takes the model's file of its
+own start, 178 MB more). Without it every file must already be there. The
+options in the inner brackets need --soil-water. --out receives
 the case:
 
   * bed.asc, manning.asc (tools/prepare_rasters.py from USGS 3DEP and NLCD
@@ -25,7 +31,24 @@ the case:
     from START (s) and m3/s;
   * case.inputs (domain, bed, Manning, canopy store, rain, gauge, stop
     time), soil.inputs (Green-Ampt on the three soil grids; left out for
-    the run with no infiltration), case.txt (sources and numbers).
+    the run with no infiltration), case.txt (sources and numbers);
+  * with --soil-water: soil_capacity.asc (mm, the drainable water of each
+    SSURGO component, porosity less the water at 1/3 bar, times its depth
+    to a restrictive layer, times --capacity-factor; the depths from Soil
+    Data Access or, with --ssurgo-tables DIR, from the tabular folder of a
+    Web Soil Survey download that holds every map unit of the basin),
+    soil_initial.asc (mm, --initial-saturation of the capacity inside the
+    basin, default 0, and 0 outside it) and soil_water.inputs
+    (flume.soil_water.type = column with those grids, --percolation mm/h,
+    default 82.9, the weathered-bedrock value Woolridge 2019 used in every
+    basin, --return-time h and --deep-fraction).
+
+Soil layer. The store of flume.soil_water has no field capacity: all its
+water drains. Its capacity is therefore the drainable water, and it starts
+empty (the soil at field capacity), which leaves out the rain a drier soil
+would hold back at the start of the storm. --capacity porosity gives the
+whole pore space, for comparison only: with it a start above 0 is water
+that real soil holds against gravity, and it would drain to the creek.
 
 Basin. The cells that drain to the gauge on the D8 directions of the bed
 after a priority flood (tools/flume_prep/basin.py); the gauge is snapped to
@@ -39,6 +62,7 @@ Needs numpy, rasterio, pyproj, shapely and the tools of the repository.
 import argparse
 import datetime as dt
 import json
+import math
 import subprocess
 import sys
 import time
@@ -50,8 +74,9 @@ TOOLS = REPO / "tools"
 sys.path.insert(0, str(TOOLS))
 from flume_prep import usgs  # noqa: E402
 from flume_prep.basin import priority_flood_basin  # noqa: E402
-from flume_prep.greenampt import (map_unit_porosity, map_unit_soil,  # noqa: E402
-                                  sda_components, texture_class)
+from flume_prep.greenampt import (map_unit_capacity, map_unit_porosity,  # noqa: E402
+                                  map_unit_soil, sda_components, sda_depths,
+                                  ssurgo_table_depths, texture_class)
 from flume_prep.grid import PrepError  # noqa: E402
 
 CRS = "EPSG:26913"                 # UTM zone 13N, NAD83
@@ -65,8 +90,15 @@ MIN_BASIN_KM2 = 200.0              # the snapped outlet must drain at least this
 MARGIN = 5                         # cells of the run domain beyond the basin, west, south, north
 HOLD_MM = 1.0e5                    # canopy store outside the basin, mm
 UTC = dt.timezone.utc
-START = dt.datetime(2013, 9, 12, 18, 0, tzinfo=UTC)   # time 0 of the run
-END = dt.datetime(2013, 9, 14, 12, 0, tzinfo=UTC)     # end of its rain and of the run
+# Time 0 of the run and the end of its rain and of the run (--window):
+# peak, the 42 h around the peak of record; storm, the whole storm of
+# 9-16 September, the 180 h Woolridge (2019) modelled.
+WINDOWS = {"peak": (dt.datetime(2013, 9, 12, 18, 0, tzinfo=UTC),
+                    dt.datetime(2013, 9, 14, 12, 0, tzinfo=UTC)),
+           "storm": (dt.datetime(2013, 9, 9, 0, 0, tzinfo=UTC),
+                     dt.datetime(2013, 9, 16, 12, 0, tzinfo=UTC))}
+START, END = WINDOWS["peak"]
+PERCOLATION_MM_H = 82.9            # Woolridge (2019), every basin: weathered bedrock (Ebel 2016)
 MOISTURE_DEPTH = 0.4               # m of NWM soil moisture: its top two layers
 KM2_PER_MI2 = 2.589988110336
 
@@ -131,7 +163,7 @@ def components_by_unit(rows):
             pct=float(r["comppct_r"] or 0), texdesc=r["texdesc"],
             db=None if r["dbthirdbar_r"] is None else float(r["dbthirdbar_r"]),
             w3=None if r["wthirdbar_r"] is None else float(r["wthirdbar_r"]),
-            frag=float(r["fragvol"] or 0)))
+            frag=float(r["fragvol"] or 0), cokey=str(r["cokey"])))
     return out
 
 
@@ -202,19 +234,81 @@ def gauge_record(data, download):
     return rec, t, q, provisional, qualified
 
 
+def soil_layer(mukey, keys, cap_unit, basin, factor, saturation):
+    """Capacity and starting water of the soil layer, mm, on the grid of
+    `mukey`. A cell takes `factor` times the capacity of its map unit
+    (cap_unit[key], mm); a cell in no map unit, or in one with no capacity
+    (None: no component with a depth), takes the mean of the basin's cells
+    whose unit has one. The layer starts at `saturation` of its capacity
+    inside the basin and empty outside it, where no rain reaches the
+    ground."""
+    import numpy as np
+    known = np.array([cap_unit[k] is not None for k in keys], dtype=bool)
+    idx = np.searchsorted(np.array(keys), mukey)
+    idx_ok = np.clip(idx, 0, len(keys) - 1)
+    in_unit = (np.array(keys)[idx_ok] == mukey) & known[idx_ok]
+    values = np.array([0.0 if cap_unit[k] is None else cap_unit[k] for k in keys])
+    cap = np.where(in_unit, values[idx_ok], 0.0)
+    if not (basin & in_unit).any():
+        fail("no map unit of the basin has a soil depth")
+    cap = np.where(in_unit, cap, cap[basin & in_unit].mean())
+    cap = factor * cap
+    return cap, np.where(basin, saturation * cap, 0.0)
+
+
+def options(argv=None):
+    """The command line, with every range checked."""
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--data", required=True, type=Path)
+    p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--download", action="store_true")
+    p.add_argument("--window", choices=sorted(WINDOWS), default="peak")
+    p.add_argument("--soil-water", action="store_true",
+                   help="also write soil_water.inputs (flume.soil_water.type = column)")
+    p.add_argument("--ssurgo-tables", type=Path,
+                   help="tabular folder of a Web Soil Survey download, for the soil depths "
+                        "(in place of Soil Data Access)")
+    p.add_argument("--capacity", choices=("drainable", "porosity"), default="drainable")
+    p.add_argument("--capacity-factor", type=float, default=1.0)
+    p.add_argument("--initial-saturation", type=float, default=0.0,
+                   help="starting water of the soil layer, as a fraction of its capacity")
+    p.add_argument("--percolation", type=float, default=PERCOLATION_MM_H, help="mm/h")
+    p.add_argument("--return-time", type=float, default=24.0, help="h")
+    p.add_argument("--deep-fraction", type=float, default=0.0)
+    a = p.parse_args(argv)
+    soil_options = (("--ssurgo-tables", a.ssurgo_tables, None),
+                    ("--capacity", a.capacity, "drainable"),
+                    ("--capacity-factor", a.capacity_factor, 1.0),
+                    ("--initial-saturation", a.initial_saturation, 0.0),
+                    ("--percolation", a.percolation, PERCOLATION_MM_H),
+                    ("--return-time", a.return_time, 24.0),
+                    ("--deep-fraction", a.deep_fraction, 0.0))
+    if not a.soil_water:
+        for name, value, default in soil_options:
+            if value != default:
+                fail(f"{name} is used only with --soil-water")
+    for name, value, ok, rule in (
+            ("--capacity-factor", a.capacity_factor, a.capacity_factor > 0, "above 0"),
+            ("--initial-saturation", a.initial_saturation,
+             0 <= a.initial_saturation <= 1, "from 0 to 1"),
+            ("--percolation", a.percolation, a.percolation >= 0, "at least 0"),
+            ("--return-time", a.return_time, a.return_time > 0, "above 0"),
+            ("--deep-fraction", a.deep_fraction, 0 <= a.deep_fraction <= 1, "from 0 to 1")):
+        if not (math.isfinite(value) and ok):
+            fail(f"{name} {value}: must be finite and {rule}")
+    return a
+
+
 def main():
+    a = options()
     import numpy as np
     import rasterio.features
     from pyproj import Transformer
     from rasterio.transform import from_origin
     from shapely.geometry import shape
     from shapely.ops import transform as shp_transform
-
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--data", required=True, type=Path)
-    p.add_argument("--out", required=True, type=Path)
-    p.add_argument("--download", action="store_true")
-    a = p.parse_args()
+    global START, END
+    START, END = WINDOWS[a.window]
     data, out = a.data.resolve(), a.out.resolve()
     if any(ch.isspace() for ch in str(out)):
         fail(f"--out {out}: the input files name it unquoted, so it must hold no spaces")
@@ -225,8 +319,12 @@ def main():
     grid = ["--crs", CRS, "--lower", X0, Y0, "--cells", NX, NY, "--cell", CELL]
     dl = ["--download"] if a.download else []
 
-    # Bed, land cover and SSURGO polygons.
-    run([py, TOOLS / "prepare_rasters.py", *grid, "--data", data / "landsoil", *dl,
+    # Bed, land cover and SSURGO polygons; fetched only when one is missing
+    # (prepare_rasters.py checks that those there are for this grid).
+    have = all((data / "landsoil" / f).is_file()
+               for f in ("dem_3dep.tif", f"nlcd_{NLCD_YEAR}.tif", "ssurgo.geojson"))
+    run([py, TOOLS / "prepare_rasters.py", *grid, "--data", data / "landsoil",
+         *([] if have else dl),
          "--bed", "3dep", "--dem-cell", DEM_CELL,
          "--landcover", "nlcd", "--nlcd-year", NLCD_YEAR,
          "--manning-table", here / "manning_nlcd.csv",
@@ -296,6 +394,69 @@ def main():
     deficit = frac * soil_deficit
     write_asc(out / "deficit.asc", deficit, "%.5f")
 
+    # The soil layer (--soil-water): the drainable water (or, with
+    # --capacity porosity, the pore space) of each map unit over its depth
+    # to a restrictive layer, times --capacity-factor; at the start
+    # --initial-saturation of it inside the basin and empty outside, where
+    # no rain reaches the ground.
+    if a.soil_water:
+        if a.ssurgo_tables is not None:
+            try:
+                depths = ssurgo_table_depths(a.ssurgo_tables)
+            except PrepError as e:
+                fail(str(e))
+            basin_units = [k for k in keys if in_basin[k]]
+            lost = [k for k in basin_units
+                    if any(c["cokey"] not in depths for c in units[k])]
+            if lost:
+                fail(f"--ssurgo-tables {a.ssurgo_tables}: {len(lost)} map unit(s) of the basin "
+                     f"(first {lost[0]}) have components it does not hold")
+        else:
+            depth_file = data / "sda_depths.json"
+
+            def stored():
+                try:
+                    d = json.loads(depth_file.read_text())
+                    return d["depths"] if sorted(d["mukeys"]) == keys else None
+                except (OSError, ValueError, KeyError, TypeError):
+                    return None
+            depths = stored()
+            if depths is None:
+                if not a.download:
+                    fail(f"{depth_file} is missing, not readable or for other map units: run "
+                         "with --download or give --ssurgo-tables")
+                try:
+                    depths = sda_depths(keys, fetch)
+                except PrepError as e:
+                    fail(str(e))
+                depth_file.write_text(json.dumps({"mukeys": keys, "depths": depths}, indent=1))
+            lost = [k for k in keys if in_basin[k]
+                    and any(str(c["cokey"]) not in depths for c in units[k])]
+            if lost:
+                fail(f"{depth_file}: {len(lost)} map unit(s) of the basin (first {lost[0]}) "
+                     "have components it does not hold")
+        try:
+            cap_unit = {k: map_unit_capacity(units[k], depths, a.capacity == "drainable")
+                        for k in keys}
+        except PrepError as e:
+            fail(str(e))
+        soil_cap, soil_init = soil_layer(mukey, keys, cap_unit, basin, a.capacity_factor,
+                                         a.initial_saturation)
+        no_w3 = [(c, in_basin[k] * c["pct"]) for k in keys if in_basin[k] for c in units[k]
+                 if texture_class(c["texdesc"]) is not None]
+        w3_left_out = (sum(1 for c, _ in no_w3 if c["w3"] is None), len(no_w3),
+                       100.0 * sum(w for c, w in no_w3 if c["w3"] is None)
+                       / sum(w for _, w in no_w3))
+        write_asc(out / "soil_capacity.asc", soil_cap, "%.3f")
+        write_asc(out / "soil_initial.asc", soil_init, "%.3f")
+        (out / "soil_water.inputs").write_text(
+            "flume.soil_water.type = column\n"
+            f"flume.soil_water.capacity_file = {out / 'soil_capacity.asc'}\n"
+            f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
+            f"flume.soil_water.percolation = {a.percolation}\n"
+            f"flume.soil_water.return_time = {a.return_time}\n"
+            f"flume.soil_water.deep_fraction = {a.deep_fraction}\n")
+
     # Rain: AORC hourly over (START, END], on cells of 120 m.
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,
          "--start", f"{START:%Y-%m-%dT%H:%M}", "--end", f"{END:%Y-%m-%dT%H:%M}",
@@ -343,6 +504,7 @@ def main():
         f"basin_conductivity_mm_h mean {kb.mean():.3f} zero_percent {100 * (kb == 0).mean():.1f}",
         f"basin_suction_mm {psi_b:.2f}", f"basin_porosity {phi_b:.4f}",
         f"basin_deficit mean {db_.mean():.4f} min {db_.min():.4f} max {db_.max():.4f}",
+        f"window {a.window}",
         f"basin_manning_mean {read_asc(out / 'manning.asc')[basin].mean():.4f}",
         f"observed_values {len(q)} provisional {provisional} qualifiers {qualified}",
         f"observed_peak_m3s {max(q):.3f} at_s {tq[int(np.argmax(q))]:.0f}",
@@ -356,6 +518,17 @@ def main():
     lines.append("basin_texture_percent " + " ".join(
         f"{t.replace(' ', '_')}:{100 * v / basin.sum():.1f}"
         for t, v in sorted(textures.items(), key=lambda kv: -kv[1])))
+    if a.soil_water:
+        cb, ib = soil_cap[basin], soil_init[basin]
+        without = sum(1 for k in keys if in_basin[k] and cap_unit[k] is None)
+        lines.append(
+            f"soil_water capacity {a.capacity} capacity_mm mean {cb.mean():.1f} zero_percent "
+            f"{100 * (cb == 0).mean():.1f} initial_mm mean {ib.mean():.1f} "
+            f"factor {a.capacity_factor} initial_saturation {a.initial_saturation} "
+            f"percolation_mm_h {a.percolation} return_time_h {a.return_time} "
+            f"deep_fraction {a.deep_fraction} units_without_depth {without} "
+            f"soil_components_without_third_bar_water {w3_left_out[0]} of {w3_left_out[1]} "
+            f"percent_of_soil_area {w3_left_out[2]:.1f}")
     (out / "case.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

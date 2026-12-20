@@ -15,8 +15,9 @@ rain analysis of NOAA (`tools/prepare_rain.py --aorc`), from 18:00 UTC on
 12 September to 12:00 UTC on 14 September, and compares the discharge at
 the gauge with the record. It is a check of what FLUME gives on a steep
 mountain basin without fire, with the inputs built only from open data. It
-shows a limit of the model: FLUME has no flow through the soil and no
-limit on how much water the soil takes. With Green-Ampt soil from SSURGO,
+shows a limit of Green-Ampt alone (`flume.soil_water.type = none`, the
+default): no flow through the soil and no limit on how much water the
+soil takes. With Green-Ampt soil from SSURGO,
 the soil takes almost all the rain, and the flow at the gauge stays near
 zero while the creek rose to 38 m3/s. The hourly rain is below the soil's
 conductivity in 89 % of the wet cell-hours, and Green-Ampt keeps taking
@@ -27,6 +28,19 @@ basin, less than the 8.7 mm the gauge passed above its starting flow. A
 second run without infiltration gives the upper bound: all the basin's
 rain on the surface. Its peak is 8 times the observed peak (11 times the
 event peak) and 3 hours early.
+
+Two more runs cover the whole storm, 9 to 16 September (180 hours), with
+the soil-water models that came after that result
+(`flume.soil_water.type = column` and `lateral`). With a soil layer that
+holds the drainable water of SSURGO and hands it down the slope
+(`lateral`), 13 % of the rain passes the gauge (the record: 19 %) and the
+Nash-Sutcliffe efficiency of the event flow is 0.52, but the run has no
+flow at the gauge for the first 106 hours and misses the rise of the
+creek. With the same layer and no flow down the slope (`column`), the
+flow stays near zero. The soil-water values of these runs were chosen
+with this gauge's record in hand and the transmissivity was run once, by
+judgement: the result is one fit on one storm at one gauge and one grid,
+not a validation (Expected Results).
 
 The case:
 
@@ -84,12 +98,13 @@ that starting flow (the event flow) as well.
 
 | File | What it is |
 | --- | --- |
-| `prepare_bear_creek.py` | Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). |
-| `inputs_bear_creek` | The run deck. Give `FILE=<case>/case.inputs FILE=<case>/soil.inputs` for Green-Ampt, or `FILE=<case>/case.inputs` alone for no infiltration. |
+| `prepare_bear_creek.py` | Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
+| `inputs_bear_creek` | The run deck. Give `FILE=<case>/case.inputs FILE=<case>/soil.inputs` for Green-Ampt, `FILE=<case>/case.inputs` alone for no infiltration, or the first two and `FILE=<case>/soil_water.inputs` for the storm runs with soil water. |
 | `manning_nlcd.csv` | Manning n per NLCD class, from Table 3-5 of the SWMM manual (forest 0.40, grass 0.13, developed 0.019; water 0.032 and pasture 0.055 as given there for Yen's gravel soil and pasture). |
-| `compare_bear_creek.py` | Scores each run against the record: rain, infiltration, volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
+| `compare_bear_creek.py` | Scores each run against the record: rain, infiltration, the water the soil kept (infiltrated less returned), volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
+| `screen_soil_water.py` | Steps the two stores of `column` on every basin cell with the case's rain, without a FLUME run, and scores values of the percolation, the return time and the deep fraction against the record, best first. A screen to choose what to run, not a result: its scores do not carry over to FLUME (Expected Results). |
 | `plot_bear_creek.py` | Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository. |
-| `test_bear_creek.py` | Unit tests of the helpers of the two scripts, with no download (CTest `bear_creek_helpers`). |
+| `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
 | `BearCreekTests.cmake` | The CTest definition. |
 
 ## Data and acknowledgements
@@ -102,7 +117,7 @@ the papers, which are read for context and cited.
 | --- | --- | --- | --- |
 | 3DEP 10 m DEM | U.S. Geological Survey, 3D Elevation Program, https://www.usgs.gov/3d-elevation-program (ImageServer at elevation.nationalmap.gov) | bed | public domain |
 | NLCD 2013 | J. Dewitz (2023), National Land Cover Database 2021 Products (ver. 2.0), USGS data release, https://doi.org/10.5066/P9JZ7AO3, served by the Multi-Resolution Land Characteristics Consortium, https://www.mrlc.gov | Manning n | public domain |
-| SSURGO | Soil Survey Staff, USDA Natural Resources Conservation Service, Soil Data Access, https://sdmdataaccess.sc.egov.usda.gov | soil | public domain |
+| SSURGO | Soil Survey Staff, USDA Natural Resources Conservation Service, Soil Data Access, https://sdmdataaccess.sc.egov.usda.gov (and, with `--ssurgo-tables`, Web Soil Survey, https://websoilsurvey.nrcs.usda.gov) | soil, and the capacity of the soil layer | public domain |
 | Discharge of gauge 06710385 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | observed discharge | public domain |
 | AORC v1.1 | NOAA Office of Water Prediction, Analysis of Record for Calibration, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/noaa-nws-aorc/ | rain | open to the public; NOAA asks for attribution |
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture | open to the public; NOAA asks for attribution |
@@ -125,6 +140,13 @@ Papers and methods, cited only:
   Environmental Protection Agency, 2016: Tables 3-5 and 4-7, the latter
   from W. J. Rawls, D. L. Brakensiek and N. Miller, Green-Ampt infiltration
   parameters from soils data, *J. Hydraul. Eng.* 109(1), 62-70, 1983.
+- D. D. Woolridge, *An assessment of streamflow production mechanisms for
+  dam safety applications in the Colorado Front Range*, MS thesis,
+  Colorado State University, 2019, and D. D. Woolridge and J. D. Niemann,
+  *Mountain Basin Hydrologic Study*, Colorado Water Institute Completion
+  Report 237, 2018: the 180-hour storm window, the capacity from the
+  SSURGO depth to a restrictive layer, the percolation of 82.9 mm/h, and
+  the HEC-HMS result for this storm.
 - R. Barnes, C. Lehman and D. Mulla, Priority-flood: an optimal
   depression-filling and watershed-labeling algorithm for digital
   elevation models, *Computers & Geosciences* 62, 117-127, 2014.
@@ -173,6 +195,61 @@ python3 <repo>/Tests/BearCreek/plot_bear_creek.py --case case --runs runs/green_
 Without `--out` the plot overwrites `Docs/sphinx_doc/figures/bear_creek.png`
 in `<repo>`.
 
+**The whole storm with soil water.** `--window storm` sets the case to
+00:00 UTC on 9 September to 12:00 UTC on 16 September, the 180 hours
+Woolridge (2019) modelled, and `--soil-water` also writes
+`soil_capacity.asc`, `soil_initial.asc` and `soil_water.inputs` (see
+`Docs/sphinx_doc/theory/SourceTerms.rst`):
+
+```bash
+python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data --out storm --download --window storm --soil-water --percolation 2 --return-time 240
+```
+
+The storm window takes the National Water Model file of its own start,
+178 MB more. The soil is drier then than on 12 September: the basin mean
+Green-Ampt deficit is 0.0387 (0.0070 in the 42-hour case).
+
+- **Capacity.** The soil layer of FLUME drains all its water, so its
+  capacity is the drainable water: for each SSURGO component, the porosity
+  of the whole soil less its water at 1/3 bar (field capacity), times the
+  depth to a restrictive layer (from Soil Data Access, or with
+  `--ssurgo-tables DIR` from the tabular folder of a Web Soil Survey
+  download). A soil component with no 1/3-bar water is left out of the
+  mean of its map unit (12 of the 268 soil components of the basin's map
+  units, 0.5 % of the soil area; `case.txt` has the count).
+  Basin mean 117.8 mm. `--capacity porosity` takes the whole porosity
+  (213.6 mm) and `--capacity-factor` scales either.
+- **Start.** The layer starts empty (`--initial-saturation 0`, the
+  default): the storm window starts before the rain, and the layer holds
+  only water above field capacity.
+- **The other values.** `--percolation` (default 82.9 mm/h, the
+  weathered-bedrock value Woolridge used), `--return-time` (default 24 h)
+  and `--deep-fraction` (default 0) go to `soil_water.inputs` as they are.
+  They are values to fit, not measurements.
+
+`screen_soil_water.py` scores values of the three without a FLUME run,
+best first:
+
+```bash
+python3 <repo>/Tests/BearCreek/screen_soil_water.py --case storm --percolation 2 8 82.9 --return-time 96 240 --deep-fraction 0 0.3 0.5
+```
+
+The two runs of the table below, on 4 ranks (the two keys after the
+files replace the type of `soil_water.inputs` and add the transmissivity):
+
+```bash
+mkdir -p runs_storm/column && cd runs_storm/column && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../storm/case.inputs FILE=../../storm/soil.inputs FILE=../../storm/soil_water.inputs && cd ../..
+```
+
+```bash
+mkdir -p runs_storm/lateral && cd runs_storm/lateral && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../storm/case.inputs FILE=../../storm/soil.inputs FILE=../../storm/soil_water.inputs flume.soil_water.type=lateral flume.soil_water.transmissivity=1 && cd ../..
+```
+
+They took 2 h 25 min (573606 steps) and 3 h 34 min (717943 steps) on an
+Apple M-series laptop in Release. Score and plot them as above, with
+`--case storm`; without `--out` the plot of a storm case overwrites
+`Docs/sphinx_doc/figures/bear_creek_storm.png`.
+
 ## Expected Results
 
 Discharge at the gauge (mean over 900 s centred on each value of the
@@ -195,7 +272,7 @@ the divide on the ground and leaves through the other sides), the peak is
 11 times the observed event peak and comes 3 hours earlier, and the volume
 is 5.7 times the event volume. The observed hydrograph is low and broad:
 the creek stays above 30 m3/s for 18 hours. That is the shape of water
-that passed through the soil, which FLUME does not model (Purpose).
+that passed through the soil, which these two runs do not model (Purpose).
 
 What is exact: the water-balance residual is at most 4.1e-15 of the rain
 in both runs, and the rain on the basin is the same in both (the canopy
@@ -204,11 +281,122 @@ store outside the basin never fills).
 The numbers are what the runs give in double precision; no CTest pins
 them.
 
+**The whole storm with soil water.** Time from 00:00 UTC on 9 September.
+The creek carried 1.14 m3/s at the start; the observed peak, 38.23 m3/s,
+is at 108.50 h. The event flow has a peak of 37.09 m3/s and a volume of
+9.46 million m3 (35.6 mm over the basin, 19 % of the rain). Both runs:
+Green-Ampt from the same soil grids, with the starting deficit of
+9 September (mean 0.0387), and a soil layer of the drainable water (mean
+117.8 mm) that starts empty, percolation 2 mm/h, return time 240 h, deep
+fraction 0. `lateral` adds a transmissivity of 1 m2/h.
+
+| Run | Rain on the basin, mm | Infiltrated, mm | Kept by the soil, mm | Volume at the gauge, m3 | Peak, m3/s | Peak at, h | NSE of the event flow | Volume bias |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| column | 187.34 | 218.80 | 183.99 | 16270 | 1.10 | 166.50 | -1.47 | -0.998 |
+| lateral | 187.34 | 214.04 | 152.94 | 6502807 | 54.59 | 110.50 | 0.52 | -0.314 |
+| observed (event) | | | | 9462744 | 37.09 | 108.50 | | |
+
+![The rain on the basin and the discharge at the gauge over the whole storm](../../Docs/sphinx_doc/figures/bear_creek_storm.png)
+
+The infiltrated depth is gross: water that returns to the surface and
+soaks in again downslope is counted each time, so it can be above the
+rain. "Kept by the soil" is the infiltrated depth less the returned depth.
+
+- **column.** The lower store returns 34.8 mm to the surface, each cell to
+  itself. On the slopes the soil layer has room again by then, and the
+  water soaks back in: 0.06 mm reaches the gauge.
+- **lateral.** The soil layers hand water down the slope, the layers of
+  the hollows and valley floors fill, and full layers take no more and
+  return the excess: 61.1 mm returns to the surface, 26.7 mm of it soaks
+  in again, 9.9 mm is still on the ground at the end and 24.5 mm passes
+  the gauge. The run's peak is 2 hours after the observed one and 47 %
+  above the observed event peak, and the three later rises come at about
+  the right times.
+- **What lateral misses.** It has no flow at the gauge before 106 h. The
+  creek carried about 10 m3/s from 78 to 96 h and had reached 36.5 m3/s
+  by 106 h, 8.5 mm in all: the run misses the whole rise, then arrives as
+  a front (0 to 22.5 m3/s in one hour). By 106 h the soil had returned
+  18.4 mm and 13.4 mm was on the ground, on its way: the channels start
+  dry, the Manning values are those of overland flow, and the cells are
+  30 m. Its recessions are faster than the record's. Part of the volume
+  bias is water still on the ground at the end.
+- **Where that water was (read from the checkpoints after the run).** Two
+  things in the prepared case hold it, and neither is the soil model.
+  (1) The 30 m bed has depressions: filling it to its spill levels (four
+  neighbours, from the edge of the run box) takes 5.0 mm over the basin,
+  2.5 mm of it on streams that drain more than 20 km2. One of them is on
+  the main stem about 3 km above the gauge, with 247 of the 266 km2
+  behind it: 76 cells, up to 9.4 m deep, 267000 m3. It was 6 % full at
+  91.8 h, 38 % at 100.5 h and full at 110.3 h, so the front at 106 h is
+  this pool spilling. What the barrier is (a road fill, a bridge deck, a
+  canyon narrower than a cell) was not checked. At the end 4.9 mm sits
+  below the spill levels, half of the 9.9 mm on the ground and close to
+  half of the 11.1 mm the run is short of the record. (2) The Manning
+  file comes from land cover alone, so the creek has the value of the
+  forest floor: the median on the main stem (more than 50 km2 upstream)
+  is 0.40, and the median speed there is 0.19 m/s at 100.5 h and 0.27 m/s
+  at 110.3 h, more than a day over its 32 km. No run was made with
+  either changed.
+
+How the values were chosen, and what that makes the result:
+
+- Capacity and start: from SSURGO as above, not fitted.
+- Percolation, return time, deep fraction: the screen scored (2 mm/h,
+  240 h, 0) second of the 18 combinations tried, against this record
+  (NSE 0.756, volume ratio 1.00). The screen did not carry over: FLUME's
+  `column` run with the same values has NSE -1.47 and a volume ratio of
+  0.002, because the screen leaves out the water that soaks in again. So
+  these values are not fitted to FLUME; they are the ones the screen
+  pointed to. A first run with (82.9 mm/h, 240 h, 0.3) was stopped at
+  115 h with no flow at the gauge and is not in the table.
+- Transmissivity: one value, 1 m2/h, chosen once by judgement. Only its
+  ratio to the capacity enters. For a soil 1 m deep it is a lateral
+  conductivity of 1 m/h, about 120 times the mean Green-Ampt
+  conductivity; the soils here are shallower (about 0.64 m on average),
+  which makes it about 1.6 m/h. No other value was run.
+
+So the `lateral` score is one fit on one storm at one gauge, with one run
+of the last parameter and the record in hand. It is not a validation, and
+other values may fit as well or better: in the screen the return time and
+the deep fraction trade off and the window has no recession to tell them
+apart. Woolridge (2019) reports a Nash-Sutcliffe coefficient of 0.83 for
+this storm at the Colorado DWR gauge Bear Creek at Evergreen with HEC-HMS
+soil moisture accounting calibrated per basin and other rain (SPAS), and
+finds subsurface stormflow the dominant mechanism. The runs here are
+consistent with that: nothing reaches the creek without water that passed
+through the soil, and in FLUME that water reached the creek only with
+`lateral`. The water-balance residual is at most 7.0e-15 of the rain on
+the run domain in both runs.
+
 **Limits.**
 
-- No flow through the soil and no soil depth: the water that infiltrates
+- The storm runs are a fit, as stated above; the transmissivity has no
+  measurement behind it.
+- In the storm runs the channels start dry and the soil layer empty: the
+  rise of the first 106 hours is missing from `lateral`.
+- The bed is the 30 m elevation model as downloaded, with its
+  depressions (5.0 mm over the basin, one of 267000 m3 on the main stem),
+  and the creek cells have the Manning value of their land cover (median
+  0.40). Both delay the flow at the gauge and the first keeps water
+  back; the 42-hour runs use the same bed and Manning file.
+- One grid. The storm runs were made on 30 m cells only, with no check at
+  another cell size. Soil water travels about 10 cells in 100 hours here,
+  and the donor-cell scheme of `lateral` spreads a front by about 3 cells
+  over that distance; the width of a seepage face is one cell; the water
+  moves to the four neighbours only.
+- `lateral` follows the bed, not the water table, and is of first order.
+  Its flux is high by the factor 1 + s2 on a slope s, about 10 % at the
+  mean slope of this basin, 0.31 (`Docs/sphinx_doc/theory/SourceTerms.rst`).
+- The capacity takes the porosity from the bulk density, and one
+  horizon's porosity and 1/3-bar water over the whole depth to the
+  restrictive layer. SSURGO's own water content at saturation is lower
+  than that porosity in this download (about a quarter lower, over its
+  horizons, not weighted by area); with it the capacity would be about
+  0.6 of the 117.8 mm.
+
+- In the two 42-hour runs, no flow through the soil and no soil depth: the water that infiltrates
   never comes back, and a saturated soil goes on taking water at its
-  conductivity. This is the limit the case shows.
+  conductivity. This is the limit those runs show.
 - The starting flow of 10.5 m3/s, groundwater and the water of the days
   before, is not in the run: the channels start dry.
 - The Manning coefficients are values for overland flow (SWMM Table
@@ -226,7 +414,7 @@ them.
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, and the Nash-Sutcliffe efficiency; needs numpy |
+| `bear_creek_helpers` | the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), and the depth the soil kept from a water-balance log; needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a
@@ -238,5 +426,8 @@ Failing runs. These one-line changes each make a test fail:
 | --- | --- |
 | map units with no soil given a soil fraction of 1 | `bear_creek_helpers` |
 | the discharge window ending at the time of the record, not centred on it | `bear_creek_helpers` |
+| the 1/3-bar water not taken off the drainable capacity, or divided by 1000 | `bear_creek_helpers` |
+| the depth kept by the soil without the returned water taken off | `bear_creek_helpers` |
+| the screen: the upper store's water not counted against its room; the deep fraction not taken off the return; the lower store's loss linear in the step; percolation not added to the lower store | `bear_creek_helpers` |
 | the organic litter kept as the first horizon | `tools/tests/test_greenampt.py` |
 | AORC hours read one hour early; the rows not turned north first; the scale factor off by 1 % | `tools/tests/test_prepare_aorc.py` (and `aorc_prep_*_prep` for the first and third) |

@@ -1,8 +1,10 @@
-# Bear Creek above Evergreen, Colorado, 12-14 September 2013 (README.md).
+# Bear Creek above Evergreen, Colorado, September 2013 (README.md).
 # The domain, the grids, the gauge, the rain and the stop time come from
 # the files that prepare_bear_creek.py writes, given on the command line:
 #   FILE=<case>/case.inputs FILE=<case>/soil.inputs   (Green-Ampt)
 #   FILE=<case>/case.inputs                           (no infiltration)
+# and, for the whole storm (prepare_bear_creek.py --window storm --soil-water),
+#   FILE=<case>/case.inputs FILE=<case>/soil.inputs FILE=<case>/soil_water.inputs
 # The domain ends on the east face of the column of USGS gauge 06710385:
 # 927 x 505 cells of 30 m.
 flume.max_grid_size = 64

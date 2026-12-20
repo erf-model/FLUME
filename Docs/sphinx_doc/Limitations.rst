@@ -223,7 +223,15 @@ See :doc:`theory/SourceTerms`.
   is full. It follows the bed, not the water table (no flow on flat
   ground, no backwater in the soil), is of first order and spreads a front
   as a donor-cell scheme does, and lets no soil water through the sides of
-  the domain. Neither has been run against a gauge yet.
+  the domain. On Bear Creek over the whole storm ``column`` gives almost
+  no flow at the gauge (the returned water soaks in again on the slopes)
+  and ``lateral`` gives 0.69 of the event volume with a Nash-Sutcliffe
+  efficiency of 0.52 but no flow for the first 106 hours, with values
+  chosen with that record in hand, one transmissivity run and one grid of
+  30 m (:ref:`sec:BearCreek`): one fit on one storm, not a validation.
+  Part of that delay is the prepared case: the bed keeps the depressions
+  of the 30 m elevation model (one on the main stem fills before the flow
+  arrives) and the creek cells have the Manning value of their land cover.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
