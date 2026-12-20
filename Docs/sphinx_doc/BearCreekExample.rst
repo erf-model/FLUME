@@ -212,6 +212,18 @@ start dry, the Manning values are those of overland flow, and the cells
 are 30 m. Its recessions are faster than the record's, and 9.9 mm is
 still on the ground at the end, which is part of the volume bias.
 
+The checkpoints of the run show where that water was, and it is the
+prepared case that holds it, not the soil model. The 30 m bed has
+depressions: filling it to its spill levels takes 5.0 mm over the basin.
+One is on the main stem about 3 km above the gauge, with 247 of the
+266 km\ :sup:`2` behind it, up to 9.4 m deep and 267000 m\ :sup:`3`. It
+was 38 % full at 100.5 h and full at 110.3 h, so the front at 106 h is
+this pool spilling; what the barrier is was not checked. At the end 4.9 mm
+sits below the spill levels. The Manning file comes from land cover alone,
+so the creek has the value of the forest floor (median 0.40 on the main
+stem) and flows at a median of 0.19 to 0.27 m/s, more than a day over its
+32 km. No run was made with either changed.
+
 This is one fit on one storm at one gauge and one grid, not a validation.
 The values were chosen with the record in hand and the transmissivity was
 run once; other values may fit as well or better, and no run was made at

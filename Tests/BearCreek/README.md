@@ -320,6 +320,23 @@ rain. "Kept by the soil" is the infiltrated depth less the returned depth.
   dry, the Manning values are those of overland flow, and the cells are
   30 m. Its recessions are faster than the record's. Part of the volume
   bias is water still on the ground at the end.
+- **Where that water was (read from the checkpoints after the run).** Two
+  things in the prepared case hold it, and neither is the soil model.
+  (1) The 30 m bed has depressions: filling it to its spill levels (four
+  neighbours, from the edge of the run box) takes 5.0 mm over the basin,
+  2.5 mm of it on streams that drain more than 20 km2. One of them is on
+  the main stem about 3 km above the gauge, with 247 of the 266 km2
+  behind it: 76 cells, up to 9.4 m deep, 267000 m3. It was 6 % full at
+  91.8 h, 38 % at 100.5 h and full at 110.3 h, so the front at 106 h is
+  this pool spilling. What the barrier is (a road fill, a bridge deck, a
+  canyon narrower than a cell) was not checked. At the end 4.9 mm sits
+  below the spill levels, half of the 9.9 mm on the ground and close to
+  half of the 11.1 mm the run is short of the record. (2) The Manning
+  file comes from land cover alone, so the creek has the value of the
+  forest floor: the median on the main stem (more than 50 km2 upstream)
+  is 0.40, and the median speed there is 0.19 m/s at 100.5 h and 0.27 m/s
+  at 110.3 h, more than a day over its 32 km. No run was made with
+  either changed.
 
 How the values were chosen, and what that makes the result:
 
@@ -357,6 +374,11 @@ the run domain in both runs.
   measurement behind it.
 - In the storm runs the channels start dry and the soil layer empty: the
   rise of the first 106 hours is missing from `lateral`.
+- The bed is the 30 m elevation model as downloaded, with its
+  depressions (5.0 mm over the basin, one of 267000 m3 on the main stem),
+  and the creek cells have the Manning value of their land cover (median
+  0.40). Both delay the flow at the gauge and the first keeps water
+  back; the 42-hour runs use the same bed and Manning file.
 - One grid. The storm runs were made on 30 m cells only, with no check at
   another cell size. Soil water travels about 10 cells in 100 hours here,
   and the donor-cell scheme of `lateral` spreads a front by about 3 cells
