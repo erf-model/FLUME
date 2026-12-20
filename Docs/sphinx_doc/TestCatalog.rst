@@ -2228,7 +2228,13 @@ needs downloads and is not a test.
        stops; the run domain and its two stops; the row order of the
        grids; the gauge discharge as the centred window mean of a
        cumulative outflow against a linear closed form; the Nash-Sutcliffe
-       efficiency. Needs numpy; not registered without it.
+       efficiency; the capacity of the soil layer of a map unit by hand,
+       as porosity times depth and as drainable water (less the water at
+       1/3 bar); the grids of the soil layer of three map units by hand;
+       every soil option without ``--soil-water`` and out of its range;
+       the two stores of ``screen_soil_water.py`` by hand; the
+       depth the soil kept from a water-balance log. Needs numpy; not
+       registered without it.
 
 Montecito debris flows
 ----------------------

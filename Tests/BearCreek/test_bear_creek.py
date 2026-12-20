@@ -61,6 +61,108 @@ def test_soil_grids():
           "a basin with no soil stops")
 
 
+def test_screen_column():
+    import screen_soil_water as S
+    # one cell, 10 mm/h for 3 steps of 1 h then dry, capacity 12 mm
+    rain = [np.array([10.0])] * 3 + [np.array([0.0])] * 2
+    cap = np.array([12.0])
+    # no percolation: the store takes 10 then 2 mm, the rest runs off
+    out = S.column(rain, cap, 1.0, 0.0, 5.0, 0.0)
+    check(np.allclose(out, [0.0, 8.0, 10.0, 0.0, 0.0], atol=1e-12),
+          "screen: rain runs off once the upper store is full")
+    # percolation and return, by hand: f_up = 1 - exp(-P dt / C), f_low = 1 - exp(-dt / k)
+    fu, fl = 1.0 - np.exp(-6.0 / 12.0), 1.0 - np.exp(-1.0 / 4.0)
+    s = g = 0.0
+    want = []
+    for r in (10.0, 10.0, 10.0, 0.0, 0.0):
+        take = min(r, 12.0 - s)
+        s += take
+        g += fu * s
+        s -= fu * s
+        back = fl * g
+        g -= back
+        want.append(r - take + 0.25 * back)
+    out = S.column(rain, cap, 1.0, 6.0, 4.0, 0.75)
+    check(np.allclose(out, want, rtol=1e-13, atol=0), "screen: the two stores, by hand")
+    # the first step in closed form: 10 mm in, fu of it percolates, fl of
+    # that leaves the lower store, a quarter of which returns: 0.21760 mm
+    first = 0.25 * (1.0 - np.exp(-0.25)) * (1.0 - np.exp(-0.5)) * 10.0
+    check(abs(out[0] - first) < 1e-13 and abs(first - 0.2175877749) < 5e-11,
+          f"screen: first step returns {first:.5f} mm (0.21759)")
+    # all the water is accounted for: surface + deep + stores = rain
+    total = S.column(rain, cap, 1.0, 6.0, 4.0, 0.0).sum() + s + g
+    check(abs(total - 30.0) < 1e-12, "screen: with no deep loss, surface plus stores is the rain")
+    # a cell of zero capacity sheds all its rain
+    out = S.column(rain, np.array([0.0]), 1.0, 6.0, 4.0, 0.0)
+    check(np.allclose(out, [10.0, 10.0, 10.0, 0.0, 0.0], atol=1e-12),
+          "screen: a cell with no soil sheds its rain")
+
+
+def test_soil_layer():
+    # units 1 (40 mm), 2 (no depth: None) and 3 (100 mm); 0 is no map unit
+    mukey = np.array([[1, 1, 2, 0], [3, 3, 3, 2]])
+    basin = np.array([[True, True, True, True], [True, False, False, False]])
+    cap, init = P.soil_layer(mukey, [1, 2, 3], {1: 40.0, 2: None, 3: 100.0}, basin, 0.5, 0.25)
+    # basin cells with a capacity: 40, 40, 100 -> mean 60; times the factor 0.5
+    check(np.allclose(cap, [[20.0, 20.0, 30.0, 30.0], [50.0, 50.0, 50.0, 30.0]], atol=1e-12),
+          "soil layer: capacity of the unit, the basin mean (60 mm) where none, times the factor")
+    check(np.allclose(init, [[5.0, 5.0, 7.5, 7.5], [12.5, 0.0, 0.0, 0.0]], atol=1e-12),
+          "soil layer: starts at the saturation inside the basin, empty outside")
+    check(fails(P.soil_layer, mukey, [1, 2, 3], {1: None, 2: None, 3: None}, basin, 1.0, 0.0),
+          "soil layer: a basin with no soil depth stops")
+
+
+def test_soil_options():
+    # every soil option stops without --soil-water, and out of range with it
+    base = ["--data", "d", "--out", "o"]
+    check(P.options(base).capacity == "drainable" and P.options(base).initial_saturation == 0.0
+          and P.options(base + ["--soil-water", "--percolation", "2"]).percolation == 2.0,
+          "options: drainable capacity and an empty start by default")
+    for opt, val in (("--capacity", "porosity"), ("--capacity-factor", "2"),
+                     ("--initial-saturation", "0.5"), ("--percolation", "2"),
+                     ("--return-time", "240"), ("--deep-fraction", "0.3"),
+                     ("--ssurgo-tables", "t")):
+        check(fails(P.options, base + [opt, val]), f"{opt} without --soil-water stops")
+        check(not fails(P.options, base + ["--soil-water", opt, val]),
+              f"{opt} {val} with --soil-water is taken")
+    for opt, val in (("--capacity-factor", "0"), ("--capacity-factor", "inf"),
+                     ("--initial-saturation", "1.5"), ("--initial-saturation", "-0.1"),
+                     ("--percolation", "-1"), ("--percolation", "nan"),
+                     ("--return-time", "0"), ("--deep-fraction", "1.2")):
+        try:
+            P.options(base + ["--soil-water", opt, val])
+            msg = ""
+        except SystemExit as e:
+            msg = str(e)
+        check(f": {opt} " in msg, f"{opt} {val} stops and names the option")
+
+
+def test_soil_kept():
+    # the score table: infiltrated less soil_return, per basin area
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "case.inputs").write_text("flume.stop_time = 1800.0\n")
+        cols = ("step time stored rain intercepted infiltrated soil_return out_south out_north "
+                "out_west out_east residual")
+        rows = ["0 0 0 0 0 0 0 0 0 0 0 0", "1 900 0 500 0 300 50 0 0 0 100 0",
+                "2 1800 0 1000 0 700 150 0 0 0 300 0"]
+        (d / "water_balance.txt").write_text("# " + cols + "\n" + "\n".join(rows) + "\n")
+        (d / "gauge_evergreen.txt").write_text("0 0 0.1 0 0.2 0\n")
+        with np.errstate(divide="ignore"):       # one window: the NSE has no variance
+            r = C.score(d, d, {"basin_area_km2": "0.001"}, np.array([0.0, 900.0, 1800.0]),
+                        np.array([0.0, 0.2, 0.3]))
+        check(abs(r["infiltrated_mm"] - 700.0) < 1e-9 and abs(r["kept_mm"] - 550.0) < 1e-9,
+              "soil kept = infiltrated - soil_return (700 and 550 mm)")
+        (d / "water_balance.txt").write_text(
+            "# " + cols.replace(" soil_return", "") + "\n"
+            + "\n".join(" ".join(x.split()[:6] + x.split()[7:]) for x in rows) + "\n")
+        with np.errstate(divide="ignore"):       # one window: the NSE has no variance
+            r = C.score(d, d, {"basin_area_km2": "0.001"}, np.array([0.0, 900.0, 1800.0]),
+                        np.array([0.0, 0.2, 0.3]))
+        check(abs(r["kept_mm"] - r["infiltrated_mm"]) < 1e-12,
+              "with no soil layer the soil kept all it infiltrated")
+
+
 def test_run_domain():
     basin = np.zeros((40, 30), bool)
     basin[10:20, 8:25] = True
@@ -98,9 +200,93 @@ def test_gauge_discharge():
           "NSE: 1 for a perfect run, 0 for the observed mean")
 
 
+def test_soil_capacity():
+    from flume_prep.greenampt import (PrepError, map_unit_capacity, sda_depths,
+                                      ssurgo_table_depths)
+    import json
+    # 60 % sandy loam (bulk density 1.5, 10 % fragments) 80 cm deep, 30 %
+    # bedrock (no soil: 0), 10 % loam with no depth (left out of the mean)
+    comps = [dict(comp(60, "Sandy loam", db=1.5, frag=10.0), cokey="a"),
+             dict(comp(30, "Unweathered bedrock"), cokey="b"),
+             dict(comp(10, "Loam", db=1.4), cokey="c")]
+    p1 = (1.0 - 1.5 / 2.65) * 0.90
+    want = 60 * p1 * 800.0 / 90.0
+    got = map_unit_capacity(comps, {"a": 80.0, "b": None, "c": None})
+    check(abs(got - want) <= 1e-12 * want,
+          f"capacity {want:.3f} mm: porosity x depth, rock as 0, no depth left out")
+    check(map_unit_capacity(comps[2:], {"c": None}) is None,
+          "a map unit whose only soil has no depth has no capacity")
+    check(map_unit_capacity(comps[1:2], {}) == 0.0, "a map unit of rock holds 0 mm")
+    # drainable water: porosity less the water at 1/3 bar; a soil with no
+    # 1/3-bar water is left out, one that holds more than its porosity stops
+    wet = [dict(comps[0], w3=20.0), comps[1], dict(comps[2], w3=None)]
+    want = 60 * (p1 - 0.20) * 800.0 / 90.0
+    got = map_unit_capacity(wet, {"a": 80.0, "b": None, "c": 50.0}, drainable=True)
+    check(abs(got - want) <= 1e-12 * want,
+          f"drainable capacity {want:.3f} mm: (porosity - 1/3-bar water) x depth")
+    check(abs(map_unit_capacity(wet[:2], {"a": 80.0}) - 60 * p1 * 800.0 / 90.0) < 1e-9,
+          "without drainable the 1/3-bar water is not taken off")
+    try:
+        map_unit_capacity([dict(comps[0], w3=60.0)], {"a": 80.0}, drainable=True)
+        check(False, "more water at 1/3 bar than porosity stops")
+    except PrepError:
+        check(True, "more water at 1/3 bar than porosity stops")
+
+    # Soil Data Access: restrictive layer first, else the deepest horizon,
+    # else None; one query per 20 map units
+    calls = []
+
+    def fetch(url, body, headers):
+        q = json.loads(body)["query"]
+        calls.append(q)
+        rows = [["cokey", "resdept", "bottom"]]
+        if "'1'" in q:
+            rows += [[11, 45, 150], [12, None, 120], [13, None, None]]
+        else:
+            rows += [[99, 10, 20]]
+        return json.dumps({"Table": rows}).encode()
+    d = sda_depths(list(range(1, 22)), fetch)
+    check(d == {"11": 45.0, "12": 120.0, "13": None, "99": 10.0} and len(calls) == 2,
+          "sda_depths: restriction, else horizon bottom, else None; 21 units in 2 queries")
+    try:
+        sda_depths([5], lambda *a: b"{}")
+        check(False, "sda_depths stops on an empty answer")
+    except PrepError:
+        check(True, "sda_depths stops on an empty answer")
+
+    # a Web Soil Survey tabular folder: column order from mstabcol.txt
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "mstab.txt").write_text('"component"|"x"|"comp"\n"chorizon"|"x"|"chorizon"\n'
+                                     '"corestrictions"|"x"|"cosoilrest"\n')
+        (t / "mstabcol.txt").write_text(
+            '"component"|2|"cokey"\n"component"|1|"compname"\n'
+            '"chorizon"|1|"hzdepb_r"\n"chorizon"|2|"cokey"\n'
+            '"corestrictions"|1|"cokey"\n"corestrictions"|2|"resdept_r"\n')
+        (t / "comp.txt").write_text('"A"|"11"\n"B"|"12"\n"C"|"13"\n')
+        (t / "chorizon.txt").write_text('30|"11"\n150|"11"\n120|"12"\n|"13"\n')
+        (t / "cosoilrest.txt").write_text('"11"|60\n"11"|45\n"12"|\n')
+        check(ssurgo_table_depths(t) == {"11": 45.0, "12": 120.0, "13": None},
+              "ssurgo_table_depths: shallowest restriction, else deepest horizon, else None")
+        (t / "chorizon.txt").write_text('30|"11"|7\n')
+        try:
+            ssurgo_table_depths(t)
+            check(False, "a row with another number of fields stops")
+        except PrepError:
+            check(True, "a row with another number of fields stops")
+        (t / "cosoilrest.txt").unlink()
+        try:
+            ssurgo_table_depths(t)
+            check(False, "a missing table file stops")
+        except PrepError:
+            check(True, "a missing table file stops")
+
+
 def main():
     for f in (test_soil_grids, test_run_domain,
-              test_asc_round_trip, test_gauge_discharge):
+              test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
+              test_soil_layer, test_soil_options,
+              test_soil_kept):
         f()
     print("test_bear_creek.py: all passed")
 

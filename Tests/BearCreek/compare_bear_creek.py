@@ -17,7 +17,9 @@ that starting flow (the event flow, below), and the table gives both.
 
 For each run: the rain on the basin ((rain - intercepted) / basin area:
 the canopy store holds all the rain outside the basin and none inside),
-the depth infiltrated, the volume through the gauge and its ratio to the
+the depth infiltrated, the depth the soil kept (infiltrated less
+soil_return, the water the soil layer gave back to the surface; with no
+soil layer it equals the depth infiltrated), the volume through the gauge and its ratio to the
 rain, the peak discharge and its time against the observed peak and the
 observed event peak, the Nash-Sutcliffe efficiency and the volume bias
 against the event flow, the deepest water and fastest speed at the gauge
@@ -111,6 +113,8 @@ def score(case, run, kv, obs_t, obs_q):
              f"{other / basin_rain:.1e} of the rain on the basin")
     # a run with no infiltration has no infiltrated column
     infiltrated = log["infiltrated"][-1] if "infiltrated" in log else 0.0
+    # with flume.soil_water the infiltrated column is gross: part returns
+    returned = log["soil_return"][-1] if "soil_return" in log else 0.0
     t, q, keep = gauge_discharge(log, obs_t)
     q0 = obs_q[0]
     event = obs_q[keep] - q0
@@ -120,7 +124,8 @@ def score(case, run, kv, obs_t, obs_q):
     obs_event_vol = float(np.sum(event) * WINDOW)
     return dict(
         run=Path(run).name, rain_mm=1000.0 * basin_rain / area,
-        infiltrated_mm=1000.0 * infiltrated / area, volume_m3=vol,
+        infiltrated_mm=1000.0 * infiltrated / area,
+        kept_mm=1000.0 * (infiltrated - returned) / area, volume_m3=vol,
         runoff_ratio=vol / basin_rain, q_peak=q[k], t_peak_h=t[k] / 3600.0,
         obs_peak=obs_q[ko], obs_t_peak_h=obs_t[ko] / 3600.0, obs_event_peak=obs_q[ko] - q0,
         obs_event_volume_m3=obs_event_vol, nse_event=nse(q, event),
@@ -148,14 +153,14 @@ def main():
              f"{obs_q.max():.3f} m3/s at {obs_t[np.argmax(obs_q)] / 3600.0:.2f} h, event "
              f"peak {obs_q.max() - obs_q[0]:.3f} m3/s, event volume "
              f"{rows[0]['obs_event_volume_m3'] if rows else 0:.0f} m3"]
-    head = ("run", "rain_mm", "infiltrated_mm", "V_gauge_m3", "runoff_ratio", "Qpeak_m3_s",
-            "t_peak_h", "NSE_event", "volume_bias", "h_max_m", "speed_max_m_s",
+    head = ("run", "rain_mm", "infiltrated_mm", "soil_kept_mm", "V_gauge_m3", "runoff_ratio",
+            "Qpeak_m3_s", "t_peak_h", "NSE_event", "volume_bias", "h_max_m", "speed_max_m_s",
             "out_other_rel", "residual_rel")
     lines.append("  ".join(head))
     for r in rows:
         lines.append(f"{r['run']}  {r['rain_mm']:.2f}  {r['infiltrated_mm']:.2f}  "
-                     f"{r['volume_m3']:.0f}  {r['runoff_ratio']:.4f}  {r['q_peak']:.3f}  "
-                     f"{r['t_peak_h']:.2f}  {r['nse_event']:.3f}  {r['volume_bias']:+.3f}  "
+                     f"{r['kept_mm']:.2f}  {r['volume_m3']:.0f}  {r['runoff_ratio']:.4f}  "
+                     f"{r['q_peak']:.3f}  {r['t_peak_h']:.2f}  {r['nse_event']:.3f}  {r['volume_bias']:+.3f}  "
                      f"{r['h_max']:.3f}  {r['speed_max']:.3f}  {r['other_rel']:.1e}  "
                      f"{r['residual']:.1e}")
     text = "\n".join(lines) + "\n"

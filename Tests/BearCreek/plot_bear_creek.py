@@ -8,11 +8,13 @@ name of its directory. Above: the hourly rain on the basin (the rain that
 reached the basin's ground, from water_balance.txt of the first run).
 Below: the discharge at gauge 06710385, observed and observed less its
 starting flow (the event flow), and of each run (mean over 900 s, as
-compare_bear_creek.py). Time in hours from the start, 18:00 UTC on 12
-September 2013. Writes FILE (default Docs/sphinx_doc/figures/bear_creek.png).
+compare_bear_creek.py). Time in hours from the start of the case (the
+line start of case.txt: 18:00 UTC on 12 September 2013 for the 42 hours
+around the peak, 00:00 UTC on 9 September for the whole storm). Writes FILE (default Docs/sphinx_doc/figures/bear_creek.png).
 Needs numpy and matplotlib.
 """
 import argparse
+import datetime as dt
 import sys
 from pathlib import Path
 
@@ -25,8 +27,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import compare_bear_creek as cmp  # noqa: E402
 
-# Categorical slots 1 and 2 of the reference palette (light), validated.
-COLOURS = ["#257de0", "#f47230"]
+# Categorical slots 1 to 4 of the reference palette (light): one per run.
+COLOURS = ["#257de0", "#f47230", "#2aa775", "#8f5bd1"]
 RAIN = "#8a8a8a"
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
@@ -45,10 +47,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--case", required=True)
     p.add_argument("--runs", required=True, nargs="+")
-    p.add_argument("--out", default=str(HERE.parents[1] / "Docs" / "sphinx_doc" / "figures" /
-                                         "bear_creek.png"))
+    p.add_argument("--out", help="default: the figure of the docs, bear_creek.png or, for a "
+                                 "case of --window storm, bear_creek_storm.png")
     a = p.parse_args()
     kv = cmp.read_kv(Path(a.case) / "case.txt")
+    if a.out is None:
+        name = "bear_creek_storm.png" if kv.get("window") == "storm" else "bear_creek.png"
+        a.out = str(HERE.parents[1] / "Docs" / "sphinx_doc" / "figures" / name)
     area = float(kv["basin_area_km2"]) * 1e6
     obs = np.loadtxt(Path(a.case) / "observed.txt", comments="#", ndmin=2)
     obs_t, obs_q = obs[:, 0], obs[:, 1]
@@ -65,11 +70,15 @@ def main():
     ax2.plot(obs_t / 3600.0, obs_q, color=INK, lw=1.6, label="observed, USGS 06710385")
     ax2.plot(obs_t / 3600.0, obs_q - obs_q[0], color=INK, lw=1.0, ls="--",
              label=f"observed less the starting {obs_q[0]:.1f} m$^3$/s")
+    if len(a.runs) > len(COLOURS):
+        cmp.fail(f"--runs: {len(a.runs)} runs, at most {len(COLOURS)} are drawn")
     for run, colour in zip(a.runs, COLOURS):
         lg = cmp.read_log(Path(run) / "water_balance.txt")
         t, q, _ = cmp.gauge_discharge(lg, obs_t)
         ax2.plot(t / 3600.0, q, color=colour, lw=1.6, label=f"FLUME, {Path(run).name}")
-    ax2.set_xlabel("hours from 18:00 UTC, 12 September 2013", color=INK2, fontsize=8)
+    start = dt.datetime.strptime(kv["start"], "%Y-%m-%dT%H:%MZ")
+    ax2.set_xlabel(f"hours from {start:%H:%M} UTC, {start.day} {start:%B %Y}", color=INK2,
+                   fontsize=8)
     ax2.set_ylabel("discharge (m$^3$/s)", color=INK2, fontsize=8)
     ax2.legend(frameon=False, fontsize=8, loc="upper right")
     style(ax2)

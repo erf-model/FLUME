@@ -54,6 +54,7 @@ SAND_VARIANTS = {"coarse sandy loam": "sandy loam", "fine sandy loam": "sandy lo
 # SSURGO, whose horizons have no texture class of Table 4-7
 NO_SOIL = {"bedrock", "unweathered bedrock", "weathered bedrock", "boulders",
            "fragmental material", "variable"}
+DEPTH_CHUNK = 20                   # map units per depth query of sda_depths
 # organic horizons (litter and peat), skipped by sda_components(organic=False)
 ORGANIC = re.compile(r"plant material|\bpeat\b|\bmuck\b")
 
@@ -142,6 +143,137 @@ def map_unit_porosity(components):
     if soil == 0:
         return 0.0, None
     return soil / total, p / soil
+
+
+def map_unit_capacity(components, depths, drainable=False):
+    """Water a map unit's soil holds when full, mm: the mean over its
+    components, weighted by their percentages, of porosity times depth, a
+    component with no soil (texture_class None) counting as 0. With
+    `drainable` the water held at 1/3 bar (w3, the field capacity) is taken
+    off the porosity: the water that drains by gravity, which is what a
+    store with no field capacity (flume.soil_water) can hold and release.
+    `depths` maps each cokey to its soil depth in cm (sda_depths) or None; a
+    soil component with no depth (or, with `drainable`, no 1/3-bar water)
+    is left out of the mean. None when no component is left. Used by flume.soil_water.capacity (Tests/BearCreek)."""
+    w = total = 0.0
+    for c in components:
+        cls = texture_class(c["texdesc"])
+        if cls is None:
+            total += c["pct"]
+            continue
+        d = depths.get(str(c["cokey"]))
+        if d is None:
+            continue
+        water = component_porosity(c, cls)
+        if drainable:
+            if c["w3"] is None:
+                continue             # no 1/3-bar water: left out, as one with no depth
+            water -= c["w3"] / 100.0
+            if not water > 0.0:
+                raise PrepError(f"component {c['cokey']} of texture '{c['texdesc']}' holds "
+                                f"more water at 1/3 bar than its porosity")
+        w += c["pct"] * water * d * 10.0
+        total += c["pct"]
+    return w / total if total > 0 else None
+
+
+def sda_depths(mukeys, fetch):
+    """Soil depth of every component of the map units `mukeys`, cm, from
+    Soil Data Access: the top of its shallowest restrictive layer
+    (corestrictions.resdept_r, bedrock or any other), else the bottom of
+    its deepest horizon (chorizon.hzdepb_r), else None. Returns
+    {cokey: depth}. `fetch(url, body, headers)` returns the response bytes."""
+    url = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest"
+    ordered = sorted(str(m) for m in mukeys)
+    out = {}
+    for s in range(0, len(ordered), DEPTH_CHUNK):     # small queries: the service times out
+        keys = ",".join(repr(m) for m in ordered[s:s + DEPTH_CHUNK])
+        q = ("SELECT c.cokey, "
+             "(SELECT MIN(r.resdept_r) FROM corestrictions r WHERE r.cokey = c.cokey) "
+             "AS resdept, "
+             "(SELECT MAX(ch.hzdepb_r) FROM chorizon ch WHERE ch.cokey = c.cokey) AS bottom "
+             f"FROM component c WHERE c.mukey IN ({keys})")
+        body = json.dumps({"query": q, "format": "JSON+COLUMNNAME"}).encode()
+        try:
+            t = json.loads(fetch(url, body, {"Content-Type": "application/json"})).get("Table")
+        except (ValueError, AttributeError):
+            raise PrepError("Soil Data Access did not answer in JSON for map units "
+                            f"{ordered[s:s + 3]}...") from None
+        if not t:
+            raise PrepError("Soil Data Access returned no component for map units "
+                            f"{ordered[s:s + 3]}...")
+        head = t[0]
+        for row in t[1:]:
+            r = dict(zip(head, row))
+            d = r["resdept"] if r["resdept"] is not None else r["bottom"]
+            out[str(r["cokey"])] = None if d is None else float(d)
+    return out
+
+
+def ssurgo_table_depths(folder):
+    """The soil depth of every component in a SSURGO download (Web Soil
+    Survey: the tabular folder of an area of interest or a survey area), cm,
+    by the rule of sda_depths: the top of the shallowest restrictive layer
+    (corestrictions.resdept_r), else the bottom of the deepest horizon
+    (chorizon.hzdepb_r), else None. The text files have no header: the
+    column order is read from mstab.txt and mstabcol.txt of the same folder.
+    Returns {cokey: depth}."""
+    import csv
+    from pathlib import Path
+    folder = Path(folder)
+
+    def rows(name):
+        path = folder / name
+        if not path.is_file():
+            raise PrepError(f"{path} is missing: not the tabular folder of a SSURGO download")
+        with open(path, newline="", encoding="utf-8", errors="replace") as f:
+            return list(csv.reader(f, delimiter="|", quotechar='"'))
+
+    files = {r[0]: r[-1] for r in rows("mstab.txt") if r}
+    cols = {}
+    for r in rows("mstabcol.txt"):
+        if r:
+            try:
+                cols.setdefault(r[0], []).append((int(r[1]), r[2]))
+            except (ValueError, IndexError):
+                raise PrepError(f"{folder / 'mstabcol.txt'}: a row that is not table, "
+                                f"column number, column name") from None
+
+    def table(name, *want):
+        if name not in files or name not in cols:
+            raise PrepError(f"{folder}: mstab.txt or mstabcol.txt does not describe {name}")
+        order = [c for _, c in sorted(cols[name])]
+        missing = [w for w in want if w not in order]
+        if missing:
+            raise PrepError(f"{folder}: table {name} has no column {missing[0]}")
+        idx = [order.index(w) for w in want]
+        out = []
+        for r in rows(files[name] + ".txt"):
+            if not r:
+                continue
+            if len(r) != len(order):
+                raise PrepError(f"{folder / (files[name] + '.txt')}: a row of {len(r)} fields, "
+                                f"{len(order)} expected")
+            out.append([r[i] for i in idx])
+        return out
+
+    def number(v):
+        try:
+            return float(v) if v.strip() else None
+        except ValueError:
+            raise PrepError(f"{folder}: a depth that is not a number: '{v}'") from None
+
+    res, bottom = {}, {}
+    for cokey, d in table("corestrictions", "cokey", "resdept_r"):
+        d = number(d)
+        if d is not None and (cokey not in res or d < res[cokey]):
+            res[cokey] = d
+    for cokey, d in table("chorizon", "cokey", "hzdepb_r"):
+        d = number(d)
+        if d is not None and (cokey not in bottom or d > bottom[cokey]):
+            bottom[cokey] = d
+    return {cokey: res.get(cokey, bottom.get(cokey))
+            for (cokey,) in table("component", "cokey")}
 
 
 def sda_components(mukeys, fetch, organic=True):
