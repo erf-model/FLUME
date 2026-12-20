@@ -98,6 +98,12 @@ References
 * NRCS (2004). *National Engineering Handbook, Part 630 Hydrology*, chapter
   10: Estimation of direct runoff from storm rainfall. United States
   Department of Agriculture, Natural Resources Conservation Service.
+* NRCS (2007). *National Engineering Handbook, Part 630 Hydrology*, chapter
+  16: Hydrographs. 210-VI-NEH. United States Department of Agriculture,
+  Natural Resources Conservation Service. The dimensionless unit hydrograph
+  (Table 16-2), the peak rate equation, the gamma curve (Eq. 16-1) and
+  Example 16-1, which the tests of ``tools/prepare_unit_hydrograph.py``
+  reproduce (:ref:`sec:UnitHydrographInflow`).
 * L. A. Rossman and W. C. Huber (2016). *Storm Water Management Model
   Reference Manual, Volume I: Hydrology (Revised)*. EPA/600/R-15/162A. United
   States Environmental Protection Agency, Cincinnati, OH. Table 4-7 gives the

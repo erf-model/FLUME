@@ -2022,6 +2022,9 @@ if(flume_numpy_import EQUAL 0)
     include(${CMAKE_CURRENT_SOURCE_DIR}/DesignStorm/DesignStormTests.cmake)
     # Scenario runs of tools/run_scenarios.py (Tests/ScenarioRuns/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/ScenarioRuns/ScenarioRunsTests.cmake)
+    # Unit-hydrograph inflows of tools/prepare_unit_hydrograph.py
+    # (Tests/UnitHydrograph/README.md).
+    include(${CMAKE_CURRENT_SOURCE_DIR}/UnitHydrograph/UnitHydrographTests.cmake)
     # Its unit tests need pytest and numpy only; tools_pytest runs
     # them where the other packages import.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest"
@@ -2033,12 +2036,17 @@ if(flume_numpy_import EQUAL 0)
         add_test(NAME tools_run_scenarios
                  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                          ${CMAKE_SOURCE_DIR}/tools/tests/test_run_scenarios.py)
-        set_tests_properties(tools_prepare_design_storm tools_run_scenarios PROPERTIES
+        add_test(NAME tools_prepare_unit_hydrograph
+                 COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+                         ${CMAKE_SOURCE_DIR}/tools/tests/test_prepare_unit_hydrograph.py)
+        set_tests_properties(tools_prepare_design_storm tools_run_scenarios
+                             tools_prepare_unit_hydrograph PROPERTIES
                              LABELS tools ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     endif()
 else()
-    message(STATUS "FLUME: design_storm_*, scenario_runs_*, tools_prepare_design_storm and "
-                   "tools_run_scenarios not registered (numpy missing)")
+    message(STATUS "FLUME: design_storm_*, scenario_runs_*, unit_hydrograph_*, "
+                   "tools_prepare_design_storm, tools_run_scenarios and "
+                   "tools_prepare_unit_hydrograph not registered (numpy missing)")
 endif()
 
 # FLUME_TEST_TIMEOUT_SCALE (CMakeLists.txt) multiplies every time limit set

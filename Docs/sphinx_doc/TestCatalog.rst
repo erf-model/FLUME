@@ -625,8 +625,9 @@ Rasters
        data (``tools/README.md``). Label ``tools``; registered when pytest,
        numpy, scipy, rasterio, pyproj, shapely, geopandas and pandas
        import. Where only pytest and numpy import,
-       ``tools_prepare_design_storm`` and ``tools_run_scenarios`` run the
-       tests of those two tools.
+       ``tools_prepare_design_storm``, ``tools_run_scenarios`` and
+       ``tools_prepare_unit_hydrograph`` run the tests of those three
+       tools.
 
 Rain
 ----
@@ -675,6 +676,33 @@ Rain
        of ``design_storm_prep``, each ``pfds.csv`` unchanged, and
        ``sites.csv`` with both sites, the depth read from the CSV file by
        the case script (2.53 in) and ``kept``. Label ``tools``.
+   * - ``unit_hydrograph_prep``
+     - ``tools/prepare_unit_hydrograph.py`` on the two cases of
+       ``Tests/UnitHydrograph``, each table checked from its file. One
+       block of 4 mm on 0.1 km\ :sup:`2` with a time of concentration of
+       0.1 h: 400 m\ :sup:`3` within 1e-12, the peak at
+       :math:`T_p` = 240 s, equal to 1.25 m\ :sup:`3`/s times the volume
+       factor 0.99953, the last time 5 :math:`T_p`. The plane of
+       ``inputs_plane`` as a basin, with the standard curve and with a peak
+       rate factor of 300: 0.5 m\ :sup:`3` each. Label ``tools``;
+       registered when numpy imports.
+   * - ``unit_hydrograph_inflow``
+     - FLUME on the ``unit_hydrograph.inputs`` of the block case, closed
+       basin, 1 rank: the inflow line with 26 entries and the peak, and the
+       ``inflow_up`` column ending at 400 m\ :sup:`3` (1e-9 in double
+       precision, 1e-5 in single). Labels ``tools`` and ``regression``.
+   * - ``unit_hydrograph_plane_rain``
+     - Rain of 50 mm/h for 180 s on the impermeable plane (400 x 2 cells,
+       order 2, 1 rank) beside the unit-hydrograph inflow of the same plane
+       and rain. The run's peak is the kinematic-wave plateau
+       :math:`\sqrt{S_0}/n\,(i D)^{5/3} W` = 9.210e-4 m\ :sup:`3`/s within
+       1 % (9.235e-4); at most 6 % of the rain is left on the plane at
+       1500 s (4.9 %). Stated differences, with bounds: the peak of the
+       standard curve is 1.586 times the run's (1.55 to 1.62) and its
+       centroid 65 s before that of the water that left by 1500 s (55 to
+       75 s); with a peak rate factor of 300
+       the peak is 1.041 times the run's (1.01 to 1.07). Labels ``tools``
+       and ``regression``.
    * - ``scenario_runs_setup``, ``_write``, ``_run``, ``_gather``,
        ``_check``
      - ``tools/run_scenarios.py`` on four scenarios of the substation

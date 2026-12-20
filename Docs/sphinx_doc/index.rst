@@ -70,6 +70,10 @@ where its rain can be the surface precipitation of ERF's microphysics
      - Constant rate, hyetograph, gridded rain, moving storm cell; inside
        ERF, the surface precipitation of ERF's microphysics; a Python tool
        that writes design storms from NOAA Atlas 14 (:doc:`Preprocessing`)
+   * - Ungauged inflow
+     - A Python tool that turns the rain on a basin outside the domain
+       into an inflow by the NRCS dimensionless unit hydrograph
+       (:doc:`Preprocessing`)
    * - Terrain
      - Bed, buildings and Manning map from ESRI ASCII grids; a Python tool
        that writes them, and a conductivity map, from public US data

@@ -1,0 +1,20 @@
+# A closed basin fed by the unit-hydrograph inflow of one basin
+# (Tests/UnitHydrograph/README.md): 40 x 40 m, 20 x 20 cells of 2 m in 4
+# boxes, flat bed at 0, still water 0.5 m deep at the start (800 m3), walls
+# on every side. The inflow keys come from the unit_hydrograph.inputs that
+# tools/prepare_unit_hydrograph.py writes (FILE=...): a point at (11, 21) m
+# and the table inflow_up.txt, which ends at 1200 s. No water leaves, so
+# the inflow column of the water balance ends at the rain excess times the
+# area of the basin.
+flume.n_cell        = 20 20
+flume.prob_hi       = 40.0 40.0
+flume.max_grid_size = 10
+flume.plot_file     = basin
+flume.plot_int      = 0
+flume.stop_time     = 1300.0
+flume.cfl           = 0.5
+flume.order         = 2
+flume.log_int       = 100
+
+flume.bed.elevation          = 0.0
+flume.init.surface_elevation = 0.5

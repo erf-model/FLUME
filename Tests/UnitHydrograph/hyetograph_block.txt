@@ -1,0 +1,3 @@
+# time (s)  rate (mm/h), held until the next time: 4 mm in one block of 48 s
+0   300
+48  0
