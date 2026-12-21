@@ -580,6 +580,19 @@ values themselves.
   describe for this storm. The better peak is one run on one storm and
   one gauge; it is not a calibration and was not checked on another
   storm.
+- **Beside Woolridge (2019).** That study reports an efficiency of 0.83
+  for this storm, a peak 2.8 m3/s under the record and a mean flow 24 %
+  over it; this run has 0.773, a main peak 4.9 m3/s under and a volume
+  28 % under. Its largest infiltration rates, 40 to 72 mm/h on Bear
+  Creek, are close to the 77 mm/h mean here. The two are not like for
+  like: Woolridge used HEC-HMS with sub-basins and a unit hydrograph,
+  calibrated the soil storage and the groundwater values on this storm,
+  and used SPAS rain and the Colorado DWR record; here the soil-layer
+  values were fitted in `lateral`, the conductivity was not fitted, the
+  rain is AORC and the record is the USGS one. The errors differ too:
+  Woolridge reports too much flow early and after the main peak, this
+  run too little before the main rise. One storm does not rank the two
+  models.
 
 **Limits.**
 
