@@ -2039,14 +2039,20 @@ if(flume_numpy_import EQUAL 0)
         add_test(NAME tools_prepare_unit_hydrograph
                  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                          ${CMAKE_SOURCE_DIR}/tools/tests/test_prepare_unit_hydrograph.py)
+        # The stream cells and the breached bed of tools/flume_prep/streams.py;
+        # its command-line tests skip themselves without rasterio.
+        add_test(NAME tools_streams
+                 COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+                         ${CMAKE_SOURCE_DIR}/tools/tests/test_streams.py)
         set_tests_properties(tools_prepare_design_storm tools_run_scenarios
-                             tools_prepare_unit_hydrograph PROPERTIES
+                             tools_prepare_unit_hydrograph tools_streams PROPERTIES
                              LABELS tools ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     endif()
 else()
     message(STATUS "FLUME: design_storm_*, scenario_runs_*, unit_hydrograph_*, "
-                   "tools_prepare_design_storm, tools_run_scenarios and "
-                   "tools_prepare_unit_hydrograph not registered (numpy missing)")
+                   "tools_prepare_design_storm, tools_run_scenarios, "
+                   "tools_prepare_unit_hydrograph and tools_streams not registered "
+                   "(numpy missing)")
 endif()
 
 # FLUME_TEST_TIMEOUT_SCALE (CMakeLists.txt) multiplies every time limit set

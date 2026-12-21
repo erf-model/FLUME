@@ -232,6 +232,11 @@ See :doc:`theory/SourceTerms`.
   Part of that delay is the prepared case: the bed keeps the depressions
   of the 30 m elevation model (one on the main stem fills before the flow
   arrives) and the creek cells have the Manning value of their land cover.
+  With the streams cut through the depressions and a channel Manning
+  value of 0.08 on them (``--breach-streams``, ``--stream-manning``,
+  :ref:`sec:Preprocessing`), one more run has flow from 63 hours and 0.82
+  of the event volume, but a peak 2.2 times the observed one, 4 hours
+  early, and an efficiency of 0.53.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

@@ -16,39 +16,48 @@ import numpy as np
 from .grid import PrepError
 
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+FACES = ((-1, 0), (0, -1), (0, 1), (1, 0))
 
 
-def priority_flood_basin(z, cell, outlet_ij, snap_cells):
-    """Basin draining to the snapped outlet on D8 after a priority flood.
+def drainage(z, cell, neighbours=NEIGHBOURS, low_first=False):
+    """The drainage of a gridded bed after a priority flood from its edges.
 
-    z has row 0 = south and cells of `cell` m. The outlet (j, i) is snapped
-    to the cell of largest drainage area in the square of half-width
-    `snap_cells` around it. Returns the mask of the basin, the snapped
-    (j, i) and the drainage area in cells of every cell."""
+    Returns the filled levels (a hollow raised to its spill level), the cells
+    in the order of the flood, the receiver of each cell (a dict; an edge
+    cell with no earlier neighbour has none) and the drainage area of every
+    cell, in cells. `neighbours` is NEIGHBOURS (D8) or FACES (the four cells
+    across a face).
+
+    Inside a filled hollow every level is the same, and the flood goes on by
+    row and column (the order of priority_flood_basin, which depends on
+    which row is first). With `low_first` it takes the lowest bed first
+    there, so the way across a hollow follows its low cells and row and
+    column decide only between cells of the same bed level."""
     ny, nx = z.shape
     rank = np.full(z.shape, -1, dtype=np.int64)
     w = z.astype(float).copy()
+    tie = z.astype(float) if low_first else np.zeros(z.shape)
     pq = []
     for j in range(ny):
         for i in range(nx):
             if j in (0, ny - 1) or i in (0, nx - 1):
-                heapq.heappush(pq, (w[j, i], j, i))
+                heapq.heappush(pq, (w[j, i], tie[j, i], j, i))
                 rank[j, i] = -2
     order = []
     while pq:
-        e, j, i = heapq.heappop(pq)
+        e, _, j, i = heapq.heappop(pq)
         rank[j, i] = len(order)
         order.append((j, i))
-        for dj, di in NEIGHBOURS:
+        for dj, di in neighbours:
             jj, ii = j + dj, i + di
             if 0 <= jj < ny and 0 <= ii < nx and rank[jj, ii] == -1:
                 rank[jj, ii] = -2
                 w[jj, ii] = max(w[jj, ii], e)
-                heapq.heappush(pq, (w[jj, ii], jj, ii))
+                heapq.heappush(pq, (w[jj, ii], tie[jj, ii], jj, ii))
     rec = {}
     for j, i in order:
         best = None
-        for dj, di in NEIGHBOURS:
+        for dj, di in neighbours:
             jj, ii = j + dj, i + di
             if 0 <= jj < ny and 0 <= ii < nx and rank[jj, ii] < rank[j, i]:
                 key = ((w[j, i] - w[jj, ii]) / (cell * math.hypot(dj, di)), -rank[jj, ii])
@@ -60,6 +69,17 @@ def priority_flood_basin(z, cell, outlet_ij, snap_cells):
     for j, i in reversed(order):
         if (j, i) in rec:
             acc[rec[(j, i)]] += acc[j, i]
+    return w, order, rec, acc
+
+
+def priority_flood_basin(z, cell, outlet_ij, snap_cells):
+    """Basin draining to the snapped outlet on D8 after a priority flood.
+
+    z has row 0 = south and cells of `cell` m. The outlet (j, i) is snapped
+    to the cell of largest drainage area in the square of half-width
+    `snap_cells` around it. Returns the mask of the basin, the snapped
+    (j, i) and the drainage area in cells of every cell."""
+    _, order, rec, acc = drainage(z, cell)
     cj, ci = outlet_ij
     if not (0 <= cj < z.shape[0] and 0 <= ci < z.shape[1]):
         raise PrepError(f"outlet cell ({cj}, {ci}) outside the grid of {z.shape[0]} x "

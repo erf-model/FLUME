@@ -52,6 +52,24 @@ script also writes ``rasters.inputs``, the keys above with the domain, and
 ``rasters.txt``, the sources, the date and the counts. Green-Ampt suction and
 deficit stay one value each in the deck.
 
+**Streams on a coarse bed.** On cells of tens of metres a stream is often
+crossed by cells higher than the bed upstream of them (a road fill, a
+bridge deck, a canyon narrower than a cell), and a run must fill the hollow
+behind before the water goes on; and a Manning value from land cover gives
+a creek the roughness of the ground beside it. Three options, off by
+default, act on the stream cells. ``--stream-area KM2`` marks the cells
+that at least that area of the grid drains through, on the drainage of the
+bed through the four faces of a cell after a priority flood from the edge
+of the grid (Barnes, Lehman and Mulla 2014), and writes them to
+``streams.asc``; across a filled hollow the stream follows the low cells.
+``--breach-streams`` lowers each stream cell that stands above the stream
+cell upstream of it to that cell's level (where streams join, the lowest),
+so every stream runs downhill or level. It is a running minimum: one low
+cell sets the level of the stream after it until the bed falls below it. ``--stream-manning N`` gives the stream cells
+Manning's n = N. Without ``--stream-area`` every file is as before.
+``rasters.txt`` records the cells lowered, the deepest cut and the volume of
+the hollows before and after. :ref:`sec:BearCreek` uses the three.
+
 ``tools/README.md`` lists every option with its default and allowed values,
 the rules in full, how to run the script on the Gowanus square of
 :ref:`sec:GowanusExample`, the data sources and their terms, and the tests.
@@ -66,6 +84,22 @@ What the grids do not hold:
   lowered, and a narrow channel is partly filled.
 - 3DEP is bare earth and hydro-flattened: a water body is at its water
   surface, with no bathymetry. Culverts under embankments are absent.
+- With ``--breach-streams`` a stream is cut one cell wide, to the lowest
+  level upstream of it on the stream: a real pond, lake or reservoir on a
+  stream is cut too, and a low cell that is an error of the elevation
+  model, or the bed of a real pool, sets the level of the reach after it.
+  A hollow whose lowest cell is off the stream line keeps its part below
+  that line, and hollows off the streams stay. The cut has walls of up to
+  the depth of the hollow beside it.
+- The stream cells are whole cells. A creek of a few metres is as wide as
+  a cell in the run, so for the same discharge and Manning value it is
+  shallower and slower than the real one (by about the ratio of the widths
+  to the power 0.4), and ``--stream-manning`` is one value for every
+  stream: a value for the cell, not a measured channel value. A stream
+  that runs across the grid goes from face to face, up to 41 % longer than
+  the diagonal. The stream area counts
+  only cells of the grid, so a stream that enters through the edge is
+  found only once enough of the grid drains to it.
 - Building heights are heights above the ground. A field that holds the
   roof elevation, or a DEM that is a surface model with the buildings in
   it, counts the buildings twice.

@@ -8,6 +8,8 @@ above Evergreen, Colorado, under the storm of 12-14 September 2013
                            [--capacity drainable|porosity]
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
+                          [--stream-area KM2 [--breach-streams]
+                           [--stream-manning N]]
 
 --data holds the downloads; with --download the script fetches what is
 missing there (open US public data, about 230 MB, 190 MB of it the
@@ -49,6 +51,15 @@ empty (the soil at field capacity), which leaves out the rain a drier soil
 would hold back at the start of the storm. --capacity porosity gives the
 whole pore space, for comparison only: with it a start above 0 is water
 that real soil holds against gravity, and it would drain to the creek.
+
+Streams. --stream-area KM2 with --breach-streams and/or --stream-manning N
+(off by default) are the stream options of tools/prepare_rasters.py: the
+stream cells are those that at least KM2 drains through; with
+--breach-streams bed.asc has no stream cell higher than the one upstream of
+it; with --stream-manning the stream cells of manning.asc take N in place
+of the value of their land cover. streams.asc stays in <out>/rasters. The
+basin below is found on the bed as written, so on the breached bed when
+--breach-streams is given; case.txt gives its area either way.
 
 Basin. The cells that drain to the gauge on the D8 directions of the bed
 after a priority flood (tools/flume_prep/basin.py); the gauge is snapped to
@@ -275,7 +286,32 @@ def options(argv=None):
     p.add_argument("--percolation", type=float, default=PERCOLATION_MM_H, help="mm/h")
     p.add_argument("--return-time", type=float, default=24.0, help="h")
     p.add_argument("--deep-fraction", type=float, default=0.0)
+    p.add_argument("--stream-area", type=float, metavar="KM2",
+                   help="stream cells: those that at least KM2 drains through")
+    p.add_argument("--breach-streams", action="store_true",
+                   help="no stream cell of the bed higher than the one upstream of it")
+    p.add_argument("--stream-manning", type=float, metavar="N",
+                   help="Manning's n of the stream cells")
     a = p.parse_args(argv)
+    if a.stream_area is None:
+        for name, given in (("--breach-streams", a.breach_streams),
+                            ("--stream-manning", a.stream_manning is not None)):
+            if given:
+                fail(f"{name} is used only with --stream-area")
+    else:
+        from flume_prep import streams
+        from flume_prep.grid import PrepError
+        if not a.breach_streams and a.stream_manning is None:
+            fail("--stream-area needs --breach-streams or --stream-manning")
+        if a.stream_area * 1.0e6 > NX * NY * CELL * CELL:
+            fail(f"--stream-area {a.stream_area:g}: above the area of the grid, "
+                 f"{NX * NY * CELL * CELL / 1e6:g} km2")
+        try:
+            streams.check_area(a.stream_area, CELL)
+            if a.stream_manning is not None:
+                streams.check_manning(a.stream_manning)
+        except PrepError as e:
+            fail(str(e))
     soil_options = (("--ssurgo-tables", a.ssurgo_tables, None),
                     ("--capacity", a.capacity, "drainable"),
                     ("--capacity-factor", a.capacity_factor, 1.0),
@@ -328,6 +364,9 @@ def main():
          "--bed", "3dep", "--dem-cell", DEM_CELL,
          "--landcover", "nlcd", "--nlcd-year", NLCD_YEAR,
          "--manning-table", here / "manning_nlcd.csv",
+         *([] if a.stream_area is None else ["--stream-area", a.stream_area]),
+         *(["--breach-streams"] if a.breach_streams else []),
+         *([] if a.stream_manning is None else ["--stream-manning", a.stream_manning]),
          "--soil", "ssurgo", "--soil-missing-key", "none", "--out", out / "rasters"])
     bed = read_asc(out / "rasters" / "bed.asc")
     for f in ("bed.asc", "manning.asc"):
@@ -510,6 +549,24 @@ def main():
         f"observed_peak_m3s {max(q):.3f} at_s {tq[int(np.argmax(q))]:.0f}",
         f"observed_start_m3s {q[0]:.3f}",
     ]
+    if a.stream_area is not None:
+        made = dict(ln.split(" ", 1) for ln in
+                    (out / "rasters" / "rasters.txt").read_text().splitlines() if " " in ln)
+        if a.breach_streams:
+            lost = [k for k in ("breach_cells_lowered", "breach_deepest_cut_m",
+                                "depression_volume_before_m3", "depression_volume_after_m3")
+                    if k not in made]
+            if lost:
+                fail(f"{out / 'rasters' / 'rasters.txt'} has no line {lost[0]}")
+        in_basin_streams = int((read_asc(out / "rasters" / "streams.asc")[basin] > 0).sum())
+        lines.append(
+            f"streams area_km2 {a.stream_area} cells_in_basin {in_basin_streams} "
+            f"manning {a.stream_manning if a.stream_manning is not None else 'land cover'} "
+            + (f"breached cells_lowered {made['breach_cells_lowered']} deepest_cut_m "
+               f"{made['breach_deepest_cut_m']} depression_m3_grid before "
+               f"{made['depression_volume_before_m3']} after "
+               f"{made['depression_volume_after_m3']}" if a.breach_streams
+               else "not breached"))
     textures = {}
     for k in keys:
         for c in units[k]:

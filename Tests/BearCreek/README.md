@@ -42,6 +42,14 @@ with this gauge's record in hand and the transmissivity was run once, by
 judgement: the result is one fit on one storm at one gauge and one grid,
 not a validation (Expected Results).
 
+A third storm run repeats `lateral` on a bed whose streams are cut
+through the depressions of the 30 m elevation model and with a channel
+Manning value on the stream cells (`--stream-area`, `--breach-streams`,
+`--stream-manning`). Flow then reaches the gauge from 63 hours, not 106,
+and 16 % of the rain passes it, but the peak is 2.2 times the observed
+event peak and 4 hours early; the efficiency is 0.53. It was run once,
+with no value changed afterwards.
+
 The case:
 
 | Item | Value |
@@ -150,6 +158,10 @@ Papers and methods, cited only:
 - R. Barnes, C. Lehman and D. Mulla, Priority-flood: an optimal
   depression-filling and watershed-labeling algorithm for digital
   elevation models, *Computers & Geosciences* 62, 117-127, 2014.
+- R. D. Jarrett, *Determination of Roughness Coefficients for Streams in
+  Colorado*, U.S. Geological Survey Water-Resources Investigations Report
+  85-4004, 1985, https://pubs.usgs.gov/wri/1985/4004/report.pdf (public
+  domain): Eq. 6, the channel Manning value of the run with streams.
 
 We thank the USGS for 3DEP, the NLCD and the gauge record; the
 USDA NRCS for SSURGO; the MRLC consortium; the NOAA Office of Water
@@ -250,6 +262,47 @@ Apple M-series laptop in Release. Score and plot them as above, with
 `--case storm`; without `--out` the plot of a storm case overwrites
 `Docs/sphinx_doc/figures/bear_creek_storm.png`.
 
+**The storm with streams cut and a channel Manning value.** Three more
+options of the prepare script go to `tools/prepare_rasters.py`
+(`tools/README.md`, `Docs/sphinx_doc/Preprocessing.rst`). They are off by
+default, and without them `bed.asc` and `manning.asc` are the same files
+byte for byte:
+
+```bash
+python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data --out storm_streams --window storm --soil-water --percolation 2 --return-time 240 --stream-area 5 --breach-streams --stream-manning 0.08
+```
+
+- **`--stream-area 5`.** Stream cells are the cells that at least 5 km2
+  drain through, by the steepest of the four faces on the bed filled to
+  its spill levels: 3844 cells of the basin, 1.3 % of it. The value is a
+  judgement: down to 5 km2 the mean slope of the main stem is 0.037,
+  inside the range of the equation below.
+- **`--breach-streams`.** Going down each stream, a cell that stands
+  above the lowest cell upstream of it is lowered to that level. Only
+  stream cells change, only downward, and only to levels the bed already
+  had: 783 cells, by up to 9.37 m, 638000 m3 of bed in all. The
+  depressions of the run grid hold 1.12 million m3 after it (2.26 million
+  m3 before); those off the streams stay. The basin (265.873 km2) and the
+  outlet cell do not change.
+- **`--stream-manning 0.08`.** Jarrett (1985), Eq. 6, from 21 stream
+  sites in Colorado: n = 0.39 S^0.38 R^-0.16, with the friction slope S
+  and the hydraulic radius R in feet, for slopes of 0.002 to 0.04 and R
+  of 0.5 to 7 ft; standard error 28 %. The main stem below 50 km2 of
+  drainage falls 0.0206 over 28 km; with R = 2 ft the equation gives
+  0.080. On the steeper streams of 5 to 50 km2 (slope near 0.037) it
+  gives 0.10 to 0.11, so 0.08 is 20 to 28 % low there. The land-cover
+  value on these cells had a median of 0.40.
+
+The run, with the same deck and soil values as `lateral`:
+
+```bash
+mkdir -p runs_streams/lateral_streams && cd runs_streams/lateral_streams && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../storm_streams/case.inputs FILE=../../storm_streams/soil.inputs FILE=../../storm_streams/soil_water.inputs flume.soil_water.type=lateral flume.soil_water.transmissivity=1 && cd ../..
+```
+
+It took 3 h 01 min (602634 steps). The figure of this run is
+`Docs/sphinx_doc/figures/bear_creek_storm_streams.png`
+(`plot_bear_creek.py --case storm_streams --runs <lateral> <lateral_streams> --out <file>`).
+
 ## Expected Results
 
 Discharge at the gauge (mean over 900 s centred on each value of the
@@ -335,8 +388,8 @@ rain. "Kept by the soil" is the infiltrated depth less the returned depth.
   file comes from land cover alone, so the creek has the value of the
   forest floor: the median on the main stem (more than 50 km2 upstream)
   is 0.40, and the median speed there is 0.19 m/s at 100.5 h and 0.27 m/s
-  at 110.3 h, more than a day over its 32 km. No run was made with
-  either changed.
+  at 110.3 h, more than a day over its 32 km. The run below changes
+  both.
 
 How the values were chosen, and what that makes the result:
 
@@ -368,17 +421,71 @@ through the soil, and in FLUME that water reached the creek only with
 `lateral`. The water-balance residual is at most 7.0e-15 of the rain on
 the run domain in both runs.
 
+**The storm with streams cut and a channel Manning value.** One run,
+`lateral_streams`: the `lateral` run again, with the same soil values and
+deck, on the case prepared with `--stream-area 5 --breach-streams
+--stream-manning 0.08` (How to run). It was run once. The three values
+were set before the run, from the bed and from Jarrett (1985), and none
+was changed after it.
+
+| Run | Infiltrated, mm | Kept by the soil, mm | Volume at the gauge, m3 | Peak, m3/s | Peak at, h | NSE of the event flow | Volume bias | First hour above 1 m3/s | On the ground at the end, mm |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lateral | 214.04 | 152.94 | 6502807 | 54.59 | 110.50 | 0.516 | -0.314 | 106.0 | 9.9 |
+| lateral_streams | 213.99 | 152.95 | 7782876 | 82.02 | 104.50 | 0.533 | -0.178 | 62.8 | 5.1 |
+| observed (event) | | | 9462744 | 37.09 | 108.50 | | | 31.3 | |
+
+![The discharge at the gauge over the whole storm, with and without the stream options](../../Docs/sphinx_doc/figures/bear_creek_storm_streams.png)
+
+- **What changed for the better.** The pool on the main stem is gone, and
+  with it the front at 106 h: flow passes the gauge from 63 h, and about
+  3 m3/s from 70 to 96 h (the record: about 10). By the time of the
+  observed peak 7.5 mm has passed the gauge (`lateral`: 1.0 mm; the
+  record: 9.8 mm). The volume is 29.3 mm, 0.82 of the record's 35.6 mm
+  (`lateral`: 24.5 mm, 0.69), and 5.1 mm is on the ground at the end, not
+  9.9 mm.
+- **What changed for the worse.** The peak is 82.0 m3/s, 2.2 times the
+  observed event peak, and 4 hours early (`lateral`: 1.47 times, 2 hours
+  late). The flow rises by 36 m3/s in one hour; the record's fastest
+  hour is 4.8 m3/s. The two later rises are also higher and earlier:
+  37.2 m3/s at 143.8 h and 45.4 m3/s at 167.5 h (the record: 24.6 at
+  130.3 h and 34.0 at 171.8 h). The recessions are still faster than the
+  record's.
+- **The score.** The efficiency moves from 0.516 to 0.533: the gain
+  before the peak is offset by the higher peak. The soil part is the
+  same (61.0 mm returned, 26.7 mm soaked in again), so the difference is
+  the path on the surface.
+- **How to read it.** The two options remove an artefact of the prepared
+  bed, and the early flow and the volume move toward the record. They
+  also suggest that the peak of `lateral` was held down and delayed by
+  that artefact: with the creek open and faster, the return of soil water
+  after the burst of 97 to 100 h arrives too fast and too much at once.
+  What would slow it (a soil return spread over a longer time, Manning
+  values on the hillslopes, a channel narrower than a cell, storage on
+  the valley floor) was not tried: no second run was made.
+
 **Limits.**
 
 - The storm runs are a fit, as stated above; the transmissivity has no
   measurement behind it.
 - In the storm runs the channels start dry and the soil layer empty: the
-  rise of the first 106 hours is missing from `lateral`.
-- The bed is the 30 m elevation model as downloaded, with its
-  depressions (5.0 mm over the basin, one of 267000 m3 on the main stem),
-  and the creek cells have the Manning value of their land cover (median
-  0.40). Both delay the flow at the gauge and the first keeps water
-  back; the 42-hour runs use the same bed and Manning file.
+  rise of the first 106 hours is missing from `lateral`, and that of the
+  first 63 hours from `lateral_streams`.
+- In `column`, `lateral` and the 42-hour runs the bed is the 30 m
+  elevation model as downloaded, with its depressions (5.0 mm over the
+  basin, one of 267000 m3 on the main stem), and the creek cells have
+  the Manning value of their land cover (median 0.40). Both delay the
+  flow at the gauge and the first keeps water back.
+- `lateral_streams` is one run. The stream area (5 km2) and the breach
+  are judgements, and 0.08 is one value for every stream cell: 20 to
+  28 % below Jarrett's equation on the streams of 5 to 50 km2, and the
+  equation has a standard error of 28 %. It is a value for a 30 m cell,
+  not a calibrated channel value: a creek a few metres wide is spread
+  over the cell, shallower and slower than the real one at the same
+  discharge, and the path through the four faces is up to 41 % longer
+  than the stream line. The breach cuts through whatever made the
+  depression, a real pond or dam included; what the barrier on the main
+  stem is was not checked. The cut is one cell wide. Its peak is 2.2
+  times the observed one.
 - One grid. The storm runs were made on 30 m cells only, with no check at
   another cell size. Soil water travels about 10 cells in 100 hours here,
   and the donor-cell scheme of `lateral` spreads a front by about 3 cells

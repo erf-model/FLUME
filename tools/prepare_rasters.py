@@ -4,6 +4,7 @@
 usage: prepare_rasters.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                           --out DIR [--data DIR [--download]]
                           [--bed 3dep|FILE [--dem-cell M] [--bed-z-scale S] [--bed-var V]]
+                          [--stream-area KM2 [--breach-streams] [--stream-manning N]]
                           [--buildings FILE [--height-field F] [--height-scale S]
                                             [--min-height M] [--gap-cells N]
                                             [--gap-close-at-edge]]
@@ -29,6 +30,14 @@ Footprints are always a local file (GeoJSON, shapefile, GeoPackage).
 A bed or land-cover FILE is any raster GDAL reads (GeoTIFF and others), or
 a CF NetCDF file, read with the netCDF4 library rather than GDAL; --bed-var
 and --landcover-var name its variable when it holds more than one.
+
+--stream-area marks as stream cells those that at least KM2 of the grid
+drains through (four-neighbour drainage of the bed after a priority flood
+from the edges of the grid) and writes them to streams.asc. With
+--breach-streams no stream cell of bed.asc is left higher than the stream
+cell upstream of it; with --stream-manning the stream cells of manning.asc
+take N in place of the value of their land cover. Without --stream-area
+the files are as before.
 
 No Manning or conductivity table is built in: give your own CSV
 (class,manning or texture,conductivity). See tools/README.md.
@@ -60,6 +69,9 @@ def parse(argv):
     p.add_argument("--dem-cell", type=float)
     p.add_argument("--bed-z-scale", type=float)
     p.add_argument("--bed-var")
+    p.add_argument("--stream-area", type=float, metavar="KM2")
+    p.add_argument("--breach-streams", action="store_true", default=None)
+    p.add_argument("--stream-manning", type=float, metavar="N")
     p.add_argument("--buildings", type=Path)
     p.add_argument("--height-field")
     p.add_argument("--height-scale", type=float)
@@ -81,6 +93,9 @@ def check(a):
     """Options that only mean something with another one."""
     needs = (("dem_cell", "bed", "3dep"), ("bed_z_scale", "bed", None),
              ("bed_var", "bed", None), ("landcover_var", "landcover", None),
+             ("stream_area", "bed", None), ("breach_streams", "stream_area", None),
+             ("stream_manning", "stream_area", None),
+             ("stream_manning", "manning_table", None),
              ("height_field", "buildings", None), ("gap_close_at_edge", "gap_cells", None),
              ("height_scale", "height_field", None), ("min_height", "height_field", None),
              ("gap_cells", "buildings", None), ("nlcd_year", "landcover", "nlcd"),
@@ -99,6 +114,12 @@ def check(a):
         raise PrepError(f"--soil-field: --soil ssurgo uses the field '{SSURGO_FIELD}'")
     if a.soil_missing_key is not None and not a.soil_missing_key.strip():
         raise PrepError("--soil-missing-key must not be empty")
+    if a.stream_area is not None:
+        from flume_prep import streams
+        streams.check_area(a.stream_area, a.cell)
+    if a.stream_manning is not None:
+        from flume_prep import streams
+        streams.check_manning(a.stream_manning)
     if not any((a.bed, a.buildings, a.landcover, a.soil)):
         raise PrepError("nothing to write: give --bed, --buildings, --landcover or --soil")
     if a.bed == "3dep" and a.bed_z_scale is not None:
@@ -157,6 +178,9 @@ def run(a, log=print):
         _write(a, grid, out, data, put, log)
         # rasters.txt last: it is the record that the set is complete
         (out / "rasters.txt").unlink(missing_ok=True)
+        if a.bed is not None and a.stream_area is None:
+            # the streams of an earlier run are not those of this bed.asc
+            (out / "streams.asc").unlink(missing_ok=True)
         for name in sorted(parts, key=lambda n: n == "rasters.txt"):
             parts[name].replace(out / name)
     except BaseException:
@@ -194,6 +218,28 @@ def _write(a, grid, out, data, put, log):
                                            a.bed_var)
         if a.bed_z_scale is not None:
             report.append(f"bed_z_scale {a.bed_z_scale!r}\n")
+        if a.stream_area is not None:
+            from flume_prep import streams
+            # the streams of the bed as bed.asc holds it (4 decimals)
+            held = np.char.mod("%.4f", bed).astype(float)
+            stream, (filled, order, rec) = streams.stream_cells(held, grid.cell, a.stream_area)
+            write_asc(put("streams.asc"), stream.astype(int), grid, "%d")
+            report.append(f"stream_area_km2 {a.stream_area!r}\nstream_cells {int(stream.sum())}\n"
+                          f"stream_drainage four neighbours, priority flood from the grid edge\n")
+            if a.breach_streams:
+                before = streams.depression_volume(held, grid.cell, filled)
+                on = streams.depression_volume(held, grid.cell, filled, stream)
+                breached = streams.breach(held, stream, order, rec)
+                cut = held - breached
+                bed = np.where(cut > 0, breached, bed)       # other cells as they were
+                after = streams.depression_volume(breached, grid.cell)
+                report.append(
+                    f"breach_cells_lowered {int((cut > 0).sum())}\n"
+                    f"breach_deepest_cut_m {cut.max():.4f}\n"
+                    f"breach_volume_cut_m3 {cut.sum() * grid.cell ** 2:.6g}\n"
+                    f"depression_volume_before_m3 {before:.6g}\n"
+                    f"depression_volume_on_streams_before_m3 {on:.6g}\n"
+                    f"depression_volume_after_m3 {after:.6g}\n")
         write_asc(put("bed.asc"), bed, grid, "%.4f")
         deck.append(f"flume.bed.file = \"{out / 'bed.asc'}\"\n")
         report.append(f"bed_method {how}\n" + summary(bed, "bed"))
@@ -250,6 +296,9 @@ def _write(a, grid, out, data, put, log):
         if a.manning_table is not None:
             table = local(a.manning_table, "--manning-table")
             n = landcover.manning_from_table(classes, table)
+            if a.stream_manning is not None:
+                n = np.where(stream, a.stream_manning, n)
+                report.append(f"stream_manning {a.stream_manning!r}\n")
             write_asc(put("manning.asc"), n, grid, "%.6g")
             deck.append(f"flume.friction.manning_file = \"{out / 'manning.asc'}\"\n")
             report.append(f"manning_table {table}\n" + summary(n, "manning"))

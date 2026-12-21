@@ -137,6 +137,36 @@ def test_soil_options():
         check(f": {opt} " in msg, f"{opt} {val} stops and names the option")
 
 
+def test_stream_options():
+    # the stream options: off by default, each needs --stream-area, ranges stop
+    base = ["--data", "d", "--out", "o"]
+    o = P.options(base)
+    check(o.stream_area is None and not o.breach_streams and o.stream_manning is None,
+          "options: no stream options by default")
+    o = P.options(base + ["--stream-area", "5", "--breach-streams", "--stream-manning", "0.08"])
+    check(o.stream_area == 5.0 and o.breach_streams and o.stream_manning == 0.08,
+          "options: the stream options are taken")
+    for args, word in ((["--breach-streams"], "--breach-streams is used only with"),
+                       (["--stream-manning", "0.08"], "--stream-manning is used only with"),
+                       (["--stream-area", "5"], "--stream-area needs"),
+                       (["--stream-area", "0", "--breach-streams"], "--stream-area 0: must"),
+                       (["--stream-area", "nan", "--breach-streams"], "--stream-area nan: must"),
+                       (["--stream-area", "0.0008", "--breach-streams"], "at least one cell"),
+                       (["--stream-area", "500", "--breach-streams"], "above the area of the"),
+                       (["--stream-area", "5", "--stream-manning", "0"],
+                        "--stream-manning 0: must"),
+                       (["--stream-area", "5", "--stream-manning", "1.2"],
+                        "--stream-manning 1.2: must")):
+        try:
+            P.options(base + args)
+            msg = ""
+        except SystemExit as e:
+            msg = str(e)
+        check(word in msg, f"{' '.join(args)} stops: {word}")
+    check(not fails(P.options, base + ["--stream-area", "0.0009", "--breach-streams"]),
+          "one cell of 900 m2 is the smallest stream area")
+
+
 def test_soil_kept():
     # the score table: infiltrated less soil_return, per basin area
     with tempfile.TemporaryDirectory() as d:
@@ -285,7 +315,7 @@ def test_soil_capacity():
 def main():
     for f in (test_soil_grids, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
-              test_soil_layer, test_soil_options,
+              test_soil_layer, test_soil_options, test_stream_options,
               test_soil_kept):
         f()
     print("test_bear_creek.py: all passed")
