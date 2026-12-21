@@ -627,7 +627,14 @@ Rasters
        import. Where only pytest and numpy import,
        ``tools_prepare_design_storm``, ``tools_run_scenarios`` and
        ``tools_prepare_unit_hydrograph`` run the tests of those three
-       tools.
+       tools, and ``tools_streams`` those of the stream options of
+       ``prepare_rasters.py`` (``test_streams.py``): the drainage areas,
+       the stream cells, the breached bed and the depression volumes of a
+       channel with a barrier worked by hand; a confluence; the threshold
+       at an exact cell count; the running minimum along a reach; the
+       stream line across a filled hollow, the same with the rows turned;
+       on random beds, only stream cells change and only downward; the
+       ranges of the options.
 
 Rain
 ----
@@ -2233,7 +2240,9 @@ needs downloads and is not a test.
        1/3 bar); the grids of the soil layer of three map units by hand;
        every soil option without ``--soil-water`` and out of its range;
        the two stores of ``screen_soil_water.py`` by hand; the
-       depth the soil kept from a water-balance log. Needs numpy; not
+       depth the soil kept from a water-balance log; the stream options
+       off by default, each without ``--stream-area`` and out of its
+       range. Needs numpy; not
        registered without it.
 
 Montecito debris flows

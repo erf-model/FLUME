@@ -173,6 +173,9 @@ References
   depression-filling and watershed-labeling algorithm for digital elevation
   models. *Computers & Geosciences* 62, 117-127.
   https://doi.org/10.1016/j.cageo.2013.04.024
+* R. D. Jarrett (1985). *Determination of Roughness Coefficients for
+  Streams in Colorado.* U.S. Geological Survey Water-Resources
+  Investigations Report 85-4004. https://pubs.usgs.gov/wri/1985/4004/report.pdf
 * NOAA Office of Water Prediction. *Analysis of Record for Calibration
   (AORC)* version 1.1, on the NOAA Open Data Dissemination bucket
   ``noaa-nws-aorc-v1-1-1km`` (https://registry.opendata.aws/noaa-nws-aorc/).
