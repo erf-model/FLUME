@@ -6,7 +6,8 @@
 # bear_creek_helpers: the unit tests of the helpers of
 # prepare_bear_creek.py, compare_bear_creek.py and screen_soil_water.py,
 # with no download (the soil grids of two map units worked by hand from
-# Table 4-7 of the SWMM manual, the run domain, the row order of the
+# Table 4-7 of the SWMM manual, the conductivity from SSURGO's ksat and
+# where that table comes from, the run domain, the row order of the
 # grids, the gauge discharge from the cumulative outflow, the capacity and
 # the grids of the soil layer, the soil options and their ranges, and the
 # two stores of the screen). Needs numpy; not registered without it.

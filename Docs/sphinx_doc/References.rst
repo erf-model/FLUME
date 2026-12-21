@@ -173,6 +173,22 @@ References
   depression-filling and watershed-labeling algorithm for digital elevation
   models. *Computers & Geosciences* 62, 117-127.
   https://doi.org/10.1016/j.cageo.2013.04.024
+* B. A. Ebel, F. K. Rengers and G. E. Tucker (2016). Observed and
+  simulated hydrologic response for a first-order catchment during
+  extreme rainfall 3 years after wildfire disturbance. *Water Resources
+  Research* 52, 9367-9389. https://doi.org/10.1002/2016WR019110
+* B. A. Ebel, F. K. Rengers and G. E. Tucker (2016). *Data release for
+  observed and simulated hydrologic response for a first-order catchment
+  during extreme rainfall 3 years after wildfire disturbance.* U.S.
+  Geological Survey data release. https://doi.org/10.5066/F7F769NK
+* B. A. Ebel, J. A. Moody and D. A. Martin (2022). Post-fire temporal
+  trends in soil-physical and -hydraulic properties and simulated runoff
+  generation: Insights from different burn severities in the 2013 Black
+  Forest Fire, CO, USA. *Science of the Total Environment* 802, 149847.
+  https://doi.org/10.1016/j.scitotenv.2021.149847
+* D. A. Martin and J. A. Moody (2001). Comparison of soil infiltration
+  rates in burned and unburned mountainous watersheds. *Hydrological
+  Processes* 15, 2893-2903. https://doi.org/10.1002/hyp.380
 * R. D. Jarrett (1985). *Determination of Roughness Coefficients for
   Streams in Colorado.* U.S. Geological Survey Water-Resources
   Investigations Report 85-4004. https://pubs.usgs.gov/wri/1985/4004/report.pdf

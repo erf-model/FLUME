@@ -236,7 +236,14 @@ See :doc:`theory/SourceTerms`.
   value of 0.08 on them (``--breach-streams``, ``--stream-manning``,
   :ref:`sec:Preprocessing`), one more run has flow from 63 hours and 0.82
   of the event volume, but a peak 2.2 times the observed one, 4 hours
-  early, and an efficiency of 0.53.
+  early, and an efficiency of 0.53. With the Green-Ampt conductivity
+  from SSURGO's own values as well (``--conductivity ssurgo`` of the
+  case's prepare script, basin mean 77 mm/h in place of 8.4), one more
+  run has the main peak 13 % below the observed one and 15 minutes after
+  it and an efficiency of 0.77, with 0.72 of the event volume and a last
+  rise still too high and too early. The Green-Ampt conductivity from a
+  texture table can be several times below what forest soils take; the
+  prepare tools have no general option for it, only this case's script.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
