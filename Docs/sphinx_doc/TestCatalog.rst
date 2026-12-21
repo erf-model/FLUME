@@ -2231,8 +2231,15 @@ needs downloads and is not a test.
      - ``test_bear_creek.py``: the conductivity, suction, soil fraction and
        whole-soil porosity of two map units (gravelly sandy loam with
        bedrock, and rubble) and of a cell outside every map unit, worked
-       by hand from Table 4-7 of the SWMM manual; a basin with no soil
-       stops; the run domain and its two stops; the row order of the
+       by hand from Table 4-7 of the SWMM manual; with
+       ``--conductivity ssurgo``, the ksat of the horizon a component is
+       read at (28 um/s at 5 cm, 100.8 mm/h, not the 400 um/s of the
+       litter above), the map units with a component the source does not
+       hold or with no value above 0, the grids of two map units by hand,
+       a map unit kept on the table, the line of ``case.txt``, and the
+       source of the values (a folder, the stored answer, Soil Data
+       Access asked once and stored only after the basin's check); a
+       basin with no soil stops; the run domain and its two stops; the row order of the
        grids; the gauge discharge as the centred window mean of a
        cumulative outflow against a linear closed form; the Nash-Sutcliffe
        efficiency; the capacity of the soil layer of a map unit by hand,

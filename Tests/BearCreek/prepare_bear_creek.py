@@ -4,18 +4,19 @@ above Evergreen, Colorado, under the storm of 12-14 September 2013
 (README.md).
 
     prepare_bear_creek.py --data DIR --out DIR [--download] [--window peak|storm]
-                          [--soil-water [--ssurgo-tables DIR]
-                           [--capacity drainable|porosity]
+                          [--soil-water [--capacity drainable|porosity]
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
                           [--stream-area KM2 [--breach-streams]
                            [--stream-manning N]]
+                          [--conductivity texture|ssurgo] [--ssurgo-tables DIR]
 
 --data holds the downloads; with --download the script fetches what is
 missing there (open US public data, about 230 MB, 190 MB of it the
 National Water Model file; --window storm takes the model's file of its
 own start, 178 MB more). Without it every file must already be there. The
-options in the inner brackets need --soil-water. --out receives
+options in the inner brackets need --soil-water; --ssurgo-tables needs
+--soil-water or --conductivity ssurgo. --out receives
 the case:
 
   * bed.asc, manning.asc (tools/prepare_rasters.py from USGS 3DEP and NLCD
@@ -38,7 +39,8 @@ the case:
     SSURGO component, porosity less the water at 1/3 bar, times its depth
     to a restrictive layer, times --capacity-factor; the depths from Soil
     Data Access or, with --ssurgo-tables DIR, from the tabular folder of a
-    Web Soil Survey download that holds every map unit of the basin),
+    Web Soil Survey download that holds every map unit of the basin; the
+    same folder gives the ksat of --conductivity ssurgo),
     soil_initial.asc (mm, --initial-saturation of the capacity inside the
     basin, default 0, and 0 outside it) and soil_water.inputs
     (flume.soil_water.type = column with those grids, --percolation mm/h,
@@ -51,6 +53,22 @@ empty (the soil at field capacity), which leaves out the rain a drier soil
 would hold back at the start of the storm. --capacity porosity gives the
 whole pore space, for comparison only: with it a start above 0 is water
 that real soil holds against gravity, and it would drain to the creek.
+
+Conductivity. --conductivity ssurgo takes the Green-Ampt conductivity of
+each soil component from SSURGO's own saturated hydraulic conductivity of
+the horizon it is read at (chorizon.ksat_r; from Soil Data Access, kept in
+<data>/sda_ksat.json, or from --ssurgo-tables), in place of the value of
+its texture class in Table 4-7 of the SWMM manual, which is one mean per
+class and not specific to forest soils. SSURGO's value is the survey's
+representative value, the middle of a permeability class, not a field
+measurement. The suction, the porosity and the deficit do not
+change. A map unit of the basin with a soil component that the source
+does not hold, or whose horizon has no ksat above 0 there, stops. One
+outside the basin, where no rain reaches the ground, keeps the table in
+those two cases, and case.txt counts them (a --ssurgo-tables folder of an
+area smaller than the grid does not hold every component). Default:
+texture. (tools/flume_prep/greenampt.py
+calls the two choices "texture" and "ksat".)
 
 Streams. --stream-area KM2 with --breach-streams and/or --stream-manning N
 (off by default) are the stream options of tools/prepare_rasters.py: the
@@ -85,9 +103,10 @@ TOOLS = REPO / "tools"
 sys.path.insert(0, str(TOOLS))
 from flume_prep import usgs  # noqa: E402
 from flume_prep.basin import priority_flood_basin  # noqa: E402
-from flume_prep.greenampt import (map_unit_capacity, map_unit_porosity,  # noqa: E402
-                                  map_unit_soil, sda_components, sda_depths,
-                                  ssurgo_table_depths, texture_class)
+from flume_prep.greenampt import (component_ksat, map_unit_capacity,  # noqa: E402
+                                  map_unit_porosity, map_unit_soil, sda_components,
+                                  sda_depths, sda_ksat, ssurgo_table_depths,
+                                  ssurgo_table_ksat, texture_class, usable_ksat)
 from flume_prep.grid import PrepError  # noqa: E402
 
 CRS = "EPSG:26913"                 # UTM zone 13N, NAD83
@@ -166,16 +185,84 @@ def write_asc(path, a, fmt="%.4f"):
         np.savetxt(f, a[::-1], fmt=fmt)
 
 
-def components_by_unit(rows):
-    """{mukey: [component dicts for greenampt]} from the rows of sda_components."""
+def components_by_unit(rows, ksat=None):
+    """{mukey: [component dicts for greenampt]} from the rows of
+    sda_components. With `ksat` (sda_ksat or ssurgo_table_ksat) each dict
+    also has ksat, the conductivity SSURGO gives for the row's horizon
+    (mm/h), or None."""
     out = {}
     for r in rows:
-        out.setdefault(int(r["mukey"]), []).append(dict(
+        c = dict(
             pct=float(r["comppct_r"] or 0), texdesc=r["texdesc"],
             db=None if r["dbthirdbar_r"] is None else float(r["dbthirdbar_r"]),
             w3=None if r["wthirdbar_r"] is None else float(r["wthirdbar_r"]),
-            frag=float(r["fragvol"] or 0), cokey=str(r["cokey"])))
+            frag=float(r["fragvol"] or 0), cokey=str(r["cokey"]))
+        if ksat is not None:
+            if "hzdept_r" not in r:
+                fail("the stored components do not give the top depth of their horizon "
+                     "(hzdept_r): delete sda_components_mineral.json and run with --download")
+            c["ksat"] = component_ksat(ksat, r["cokey"], r["hzdept_r"])
+            c["in_ksat"] = str(r["cokey"]) in ksat
+        out.setdefault(int(r["mukey"]), []).append(c)
     return out
+
+
+def units_without_ksat(units, keys):
+    """The map units of `keys` with a soil component that has no usable
+    ksat (greenampt.usable_ksat), as two lists: those with a soil component
+    the ksat table does not hold at all, and the others (the table holds
+    the component, but no value above 0 for the horizon it is read at)."""
+    absent, empty = [], []
+    for k in keys:
+        soil = [c for c in units[k] if texture_class(c["texdesc"]) is not None]
+        if any(not c["in_ksat"] for c in soil):
+            absent.append(k)
+        elif any(not usable_ksat(c["ksat"]) for c in soil):
+            empty.append(k)
+    return absent, empty
+
+
+def load_ksat(data, keys, tables, download, fetch):
+    """The ksat table of --conductivity ssurgo, its source for case.txt and
+    the cache file to write once the basin has passed its check (or None):
+    from the tabular folder `tables` when given, else from
+    <data>/sda_ksat.json when it is for the map units `keys`, else from Soil
+    Data Access (with `download`)."""
+    if tables is not None:
+        try:
+            return ssurgo_table_ksat(tables), f"ssurgo_tables {tables}", None
+        except PrepError as e:
+            fail(str(e))
+    ksat_file = Path(data) / "sda_ksat.json"
+    try:
+        d = json.loads(ksat_file.read_text())
+        ksat = d["ksat"] if sorted(d["mukeys"]) == keys and isinstance(d["ksat"], dict) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        ksat = None
+    if ksat is not None:
+        return ksat, f"Soil_Data_Access {ksat_file}", None
+    if not download:
+        fail(f"{ksat_file} is missing, not readable or for other map units: run "
+             "with --download or give --ssurgo-tables")
+    try:
+        ksat = sda_ksat(keys, fetch)
+    except PrepError as e:
+        fail(str(e))
+    return ksat, f"Soil_Data_Access {ksat_file}", ksat_file
+
+
+def conductivity_line(source, kc, kb, absent, empty):
+    """The line of case.txt for --conductivity ssurgo: the source, the ksat
+    of the basin's soil components (mm/h, sorted), the conductivity of the
+    basin's cells, and the map units outside the basin that keep the
+    texture table (those the source does not hold, and those with a horizon
+    without a value)."""
+    import numpy as np
+    return (f"conductivity ssurgo_ksat source {source} "
+            f"soil_components_in_basin {len(kc)} ksat_mm_h min {kc[0]:.2f} max {kc[-1]:.2f} "
+            f"basin_cells_mm_h median {np.median(kb):.2f} below_10_percent "
+            f"{100 * (kb < 10).mean():.1f} units_outside_basin_from_texture "
+            f"{len(absent) + len(empty)} not_in_source {len(absent)} no_value {len(empty)}")
 
 
 def run_domain(basin, bi):
@@ -194,19 +281,22 @@ def run_domain(basin, bi):
     return j0, j1, i0
 
 
-def soil_grids(mukey, keys, units, basin):
+def soil_grids(mukey, keys, units, basin, conductivity="texture", from_texture=()):
     """Conductivity (mm/h), suction (mm), soil fraction and porosity of every
     cell from its map unit (mukey, 0 for none), the units' components
     (components_by_unit) and the basin mask. A map unit with no soil takes
     the basin's mean suction and porosity (it takes no water: conductivity
     and soil fraction 0); so does a cell in no map unit. Also returns those
-    means and the basin cells of each map unit."""
+    means and the basin cells of each map unit. `conductivity` as
+    map_unit_soil; the map units of `from_texture` keep the texture table."""
     import numpy as np
     try:
-        soil = {k: map_unit_soil(units[k], deficit=False) for k in keys}
+        soil = {k: map_unit_soil(units[k], deficit=False,
+                                 conductivity="texture" if k in from_texture else conductivity)
+                for k in keys}
         poro = {k: map_unit_porosity(units[k]) for k in keys}
     except PrepError as e:
-        fail(str(e))
+        fail(f"--conductivity ssurgo: {e}" if conductivity == "ksat" else str(e))
     in_basin = {k: int((basin & (mukey == k)).sum()) for k in keys}
     soil_b = [k for k in keys if in_basin[k] and soil[k][1] is not None]
     w_b = sum(in_basin[k] for k in soil_b)
@@ -278,7 +368,10 @@ def options(argv=None):
                    help="also write soil_water.inputs (flume.soil_water.type = column)")
     p.add_argument("--ssurgo-tables", type=Path,
                    help="tabular folder of a Web Soil Survey download, for the soil depths "
-                        "(in place of Soil Data Access)")
+                        "and the SSURGO conductivity (in place of Soil Data Access)")
+    p.add_argument("--conductivity", choices=("texture", "ssurgo"), default="texture",
+                   help="Green-Ampt conductivity: of the texture class (Table 4-7 of the "
+                        "SWMM manual) or SSURGO's own ksat of the same horizon")
     p.add_argument("--capacity", choices=("drainable", "porosity"), default="drainable")
     p.add_argument("--capacity-factor", type=float, default=1.0)
     p.add_argument("--initial-saturation", type=float, default=0.0,
@@ -312,8 +405,9 @@ def options(argv=None):
                 streams.check_manning(a.stream_manning)
         except PrepError as e:
             fail(str(e))
-    soil_options = (("--ssurgo-tables", a.ssurgo_tables, None),
-                    ("--capacity", a.capacity, "drainable"),
+    if a.ssurgo_tables is not None and not a.soil_water and a.conductivity != "ssurgo":
+        fail("--ssurgo-tables is used only with --soil-water or --conductivity ssurgo")
+    soil_options = (("--capacity", a.capacity, "drainable"),
                     ("--capacity-factor", a.capacity_factor, 1.0),
                     ("--initial-saturation", a.initial_saturation, 0.0),
                     ("--percolation", a.percolation, PERCOLATION_MM_H),
@@ -405,12 +499,36 @@ def main():
             fail(f"{comps_file} is missing or for other map units: run with --download")
         rows = sda_components(keys, fetch, organic=False)
         comps_file.write_text(json.dumps({"mukeys": keys, "rows": rows}, indent=1))
-    units = components_by_unit(json.loads(comps_file.read_text())["rows"])
+    # --conductivity ssurgo: SSURGO's ksat of the horizon each component is
+    # read at. A map unit of the basin must have it for every soil
+    # component; one outside the basin (no rain reaches its ground) keeps
+    # the texture table if it has not, and case.txt counts those.
+    ksat = ksat_cache = None
+    if a.conductivity == "ssurgo":
+        ksat, ksat_source, ksat_cache = load_ksat(data, keys, a.ssurgo_tables, a.download, fetch)
+    units = components_by_unit(json.loads(comps_file.read_text())["rows"], ksat)
     missing = [k for k in keys if k not in units]
     if missing:
         fail(f"map units {missing[:5]} have no components in Soil Data Access")
-    cond, suction, frac, porosity, psi_b, phi_b, in_basin = soil_grids(mukey, keys, units,
-                                                                        basin)
+    absent, empty = [], []
+    if a.conductivity == "ssurgo":
+        absent, empty = units_without_ksat(units, keys)
+        stale = ("" if a.ssurgo_tables is not None else
+                 f"; if {comps_file.name} and sda_ksat.json were stored at different times, "
+                 f"delete both and run with --download")
+        for found, what in (
+                (absent, "have a soil component that the source does not hold" + stale),
+                (empty, "have a soil component whose horizon has no ksat above 0")):
+            lost = [k for k in found if (basin & (mukey == k)).any()]
+            if lost:
+                fail(f"--conductivity ssurgo: {len(lost)} map unit(s) of the basin (first "
+                     f"{lost[0]}) {what}; source: {ksat_source}")
+        if ksat_cache is not None:
+            ksat_cache.write_text(json.dumps({"mukeys": keys, "ksat": ksat}, indent=1))
+    from_texture = absent + empty
+    cond, suction, frac, porosity, psi_b, phi_b, in_basin = soil_grids(
+        mukey, keys, units, basin, "ksat" if a.conductivity == "ssurgo" else "texture",
+        from_texture)
     write_asc(out / "conductivity.asc", cond)
     write_asc(out / "suction.asc", suction)
     write_asc(out / "porosity.asc", porosity, "%.5f")
@@ -567,6 +685,10 @@ def main():
                f"{made['depression_volume_before_m3']} after "
                f"{made['depression_volume_after_m3']}" if a.breach_streams
                else "not breached"))
+    if a.conductivity == "ssurgo":
+        kc = sorted(c["ksat"] for k in keys if in_basin[k] for c in units[k]
+                    if texture_class(c["texdesc"]) is not None)
+        lines.append(conductivity_line(ksat_source, kc, kb, absent, empty))
     textures = {}
     for k in keys:
         for c in units[k]:

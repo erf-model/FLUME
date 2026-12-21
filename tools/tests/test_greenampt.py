@@ -142,3 +142,99 @@ def test_snap_at_the_edges_of_the_grid():
         priority_flood_basin(z, 1.0, (-1, 5), 0)
     with pytest.raises(PrepError, match="outside the grid"):
         priority_flood_basin(z, 1.0, (3, 10), 0)
+
+
+def test_map_unit_ksat():
+    # 60 % gravelly sandy loam with ksat 28 um/s (100.8 mm/h), 25 % silt loam
+    # with 9 um/s (32.4 mm/h), 15 % rock outcrop: (60 * 100.8 + 25 * 32.4) / 100
+    cs = [dict(comp(60, "Gravelly sandy loam"), ksat=100.8, cokey="1"),
+          dict(comp(25, "Silt loam"), ksat=32.4, cokey="2"),
+          dict(comp(15, "Unweathered bedrock"), ksat=None, cokey="3")]
+    k, s, d = G.map_unit_soil(cs, deficit=False, conductivity="ksat")
+    assert k == pytest.approx(68.58, rel=1e-14)
+    # the suction stays that of the texture classes
+    assert s == pytest.approx((60 * 4.33 + 25 * 6.57) * INCH / 85, rel=1e-14)
+    # the default does not read ksat
+    k0, s0, _ = G.map_unit_soil(cs, deficit=False)
+    assert k0 == pytest.approx((60 * 0.43 + 25 * 0.26) * INCH / 100, rel=1e-14) and s0 == s
+    assert G.map_unit_soil(cs, deficit=False, conductivity="texture")[0] == k0
+    for bad in (None, 0.0, -1.0, float("nan"), float("inf")):
+        cs[1]["ksat"] = bad
+        with pytest.raises(PrepError, match="component 2 .* has ksat .*: must be finite and "
+                                            "above 0"):
+            G.map_unit_soil(cs, deficit=False, conductivity="ksat")
+        assert G.map_unit_soil(cs, deficit=False)[0] == k0
+    with pytest.raises(PrepError, match="conductivity 'ssurgo': must be one of texture, ksat"):
+        G.map_unit_soil(cs, deficit=False, conductivity="ssurgo")
+    # a soil component with no ksat key at all stops too
+    with pytest.raises(PrepError, match="has ksat None"):
+        G.map_unit_soil([comp(100, "Loam")], deficit=False, conductivity="ksat")
+
+
+def test_texture_conductivity_to_the_last_bit():
+    # the default sums (pct * K) * 25.4 as before: a value pinned from the
+    # code before conductivity="ksat" (pct * (K * 25.4) gives 1.016)
+    cs = [comp(53.96174484497788, "silty clay loam")]
+    assert G.map_unit_soil(cs, deficit=False)[0] == 1.0159999999999998
+    assert G.map_unit_soil(cs, deficit=False, conductivity="texture")[0] == 1.0159999999999998
+
+
+def test_ksat_of_a_horizon():
+    # 1 um/s = 1e-6 m/s = 3.6 mm/h
+    assert G.UM_S == 3.6
+    table = {"11": {"0": 28.0, "5": 9.0, "30": None}}
+    assert G.component_ksat(table, 11, 5) == pytest.approx(32.4, rel=1e-14)
+    assert G.component_ksat(table, "11", "0") == pytest.approx(100.8, rel=1e-14)
+    assert G.component_ksat(table, "11", 5.0) == G.component_ksat(table, "11", "5")
+    assert G.component_ksat(table, "11", 30) is None        # a horizon with no ksat
+    assert G.component_ksat(table, "11", 60) is None        # no such horizon
+    assert G.component_ksat(table, "12", 0) is None         # no such component
+    assert G.component_ksat(table, "11", None) is None      # a component with no horizon
+    assert G.component_ksat({"11": {"0": "2"}}, 11, 0) == pytest.approx(7.2, rel=1e-14)
+    with pytest.raises(PrepError, match="component 11: a ksat that is not a number: 'fast'"):
+        G.component_ksat({"11": {"0": "fast"}}, 11, 0)
+    assert [G.usable_ksat(v) for v in (None, 0.0, -1.0, float("nan"), float("inf"), 1e-9,
+                                       np.float32(3.0))] == [False] * 5 + [True] * 2
+
+
+def test_ksat_from_ssurgo_tables(tmp_path):
+    (tmp_path / "mstab.txt").write_text('"chorizon"|"x"|"chorizon"\n')
+    (tmp_path / "mstabcol.txt").write_text(
+        '"chorizon"|3|"ksat_r"\n"chorizon"|1|"hzdept_r"\n"chorizon"|2|"cokey"\n')
+    (tmp_path / "chorizon.txt").write_text('0|"11"|28\n5|"11"|9.17\n30|"11"|\n0|"12"|0.21\n|"13"|4\n')
+    k = G.ssurgo_table_ksat(tmp_path)
+    assert k == {"11": {"0": 28.0, "5": 9.17, "30": None}, "12": {"0": 0.21}}
+    assert G.component_ksat(k, "11", 5) == pytest.approx(9.17 * 3.6, rel=1e-14)
+    (tmp_path / "chorizon.txt").write_text('0|"11"|fast\n')
+    with pytest.raises(PrepError, match="a ksat that is not a number: 'fast'"):
+        G.ssurgo_table_ksat(tmp_path)
+    (tmp_path / "mstabcol.txt").write_text('"chorizon"|1|"hzdept_r"\n"chorizon"|2|"cokey"\n')
+    with pytest.raises(PrepError, match="table chorizon has no column ksat_r"):
+        G.ssurgo_table_ksat(tmp_path)
+
+
+def test_ksat_from_soil_data_access():
+    calls = []
+
+    def fake(url, body, headers):
+        q = json.loads(body)["query"]
+        calls.append(q)
+        rows = [["cokey", "hzdept_r", "ksat_r"]]
+        if "'9'" in q:
+            rows += [[11, 0, 28], [11, 5, "9.17"], [11, 30, None], [13, None, 4]]
+        else:
+            return b'{}'                 # map units whose components have no horizon
+        return json.dumps({"Table": rows}).encode()
+    # sorted as text, the 21 keys split into 1, 10..19, 2, 20, 21, 3..8 and 9:
+    # the first query has no horizon, the second has the rows
+    k = G.sda_ksat(list(range(1, 22)), fake)
+    assert "'9'" not in calls[0] and "'9'" in calls[1]
+    assert k == {"11": {"0": 28.0, "5": 9.17, "30": None}}
+    assert len(calls) == 2 and "ch.ksat_r" in calls[0] and "INNER JOIN chorizon" in calls[0]
+    with pytest.raises(PrepError, match="did not answer in JSON"):
+        G.sda_ksat([5], lambda *a: b"<html>")
+    # an answer with no horizon at all is not a ksat table (an error body, too)
+    for body in (b"{}", b'{"error": "Invalid query"}',
+                 json.dumps({"Table": [["cokey", "hzdept_r", "ksat_r"]]}).encode()):
+        with pytest.raises(PrepError, match=r"returned no horizon for map units \['5'\]"):
+            G.sda_ksat([5], lambda *a, body=body: body)

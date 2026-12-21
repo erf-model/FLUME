@@ -33,7 +33,9 @@ more runs, over the whole storm, give the soil a capacity
 (:ref:`sec:SoilLateral`); they are in `The whole storm with soil water`_
 below. A third repeats the second on a bed whose streams are cut through
 its depressions, with a channel Manning value on the stream cells
-(`The storm with streams cut and a channel Manning value`_).
+(`The storm with streams cut and a channel Manning value`_). A fourth
+repeats the third with the Green-Ampt conductivity from SSURGO's own
+values (`The storm with SSURGO's conductivity`_).
 
 The basin
 ---------
@@ -350,6 +352,159 @@ included, and what the barrier on the main stem is was not checked.
 
 We thank R. D. Jarrett and the U.S. Geological Survey for the roughness
 report.
+
+The storm with SSURGO's conductivity
+------------------------------------
+
+In the runs above the Green-Ampt conductivity of each soil component is
+that of its texture class (basin mean 8.41 mm/h). In ``lateral``, 2.4 mm
+of the 35.8 mm of rain between 88.4 and 100.5 h ran off soil that was not
+full, because the rain beat that rate. Measurements on unburned forest
+soil of the Front Range are far higher: 81.9 to 487 mm/h on 11 plots at
+Sugarloaf, about 40 km north, with a geometric mean of 279 (Ebel et al.
+2016, and its data release); 120 ± 130 mm/h on granitic soil under
+ponderosa pine (Martin and Moody 2001); above 100 mm/h for long-unburned
+conifer forest (Ebel et al. 2022). The simulation of the unburned slope
+at Sugarloaf in this storm gave no surface runoff.
+
+``prepare_bear_creek.py --conductivity ssurgo`` (off by default) takes,
+for each soil component, SSURGO's saturated hydraulic conductivity of the
+horizon the component is read at:
+
+.. math::
+
+   K_c = 3.6\, k_{\mathrm{sat}}, \qquad
+   K = \frac{\sum_c p_c K_c}{\sum_c p_c}
+
+with :math:`k_{\mathrm{sat}}` the ``chorizon.ksat_r`` of the horizon in
+µm/s, :math:`K_c` the conductivity of component :math:`c` in mm/h
+(0 for rock and for a component with no horizon), :math:`p_c` its
+percentage of the map unit and :math:`K` the conductivity of the map
+unit. The suction, the porosity and the deficit do not change. The basin
+mean is 76.96 mm/h (median 76.19); the soil components have 10.15 to
+360 mm/h. The value is the survey's representative value, the middle of
+a permeability class, not a field measurement: 89 % of the soil area of
+the basin has one of three values, each standing for a threefold range.
+The measurements support their order, not the values.
+
+One run, ``lateral_ksat``, repeats ``lateral_streams`` on that case, with
+the same deck, stream options and soil-layer values. It was made once and
+no value was changed after it.
+
+.. figure:: figures/bear_creek_storm_ksat.png
+   :alt: Above, the hourly rain on the basin over 180 hours. Below, the
+         observed discharge at the gauge and three runs. The run with
+         SSURGO's conductivity has flow from 79 hours, rises with the
+         record to 32 cubic metres per second at 108.75 hours against the
+         observed 38 at 108.5 hours, follows the second rise at 120
+         hours, falls below the record between 125 and 160 hours, and
+         reaches 43 at 166 hours where the record has 35 at 172 hours.
+         The run with the stream options alone peaks at 82 at 104.5
+         hours, and the run without them at 55 at 110.5 hours.
+   :width: 100%
+
+   The discharge at the gauge with SSURGO's conductivity
+   (``lateral_ksat``), with the stream options alone
+   (``lateral_streams``) and without them (``lateral``), and the record.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 13 10 9 10 9 10 10 11
+
+   * - Run
+     - Volume at the gauge, m\ :sup:`3`
+     - Peak of the main rise, m\ :sup:`3`/s
+     - at, h
+     - Highest flow, m\ :sup:`3`/s
+     - at, h
+     - NSE of the event flow
+     - Volume bias
+     - First hour above 1 m\ :sup:`3`/s
+   * - ``lateral``
+     - 6502807
+     - 54.6
+     - 110.50
+     - 54.6
+     - 110.50
+     - 0.516
+     - -0.314
+     - 106.0
+   * - ``lateral_streams``
+     - 7782876
+     - 82.0
+     - 104.50
+     - 82.0
+     - 104.50
+     - 0.533
+     - -0.178
+     - 62.8
+   * - ``lateral_ksat``
+     - 6781940
+     - 32.2
+     - 108.75
+     - 42.6
+     - 166.00
+     - 0.773
+     - -0.284
+     - 79.0
+   * - record, less 1.14 m\ :sup:`3`/s
+     - 9462744
+     - 37.1
+     - 108.50
+     - 37.1
+     - 108.50
+     -
+     -
+     -
+
+The main rise moves toward the record: 32.2 m\ :sup:`3`/s at 108.75 h,
+13 % below the observed event peak and 15 minutes after it, with a
+fastest rise of 6.6 m\ :sup:`3`/s in one hour (``lateral_streams``: 36;
+the record: 4.8). The second rise is 26.8 m\ :sup:`3`/s at 120.2 h (the
+record: 30.0 at 120.0 h). The efficiency is 0.773.
+
+The volume moves away from it: 0.72 of the record's
+(``lateral_streams``: 0.82). Flow passes 1 m\ :sup:`3`/s at 79 h, not
+63 h, and before the main rise the run has about 4 m\ :sup:`3`/s where
+the record has about 10. The last rise is still too high and too early
+(42.6 m\ :sup:`3`/s at 166.0 h; the record: 34.0 at 171.8 h) and is now
+the highest flow of the run, and the recessions are still faster than
+the record's.
+
+With these conductivities almost no rain runs off soil that is not full.
+The surface flow comes from the 1.9 % of the basin with no soil, from
+full soil layers and from the return of soil water (65.1 mm; 61.0
+before), so the hydrograph follows the soil layer, whose values are those
+fitted for ``lateral``, and is no longer sensitive to the conductivity
+itself. The better peak is one run on one storm and one gauge, not a
+calibration.
+
+Woolridge (2019) reports for this storm an efficiency of 0.83, a peak
+2.8 m\ :sup:`3`/s under the record and a mean flow 24 % over it; this run
+has 0.773, a main peak 4.9 m\ :sup:`3`/s under and a volume 28 % under.
+The largest infiltration rates of that study, 40 to 72 mm/h on Bear
+Creek, are close to the 77 mm/h mean here. The two are not like for like.
+Woolridge used HEC-HMS with sub-basins and a unit hydrograph, calibrated
+the soil storage and the groundwater values on this storm, and used SPAS
+rain and the Colorado DWR record. Here the soil-layer values were fitted
+in ``lateral``, the conductivity was not fitted, the rain is AORC and the
+record is the USGS one. The errors differ too: Woolridge reports too much
+flow early and after the main peak, this run too little before the main
+rise. One storm does not rank the two models.
+
+The limits of this run: one conductivity stands for the whole column
+(the litter above it is skipped, and the less permeable bedrock at 35 to
+90 cm is in the run only through the capacity and the percolation rate of
+the soil layer); the suction is still that of the texture table; rock
+outcrop inside a map unit sheds no water, because the map unit's mean,
+with rock as 0, is above the rain rate; the rain is hourly, and a
+10-minute rate of 40 mm/h, as measured at Sugarloaf, would beat the
+conductivity on 32 % of the basin; the measurements quoted are on plots
+of a few centimetres outside the basin.
+
+We thank B. A. Ebel, F. K. Rengers, G. E. Tucker, J. A. Moody, D. A.
+Martin and the U.S. Geological Survey for the measurements and the data
+release, and the USDA NRCS for SSURGO.
 
 Run it
 ------

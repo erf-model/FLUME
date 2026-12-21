@@ -4,6 +4,7 @@ with no download (CTest bear_creek_helpers). Each test is against a value
 worked by hand from Table 4-7 of the SWMM manual, or against a closed
 form. Exit 1 on the first failure. Needs numpy.
 """
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -59,6 +60,111 @@ def test_soil_grids():
     check(in_basin == {1: 3, 2: 2}, "basin cells counted per map unit")
     check(fails(P.soil_grids, mukey, [1, 2], {1: [comp(100, "Bedrock")], 2: units[2]}, basin),
           "a basin with no soil stops")
+
+
+def test_conductivity_from_ssurgo():
+    # the rows of sda_components(organic=False): unit 1 has a sandy loam read
+    # at 5 cm (below the litter) and bedrock; unit 2 a loam read at 0 cm
+    rows = [dict(mukey=1, cokey=11, comppct_r=70, texdesc="Gravelly sandy loam",
+                 dbthirdbar_r=1.5, wthirdbar_r=None, fragvol=10, hzdept_r=5),
+            dict(mukey=1, cokey=12, comppct_r=30, texdesc="Unweathered bedrock",
+                 dbthirdbar_r=None, wthirdbar_r=None, fragvol=None, hzdept_r=0),
+            dict(mukey=2, cokey=21, comppct_r=100, texdesc="Loam",
+                 dbthirdbar_r=1.4, wthirdbar_r=None, fragvol=0, hzdept_r="0")]
+    ksat = {"11": {"0": 400.0, "5": 28.0}, "21": {"0": None}}
+    units = P.components_by_unit(rows, ksat)
+    check(abs(units[1][0]["ksat"] - 100.8) < 1e-12 and units[2][0]["ksat"] is None,
+          "ksat of the horizon the component is read at: 28 um/s at 5 cm is 100.8 mm/h")
+    check("ksat" not in P.components_by_unit(rows)[1][0], "no ksat without a table")
+    check(P.units_without_ksat(units, [1, 2]) == ([], [2]),
+          "unit 2 has a soil component whose horizon has no ksat; bedrock needs none")
+    gone = P.components_by_unit(rows, {"11": {"5": 28.0}})
+    check(P.units_without_ksat(gone, [1, 2]) == ([2], []),
+          "a table without component 21: unit 2 is not in the source (bedrock 12 needs none)")
+    for bad in (0.0, -2.0, float("nan")):
+        zero = P.components_by_unit(rows, {"11": {"5": 28.0}, "21": {"0": bad}})
+        check(P.units_without_ksat(zero, [1, 2]) == ([], [2]),
+              f"a ksat of {bad} is no usable value, as map_unit_soil has it")
+    check(fails(P.components_by_unit,
+                [{k: v for k, v in rows[0].items() if k != "hzdept_r"}], ksat),
+          "rows without the top depth of their horizon stop with a ksat table")
+    mukey = np.array([[1, 1, 2], [1, 0, 2]])
+    basin = np.array([[True, True, False], [True, False, False]])
+    try:
+        P.soil_grids(mukey, [1, 2], units, basin, "ksat")
+        msg = ""
+    except SystemExit as e:
+        msg = str(e)
+    check("--conductivity ssurgo: component 21" in msg and "must be finite and above 0" in msg,
+          "a soil component with no ksat stops, and the message names the option")
+    cond, suction, frac, poro, *_ = P.soil_grids(mukey, [1, 2], units, basin, "ksat", [2])
+    k1, k2 = 0.70 * 100.8, 0.13 * INCH
+    check(np.allclose(cond, [[k1, k1, k2], [k1, 0.0, k2]], rtol=1e-14, atol=0),
+          f"conductivity {k1:.2f} mm/h from ksat on unit 1 (rock as 0); unit 2, outside the "
+          f"basin, keeps the table ({k2:.3f})")
+    base = P.soil_grids(mukey, [1, 2], P.components_by_unit(rows), basin)
+    kept = P.soil_grids(mukey, [1, 2], units, basin)
+    check(all(np.array_equal(x, y) for x, y in zip(base[:4], kept[:4])),
+          "the default reads no ksat: the same four grids")
+    check(np.array_equal(suction, base[1]) and np.array_equal(frac, base[2])
+          and np.array_equal(poro, base[3]), "suction, soil fraction and porosity do not change")
+    # the line of case.txt
+    line = P.conductivity_line("ssurgo_tables t", [10.15, 100.8, 360.0],
+                               np.array([0.0, 5.0, 10.0, 70.56, 70.56, 70.56, 200.0, 200.0, 200.0, 200.0]), [3, 4], [2])
+    check(line == "conductivity ssurgo_ksat source ssurgo_tables t soil_components_in_basin 3 "
+                  "ksat_mm_h min 10.15 max 360.00 basin_cells_mm_h median 70.56 "
+                  "below_10_percent 20.0 units_outside_basin_from_texture 3 not_in_source 2 "
+                  "no_value 1", "case.txt: the conductivity line")
+    # the source of the table: a folder, the stored answer, or Soil Data Access
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        asked = []
+
+        def fetch(url, body, headers):
+            asked.append(1)
+            return json.dumps({"Table": [["cokey", "hzdept_r", "ksat_r"],
+                                         [11, 5, 28]]}).encode()
+        check(fails(P.load_ksat, t, [1, 2], None, False, fetch) and not asked,
+              "no stored ksat and no --download stops")
+        k, src, cache = P.load_ksat(t, [1, 2], None, True, fetch)
+        check(k == {"11": {"5": 28.0}} and cache == t / "sda_ksat.json" and len(asked) == 1
+              and not cache.exists() and src == f"Soil_Data_Access {cache}",
+              "Soil Data Access is asked once; the answer is not stored before the basin check")
+        cache.write_text(json.dumps({"mukeys": [1, 2], "ksat": k}))
+        k2, _, c2 = P.load_ksat(t, [1, 2], None, False, fetch)
+        check(k2 == k and c2 is None and len(asked) == 1, "the stored answer is read back")
+        for bad in ('{"mukeys": [1, 3], "ksat": {}}', '{"mukeys": [1, 2], "ksat": []}',
+                    '{"mukeys": [1, 2]}', "not json"):
+            cache.write_text(bad)
+            check(fails(P.load_ksat, t, [1, 2], None, False, fetch),
+                  f"a stored answer that is {bad[:28]} is not used")
+        check(P.load_ksat(t, [1, 2], None, True, fetch)[2] == cache and len(asked) == 2,
+              "and Soil Data Access is asked again with --download")
+        (t / "mstab.txt").write_text('"chorizon"|"x"|"chorizon"\n')
+        (t / "mstabcol.txt").write_text(
+            '"chorizon"|1|"cokey"\n"chorizon"|2|"hzdept_r"\n"chorizon"|3|"ksat_r"\n')
+        (t / "chorizon.txt").write_text('"11"|5|28\n')
+        k3, src3, c3 = P.load_ksat(t, [1, 2], t, False, fetch)
+        check(k3 == {"11": {"5": 28.0}} and c3 is None and src3 == f"ssurgo_tables {t}"
+              and len(asked) == 2, "--ssurgo-tables: the folder is read, nothing asked or stored")
+        check(fails(P.load_ksat, t, [1, 2], t / "none", False, fetch),
+              "a folder that is not a SSURGO download stops")
+    # options
+    o = ["--data", "d", "--out", "o"]
+    check(P.options(o).conductivity == "texture", "options: the texture table by default")
+    check(P.options(o + ["--conductivity", "ssurgo"]).conductivity == "ssurgo",
+          "--conductivity ssurgo is taken")
+    check(fails(P.options, o + ["--conductivity", "fast"]), "--conductivity fast stops")
+    check(not fails(P.options, o + ["--conductivity", "ssurgo", "--ssurgo-tables", "t"]),
+          "--ssurgo-tables is taken with --conductivity ssurgo and no --soil-water")
+    try:
+        P.options(o + ["--ssurgo-tables", "t"])
+        msg = ""
+    except SystemExit as e:
+        msg = str(e)
+    check("--ssurgo-tables is used only with --soil-water or --conductivity ssurgo" in msg,
+          "--ssurgo-tables alone stops and names both uses")
 
 
 def test_screen_column():
@@ -313,7 +419,7 @@ def test_soil_capacity():
 
 
 def main():
-    for f in (test_soil_grids, test_run_domain,
+    for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
               test_soil_layer, test_soil_options, test_stream_options,
               test_soil_kept):

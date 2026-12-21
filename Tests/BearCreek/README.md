@@ -80,6 +80,21 @@ earth and the coarse fragments, or from Table 4-7 times the fine earth
 where SSURGO gives no bulk density. Textures in the basin: sandy loam
 44.8 %, silt loam 23.1 %, no soil 21.8 %, loamy sand 6.2 %, loam 4.1 %.
 
+**Conductivity from SSURGO (`--conductivity ssurgo`, off by default).**
+Each soil component takes SSURGO's own saturated hydraulic conductivity
+of the same horizon (`chorizon.ksat_r`, in um/s; 1 um/s = 3.6 mm/h) in
+place of the Table 4-7 value of its texture. The map unit's mean is
+taken the same way, with rock and the components with no horizon as 0.
+The suction, the porosity and the deficit do not change. The basin mean
+goes from 8.41 to 76.96 mm/h (median 76.19; the 268 soil components of
+the basin's map units have 10.15 to 360 mm/h). With the table, 95.1 % of
+the basin's cells have a conductivity above 0 and below 20 mm/h, the
+highest hourly rain rate of the storm on a rain cell; with SSURGO's
+values 11.4 % do. `ksat_r` is the survey's representative value, the
+middle of a permeability class it assigned to the horizon, not a field
+measurement: 89 % of the soil area of the basin has one of three values
+(33.0, 101.6 and 330.3 mm/h), each standing for a threefold range.
+
 **Starting moisture.** The deficit of a cell is its soil fraction times
 the porosity less the water of the National Water Model, from 0 where the
 model's water reaches the porosity (`--wet-as-saturated`). From 00:00 UTC
@@ -113,6 +128,9 @@ that starting flow (the event flow) as well.
 | `screen_soil_water.py` | Steps the two stores of `column` on every basin cell with the case's rain, without a FLUME run, and scores values of the percolation, the return time and the deep fraction against the record, best first. A screen to choose what to run, not a result: its scores do not carry over to FLUME (Expected Results). |
 | `plot_bear_creek.py` | Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
+
+`prepare_bear_creek.py` also takes `--conductivity ssurgo` (the
+Green-Ampt conductivity from SSURGO's `ksat_r`; default `texture`).
 | `BearCreekTests.cmake` | The CTest definition. |
 
 ## Data and acknowledgements
@@ -131,8 +149,28 @@ the papers, which are read for context and cited.
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture | open to the public; NOAA asks for attribution |
 | U.S. Climate Reference Network, Boulder 14 W, hourly | NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/ | the check of AORC's time labels (`tools/README.md`) | public domain |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: the fires up to 2013 cover 0.08 km2 of the basin | public domain |
+| Field-saturated conductivity at Sugarloaf, Colorado | B. A. Ebel, F. K. Rengers and G. E. Tucker (2016), Data release for observed and simulated hydrologic response for a first-order catchment during extreme rainfall 3 years after wildfire disturbance, U.S. Geological Survey data release, https://doi.org/10.5066/F7F769NK | read once, not by the script: 11 measurements on unburned soil, 81.9 to 487 mm/h, set beside the conductivity of the case (Expected Results) | public domain |
 
 Papers and methods, cited only:
+
+- B. A. Ebel, F. K. Rengers and G. E. Tucker, Observed and simulated
+  hydrologic response for a first-order catchment during extreme rainfall
+  3 years after wildfire disturbance, *Water Resources Research* 52,
+  9367-9389, 2016, https://doi.org/10.1002/2016WR019110: measured
+  conductivity of unburned forest soil about 40 km north of the basin, in this
+  storm (Table 2), and a simulation with no surface runoff on the
+  unburned slope.
+- D. A. Martin and J. A. Moody, Comparison of soil infiltration rates in
+  burned and unburned mountainous watersheds, *Hydrological Processes*
+  15, 2893-2903, 2001, https://doi.org/10.1002/hyp.380: steady
+  infiltration of unburned granitic soil under ponderosa pine near Pine,
+  Colorado.
+- B. A. Ebel, J. A. Moody and D. A. Martin, Post-fire temporal trends in
+  soil-physical and -hydraulic properties and simulated runoff
+  generation: Insights from different burn severities in the 2013 Black
+  Forest Fire, CO, USA, *Science of the Total Environment* 802, 149847,
+  2022, https://doi.org/10.1016/j.scitotenv.2021.149847: conductivity of
+  long-unburned conifer forest soil.
 
 - D. Gochis and 25 others, The Great Colorado Flood of September 2013,
   *Bulletin of the American Meteorological Society* 96(9), 1461-1487,
@@ -166,7 +204,10 @@ Papers and methods, cited only:
 We thank the USGS for 3DEP, the NLCD and the gauge record; the
 USDA NRCS for SSURGO; the MRLC consortium; the NOAA Office of Water
 Prediction for AORC and the National Water Model; NOAA NCEI for the
-Climate Reference Network; the National Interagency Fire Center; the NOAA
+Climate Reference Network; the National Interagency Fire Center; B. A.
+Ebel, F. K. Rengers and G. E. Tucker and the USGS for the Sugarloaf
+measurements and their data release; D. A. Martin and J. A. Moody for
+the infiltration measurements; the NOAA
 Open Data Dissemination program and Amazon Web Services for hosting the
 NOAA data; and the authors above.
 
@@ -226,7 +267,8 @@ Green-Ampt deficit is 0.0387 (0.0070 in the 42-hour case).
   of the whole soil less its water at 1/3 bar (field capacity), times the
   depth to a restrictive layer (from Soil Data Access, or with
   `--ssurgo-tables DIR` from the tabular folder of a Web Soil Survey
-  download). A soil component with no 1/3-bar water is left out of the
+  download; the same folder gives the `ksat_r` of
+  `--conductivity ssurgo`, with or without `--soil-water`). A soil component with no 1/3-bar water is left out of the
   mean of its map unit (12 of the 268 soil components of the basin's map
   units, 0.5 % of the soil area; `case.txt` has the count).
   Basin mean 117.8 mm. `--capacity porosity` takes the whole porosity
@@ -302,6 +344,28 @@ mkdir -p runs_streams/lateral_streams && cd runs_streams/lateral_streams && mpie
 It took 3 h 01 min (602634 steps). The figure of this run is
 `Docs/sphinx_doc/figures/bear_creek_storm_streams.png`
 (`plot_bear_creek.py --case storm_streams --runs <lateral> <lateral_streams> --out <file>`).
+
+**The storm with SSURGO's conductivity.** One more option,
+`--conductivity ssurgo` (Purpose, Soil), added to the command above. It
+is off by default, and without it the files and `case.txt` do not
+change. It needs SSURGO's `ksat_r`: from `--ssurgo-tables DIR`, or from
+Soil Data Access (with `--download` the first time; kept in
+`data/sda_ksat.json`).
+
+```bash
+python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data --out storm_ksat --window storm --soil-water --percolation 2 --return-time 240 --ssurgo-tables <tabular> --stream-area 5 --breach-streams --stream-manning 0.08 --conductivity ssurgo
+```
+
+Only `conductivity.asc` differs from `storm_streams`. A map unit of the
+basin with a soil component the source does not hold, or whose horizon
+has no `ksat_r` above 0, stops the script. Outside the basin, where no
+rain reaches the ground, such a map unit keeps the table's value;
+`case.txt` counts them (21 here, all because the Web Soil Survey
+download covers less than the grid). The run is the same command as
+`lateral_streams` with `storm_ksat` for `storm_streams`. It took 4 h
+51 min (571910 steps) with the Python tests running beside it for about
+an hour. The figure is
+`Docs/sphinx_doc/figures/bear_creek_storm_ksat.png`.
 
 ## Expected Results
 
@@ -463,6 +527,73 @@ was changed after it.
   values on the hillslopes, a channel narrower than a cell, storage on
   the valley floor) was not tried: no second run was made.
 
+**The storm with SSURGO's conductivity.** One run, `lateral_ksat`:
+`lateral_streams` again with `--conductivity ssurgo` (How to run), the
+same deck, stream options and soil-layer values. It was run once and no
+value was changed after it. Only the Green-Ampt conductivity differs:
+basin mean 76.96 mm/h in place of 8.41.
+
+Why this was tried. In `lateral`, 5.3 mm of the 35.8 mm of rain
+between 88.4 and 100.5 h was not taken by the ground, and 2.4 mm of that
+on soil that was not full, where the rain beat the Green-Ampt rate.
+Measurements on unburned forest soil of the Front Range are far above
+the table's values: 81.9 to 487 mm/h on 11 plots at Sugarloaf, geometric
+mean 279 (Ebel et al. 2016, Table 2, and its data release); 120 ± 130
+mm/h on granitic soil under ponderosa pine (Martin and Moody 2001); and
+Ebel et al. (2022) put long-unburned conifer forest above 100 mm/h. The
+simulation of the unburned slope at Sugarloaf in this storm gave no
+surface runoff. These support the order of SSURGO's values, not the
+values themselves.
+
+| Run | Infiltrated, mm | Kept by the soil, mm | Volume at the gauge, m3 | Peak of the main rise, m3/s | at, h | Highest flow, m3/s | at, h | NSE of the event flow | Volume bias | First hour above 1 m3/s | Passed by 108.5 h, mm | On the ground at the end, mm |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lateral | 214.04 | 152.94 | 6502807 | 54.59 | 110.50 | 54.59 | 110.50 | 0.516 | -0.314 | 106.0 | 1.0 | 9.9 |
+| lateral_streams | 213.99 | 152.95 | 7782876 | 82.02 | 104.50 | 82.02 | 104.50 | 0.533 | -0.178 | 62.8 | 7.5 | 5.1 |
+| lateral_ksat | 221.73 | 156.66 | 6781940 | 32.24 | 108.75 | 42.58 | 166.00 | 0.773 | -0.284 | 79.0 | 3.8 | 5.2 |
+| record, less 1.14 m3/s | | | 9462744 | 37.09 | 108.50 | 37.09 | 108.50 | | | | 9.8 | |
+
+- **What changed for the better.** The main rise peaks at 32.2 m3/s at
+  108.75 h, 13 % below the observed event peak and 15 minutes after it
+  (`lateral_streams`: 2.2 times and 4 hours early). The flow rises by at
+  most 6.6 m3/s in one hour (`lateral_streams`: 36; the record: 4.8).
+  The second rise is 26.8 m3/s at 120.2 h (the record: 30.0 at 120.0 h).
+  The efficiency is 0.773 (0.533).
+- **What changed for the worse.** The volume is 25.5 mm, 0.72 of the
+  record's 35.6 mm (`lateral_streams`: 29.3 mm, 0.82). Flow passes 1
+  m3/s at 79 h, not 63 h, and 3.8 mm has passed by the time of the
+  observed peak (`lateral_streams`: 7.5; the record: 9.8). Before the
+  main rise the run has about 4 m3/s where the record has about 10.
+- **What did not change.** The last rise is still too high and too
+  early, 42.6 m3/s at 166.0 h (the record: 34.0 at 171.8 h), and is now
+  the highest flow of the run, which is why the score table of
+  `compare_bear_creek.py` gives 42.58 at 166.00 h as the peak. The
+  recessions are still faster than the record's: at 140 h the run has
+  11.3 m3/s and the record 21.6.
+- **How to read it.** With these conductivities almost no rain runs off
+  soil that is not full; the surface flow comes from the 1.9 % of the
+  basin with no soil, from full soil layers and from the return of soil
+  water (65.1 mm; 61.0 before). The hydrograph then follows the soil
+  layer: its capacity, the percolation rate, the return time and the
+  transmissivity, which are those of `lateral` and were fitted on one
+  storm there. The run is no longer sensitive to the conductivity
+  itself. That is what the measurements and the Sugarloaf simulation
+  describe for this storm. The better peak is one run on one storm and
+  one gauge; it is not a calibration and was not checked on another
+  storm.
+- **Beside Woolridge (2019).** That study reports an efficiency of 0.83
+  for this storm, a peak 2.8 m3/s under the record and a mean flow 24 %
+  over it; this run has 0.773, a main peak 4.9 m3/s under and a volume
+  28 % under. Its largest infiltration rates, 40 to 72 mm/h on Bear
+  Creek, are close to the 77 mm/h mean here. The two are not like for
+  like: Woolridge used HEC-HMS with sub-basins and a unit hydrograph,
+  calibrated the soil storage and the groundwater values on this storm,
+  and used SPAS rain and the Colorado DWR record; here the soil-layer
+  values were fitted in `lateral`, the conductivity was not fitted, the
+  rain is AORC and the record is the USGS one. The errors differ too:
+  Woolridge reports too much flow early and after the main peak, this
+  run too little before the main rise. One storm does not rank the two
+  models.
+
 **Limits.**
 
 - The storm runs are a fit, as stated above; the transmissivity has no
@@ -486,6 +617,26 @@ was changed after it.
   depression, a real pond or dam included; what the barrier on the main
   stem is was not checked. The cut is one cell wide. Its peak is 2.2
   times the observed one.
+- `lateral_ksat` is one run. SSURGO's `ksat_r` is the survey's
+  representative value, the middle of a permeability class, not a
+  measurement; the measurements quoted are on plots of a few centimetres
+  and about 40 km or more from the basin. The largest soil of the basin
+  (Leighcan, 21.8 %) has 33 mm/h in its first horizon, below every
+  measured value quoted. One conductivity stands for the whole column:
+  the litter above it (360 to 1343 mm/h in SSURGO) is skipped, and the
+  bedrock below (0.2 to 26 mm/h, at 35 to 90 cm) is in the run only
+  through the capacity and the percolation rate of the soil layer. The
+  suction is still that of the texture table (basin mean 123 mm; the
+  papers give 1 to 10 mm); with a deficit of 0.04 it adds little. Rock
+  outcrop inside a map unit sheds no water with these values: the map
+  unit's mean conductivity, with rock as 0, is above the rain rate, so
+  the rain on the rock enters the soil of the same cell (14.8 % of the
+  basin is rock or other land with no soil, and 7.1 % is minor soils
+  with no horizon in SSURGO, also counted as 0; only the 1.9 % of cells
+  with no soil at all shed their rain). The rain is hourly: a rate above
+  33 mm/h, which the Sugarloaf gauge had for 10 minutes (40 mm/h), would
+  beat the conductivity on 32 % of the basin and is not in the run. The
+  volume is 0.72 of the record's.
 - One grid. The storm runs were made on 30 m cells only, with no check at
   another cell size. Soil water travels about 10 cells in 100 hours here,
   and the donor-cell scheme of `lateral` spreads a front by about 3 cells
@@ -521,7 +672,7 @@ was changed after it.
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), and the depth the soil kept from a water-balance log; needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), and the depth the soil kept from a water-balance log; needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a

@@ -21,10 +21,21 @@ The porosity of a soil component is that of its whole soil, (1 - rho_b /
 counts as 0). For map_unit_porosity, a component with no bulk density takes
 the porosity of its class in Table 4-7 in place of 1 - rho_b / 2.65.
 
+With conductivity="ksat" (map_unit_soil) a soil component takes, in place
+of the conductivity of its texture class, the saturated hydraulic
+conductivity SSURGO gives for the same horizon (chorizon.ksat_r, um/s;
+1 um/s = 3.6 mm/h): sda_ksat or ssurgo_table_ksat. The texture table
+gives one mean per texture class (Rawls et al. 1983) and is not specific to
+forest soils; SSURGO's value is the survey's representative value for the
+horizon, the middle of a permeability class it assigned, not a field
+measurement. Rock and components with no horizon count as 0, as before.
+The suction stays that of the texture class.
+
 The components and their horizons come from Soil Data Access (NRCS):
 sda_components. Standard library and the urllib of fetch.py.
 """
 import json
+import math
 import re
 
 from .grid import PrepError
@@ -55,6 +66,8 @@ SAND_VARIANTS = {"coarse sandy loam": "sandy loam", "fine sandy loam": "sandy lo
 NO_SOIL = {"bedrock", "unweathered bedrock", "weathered bedrock", "boulders",
            "fragmental material", "variable"}
 DEPTH_CHUNK = 20                   # map units per depth query of sda_depths
+UM_S = 3.6                         # mm/h in 1 um/s (chorizon.ksat_r)
+CONDUCTIVITY = ("texture", "ksat")
 # organic horizons (litter and peat), skipped by sda_components(organic=False)
 ORGANIC = re.compile(r"plant material|\bpeat\b|\bmuck\b")
 
@@ -89,14 +102,25 @@ def component_porosity(c, cls=None):
     return fine * (1.0 - c["frag"] / 100.0)
 
 
-def map_unit_soil(components, deficit=True):
+def usable_ksat(k):
+    """Whether `k` can be a Green-Ampt conductivity: a finite number above 0."""
+    return k is not None and math.isfinite(k) and k > 0.0
+
+
+def map_unit_soil(components, deficit=True, conductivity="texture"):
     """Green-Ampt conductivity (mm/h), suction (mm) and field-capacity
     deficit of one map unit from its components: dicts with pct, texdesc,
     db (fine-earth bulk density, g/cm3), w3 (water at 1/3 bar, % of the
     whole soil) and frag (coarse fragments, % of the volume). Conductivity
     and deficit are means over all components with rock as 0, suction over
     the soil components (module docstring). deficit=False leaves the
-    deficit out (None) and needs no bulk density or 1/3-bar water."""
+    deficit out (None) and needs no bulk density or 1/3-bar water.
+    conductivity="ksat" takes each soil component's own ksat (mm/h, in the
+    dict) in place of the value of its texture class; a soil component
+    whose ksat is missing, not finite or not above 0 stops."""
+    if conductivity not in CONDUCTIVITY:
+        raise PrepError(f"conductivity '{conductivity}': must be one of "
+                        f"{', '.join(CONDUCTIVITY)}")
     total = sum(c["pct"] for c in components)
     if total <= 0:
         raise PrepError("a map unit with no component percentages")
@@ -108,7 +132,14 @@ def map_unit_soil(components, deficit=True):
         if cls is None:
             continue                 # rock outcrop, urban land, pits, dams: no infiltration
         psi, ks = RAWLS[cls]
-        k += c["pct"] * ks * INCH
+        if conductivity == "ksat":
+            kc = c.get("ksat")
+            if not usable_ksat(kc):
+                raise PrepError(f"component {c.get('cokey')} of texture '{c['texdesc']}' has "
+                                f"ksat {kc}: must be finite and above 0")
+            k += c["pct"] * kc
+        else:
+            k += c["pct"] * ks * INCH
         s += c["pct"] * psi * INCH
         soil += c["pct"]
         if not deficit:
@@ -210,14 +241,12 @@ def sda_depths(mukeys, fetch):
     return out
 
 
-def ssurgo_table_depths(folder):
-    """The soil depth of every component in a SSURGO download (Web Soil
-    Survey: the tabular folder of an area of interest or a survey area), cm,
-    by the rule of sda_depths: the top of the shallowest restrictive layer
-    (corestrictions.resdept_r), else the bottom of the deepest horizon
-    (chorizon.hzdepb_r), else None. The text files have no header: the
-    column order is read from mstab.txt and mstabcol.txt of the same folder.
-    Returns {cokey: depth}."""
+def _ssurgo_tables(folder):
+    """Readers of the tabular folder of a SSURGO download (Web Soil Survey):
+    table(name, *columns) gives the rows of a table as lists of those
+    columns, number(v) a float or None for an empty field. The text files
+    have no header: the column order is read from mstab.txt and
+    mstabcol.txt of the same folder."""
     import csv
     from pathlib import Path
     folder = Path(folder)
@@ -257,12 +286,22 @@ def ssurgo_table_depths(folder):
             out.append([r[i] for i in idx])
         return out
 
-    def number(v):
+    def number(v, what="depth"):
         try:
             return float(v) if v.strip() else None
         except ValueError:
-            raise PrepError(f"{folder}: a depth that is not a number: '{v}'") from None
+            raise PrepError(f"{folder}: a {what} that is not a number: '{v}'") from None
 
+    return table, number
+
+
+def ssurgo_table_depths(folder):
+    """The soil depth of every component in a SSURGO download (Web Soil
+    Survey: the tabular folder of an area of interest or a survey area), cm,
+    by the rule of sda_depths: the top of the shallowest restrictive layer
+    (corestrictions.resdept_r), else the bottom of the deepest horizon
+    (chorizon.hzdepb_r), else None. Returns {cokey: depth}."""
+    table, number = _ssurgo_tables(folder)
     res, bottom = {}, {}
     for cokey, d in table("corestrictions", "cokey", "resdept_r"):
         d = number(d)
@@ -274,6 +313,73 @@ def ssurgo_table_depths(folder):
             bottom[cokey] = d
     return {cokey: res.get(cokey, bottom.get(cokey))
             for (cokey,) in table("component", "cokey")}
+
+
+def horizon_key(top):
+    """The key of a horizon in the ksat tables: its top depth in cm, as text."""
+    return f"{float(top):g}"
+
+
+def ssurgo_table_ksat(folder):
+    """The saturated hydraulic conductivity of every horizon in a SSURGO
+    download (chorizon.ksat_r), um/s: {cokey: {horizon_key(top): ksat or
+    None}}."""
+    table, number = _ssurgo_tables(folder)
+    out = {}
+    for cokey, top, k in table("chorizon", "cokey", "hzdept_r", "ksat_r"):
+        top = number(top)
+        if top is not None:
+            out.setdefault(cokey, {})[horizon_key(top)] = number(k, "ksat")
+    return out
+
+
+def sda_ksat(mukeys, fetch):
+    """As ssurgo_table_ksat, from Soil Data Access, for the components of
+    the map units `mukeys`. `fetch(url, body, headers)` returns the response
+    bytes."""
+    url = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest"
+    ordered = sorted(str(m) for m in mukeys)
+    out = {}
+    for s in range(0, len(ordered), DEPTH_CHUNK):
+        keys = ",".join(repr(m) for m in ordered[s:s + DEPTH_CHUNK])
+        q = ("SELECT c.cokey, ch.hzdept_r, ch.ksat_r FROM component c "
+             "INNER JOIN chorizon ch ON ch.cokey = c.cokey "
+             f"WHERE c.mukey IN ({keys})")
+        body = json.dumps({"query": q, "format": "JSON+COLUMNNAME"}).encode()
+        try:
+            t = json.loads(fetch(url, body, {"Content-Type": "application/json"})).get("Table")
+        except (ValueError, AttributeError):
+            raise PrepError("Soil Data Access did not answer in JSON for map units "
+                            f"{ordered[s:s + 3]}...") from None
+        if not t:
+            continue                 # map units whose components have no horizon
+        head = t[0]
+        for row in t[1:]:
+            r = dict(zip(head, row))
+            if r["hzdept_r"] is None:
+                continue
+            k = r["ksat_r"]
+            out.setdefault(str(r["cokey"]), {})[horizon_key(r["hzdept_r"])] = (
+                None if k is None else float(k))
+    if not out:
+        raise PrepError("Soil Data Access returned no horizon for map units "
+                        f"{ordered[:3]}...")
+    return out
+
+
+def component_ksat(ksat, cokey, top):
+    """Conductivity (mm/h) of the horizon of component `cokey` whose top is
+    at `top` cm, from a table of sda_ksat or ssurgo_table_ksat; None when
+    the table has no value for it."""
+    if top is None:
+        return None
+    k = ksat.get(str(cokey), {}).get(horizon_key(top))
+    if k is None:
+        return None
+    try:
+        return UM_S * float(k)
+    except (TypeError, ValueError):
+        raise PrepError(f"component {cokey}: a ksat that is not a number: '{k}'") from None
 
 
 def sda_components(mukeys, fetch, organic=True):
