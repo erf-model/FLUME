@@ -428,6 +428,87 @@ values not yet approved and the cell of each gauge. Every record is checked
 for its unit, its times and finite values before any file is written; a
 negative discharge, as at a tidal site, stops the script.
 
+**A gauge on a tidal datum.** Many coastal gauges give their gage height
+above a tidal datum, such as mean lower low water (MLLW) or mean sea level
+(MSL), not above a point with a NAVD88 altitude. ``datum=NAME@STATION`` on a
+stage line gives the gauge datum as the tidal datum ``NAME`` of the NOAA
+CO-OPS tide station ``STATION``:
+
+.. code-block:: text
+
+   # name     site            use     where (m)
+   harbor     USGS-0XXXXXXX   stage   at 583900 4506200 datum=MLLW@8518750
+
+(the site id is a placeholder). The script reads the station's published datums and writes
+
+.. math::
+
+   z = h + \Delta, \qquad \Delta = D - N,
+
+where :math:`z` is the water-surface elevation on NAVD88 (m), :math:`h`
+the gage height above the tidal datum (m), :math:`D` the height of the
+tidal datum and :math:`N` the height of NAVD88, both in m above the
+station datum of the tide station. **Why the difference:** the station
+gives every datum above its own zero, so that zero cancels. At The Battery,
+New York (station 8518750, epoch 1983-2001), :math:`D = 1.002` m for MLLW
+and :math:`N = 1.848` m, so :math:`\Delta = -0.846` m: MLLW lies 0.846 m
+below NAVD88, and 1 m above MLLW is 0.154 m on NAVD88.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 12 64
+
+   * - Sites-file field
+     - Default
+     - Allowed values and effect
+   * - ``datum=NAME@STATION``
+     - none
+     - Stage only, at most one ``datum=`` a line. ``NAME`` is ``MHHW``,
+       ``MHW``, ``DTL``, ``MTL``, ``MSL``, ``MLW`` or ``MLLW``; ``STATION``
+       is the 7 digits of a CO-OPS station. The gauge datum is
+       :math:`\Delta` in m, in place of the USGS altitude. Anything else
+       stops the script and names the field.
+
+The datums are read from ``DIR/coops/datums_<station>.json`` of ``--data``;
+``--download`` fetches a file not yet there. The script stops, and does not
+guess, when the station has no NAVD88 value (Hawaii, the Pacific islands,
+Puerto Rico and the Virgin Islands, which are on PRVD02 and VIVD09, part of
+Alaska and some Gulf Coast stations), when it has no datum of that
+name (a Great Lakes station holds a low water datum, ``GL_LWD``, and no
+tidal datum), when the answer is not in metres, when a value is not a
+finite number, or when :math:`|\Delta|` is above 20 m. ``NAME`` is in upper
+case. The header of the stage
+table and ``gauges.txt`` record the station, the two heights, the tidal
+epoch that NOAA reports and the day of the download. Without this field
+every file is written as before.
+
+**The tidal epoch.** :math:`\Delta` holds only if the gauge's datum is the
+same tidal datum, of the same epoch, as the one the station publishes. Most
+stations are on the epoch 1983-2001, not all: Grand Isle, Louisiana
+(8761724) answered a modified epoch, 2012-2016, on 22 December 2026. NOAA's
+values change when it updates the epoch or the vertical datum. The record
+in ``DIR/coops/``, with its day, keeps a run reproducible; it is not
+fetched again until it is deleted.
+
+**A station near the gauge.** The datums hold at the tide station: a
+gauge away from it has another tide, so choose a station near the gauge
+and treat :math:`\Delta` as an estimate. The Battery (8518750) and Kings
+Point, New York (8516945), about 24 km apart, have MLLW at -0.846 m and
+-1.282 m on NAVD88, 0.44 m apart, and MSL at -0.063 m and -0.096 m, 0.033 m
+apart. The low- and high-water datums move with the tide range; MSL moves
+much less. A gauge on NGVD29 or a local
+datum still needs ``datum=M``; the tools do not use VDatum.
+
+**A tidal site.** At a tidal site the discharge is negative on the flood
+tide. FLUME's inflows and ``discharge`` segments take discharges of at
+least 0, so such a site stops the script as an ``inflow``; the message
+gives the number of negative values and the lowest. As a ``stage`` it
+works: the table ``stage_<name>.txt`` holds times and water-surface
+elevations, which may be below 0, in the format of a level file
+(:ref:`sec:LevelFiles`), and can be the ``flume.bc.<name>.file`` of a
+``stage`` segment (:ref:`sec:Stage`). The script does not write that key:
+the side and the range of the segment are the user's choice.
+
 A river with no gauge can take its discharge from the GEOGLOWS
 Hydrological Model Version 2 (GEOGLOWS and ECMWF; Hales et al., *J. Flood
 Risk Manag.* 18(1) e12859, https://doi.org/10.1111/jfr3.12859): a sites line
@@ -489,7 +570,13 @@ forms.
 ``tools/README.md`` lists the sites-file fields, the options, the checks, a
 run for the Bronx River during the remnants of Hurricane Ida (2021) and the
 tests. The gauge data are from the U.S. Geological Survey and are in the
-U.S. public domain. Nothing is redistributed in the repository.
+U.S. public domain. The station datums are from the Center for Operational
+Oceanographic Products and Services (CO-OPS) of the NOAA National Ocean
+Service, https://tidesandcurrents.noaa.gov, through its Metadata API,
+https://api.tidesandcurrents.noaa.gov/mdapi/prod/; they are a work of the
+U.S. Government in the public domain, and NOAA asks for attribution. We
+thank CO-OPS for the tide stations and their datums. Nothing is
+redistributed in the repository; the tests use synthetic answers.
 
 A synthetic sewer network
 -------------------------

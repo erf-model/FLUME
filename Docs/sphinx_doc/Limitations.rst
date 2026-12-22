@@ -488,7 +488,11 @@ See :doc:`Preprocessing`.
   standard factor of 484 gave a peak 1.59 times that of rain on the grid
   (:ref:`sec:UnitHydrographInflow`). The handbook suggests subareas of at
   most 20 square miles.
-- **No datum conversion.** The tools assume NAVD88 and do not convert.
+- **Datum conversion at tide stations only.** The tools assume NAVD88. A
+  stage gauge on a tidal datum is put on NAVD88 with the datums of a NOAA
+  CO-OPS tide station (``datum=NAME@STATION``), which hold at the station
+  and need its tie to NAVD88. NGVD29 and local datums are not converted:
+  the tools do not use VDatum.
 - **No built-in Manning or soil tables.** The tables are inputs.
 - **Starting soil moisture** comes from the National Water Model, a model
   state on 1 km cells stored to 0.01 m³/m³, over the lower 48 states only,

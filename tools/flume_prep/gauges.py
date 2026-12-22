@@ -11,7 +11,10 @@ The sites file lists the gauges of a run, one per line:
 writes a FLUME gauge (flume.gauges) and the observed water-surface
 elevation; the gauge is at the site's own position unless `at X Y` is
 given. `datum=M` gives the gauge datum (m, on the datum of the bed) of a
-stage site in place of the USGS altitude. `scale=F` after the place of an
+stage site in place of the USGS altitude; `datum=NAME@STATION` gives it as
+a tidal datum (MHHW, MHW, DTL, MTL, MSL, MLW or MLLW) of a NOAA CO-OPS tide
+station, put on NAVD88 with the station's published datums
+(flume_prep/coops.py). `scale=F` after the place of an
 inflow multiplies its discharge by F (above 0, at most 10), for a gauge
 whose drainage area differs from that of the inflow (prepare_site.py
 writes it as the ratio of the two areas). `lag=S` after the place of an
@@ -35,6 +38,7 @@ import re
 
 import numpy as np
 
+from .coops import parse_datum
 from .geoglows import is_geoglows, river_id
 from .grid import PrepError
 from .usgs import check_site_id
@@ -61,8 +65,9 @@ def inside(grid, x, y):
 
 
 def read_sites(path, grid):
-    """The sites file: a list of dicts name, site, use, where, at, datum,
-    scale, lag and line (the line number in the file)."""
+    """The sites file: a list of dicts name, site, use, where, at, datum (a
+    number of metres), tidal_datum (a datum name and a CO-OPS station; at
+    most one of the two), scale, lag and line (the line number in the file)."""
     try:
         lines = path.read_text().splitlines()
     except OSError as e:
@@ -90,7 +95,7 @@ def read_sites(path, grid):
         else:
             check_site_id(site, what)
         s = {"name": name, "site": site, "use": use, "where": None, "at": None, "datum": None,
-             "scale": None, "lag": None, "line": n}
+             "tidal_datum": None, "scale": None, "lag": None, "line": n}
         if use == "inflow":
             while rest:                          # scale=F and lag=S, each at most once
                 if rest[-1].startswith("scale=") and s["scale"] is None:
@@ -135,12 +140,22 @@ def read_sites(path, grid):
                         raise PrepError(f"{what}: at ({s['at'][0]:g}, {s['at'][1]:g}) is "
                                         f"outside the domain")
                     k += 3
-                elif rest[k].startswith("datum=") and s["datum"] is None:
-                    s["datum"] = _number(rest[k][6:], what)
+                elif (rest[k].startswith("datum=") and s["datum"] is None
+                      and s["tidal_datum"] is None):
+                    try:
+                        float(rest[k][6:])
+                    except ValueError:      # not a number: NAME@STATION, or a fault
+                        s["tidal_datum"] = parse_datum(rest[k][6:], what)
+                    else:
+                        s["datum"] = _number(rest[k][6:], what)
                     k += 1
+                elif rest[k].startswith("datum="):
+                    raise PrepError(f"{what}: '{rest[k]}': datum= is given twice ('at X Y' "
+                                    f"and 'datum=' each at most once)")
                 else:
                     raise PrepError(f"{what}: '{rest[k]}' is not 'at X Y' or 'datum=M' "
-                                    f"(each at most once)")
+                                    f"(each at most once; M is a number of metres or "
+                                    f"NAME@STATION)")
         else:
             raise PrepError(f"{what}: use '{use}' must be inflow or stage")
         sites.append(s)

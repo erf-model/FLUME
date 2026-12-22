@@ -25,6 +25,13 @@ values stop short of either end of the run by more than the median
 interval between them, or the record holds one value, the script stops.
 This holds for any lag=, 0 included.
 
+A stage line with datum=NAME@STATION takes its gauge datum from the tidal
+datum NAME (MHHW, MHW, DTL, MTL, MSL, MLW or MLLW) of the NOAA CO-OPS tide
+station STATION: NAME - NAVD88 of the station's published datums, read
+from DIR/coops/ (--download fetches them; see flume_prep/coops.py). A
+tidal site, whose discharge turns negative, serves as a stage, not as an
+inflow.
+
 A site GEOGLOWS-<river id> is a reach of the GEOGLOWS Hydrological Model
 Version 2, for a river with no gauge: an inflow only, from the hourly
 retrospective simulation (--geoglows retrospective, the default) or from
@@ -49,7 +56,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flume_prep import geoglows, usgs  # noqa: E402
+from flume_prep import coops, geoglows, usgs  # noqa: E402
 from flume_prep.gauges import cell_of, inside, read_marks, read_sites  # noqa: E402
 from flume_prep.grid import Grid, PrepError  # noqa: E402
 from flume_prep.mrms import parse_time  # noqa: E402
@@ -166,10 +173,22 @@ def run(a, log=print):
             raise PrepError(f"--marks {a.marks}: none of its {left_out} marks is in the domain")
     folder = a.data.resolve() / "usgs"
     gg_folder = a.data.resolve() / "geoglows"
+    co_folder = a.data.resolve() / "coops"
 
     # every record is read and checked, and every table made, before anything is written
     recs, fetched, fetched_gg = {}, 0, 0
+    tide, fetched_co = {}, 0          # the datums of each CO-OPS station used
     for s in sites:
+        if s["tidal_datum"] is not None and s["tidal_datum"][1] not in tide:
+            station = s["tidal_datum"][1]
+            p = co_folder / coops.record_name(station)
+            if not p.exists():
+                if not a.download:
+                    raise PrepError(f"--data {co_folder}: no record {p.name}; give --download")
+                co_folder.mkdir(parents=True, exist_ok=True)
+                coops.download(station, p, log)
+                fetched_co += 1
+            tide[station] = (p, coops.load(p, station))
         if geoglows.is_geoglows(s["site"]):
             rid = geoglows.river_id(s["site"], "--sites")
             req = (geoglows.retro_request(rid, start, end) if product == "retrospective"
@@ -261,7 +280,11 @@ def run(a, log=print):
             if (v < 0.0).any():
                 k = int(np.argmax(v < 0.0))
                 raise PrepError(f"{p}: discharge {v[k]:g} m3/s below 0 at {times[k]:g} s "
-                                f"(a tidal site?); FLUME's inflows take discharges of at least 0")
+                                f"({int((v < 0.0).sum())} of {v.size} values below 0, the "
+                                f"lowest {v.min():g} m3/s; a tidal site?); FLUME's inflows "
+                                f"take discharges of at least 0. Use a tidal site as a "
+                                f"stage: its table of water-surface elevation can be the "
+                                f"file of a stage boundary (flume.bc.<name>.file)")
             name = f"inflow_{s['name']}.txt"
             head = f"# USGS {s['site']} discharge (00060) in m3/s, {stamp}\n"
             if s["scale"] is not None:
@@ -281,7 +304,14 @@ def run(a, log=print):
             line += (f"; peak {v.max():.6g} m3/s, volume {trapezoid(times, v):.6g} m3 from the "
                      f"first to the last value")
         else:
-            if s["datum"] is not None:
+            if s["tidal_datum"] is not None:
+                tidal, station = s["tidal_datum"]
+                datum, d, ref, epoch = coops.offset(tide[station][1], tidal, tide[station][0])
+                how = (f"datum={tidal}@{station} of the sites file: {tidal} {d!r} m - "
+                       f"{coops.REFERENCE} {ref!r} m above the station datum of NOAA CO-OPS "
+                       f"station {station}, epoch {epoch}, read on "
+                       f"{tide[station][1]['downloaded']}")
+            elif s["datum"] is not None:
                 datum, how = s["datum"], "datum= of the sites file"
             else:
                 datum, how = usgs.datum_m(rec, p), f"USGS altitude {loc['altitude_ft']} ft NAVD88"
@@ -336,6 +366,13 @@ def run(a, log=print):
         source += (f"\ncredit GEOGLOWS Hydrological Model Version 2 was accessed on "
                    f"{', '.join(days)} from {geoglows.REGISTRY}, through {geoglows.API}; "
                    f"{geoglows.TERMS}")
+    if tide:
+        days = sorted({rec["downloaded"] for _, rec in tide.values()})
+        source += (f"\ndatums of NOAA CO-OPS station{'s' if len(tide) > 1 else ''} "
+                   f"{', '.join(sorted(tide))}: local {co_folder}"
+                   + (f", {fetched_co} of {len(tide)} records downloaded" if fetched_co else "")
+                   + f", from {coops.API}, accessed on {', '.join(days)}"
+                   + f"; credit {coops.SOURCE}, a U.S. Government work in the public domain")
 
     # write: the files of an earlier run go first, so none is left to mix with these
     out.mkdir(parents=True, exist_ok=True)
