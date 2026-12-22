@@ -251,6 +251,18 @@ See :doc:`theory/SourceTerms`.
   for a basin and do not transfer to its neighbour. The model gives both
   basins about the same share of the rain as runoff (14 % on Bear Creek,
   17 % on North Clear Creek), where the records have 19 and 4 %.
+  The result of ``lateral`` also depends on the grid: with the same
+  values on cells of 60 m the water at the gauge falls by a factor of 2.3
+  on Bear Creek and 2.5 on North Clear Creek, and the Bear Creek
+  efficiency goes from 0.77 to -0.12. The water returned where a soil
+  layer is full halves, and the 60 m beds have about three times the
+  volume of closed hollows; the return of the lower store changes
+  little. No grid finer than 30 m was run; the same reasoning points to
+  more returned water on a finer grid. Fitted soil-water values hold for
+  the grid they were fitted on, and a per-basin fit waits for this.
+  With a deep fraction of 0 the stores return all their water in time,
+  while the two gauges passed 49 and 13 % of the rain in 53 days: the
+  values fitted on 180 h do not hold for the weeks after.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

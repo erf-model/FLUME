@@ -10,14 +10,20 @@ calls main(); the options are the same for every site:
                           [--stream-area KM2 [--breach-streams]
                            [--stream-manning N]]
                           [--conductivity texture|ssurgo] [--ssurgo-tables DIR]
+                          [--coarsen N]
 
 --data holds the downloads; with --download the script fetches what is
 missing there (open US public data, about 230 MB, 190 MB of it the
 National Water Model file; --window storm takes the model's file of its
 own start, 178 MB more). Without it every file must already be there. The
 options in the inner brackets need --soil-water; --ssurgo-tables needs
---soil-water or --conductivity ssurgo. --out receives
-the case:
+--soil-water or --conductivity ssurgo. --coarsen N (1, 2 or 3; default 1)
+writes the case on cells N times the site's, over the same area, for a
+check of how a result depends on the grid; the downloads of --data are
+those of one grid, so each N needs its own --data (a folder of another
+grid stops the run). The margin of the run domain and the basin cells a
+site allows beyond the outlet's face are counts of cells, so they cover N
+times the length and N * N times the area. --out receives the case:
 
   * bed.asc, manning.asc (tools/prepare_rasters.py from USGS 3DEP and NLCD
     2013 with manning_nlcd.csv of the case's folder);
@@ -133,6 +139,7 @@ SITE_KEYS = ("prog", "crs", "x0", "y0", "nx", "ny", "cell", "site", "usgs_area_m
 DEM_CELL = 10.0                    # 3DEP 1/3 arc-second, averaged over each cell
 NLCD_YEAR = 2013
 SNAP_M = 90.0
+COARSEN_MAX = 3                    # --coarsen; the cells must also stay within SNAP_M
 MARGIN = 5                         # cells of the run domain beyond the basin, west, south, north
 HOLD_MM = 1.0e5                    # canopy store outside the basin, mm
 UTC = dt.timezone.utc
@@ -481,7 +488,17 @@ def options(argv=None):
                    help="no stream cell of the bed higher than the one upstream of it")
     p.add_argument("--stream-manning", type=float, metavar="N",
                    help="Manning's n of the stream cells")
+    p.add_argument("--coarsen", type=int, default=1, metavar="N",
+                   help="cells N times the site's over the same area (1, 2 or 3)")
     a = p.parse_args(argv)
+    if not 1 <= a.coarsen <= COARSEN_MAX:
+        fail(f"--coarsen {a.coarsen}: must be from 1 to {COARSEN_MAX}")
+    if NX % a.coarsen or NY % a.coarsen:
+        fail(f"--coarsen {a.coarsen}: the site's {NX} x {NY} cells do not divide by it")
+    if CELL * a.coarsen > SNAP_M:
+        fail(f"--coarsen {a.coarsen}: cells of {CELL * a.coarsen:g} m are above the "
+             f"{SNAP_M:g} m within which the gauge is snapped")
+    cell = CELL * a.coarsen
     if a.stream_area is None:
         for name, given in (("--breach-streams", a.breach_streams),
                             ("--stream-manning", a.stream_manning is not None)):
@@ -495,7 +512,7 @@ def options(argv=None):
             fail(f"--stream-area {a.stream_area:g}: above the area of the grid, "
                  f"{NX * NY * CELL * CELL / 1e6:g} km2")
         try:
-            streams.check_area(a.stream_area, CELL)
+            streams.check_area(a.stream_area, cell)
             if a.stream_manning is not None:
                 streams.check_manning(a.stream_manning)
         except PrepError as e:
@@ -524,10 +541,24 @@ def options(argv=None):
     return a
 
 
+def coarsened(n):
+    """(nx, ny, cell) of the site's grid on cells n times as wide, over the
+    same area."""
+    return NX // n, NY // n, CELL * n
+
+
+def case_note(n):
+    """The line of case.txt that records --coarsen n on the coarse grid; none
+    for n = 1, so that a case of the site's own grid is unchanged."""
+    return [] if n == 1 else [f"coarsen {n} site_cell {CELL / n:g} rain_cell {4 * CELL:g}"]
+
+
 def main(argv=None):
     if SITE is None:
         raise RuntimeError("gauged_basin.main: configure(site) first")
     a = options(argv)
+    global NX, NY, CELL
+    NX, NY, CELL = coarsened(a.coarsen)
     import numpy as np
     import rasterio.features
     from pyproj import Transformer
@@ -712,7 +743,7 @@ def main(argv=None):
             f"flume.soil_water.return_time = {a.return_time}\n"
             f"flume.soil_water.deep_fraction = {a.deep_fraction}\n")
 
-    # Rain: AORC hourly over (START, END], on cells of 120 m.
+    # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,
          "--start", f"{START:%Y-%m-%dT%H:%M}", "--end", f"{END:%Y-%m-%dT%H:%M}",
          "--aorc", "--data", data, *dl, "--out", out / "rain"])
@@ -807,6 +838,7 @@ def main(argv=None):
             f"deep_fraction {a.deep_fraction} units_without_depth {without} "
             f"soil_components_without_third_bar_water {w3_left_out[0]} of {w3_left_out[1]} "
             f"percent_of_soil_area {w3_left_out[2]:.1f}")
+    lines += case_note(a.coarsen)
     (out / "case.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

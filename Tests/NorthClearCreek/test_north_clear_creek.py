@@ -17,6 +17,8 @@ BEAR = HERE.parent / "BearCreek"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(BEAR))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import check_long_record as L  # noqa: E402
+import check_rain_gauges as R  # noqa: E402
 import prepare_bear_creek  # noqa: E402
 import prepare_north_clear_creek  # noqa: E402
 from flume_prep import basin_scores as C  # noqa: E402
@@ -107,6 +109,47 @@ def test_site():
     short = {k: v for k, v in SITE.items() if k != "manning_table"}
     check("manning_table" in (refused(short) or ""), "a site with a key missing is refused")
     P.configure(SITE)
+
+
+def test_coarsen():
+    P.configure(SITE)
+    o = ["--data", "d", "--out", "o"]
+    check(P.options(o).coarsen == 1, "--coarsen is 1 by default")
+    check(P.options(o + ["--coarsen", "2"]).coarsen == 2 and (P.NX, P.NY, P.CELL) == (880, 550, 30.0),
+          "--coarsen 2 is read; the options do not change the site")
+    for n in ("0", "-1", "4"):
+        check(stops(P.options, o + ["--coarsen", n]), f"--coarsen {n} stops")
+    check(stops(P.options, o + ["--coarsen", "3"]),
+          "--coarsen 3 stops where the cells do not divide by 3 (880 x 550)")
+    P.configure({**SITE, "nx": 882, "ny": 552})
+    check(P.options(o + ["--coarsen", "3"]).coarsen == 3, "and is read where they do")
+    P.configure({**SITE, "nx": 880, "ny": 552})
+    check(stops(P.options, o + ["--coarsen", "4"]), "--coarsen 4 stops where the cells divide by 4")
+    P.configure({**SITE, "nx": 880, "ny": 551})
+    check(stops(P.options, o + ["--coarsen", "2"]), "--coarsen 2 stops where only the rows do not divide")
+    # the stream area is checked against the coarse cell: 0.002 km2 is
+    # above one cell of 30 m and below one of 60 m
+    P.configure(SITE)
+    s = o + ["--stream-area", "0.002", "--breach-streams"]
+    check(not stops(P.options, s) and stops(P.options, s + ["--coarsen", "2"]),
+          "--stream-area is checked on the coarse cell")
+    check(P.coarsened(1) == (880, 550, 30.0) and P.coarsened(2) == (440, 275, 60.0),
+          "the coarse grid: half the cells each way, twice the width")
+    check(P.case_note(1) == [], "--coarsen 1 adds no line to case.txt")
+    # cells of 45 m that divide (1760 x 1100 of 45 m) are above the 90 m snap at N = 3
+    P.configure({**SITE, "nx": 882, "ny": 552, "cell": 45.0})
+    check(not stops(P.options, o + ["--coarsen", "2"]) and stops(P.options, o + ["--coarsen", "3"]),
+          "--coarsen stops where the coarse cell is above the snap distance")
+    # cells of 20 m: N = 4 gives 80 m, inside the snap distance, and is above the range
+    P.configure({**SITE, "nx": 880, "ny": 552, "cell": 20.0})
+    check(not stops(P.options, o + ["--coarsen", "2"]) and stops(P.options, o + ["--coarsen", "4"]),
+          "--coarsen 4 stops on cells of 20 m")
+    P.configure(SITE)
+    P.NX, P.NY, P.CELL = P.coarsened(2)
+    check(P.case_note(2) == ["coarsen 2 site_cell 30 rain_cell 240"],
+          "the line of case.txt on the coarse grid")
+    P.configure(SITE)
+    check((P.NX, P.NY, P.CELL) == (880, 550, 30.0), "configure sets the site's grid again")
 
 
 def test_run_domain_south():
@@ -229,8 +272,108 @@ def test_scores_south():
         check(not found, "the gauge file is the one of the case's gauge name")
 
 
+def raises(f, *args):
+    try:
+        f(*args)
+    except R.PrepError:
+        return True
+    return False
+
+
+def test_rain_gauges():
+    line = ("US1COGL0010  39.8382 -105.4783 2824.0 CO BLACK HAWK 2.9 NNE"
+            "                                    ")
+    check(R.station_of(line) == ("US1COGL0010", 39.8382, -105.4783, "BLACK HAWK 2.9 NNE"),
+          "a line of ghcnd-stations.txt: id, latitude, longitude, name")
+    check(raises(R.station_of, "US1COGL0010  north  -105.4783"), "a line with no latitude stops")
+    def row(day, prcp="", mdpr="", dapr="", flags=",,N"):
+        return {"DATE": f"2013-09-{day:02d}", "PRCP": prcp, "PRCP_ATTRIBUTES": flags if prcp else "",
+                "MDPR": mdpr, "MDPR_ATTRIBUTES": ",,N" if mdpr else "",
+                "DAPR": dapr, "DAPR_ATTRIBUTES": ",,N" if dapr else ""}
+
+    # 5 daily values (12.7 + 0 + 50.8 + 25.4 + 3.3 mm) and a 3-day total of
+    # 24.6 mm on the 15th for the 13th to the 15th; 30 mm on the 8th, a date
+    # before the storm, is not counted
+    daily = [row(8, "300"), row(9, "127"), row(10, "0"), row(11, "508"), row(12, "254"),
+             row(16, "33")]
+    days, total, clean = R.storm_total(daily + [row(15, mdpr="246", dapr="3")])
+    check(days == 8 and abs(total - 116.8) < 1e-12 and clean and R.used(days, clean),
+          "storm total: 5 daily values and a 3-day total cover the 8 dates, 116.8 mm")
+    days, total, clean = R.storm_total(daily + [row(15, mdpr="246", dapr="2")])
+    check(days == 7 and clean and not R.used(days, clean),
+          "a 2-day total leaves a date without a report: the station is not used")
+    days, total, clean = R.storm_total(daily + [row(15, mdpr="246", dapr="4")])
+    check(days == 8 and not clean and not R.used(days, clean),
+          "a total that covers a date with a daily value is not used")
+    days, total, clean = R.storm_total([row(16, mdpr="2014", dapr="8")])
+    check(days == 8 and abs(total - 201.4) < 1e-12 and clean,
+          "one total of 8 days on the last date covers the storm")
+    check(R.storm_total([row(16, mdpr="2014", dapr="9")])[2] is False
+          and R.storm_total([row(16, mdpr="2014")])[2] is False
+          and R.storm_total(daily[1:5] + [row(13, "10", "246", "1")] + daily[5:])[2] is False,
+          "a total from before the storm, with no day count, or beside a daily value is not used")
+    # a value with a quality flag is no report
+    flagged = [row(d, "100") for d in range(9, 16)] + [row(16, "100", flags=",D,N")]
+    check(R.storm_total(flagged)[:2] == (7, 70.0) and R.reported(flagged[-1], "PRCP") == ""
+          and R.reported(flagged[0], "PRCP") == "100",
+          "a value with a quality flag is not counted")
+    check(raises(R.storm_total, [{"DATE": "2013-09-09", "PRCP": "T"}]),
+          "a value that is not a number stops")
+    check(not R.used(8, False) and not R.used(7, True) and R.used(8, True),
+          "used: the 8 dates covered, each once")
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d) / "rain" / "rain"
+        folder.mkdir(parents=True)
+        # three grids of 2 x 3 cells of 100 m, held 1 h and 2 h; the last
+        # one ends the run. North row first in the files.
+        head = "ncols 3\nnrows 2\nxllcorner 1000\nyllcorner 5000\ncellsize 100\n"
+        for name, rows_ in (("a.asc", "1 2 3\n4 5 6\n"), ("b.asc", "10 10 10\n20 20 20\n"),
+                            ("c.asc", "99 99 99\n99 99 99\n")):
+            (folder / name).write_text(head + rows_)
+        (folder / "index.txt").write_text("0 a.asc\n3600 b.asc  # second\n10800 c.asc\n")
+        h, g = R.case_rain(d)
+        # south row: 4 5 6 for 1 h and 20 for 2 h; north row: 1 2 3 and 10
+        check((g == np.array([[44.0, 45.0, 46.0], [21.0, 22.0, 23.0]])).all(),
+              "case rain: each grid times the hours it holds, the last not counted, south first")
+        check(R.value_at(h, g, 1250.0, 5050.0) == 46.0 and R.value_at(h, g, 1000.0, 5199.0) == 21.0,
+              "the cell of a point: column from the west, row from the south")
+        check(R.value_at(h, g, 999.0, 5050.0) is None and R.value_at(h, g, 1100.0, 5200.0) is None,
+              "a point west or north of the grid has no cell")
+
+
+def test_long_record():
+    # Q = 3 exp(-t / 200) m3/s on 10 km2, every 0.25 h from -10 to 400 h
+    t = np.arange(-10.0, 400.01, 0.25)
+    q = 3.0 * np.exp(-t / 200.0)
+    exact = 3.0 * 200.0 * (1.0 - np.exp(-1.5)) * 3600.0 / 1.0e4      # mm, 0 to 300 h
+    check(abs(L.volume_mm(t, q, 10.0, 300.0) - exact) < 2e-6 * exact,
+          "volume of an exponential recession against its integral")
+    check(abs(L.volume_mm(t, q, 10.0, 300.0, 1.0) - (exact - 300.0 * 3600.0 / 1.0e4)) < 2e-6 * exact,
+          "less a base flow of 1 m3/s: 108 mm fewer")
+    # a constant 2 m3/s for 180.1 h on 10 km2, ends between two values
+    check(abs(L.volume_mm(t, np.full(t.size, 2.0), 10.0, 180.1) - 2.0 * 180.1 * 0.36) < 1e-9,
+          "the ends of the window are interpolated")
+    # 2 m3/s up to 100 h and 10 m3/s after: the flow after the window is not counted
+    step = np.where(t <= 100.0, 2.0, 10.0)
+    check(abs(L.volume_mm(t, step, 10.0, 100.0) - 2.0 * 100.0 * 0.36) < 1e-9,
+          "values after the end of the window are left out")
+    check(raises(L.volume_mm, t, q, 10.0, 500.0), "a window past the record stops")
+    check(abs(L.recession_time(t, q, 180.0, 300.0) - 200.0) < 1e-6,
+          "recession time of Q0 exp(-t / 200): 200 h")
+    check(L.recession_time(t, 1.0 + 0.001 * t + 10.0, 0.0, 100.0) == float("inf"),
+          "a rising flow has no recession time")
+    # values every 0.25 h but none from 100.25 to 149.75 h
+    holed = t[(t <= 100.0) | (t >= 150.0)]
+    check(L.longest_gap(holed, 0.0, 300.0) == 50.0 and L.longest_gap(holed, 120.0, 300.0) == 30.0
+          and L.longest_gap(holed, 160.0, 300.0) == 0.25 and L.longest_gap(holed, 110.0, 140.0) == 30.0,
+          "the longest time without a value in a window, cut at its ends")
+    check(raises(L.recession_time, t, q, 399.9, 400.0)
+          and raises(L.recession_time, t, q * 0.0, 0.0, 100.0),
+          "two values, or a flow of 0, stop")
+
+
 def main():
-    for f in (test_same_values_as_bear_creek, test_site, test_run_domain_south,
+    for f in (test_rain_gauges, test_long_record, test_same_values_as_bear_creek, test_site, test_coarsen, test_run_domain_south,
               test_scores_south):
         f()
     print("test_north_clear_creek.py: all passed")

@@ -2276,7 +2276,15 @@ itself needs downloads and is not a test.
        ``case.txt`` (east and ``evergreen`` for a case written before the
        line existed); the score on the water that leaves across the south
        side, the stop when water leaves through another side, and the
-       gauge file name. Needs numpy; not registered without it.
+       gauge file name; ``--coarsen`` (1 by default, 0, 4 and a grid that
+       does not divide refused, the stream area checked on the coarse
+       cell); ``check_rain_gauges.py`` (a station line, storm totals with
+       multi-day values that cover, miss or overlap a date or reach
+       before the storm, a value with a quality flag, the case's rain as
+       each grid times the hours it holds with the south row first, the
+       cell of a point); ``check_long_record.py`` (the volume and the
+       recession time of an exponential recession against the closed
+       form). Needs numpy; not registered without it.
 
 Montecito debris flows
 ----------------------
