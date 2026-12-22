@@ -144,7 +144,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
 | `tests/test_prepare_gauges.py` | 107 tests of the gauges and the scores on synthetic records and plotfiles, with `scale=` and `lag=` of an inflow. No network. |
-| `tests/test_gauge_datums.py` | 40 tests of the tidal datums and of a tidal site on synthetic station answers. No network. |
+| `tests/test_gauge_datums.py` | 45 tests of the tidal datums and of a tidal site on synthetic station answers. No network. |
 | `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
@@ -802,13 +802,27 @@ is not used, as with `datum=M`. The answer is kept in
 `DIR/coops/datums_<station>.json`; the header of the stage table and
 `gauges.txt` record the station, $D$, $N$, the tidal epoch NOAA reports and
 the day of the download. The script stops when the station has no NAVD88
-value (Hawaii, the Pacific islands, part of Alaska, the Great Lakes
-stations) or its orthometric datum is not NAVD88, when it has no datum of
-that name or more than one, when the answer is not in metres, when a value
+value (Hawaii, the Pacific islands, Puerto Rico and the Virgin Islands,
+which are on PRVD02 and VIVD09, part of Alaska, some Gulf Coast stations)
+or its orthometric datum is not NAVD88, when it has no datum of
+that name (a Great Lakes station holds a low water datum, `GL_LWD`, and no
+tidal datum) or more than one, when the answer is not in metres, when a value
 is not a finite number, and when $|\Delta|$ is above 20 m. The ranges and
 intervals in the same answer (`GT`, `MN`, `DHQ`, `DLQ`, `HWI`, `LWI`) are
-not levels and are not accepted as NAME. The datums hold at the station: a
+not levels and are not accepted as NAME. NAME is in upper case; a
+`datum=` value that is not a number is read as NAME@STATION.
+$\Delta$ holds only if the gauge's datum is the same tidal datum, of the
+same epoch, as the one the station publishes. Most stations are on the
+epoch 1983-2001, not all: Grand Isle, Louisiana (8761724) answered a
+modified epoch, 2012-2016, on 22 December 2026. NOAA's values change when
+it updates the epoch or the vertical datum; the record in `DIR/coops/`,
+with its day, keeps a run reproducible and is not fetched again until it
+is deleted. The datums hold at the station: a
 gauge away from it has another tide, so $\Delta$ is an estimate there.
+The Battery (8518750) and Kings Point, New York (8516945), about 24 km
+apart, have MLLW at -0.846 m and -1.282 m on NAVD88, 0.44 m apart, and MSL
+at -0.063 m and -0.096 m, 0.033 m apart: the low- and high-water datums
+move with the tide range, MSL much less.
 For a gauge whose zero is a known height above a tidal datum, add that
 height to the $\Delta$ of `gauges.txt` and give the sum as `datum=M`.
 
@@ -2881,14 +2895,16 @@ above the station datum: 0.5 m above MLLW is 0.25 m on NAVD88), the
 offsets of The Battery, New York (8518750: MLLW -0.846 m, MSL -0.063 m,
 MHHW 0.695 m, typed in from the API's answer of 22 December 2026), each
 check that must stop (no NAVD88 value, no datum of the name, feet, a value
-that is not finite, two values, another orthometric datum, a range in place
-of a datum, the bound of 20 m at and past its edge), the sites-file field
-and its faults, the request, the record and a record of another station,
-one download a station, the header and the `gauges.txt` lines, and the
+that is not finite, two values, an empty list, another orthometric datum,
+NAVD88 named with no height of it, a range in place of a datum, the bound
+of 20 m at and past its edge), the sites-file field and its faults with
+the whole text of the message, the request, the record and a record of
+another station, one download a station, the header with the day of the
+record and the `gauges.txt` lines, and the
 files of a run without the field, character for character as the script
 wrote them before it. A tidal site is tested both ways: its discharge
 stops an inflow with the count of negative values and the lowest, and its
-stage, below 0 too, is written. 21 one-line changes to the code (among
+stage, below 0 too, is written. 25 one-line changes to the code (among
 them the sign of the offset, the request in feet, the units check, the
 row read, NAVD88 replaced by the station datum, the count of negative
 discharges and the datum read and ignored) were each caught by at least

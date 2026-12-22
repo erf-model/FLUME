@@ -291,7 +291,7 @@ def test_read_sites(tmp_path):
     ("q1 USGS-01302020 inflow point 594500 inf", "not finite"),
     ("q1 USGS-01302020 stage at 594500", "not 'at X Y' or 'datum=M'"),
     ("q1 USGS-01302020 stage at 594500 4524101", "outside the domain"),
-    ("q1 USGS-01302020 stage datum=x", "'x' is not a number"),
+    ("q1 USGS-01302020 stage datum=x", "datum=x must be a number of metres, or NAME@STATION"),
     ("q1 USGS-01302020 stage datum=1 datum=2", "each at most once"),
     ("q1 USGS-01302020 stage at 594500 4523700 at 594500 4523700", "each at most once"),
     ("q1 USGS-01302020 stage high", "not 'at X Y' or 'datum=M'"),

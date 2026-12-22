@@ -24,6 +24,7 @@ from test_prepare_gauges import (SITE, cli, grid, sites_file, table, values,  # 
                                  write_record)
 
 STATION = "8599999"       # synthetic: no such station
+DAY = "2026-12-20"        # the day of the download in the records written here
 
 
 def answer(navd=1.250, **datums):
@@ -44,7 +45,7 @@ def answer(navd=1.250, **datums):
 
 
 def record(body, station=STATION):
-    return {"request": coops.request_of(station), "api": coops.API, "downloaded": "2026-12-22",
+    return {"request": coops.request_of(station), "api": coops.API, "downloaded": DAY,
             "answer": body}
 
 
@@ -102,7 +103,12 @@ def with_row(body, name, value):
 
 
 @pytest.mark.parametrize("body,name,match", [
-    (answer(navd=None), "MLLW", "has no NAVD88 value .*'Ortho'.*datum=<m>"),
+    (answer(navd=None), "MLLW", "has no NAVD88 value .its orthometric datum is 'Ortho'.*"
+                                "datum=<m>"),
+    # NAVD88 named, no height of it (Grand Isle, LA, 8761724, on 2026-12-22)
+    (with_row(answer(), "NAVD88", ...), "MLLW",
+     "has no NAVD88 value .NOAA names NAVD88 as its orthometric datum but publishes no "
+     "height of it., so MLLW there"),
     (with_row(answer(), "MLLW", ...), "MLLW", "has no datum MLLW; it holds STND, MHHW"),
     (change(answer(), units="feet"), "MLLW", "units 'feet', not 'meters'"),
     (change(answer(), units=None), "MLLW", "units None, not 'meters'"),
@@ -113,6 +119,7 @@ def with_row(body, name, value):
     (with_row(answer(), "NAVD88", float("inf")), "MLLW", "NAVD88 inf is not a finite number"),
     (change(answer(), datums=None), "MLLW", "no list of datums"),
     (change(answer(), datums=[1]), "MLLW", "no list of datums"),
+    (change(answer(), datums=[]), "MLLW", "no list of datums"),
     (change(answer(), OrthometricDatum="NGVD29"), "MLLW",
      "orthometric datum is 'NGVD29', not NAVD88"),
     (answer(), "GT", "datum 'GT' is not one of MHHW"),
@@ -143,10 +150,13 @@ def test_parse_datum():
         assert coops.parse_datum(f"{name}@0000001", "w") == (name, "0000001")
     for bad in ("MLLW@", "@8518750", "MLLW@851875", "MLLW@85187500", "mllw@8518750",
                 "GT@8518750", "NAVD88@8518750", "STND@8518750", "MLLW@8518750@1",
-                "MLLW@85l8750", "MLLW"):
-        with pytest.raises(PrepError, match="w: datum=.* must be a number of metres, or "
-                                            "NAME@STATION"):
+                "MLLW@85l8750", "MLLW", "x", ""):
+        with pytest.raises(PrepError) as e:
             coops.parse_datum(bad, "w")
+        assert str(e.value) == (
+            f"w: datum={bad} must be a number of metres, or NAME@STATION with NAME one of "
+            f"MHHW, MHW, DTL, MTL, MSL, MLW, MLLW (upper case) and STATION the 7 digits of a "
+            f"NOAA CO-OPS tide station, such as MLLW@8518750")
 
 
 def test_download_and_load(tmp_path, monkeypatch):
@@ -163,12 +173,14 @@ def test_download_and_load(tmp_path, monkeypatch):
     assert seen == [(coops.API + f"/stations/{STATION}/datums.json?units=metric", {})]
     rec = coops.load(p, STATION)
     assert rec["answer"] == answer() and rec["api"] == coops.API
+    assert len(rec["downloaded"]) == 10
     assert coops.offset(rec, "MLLW", p)[0] == -0.25
     with pytest.raises(PrepError, match="written for .*delete it to fetch it again"):
         coops.load(p, "8518750")
-    # an unknown station: the API answers with no list
+    # an unknown station: the API answers with no list; an empty list is no datums
     q = tmp_path / "none.json"
-    for body in (json.dumps(change(answer(), datums=None)).encode(), b"[]"):
+    for body in (json.dumps(change(answer(), datums=None)).encode(), b"[]",
+                 json.dumps(change(answer(), datums=[])).encode()):
         monkeypatch.setattr(coops, "_open", lambda url, body=body: body)
         with pytest.raises(PrepError, match="holds no datums of a station of that id"):
             coops.download(STATION, q, log=lambda *a: None)
@@ -179,9 +191,12 @@ def test_download_and_load(tmp_path, monkeypatch):
     q.write_text("{")
     with pytest.raises(PrepError, match="not a NOAA CO-OPS record"):
         coops.load(q, STATION)
-    q.write_text(json.dumps({"request": coops.request_of(STATION), "answer": []}))
-    with pytest.raises(PrepError, match="a request and an answer needed"):
-        coops.load(q, STATION)
+    for part in ({"downloaded": DAY, "answer": []}, {"answer": answer()},
+                 {"downloaded": None, "answer": answer()}):
+        q.write_text(json.dumps(dict({"request": coops.request_of(STATION)}, **part)))
+        with pytest.raises(PrepError, match="a request, the day of the download and an "
+                                            "answer needed"):
+            coops.load(q, STATION)
     with pytest.raises(PrepError, match="not a NOAA CO-OPS record"):
         coops.load(tmp_path / "absent.json", STATION)
 
@@ -203,7 +218,12 @@ def test_read_sites_tidal_datum(tmp_path):
     ("a USGS-01302020 stage datum=MLLW@851875", "line 1: datum=MLLW@851875 must be"),
     ("a USGS-01302020 stage datum=LAT@8518750", "line 1: datum=LAT@8518750 must be"),
     ("a USGS-01302020 stage datum=@", "line 1: datum=@ must be"),
-    ("a USGS-01302020 stage datum=MLLW", "'MLLW' is not a number"),
+    ("a USGS-01302020 stage datum=MLLW", "line 1: datum=MLLW must be a number of metres, "
+                                         "or NAME@STATION"),
+    ("a USGS-01302020 stage datum=mllw@8518750", "line 1: datum=mllw@8518750 must be.*"
+                                                 "upper case"),
+    ("a USGS-01302020 stage datum=", "line 1: datum= must be a number of metres"),
+    ("a USGS-01302020 stage datum=nan", "'nan' is not finite"),
     ("a USGS-01302020 stage datum=MLLW@8518750 datum=1", "each at most once"),
     ("a USGS-01302020 stage datum=1 datum=MLLW@8518750", "each at most once"),
     ("a USGS-01302020 stage datum=MLLW@8518750 datum=MSL@8518750", "each at most once"),
@@ -227,14 +247,15 @@ def test_cli_puts_a_tidal_gauge_on_navd88(tmp_path):
     z = table(out / "stage_a.txt")
     assert z[:, 1].tolist() == pytest.approx([0.25, -0.5], abs=1e-15)
     how = (f"gauge datum -0.25 m (datum=MLLW@{STATION} of the sites file: MLLW 1.0 m - NAVD88 "
-           f"1.25 m above the station datum of NOAA CO-OPS station {STATION}, epoch 1983-2001)")
+           f"1.25 m above the station datum of NOAA CO-OPS station {STATION}, epoch 1983-2001, "
+           f"read on {DAY})")
     head = (out / "stage_a.txt").read_text().splitlines()
     assert head[0] == (f"# USGS {SITE} gage height (00065) + {how}, "
                        f"t = 0 at 2021-09-01T18:00:00 UTC")
     rec = (out / "gauges.txt").read_text().splitlines()
     assert rec[9] == f"source local {tmp_path / 'data' / 'usgs'}"
     assert rec[10] == (f"datums of NOAA CO-OPS station {STATION}: local {p.parent}, from "
-                       f"{coops.API}, accessed on 2026-12-22; credit NOAA CO-OPS "
+                       f"{coops.API}, accessed on {DAY}; credit NOAA CO-OPS "
                        f"(https://tidesandcurrents.noaa.gov), a U.S. Government work in the "
                        f"public domain")
     assert rec[11].startswith(f"stage a {SITE} (TEST): 2 values")

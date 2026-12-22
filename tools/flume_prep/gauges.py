@@ -142,7 +142,9 @@ def read_sites(path, grid):
                     k += 3
                 elif (rest[k].startswith("datum=") and s["datum"] is None
                       and s["tidal_datum"] is None):
-                    if "@" in rest[k]:
+                    try:
+                        float(rest[k][6:])
+                    except ValueError:      # not a number: NAME@STATION, or a fault
                         s["tidal_datum"] = parse_datum(rest[k][6:], what)
                     else:
                         s["datum"] = _number(rest[k][6:], what)

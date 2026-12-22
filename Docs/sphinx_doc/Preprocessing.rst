@@ -453,14 +453,31 @@ below NAVD88, and 1 m above MLLW is 0.154 m on NAVD88.
 The datums are read from ``DIR/coops/datums_<station>.json`` of ``--data``;
 ``--download`` fetches a file not yet there. The script stops, and does not
 guess, when the station has no NAVD88 value (Hawaii, the Pacific islands,
-part of Alaska and the Great Lakes stations), when it has no datum of that
-name, when the answer is not in metres, when a value is not a finite
-number, or when :math:`|\Delta|` is above 20 m. The header of the stage
+Puerto Rico and the Virgin Islands, which are on PRVD02 and VIVD09, part of
+Alaska and some Gulf Coast stations), when it has no datum of that
+name (a Great Lakes station holds a low water datum, ``GL_LWD``, and no
+tidal datum), when the answer is not in metres, when a value is not a
+finite number, or when :math:`|\Delta|` is above 20 m. ``NAME`` is in upper
+case. The header of the stage
 table and ``gauges.txt`` record the station, the two heights, the tidal
 epoch that NOAA reports and the day of the download. Without this field
-every file is written as before. The datums hold at the tide station: a
+every file is written as before.
+
+**The tidal epoch.** :math:`\Delta` holds only if the gauge's datum is the
+same tidal datum, of the same epoch, as the one the station publishes. Most
+stations are on the epoch 1983-2001, not all: Grand Isle, Louisiana
+(8761724) answered a modified epoch, 2012-2016, on 22 December 2026. NOAA's
+values change when it updates the epoch or the vertical datum. The record
+in ``DIR/coops/``, with its day, keeps a run reproducible; it is not
+fetched again until it is deleted.
+
+**A station near the gauge.** The datums hold at the tide station: a
 gauge away from it has another tide, so choose a station near the gauge
-and treat :math:`\Delta` as an estimate. A gauge on NGVD29 or a local
+and treat :math:`\Delta` as an estimate. The Battery (8518750) and Kings
+Point, New York (8516945), about 24 km apart, have MLLW at -0.846 m and
+-1.282 m on NAVD88, 0.44 m apart, and MSL at -0.063 m and -0.096 m, 0.033 m
+apart. The low- and high-water datums move with the tide range; MSL moves
+much less. A gauge on NGVD29 or a local
 datum still needs ``datum=M``; the tools do not use VDatum.
 
 **A tidal site.** At a tidal site the discharge is negative on the flood

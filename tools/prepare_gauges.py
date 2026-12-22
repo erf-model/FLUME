@@ -309,7 +309,8 @@ def run(a, log=print):
                 datum, d, ref, epoch = coops.offset(tide[station][1], tidal, tide[station][0])
                 how = (f"datum={tidal}@{station} of the sites file: {tidal} {d!r} m - "
                        f"{coops.REFERENCE} {ref!r} m above the station datum of NOAA CO-OPS "
-                       f"station {station}, epoch {epoch}")
+                       f"station {station}, epoch {epoch}, read on "
+                       f"{tide[station][1]['downloaded']}")
             elif s["datum"] is not None:
                 datum, how = s["datum"], "datum= of the sites file"
             else:
@@ -366,13 +367,11 @@ def run(a, log=print):
                    f"{', '.join(days)} from {geoglows.REGISTRY}, through {geoglows.API}; "
                    f"{geoglows.TERMS}")
     if tide:
-        days = sorted({rec["downloaded"] for _, rec in tide.values()
-                       if isinstance(rec.get("downloaded"), str)})
+        days = sorted({rec["downloaded"] for _, rec in tide.values()})
         source += (f"\ndatums of NOAA CO-OPS station{'s' if len(tide) > 1 else ''} "
                    f"{', '.join(sorted(tide))}: local {co_folder}"
                    + (f", {fetched_co} of {len(tide)} records downloaded" if fetched_co else "")
-                   + f", from {coops.API}"
-                   + (f", accessed on {', '.join(days)}" if days else "")
+                   + f", from {coops.API}, accessed on {', '.join(days)}"
                    + f"; credit {coops.SOURCE}, a U.S. Government work in the public domain")
 
     # write: the files of an earlier run go first, so none is left to mix with these
