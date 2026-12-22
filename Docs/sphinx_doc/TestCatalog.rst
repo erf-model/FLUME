@@ -1017,13 +1017,34 @@ and by ``Tests/compare_plotfiles.py`` for the runs to the bit.
        of ``soil_water_balance`` (type ``column``).
    * - ``soil_lateral_restart_np3_np3``, ``_np2_np4``
      - Restarts while water runs: the plotfiles to the bit.
+   * - ``soil_lateral_valley_21``, ``_63``, ``_105``, ``_y``
+     - ``flume.soil_water.valley_width``: the water a V-shaped valley
+       returns per metre, on cells of 15, 5 and 3 m, against the closed form
+       of :ref:`sec:SoilValley` within 0.3 %; and a valley across y on
+       cells of 5 m by 15 m.
+   * - ``soil_lateral_valley_fall``, ``_level``
+     - A valley that falls along its axis: the water its upper end returns,
+       against the closed form with the flux of the strip. And level rows
+       read by interpolation: their rounding makes no valley cells.
+   * - ``sma_lateral_valley``, ``abort_sma_restart_valley_width``
+     - The strip with SMA infiltration: starting water, capacity and the
+       water added up; a restart with another width stops.
+   * - ``soil_lateral_valley_cells``, ``_buildings``, ``_boxes``
+     - A rough bed: the starting water of every cell against the part the
+       checker works out from the bed, without and with buildings; no layer
+       above its strip; the same to the bit on other boxes and tiles.
+   * - ``soil_lateral_valley_none``, ``_wide``
+     - A strip wider than the cells gives the run without the key, to the bit.
+   * - ``soil_lateral_valley_restart``
+     - A restart with the key on other ranks: the plotfiles to the bit.
    * - ``abort_soil_lateral_*``
      - The transmissivity out of range, not finite, missing, given twice,
        with ``column`` or without a type, a file with a cell out of range,
        a speed above :math:`10^{30}` m/s, ``lateral`` without Green-Ampt or
        SMA infiltration,
-       and restarts with another transmissivity or from the other type:
-       each stops the run with a message naming the key.
+       a valley width out of range, not finite or with ``column``,
+       and restarts with another transmissivity, with another valley width
+       or none, or from the other type: each stops the run with a message naming the key.
 
 SMA infiltration
 ----------------

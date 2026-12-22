@@ -50,6 +50,39 @@ lateral_rate (double speed, double z, double z_nb, double inv_d2, double open) n
     return speed * amrex::max(z - z_nb, 0.0) * inv_d2 * open;
 }
 
+//! Whether the bed `z_nb` of a neighbour is above `z` by more than the
+//! rounding of the bed (16 units in the last place of a Real): a level row
+//! read from a raster by interpolation differs from cell to cell by that.
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE bool
+bed_higher (double z_nb, double z) noexcept
+{
+    constexpr double tol = 16.0 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
+    return z_nb - z > tol * amrex::max(amrex::Math::abs(z_nb), amrex::Math::abs(z));
+}
+
+/**
+ * The part of its width the soil layer of a cell covers with
+ * flume.soil_water.valley_width = `width` (m, > 0): 1, or in a valley cell
+ * width / (the cell size across the valley), at most 1. A cell is a valley
+ * across x where both its x neighbours are higher (bed_higher), and across y where both
+ * its y neighbours are (`z` the bed of the cell, `xm`, `xp`, `ym`, `yp`
+ * those of its neighbours, m). The `open_*` are 1 for a neighbour that may
+ * hold soil and 0 for one that may not (a building, the outside of a side
+ * that is not periodic), which is not counted as higher. A cell that is a valley across
+ * both (a pit) takes the smaller part.
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
+valley_part (double width, double dx, double dy, double z, double xm, double xp, double ym,
+             double yp, double open_xm, double open_xp, double open_ym, double open_yp) noexcept
+{
+    const bool across_x = bed_higher(xm, z) && bed_higher(xp, z) && open_xm > 0.0 && open_xp > 0.0;
+    const bool across_y = bed_higher(ym, z) && bed_higher(yp, z) && open_ym > 0.0 && open_yp > 0.0;
+    double part = 1.0;
+    if (across_x) { part = amrex::min(part, width / amrex::max(width, dx)); }
+    if (across_y) { part = amrex::min(part, width / amrex::max(width, dy)); }
+    return part;
+}
+
 /**
  * Lateral flow of the soil water (flume.soil_water.type = lateral,
  * Docs/sphinx_doc/theory/SourceTerms.rst): the soil layer of each cell
@@ -97,6 +130,17 @@ public:
     SoilLateral (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
                  const amrex::DistributionMapping& dm, const amrex::MultiFab& capacity,
                  const amrex::MultiFab* buildings);
+
+    //! flume.soil_water.valley_width: in the valley cells of `bed` (filled
+    //! ghost cells) the soil layer covers a strip of `width`, m, and not the
+    //! whole cell (valley_part). The capacity and the starting water of `w`
+    //! are multiplied by that part; the rates P / C and T / C are not, so the
+    //! percolation and the lateral flux of a full layer are those of the
+    //! strip. Called once, after the constructor and before the first step;
+    //! the valley cells stay those of the bed at the start. Prints their
+    //! number. Collective.
+    void narrow_valleys (SoilWater& w, const amrex::MultiFab& bed, const amrex::Geometry& geom,
+                         amrex::Real width) const;
 
     //! One step of `dt`, s, on the soil layers of `w`, with the bed `bed`
     //! (filled ghost cells). On return `step_exfiltrated` holds the depth

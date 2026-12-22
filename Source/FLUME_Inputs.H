@@ -813,6 +813,13 @@ struct Inputs
     //! and read only with it): its lateral conductivity times its depth.
     SoilParameter sw_transmissivity;
 
+    //! Width of the soil layer in the valley cells, m
+    //! (flume.soil_water.valley_width; default none: the layer covers the
+    //! whole cell; finite, > 0; read only with flume.soil_water.type =
+    //! lateral). A valley cell is lower than both its x or both its y
+    //! neighbours; a width of the cell size or more changes nothing.
+    std::optional<amrex::Real> sw_valley_width;
+
     //! Whether a canopy intercepts rain: set when either key below is given.
     bool interception = false;
 

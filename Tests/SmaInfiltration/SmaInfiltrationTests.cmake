@@ -162,6 +162,25 @@ flume_add_regtest(sma_lateral_balance NPROCS 3
     CHECK ${check_sl} sml --capacity 8 --transmissivity 1.44 --slope 0.02 0.01 --ledger 6
           --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 5)
 
+# The same with noise on the bed and flume.soil_water.valley_width = 0.5 m on
+# cells of 1 m: each layer starts with, and holds at most, the part of its
+# valley strip (check_valley.py --cells), and the water adds up.
+set(sma_valley_args ${sma_files} flume.soil_water.type=lateral
+    flume.soil_water.transmissivity=1.44 flume.buildings.height=0.005 flume.bed.noise=0.05
+    flume.plot_file=smv flume.soil_water.initial=6 flume.soil_water.percolation=2)
+flume_add_regtest(sma_lateral_valley NPROCS 3
+    INPUTS ${sma_dir}/inputs_balance
+    ARGS ${sma_valley_args} flume.soil_water.valley_width=0.5 flume.check_int=1000
+    CHECK ${check_sv} smv --capacity 8 --initial 6 --width 0.5 --cells --n-plotfiles 3
+          --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc)
+if(TEST sma_lateral_valley)
+    set_tests_properties(sma_lateral_valley PROPERTIES FIXTURES_SETUP sma_lateral_valley)
+endif()
+rs_abort(abort_sma_restart_valley_width sma_lateral_valley
+    EXPECT "flume\\.soil_water\\.capacity, which flume\\.soil_water\\.valley_width lowers in valley cells\\) differs"
+    ARGS ${sma_dir}/inputs_balance ${sma_valley_args} flume.soil_water.valley_width=0.25
+         flume.restart=${FLUME_TEST_RUN_DIR}/sma_lateral_valley/chk01000)
+
 # Restarts from step 3000, while water still runs: on the same ranks (the
 # plotfiles and the balance to the bit) and on others (the plotfiles to the
 # bit, the balance to round-off).
@@ -179,7 +198,7 @@ flume_add_restart_test(sma_restart_np2_np4 REFERENCE sma_balance
     CHECK_ARGS --prefix smb --gauges 0 --balance-rtol 1e-13)
 # A restart with another f_max stops.
 rs_abort(abort_sma_restart_max_rate sma_balance
-    EXPECT "its infiltration rate \\(flume\\.infiltration\\.sma\\.max_rate over flume\\.soil_water\\.capacity\\) differs from that of the inputs"
+    EXPECT "its infiltration rate \\(flume\\.infiltration\\.sma\\.max_rate over flume\\.soil_water\\.capacity, which flume\\.soil_water\\.valley_width lowers in valley cells\\) differs from that of the inputs"
     ARGS ${sma_dir}/inputs_balance flume.rain.file=${CMAKE_CURRENT_SOURCE_DIR}/Rain/hyetograph_steps.txt
          flume.buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc
          flume.infiltration.sma.max_rate=20 flume.soil_water.type=column

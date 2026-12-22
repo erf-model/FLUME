@@ -184,7 +184,7 @@ flume_add_restart_test(soil_water_restart_np2_np4 REFERENCE soil_water_balance
     CHECK_ARGS --prefix swb --gauges 0 --balance-rtol 1e-13)
 # A restart with other soil parameters stops.
 rs_abort(abort_soil_water_restart_parameters soil_water_balance
-    EXPECT "its soil-water parameters \\(flume\\.soil_water\\.capacity, percolation, return_time and deep_fraction\\) differ from those of the inputs"
+    EXPECT "its soil-water parameters \\(flume\\.soil_water\\.capacity, percolation, return_time, deep_fraction and valley_width\\) differ from those of the inputs"
     ARGS ${sw_inf}/inputs_balance ${sw_bal_args} flume.soil_water.percolation=21
          flume.restart=${FLUME_TEST_RUN_DIR}/soil_water_balance/chk03000)
 

@@ -252,6 +252,64 @@ max_face_rate (const SoilWater& w, const amrex::MultiFab& speed, const amrex::Mu
     return r;
 }
 
+//! valley_part of the cell (i, j, k), from the bed `z` and the mask `o`.
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
+part_at (double width, double dx, double dy, const amrex::Array4<const amrex::Real>& z,
+         const amrex::Array4<const amrex::Real>& o, int i, int j, int k) noexcept
+{
+    return valley_part(width, dx, dy, static_cast<double>(z(i, j, k)),
+                       static_cast<double>(z(i - 1, j, k)), static_cast<double>(z(i + 1, j, k)),
+                       static_cast<double>(z(i, j - 1, k)), static_cast<double>(z(i, j + 1, k)),
+                       static_cast<double>(o(i - 1, j, k)), static_cast<double>(o(i + 1, j, k)),
+                       static_cast<double>(o(i, j - 1, k)), static_cast<double>(o(i, j + 1, k)));
+}
+
+//! Multiply the capacity and the water of the soil layers of `w` by
+//! valley_part. Returns the numbers of cells with a soil layer, over all
+//! ranks, that are valleys and whose layer is narrower than the cell, and
+//! the capacity taken away, m3.
+amrex::GpuTuple<amrex::Long, amrex::Long, double>
+narrow_valley_layers (SoilWater& w, const amrex::MultiFab& open, const amrex::MultiFab& bed,
+                      const amrex::Geometry& geom, amrex::Real width)
+{
+    const auto& cc = w.capacity.arrays();
+    const auto& ss = w.soil.arrays();
+    const auto& oo = open.const_arrays();
+    const auto& zz = bed.const_arrays();
+    const double dx = static_cast<double>(geom.CellSize(0));
+    const double dy = static_cast<double>(geom.CellSize(1));
+    const double wide = static_cast<double>(width);
+    auto r = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpSum, amrex::ReduceOpSum,
+                                              amrex::ReduceOpSum>{},
+                              amrex::TypeList<amrex::Long, amrex::Long, double>{}, w.capacity,
+                              amrex::IntVect(0),
+        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+            -> amrex::GpuTuple<amrex::Long, amrex::Long, double>
+        {
+            const double part = part_at(wide, dx, dy, zz[box_no], oo[box_no], i, j, k);
+            const double cap = static_cast<double>(cc[box_no](i, j, k));
+            const bool soil = cap > 0.0 && oo[box_no](i, j, k) > amrex::Real(0.0);
+            if (soil && part < 1.0) {
+                // The water as rounded stays at most the capacity as rounded:
+                // both are the product with one number, and rounding keeps
+                // their order.
+                cc[box_no](i, j, k) = static_cast<amrex::Real>(cap * part);
+                ss[box_no](i, j, k) = static_cast<amrex::Real>(
+                    static_cast<double>(ss[box_no](i, j, k)) * part);
+            }
+            // A strip of 0 width marks every valley cell.
+            const bool valley = soil
+                                && part_at(0.0, dx, dy, zz[box_no], oo[box_no], i, j, k) < 1.0;
+            return {amrex::Long(valley ? 1 : 0), amrex::Long(soil && part < 1.0 ? 1 : 0),
+                    soil ? cap * (1.0 - part) : 0.0};
+        });
+    amrex::Long n[2] = {amrex::get<0>(r), amrex::get<1>(r)};
+    amrex::ParallelDescriptor::ReduceLongSum(n, 2);
+    double less = amrex::get<2>(r) * dx * dy;
+    amrex::ParallelDescriptor::ReduceRealSum(less);
+    return {n[0], n[1], less};
+}
+
 } // namespace
 
 SoilLateral::SoilLateral (const Inputs& in, const amrex::Geometry& geom,
@@ -281,6 +339,17 @@ SoilLateral::SoilLateral (const Inputs& in, const amrex::Geometry& geom,
     step_exfiltrated.setVal(zero);
     amrex::Print() << "FLUME: soil water (lateral): transmissivity " << t
                    << " m2/h; the soil layers hand water down the slope of the bed\n";
+}
+
+void
+SoilLateral::narrow_valleys (SoilWater& w, const amrex::MultiFab& bed,
+                             const amrex::Geometry& geom, amrex::Real width) const
+{
+    const auto r = narrow_valley_layers(w, open, bed, geom, width);
+    amrex::Print() << "FLUME: soil water (lateral): valley width " << width << " m: "
+                   << amrex::get<0>(r) << " valley cell(s), " << amrex::get<1>(r)
+                   << " with a soil layer narrower than the cell; the layers hold "
+                   << amrex::get<2>(r) << " m3 less when full\n";
 }
 
 void

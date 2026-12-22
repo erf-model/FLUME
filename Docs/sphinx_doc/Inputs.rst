@@ -628,7 +628,8 @@ cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
 range), not both. The first five are required with ``column`` and with
 ``lateral`` and allowed only with them; ``transmissivity`` is required with
-``lateral`` and allowed only with it. Building cells
+``lateral`` and allowed only with it. ``valley_width`` is optional and has
+no ``_file``. Building cells
 (``flume.buildings.file``) hold no soil water.
 
 .. list-table::
@@ -688,6 +689,15 @@ range), not both. The first five are required with ``column`` and with
        lateral conductivity (m/h) times its depth (m). Finite, at least 0;
        0 hands no water on (the ``column`` model). The run also stops where
        :math:`T/C` of a cell is above :math:`10^{30}` m/s. Only with
+       ``lateral``.
+   * - ``flume.soil_water.valley_width``
+     - real
+     - none: the layer covers the whole cell
+     - Width :math:`w` of the soil layer in the valley cells, m
+       (:ref:`sec:SoilValley`): a cell lower than both its x or both its y
+       neighbours holds a strip of this width, so the water it returns
+       depends less on the size of the cells. Finite, above 0; the cell
+       size or more changes nothing. One value, no ``_file``. Only with
        ``lateral``.
 
 Canopy interception

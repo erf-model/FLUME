@@ -13,7 +13,9 @@ steady rain. A run with flow, a conductivity map and buildings is checked
 for the water balance and for the water of the soil added up over the
 cells. Further tests check that a transmissivity of 0 gives the `column`
 model, to the bit; that other boxes, tiles and ranks give the same values;
-that restarts give the run without a restart; and that every malformed
+that restarts give the run without a restart; that a valley strip
+(`flume.soil_water.valley_width`) returns the same water on three cell
+sizes; and that every malformed
 input stops the run with a message naming the key. The model is in
 `Docs/sphinx_doc/theory/SourceTerms.rst` (Lateral flow of soil water) and
 the inputs in `Docs/sphinx_doc/Inputs.rst`.
@@ -28,6 +30,10 @@ the inputs in `Docs/sphinx_doc/Inputs.rst`.
 | `inputs_foot` | 24 x 4 cells of 5 m, closed, slope -0.2 in x, no rain, K = 0, T = 3.6 m2/h; equal steps of 10 s while the surface is dry, to 5000 s. The capacity and the starting water come from the test. |
 | `noisy_capacity.asc`, `noisy_initial.asc` | 16 x 12 raster cells of 10 m: 100 mm capacity holding 50 mm, and no soil layer in a quarter of them (drawn once at random). |
 | `seep_capacity.asc`, `seep_initial.asc` | 100 mm capacity and 50 mm of water in columns 0..22, and no soil layer in column 23. |
+| `check_valley.py` | Checks `flume.soil_water.valley_width`: the water a V-shaped valley returns against its closed form (`--vee P T S AXIS`), or, on any bed, the starting water of every cell against the part worked out from the bed (`--cells`, with `--buildings`), no layer above its strip, and the water added up. |
+| `inputs_valley` | Two planes of slope 0.2 that meet in the middle of 315 m, level along the valley, no rain, K = 0; 50 mm in layers of 100 mm, percolation 36 mm/h, T = 3.6 m2/h, a strip of 2 m; equal steps of 10 s to 3000 s. The test gives the bed and the cells. |
+| `valley_x.asc`, `valley_y.asc`, `valley_fall.asc` | The bed of that valley on raster cells of 3 m, across x, across y, and across x with a fall of 0.1 towards y-. |
+| `valley_buildings.asc` | Buildings in 60 of the 768 cells of `inputs_pulse`. |
 | `inputs_hillslope` | 12 x 4 cells of 5 m, slope -0.2 in x, open at the foot; 27 mm/h on a soil that takes the rain where it has room (K = 100 mm/h); layers of 100 mm, 50 mm at the start, T = 3.6 m2/h; first order, steps of at most 5 s, to 30 h. |
 | `SoilLateralTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
@@ -100,6 +106,13 @@ water per second in x and 2.5e-4 in y.
 | `soil_lateral_balance_boxes` | the same run in boxes of 8 and tiles of 4 on 2 ranks: every value of every cell identical |
 | `soil_lateral_zero_is_column` | T = 0: every value of every cell, and every step, of `soil_water_balance` |
 | `soil_lateral_restart_np3_np3`, `_np2_np4` | restart from step 3000: the plotfiles to the bit; the balance to the bit on the same ranks and to 1e-13 on others |
+| `soil_lateral_valley_21`, `_63`, `_105`, `_y` | the strip fills at 557.3 s; by 3000 s the valley has returned 0.3606, 0.3605 and 0.3604 m2 per metre on cells of 15, 5 and 3 m, and 0.3608 across y on cells of 5 m by 15 m (closed form 0.3611) |
+| `soil_lateral_valley_fall` | a valley falling at 0.1 along its axis, on cells of 5 m: the upper end has returned 0.1259 m2 per metre by 3000 s (closed form 0.1259) |
+| `soil_lateral_valley_level` | cells of 1.36 m by 5 m: 44 valley cells, the row at the bottom, and none in the level rows whose bed differs by rounding |
+| `soil_lateral_valley_cells`, `_buildings` | a rough bed with 335 valley cells of 768 (289 with buildings, where 69 cells would be valleys if a building counted as higher): every starting layer is that of the bed; the water adds up |
+| `soil_lateral_valley_boxes` | the same run on other boxes and tiles: every value identical |
+| `soil_lateral_valley_none`, `_wide` | a strip of 20 m on cells of 5 m by 4 m: every value of the run without the key |
+| `soil_lateral_valley_restart` | restart from step 1000 on other ranks: the plotfiles to the bit |
 | `abort_soil_lateral_*` | each malformed input or mismatched restart stops the run with the message that names its key |
 
 The numbers are what the runs give in double precision, not the bounds the
@@ -115,5 +128,11 @@ checks use (`SoilLateralTests.cmake`, `check_soil_lateral.py`).
 `soil_lateral_rough_bed_seep`, `soil_lateral_hillslope`,
 `soil_lateral_balance`, `soil_lateral_balance_boxes`,
 `soil_lateral_zero_is_column`, `soil_lateral_restart_np3_np3`,
-`soil_lateral_restart_np2_np4`, and the `abort_soil_lateral_*` tests. They
+`soil_lateral_restart_np2_np4`, `soil_lateral_valley_21`,
+`soil_lateral_valley_63`, `soil_lateral_valley_105`,
+`soil_lateral_valley_y`, `soil_lateral_valley_fall`,
+`soil_lateral_valley_level`, `soil_lateral_valley_cells`,
+`soil_lateral_valley_buildings`, `soil_lateral_valley_boxes`,
+`soil_lateral_valley_none`, `soil_lateral_valley_wide`,
+`soil_lateral_valley_restart`, and the `abort_soil_lateral_*` tests. They
 run on 1 to 4 ranks.
