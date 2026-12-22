@@ -8,7 +8,9 @@
 # (the deck and the Manning table against those of Tests/BearCreek, value
 # for value; the site and the sites that are refused; the run domain that
 # starts on the south face of the gauge's row and the basin cells it
-# leaves out; the scores on the water that leaves across the south side).
+# leaves out; the scores on the water that leaves across the south side;
+# --coarsen; the helpers of check_rain_gauges.py and check_long_record.py
+# against values worked by hand).
 # Needs numpy; not registered without it.
 set(north_clear_creek_dir ${CMAKE_CURRENT_SOURCE_DIR}/NorthClearCreek)
 

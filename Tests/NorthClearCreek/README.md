@@ -17,7 +17,10 @@ Creek run (`lateral_ksat`, PR #129): the same prepare options, the same
 deck values, the same Manning table, the same two run keys. Only the site
 differs (the grid, the gauge and the side of the run domain the creek
 leaves through). The case was prepared once and run once, and no value
-was changed after the run.
+was changed after the run. A second run of each basin on cells of 60 m
+and three checks of the inputs (rain gauges, the gauge records to 1
+November, regulation) follow under Expected Results; they show that the
+result depends on the grid as much as on the basin.
 
 **The result: the values do not transfer.** FLUME passes 4.2 times the
 recorded event volume at the gauge, with a peak 3.2 times the recorded
@@ -64,6 +67,8 @@ and the basin burned in 2010) and Fourmile Creek at Logan Mill (burned in
 | `manning_nlcd.csv` | A copy of the Bear Creek table, byte for byte (the test compares them). |
 | `compare_north_clear_creek.py` | Scores a run against the record (`tools/flume_prep/basin_scores.py`). |
 | `plot_north_clear_creek.py` | Draws the rain and the discharge (`tools/flume_prep/basin_plot.py`); without `--out` it writes `Docs/sphinx_doc/figures/north_clear_creek_storm.png`. |
+| `check_rain_gauges.py` | Sets the storm rain of a prepared case (either basin) beside the daily rain gauges of GHCN-Daily on its rain grid. |
+| `check_long_record.py` | The volume a gauge passed up to 1 November 2013 and the time constants of its recession. |
 | `test_north_clear_creek.py` | Unit tests with no download (CTest `north_clear_creek_helpers`). |
 | `NorthClearCreekTests.cmake` | The CTest definition. |
 
@@ -80,12 +85,27 @@ fetches each file from its provider. All are open US public data.
 | Discharge of gauge 06718550 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | observed discharge | public domain |
 | AORC v1.1 | NOAA Office of Water Prediction, Analysis of Record for Calibration, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/noaa-nws-aorc/ | rain | open to the public; NOAA asks for attribution |
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture | open to the public; NOAA asks for attribution |
+| GHCN-Daily, daily precipitation of the stations on the rain grids | M. J. Menne and others, Global Historical Climatology Network - Daily (GHCN-Daily), Version 3, NOAA National Centers for Environmental Information, https://doi.org/10.7289/V5D21VHZ; most stations here are of the Community Collaborative Rain, Hail and Snow Network (CoCoRaHS), https://www.cocorahs.org | `check_rain_gauges.py` | open; NOAA asks for the citation |
+| Discharge of gauges 06718550 and 06710385, 1 July to 1 November 2013 | U.S. Geological Survey, Water Data APIs | `check_long_record.py` | public domain |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: no perimeter inside the run domain | public domain |
 
 The methods and their papers are those of the Bear Creek case and are
 cited in `Tests/BearCreek/README.md`.
 
-We thank the USGS for 3DEP, the NLCD and the gauge record; the USDA NRCS
+Read once, cited only: USGS Water-Data Reports (water-year summaries of
+the two gauges, https://wdr.water.usgs.gov); R. A. Kimbrough and R. R.
+Holmes, Jr., *Flooding in the South Platte River and Fountain Creek
+Basins in eastern Colorado, September 9-18, 2013*, U.S. Geological Survey
+Scientific Investigations Report 2015-5119, 2015,
+https://pubs.usgs.gov/sir/2015/5119/ (public domain); Colorado Water
+Conservation Board, document 158201 of its online records on the water
+rights of North Clear Creek
+(https://dnrweblink.state.co.us/CWCB/0/edoc/158201, read 22 December
+2026; public record of the State of Colorado).
+
+We thank the volunteer observers of CoCoRaHS and NOAA NCEI for the daily
+rain; the Colorado Water Conservation Board for its records; the USGS
+for 3DEP, the NLCD, the gauge record and its reports; the USDA NRCS
 for SSURGO; the MRLC consortium; the NOAA Office of Water Prediction for
 AORC and the National Water Model; the National Interagency Fire Center;
 and the NOAA Open Data Dissemination program and Amazon Web Services for
@@ -125,6 +145,33 @@ python3 <repo>/Tests/NorthClearCreek/plot_north_clear_creek.py --case storm --ru
 
 Without `--out` the plot overwrites
 `Docs/sphinx_doc/figures/north_clear_creek_storm.png` in `<repo>`.
+
+**The same case on cells of 60 m.** `--coarsen 2` (1, 2 or 3; default 1,
+which changes nothing) with a `--data` folder of its own, then the same
+run command with `storm60` for `storm`:
+
+```bash
+python3 <repo>/Tests/NorthClearCreek/prepare_north_clear_creek.py --data data60 --out storm60 --download --coarsen 2 --window storm --soil-water --percolation 2 --return-time 240 --stream-area 5 --breach-streams --stream-manning 0.08 --conductivity ssurgo
+```
+
+The rain cells are 4 solver cells, 240 m at 60 m; the basin's rain is
+189.53 mm (189.54 at 30 m). `Tests/BearCreek/prepare_bear_creek.py` takes
+the same option.
+
+**The two checks of the inputs.** Neither needs a FLUME run. The first
+needs a prepared storm case; the area and the rain of the second are
+those of `case.txt` and of the compare script:
+
+```bash
+python3 <repo>/Tests/NorthClearCreek/check_rain_gauges.py --case storm --ghcnd ghcnd --download
+```
+
+```bash
+python3 <repo>/Tests/NorthClearCreek/check_long_record.py --site USGS-06718550 --area-km2 155.350 --rain-mm 189.54 --data gauges --download
+```
+
+For Bear Creek: its storm case, and `--site USGS-06710385 --area-km2
+265.873 --rain-mm 187.34`. The station list of GHCN-Daily is about 11 MB.
 
 ## Expected Results
 
@@ -197,12 +244,14 @@ divide on the ground):
 - The two basins look alike to the model. The two returns add up to 65.1
   mm on Bear Creek and 67.3 mm here, and the gauge passes 25.5 and 31.4
   mm. The records say 35.6 and 7.6 mm.
-- The lower store alone is too fast for this basin. At the end it holds
-  88.3 mm; with the return time of 240 h that is 0.37 mm/h, or 15.9 m3/s,
-  5.5 times the record's 2.9 m3/s. On Bear Creek the same sum gives 29.9
-  m3/s where the record has 30.9. So no change to the soil layer alone
-  would close the gap here: the return time fitted on Bear Creek does not
-  describe this basin's recession.
+- The lower store alone returns too much for this basin. At the end it
+  holds 88.3 mm; with the return time of 240 h that is 0.37 mm/h, or 15.9
+  m3/s, 5.5 times the record's 2.9 m3/s. On Bear Creek the same sum gives
+  29.9 m3/s where the record has 30.9. So no change to the soil layer
+  alone would close the gap here. The pace of the recession is not the
+  main cause: the recession times of the two records are of the same
+  order as the 240 h (The weeks after the storm, below). The store holds
+  too much water for this basin.
 - So the difference between the basins is in something the case does not
   hold. In the real basin about 182 of the 189.5 mm did not reach the
   gauge in the 180 hours. The model keeps 149 mm in its two stores, which
@@ -220,20 +269,153 @@ rain, and no water leaves through the other three sides.
 The numbers are what the run gives in double precision; no CTest pins
 them.
 
+### The same runs on cells of 60 m
+
+`--coarsen 2` of the two prepare scripts writes the same case on cells of
+60 m over the same area (each cell size needs its own `--data`, because
+the downloaded rasters are those of one grid). One run per basin, with
+the same values (Bear Creek 24 minutes, North Clear Creek 18 minutes on 4
+ranks):
+
+| 180 h, same values | Bear Creek 30 m | Bear Creek 60 m | North Clear Creek 30 m | North Clear Creek 60 m |
+| --- | --- | --- | --- | --- |
+| Basin cells | 295415 | 73843 | 172611 | 43159 |
+| Volume at the gauge, mm (share of the rain) | 25.5 (0.136) | 11.1 (0.060) | 31.4 (0.166) | 12.7 (0.067) |
+| Record, mm (share) | 35.6 (0.190) | 35.6 (0.190) | 7.56 (0.040) | 7.56 (0.040) |
+| Highest flow, m3/s | 42.6 at 166.0 h | 25.6 at 170.25 h | 36.6 at 103.5 h | 14.0 at 106.25 h |
+| NSE of the event flow | 0.773 | -0.115 | -28.41 | -1.25 |
+| Returned by the lower store, mm | 31.1 | 32.5 | 28.1 | 29.9 |
+| Returned where a soil layer is full, mm | 34.0 | 15.3 | 39.2 | 19.3 |
+| On the ground at the end, mm | 5.2 | 8.7 | 8.7 | 14.9 |
+| Soaked in again, mm | 34.4 | 27.9 | 27.2 | 21.6 |
+| Mean slope of the bed in the basin | 0.284 | 0.270 | 0.267 | 0.249 |
+
+- **The grid changes the result as much as the basin does.** From 30 m to
+  60 m the water at the gauge falls by a factor of 2.3 on Bear Creek and
+  2.5 on North Clear Creek. The Bear Creek score of 0.773 holds on the
+  30 m grid only: the fitted values are a fit to that grid as well as to
+  that basin.
+- **The two basins still look alike to the model** on either grid (6.0
+  and 6.7 % of the rain at 60 m).
+- **Where the grid acts: full soil layers.** The return of the lower
+  store changes little (1.4 and 1.8 mm more). The water returned where a
+  soil layer is full halves. It comes from the same share of the basin on
+  both grids (12.5 and 11.4 % of the cells on Bear Creek, 14.2 and 14.0 %
+  here), so each such cell returns half the depth. Stream cells give 13
+  and 16 % of it at 30 m and 19 and 25 % at 60 m; the rest comes from
+  hollows and valley floors on the slopes. A likely reason: a layer fills
+  along the lines where the bed gathers the slopes' water, which are one
+  cell wide on either grid, so a wider cell has twice the room and twice
+  the percolation for the same inflow.
+- **Where the grid acts: closed hollows.** The 60 m bed has more of them.
+  After the streams are cut, the hollows of the prepared grid hold 3.51
+  million m3 at 30 m and 8.79 million at 60 m here, and 1.12 and 3.56
+  million on Bear Creek (`case.txt`). The water on the ground at the end
+  rises by 6.2 mm here and 3.5 mm on Bear Creek, a third and a quarter of
+  the fall at the gauge.
+- That 60 m gives the better score on North Clear Creek is not a reason
+  to use it: Bear Creek loses as much.
+- **No grid finer than 30 m was run** (15 m would take about 8 times the
+  30 m runs). The same reasoning points to more returned water on a finer
+  grid; how much is not known.
+- At 60 m, 17 basin cells (0.06 km2) lie beyond the outlet's face and are
+  left out, against 22 cells (0.02 km2) at 30 m; the site's limit of 25
+  is a count of cells.
+
+### The rain against rain gauges
+
+`check_rain_gauges.py` sets the case's rain beside the daily gauges of
+GHCN-Daily on the rain grid, over the 8 dates of the storm:
+
+| | Bear Creek | North Clear Creek |
+| --- | --- | --- |
+| Stations of the list on the rain grid | 47 | 17 |
+| of them with a report for each of the 8 dates | 14 | 3 |
+| Mean of those gauges, mm | 190.4 | 174.3 |
+| Mean of the case's rain at them, mm | 183.0 | 224.3 |
+| Ratio of the means (median of the ratios) | 0.96 (0.98) | 1.29 (1.38) |
+
+A station counts when its daily values and its multi-day totals cover
+each of the 8 dates once. AORC is close to the gauges around Bear Creek
+and about 30 % above the three around North Clear Creek (1.08, 1.38 and
+1.48). Only one of the three (Golden 9.4 WNW, 1.38) lies inside the
+basin; Black Hawk 2.9 NNE (1.48) is about 300 m outside it. Three gauges
+make a weak number. With the rain lower by that ratio the record's share
+would be about 5 % of the rain, not 4 %: the rain explains a small part
+of the difference between the basins.
+
+### The weeks after the storm
+
+`check_long_record.py` adds up each gauge's record to 1 November (1272 h)
+and fits the recession:
+
+| | Bear Creek | North Clear Creek |
+| --- | --- | --- |
+| Volume less the flow at 0 h, to 180 h, mm (share of the case's rain) | 35.6 (0.190) | 7.6 (0.040) |
+| to 300 h | 62.9 (0.335) | 13.8 (0.073) |
+| to 600 h | 83.0 (0.443) | 20.3 (0.107) |
+| to 1272 h | 91.9 (0.491) | 25.4 (0.134) |
+| Recession time of the whole flow, 180 to 300 h, h | 115 | 225 |
+| 300 to 600 h | 262 | 321 |
+| 600 to 1272 h | 675 | 783 |
+
+- **The North Clear Creek record has no value from 245.75 to 366 h.** Its
+  volume to 300 h ends inside that gap, which is crossed with a straight
+  line; its first fit holds values to 245.75 h only and its second from
+  366 h. On those same hours Bear Creek gives 96 and 289 h. The script
+  prints the longest gap of every row.
+- In 53 days Bear Creek passed about half the rain and North Clear Creek
+  about an eighth.
+- The recession times are of the same order in both and bracket the 240 h
+  of the runs; North Clear Creek is slower by a factor of 1.1 to 2.3.
+  The shares of the rain differ by 3.7 to 4.8. So the pace explains little: what
+  differs is how much water ever comes back to the creek.
+- **The model has no place for water that does not come back.** With a
+  deep fraction of 0 and no evaporation, all the water in the two stores
+  (149 mm here and 157 mm on Bear Creek at 180 h) returns to the surface
+  in time. So the Bear Creek values, fitted on 180 h, would also pass
+  more than that basin's record over the 53 days. A deep fraction above
+  0 lowers the amount without changing the pace; evaporation over the
+  weeks is not modelled. Neither was tried here.
+
+### Regulation and diversions
+
+Read once, not by a script:
+
+- The USGS water-year summaries give for North Clear Creek "Records good
+  except for estimated daily discharges, which are poor", with no
+  statement on regulation or diversion (water years 2003 and 2012; the
+  2013 summary could not be retrieved). For Bear Creek above Evergreen
+  (2013) they add "Natural flow of stream affected by small diversions
+  for irrigation".
+- Kimbrough and Holmes (2015), Table 1, give the September 2013 peaks:
+  402 ft3/s at North Clear Creek (third of 19 years) and 1350 ft3/s at
+  Bear Creek (first of 30). Neither carries a code for regulation.
+- The basin holds Chase Gulch Reservoir of Central City (completed 1996;
+  about 600 acre-feet in normal use and 1250 at most, from the web page
+  snoflo.org, a secondary source that was not checked against the
+  owner's figures; the storm's recorded volume is 950 acre-feet) and a
+  ditch right of 33 ft3/s between Chase Gulch and the mouth (Colorado
+  Water Conservation Board). Whether they held or took water in the
+  storm was not found.
+
 ### Limits
 
-- **One run, one storm, two basins.** The result shows that the Bear
-  Creek values are not general. It does not show which process is
-  missing, and it is not a ranking of basins or of models.
-- **Regulation and diversions were not checked.** The basin holds the
-  water supplies of Black Hawk and Central City, Chase Gulch Reservoir
-  and old mine workings. The USGS remarks on the gauge's record for 2013
-  were not read (the water-year summary was not available), and the case
-  accounts for none of them. How much of the low recorded volume they
-  explain is not known.
-- **The rain was not checked against gauges.** Gochis et al. (2015)
-  report the Stage IV analysis low in the foothills in this storm; AORC
-  over this basin was not compared with a rain gauge.
+- **One storm, two basins.** The result shows that the Bear Creek values
+  are not general. It does not show which process is missing, and it is
+  not a ranking of basins or of models.
+- **The result depends on the grid.** On cells of 60 m the same values
+  pass 2.5 times less water at the gauge (The same runs on cells of 60 m,
+  above). No grid finer than 30 m was run.
+- **Regulation and diversions are not modelled.** What was found about
+  them is under Regulation and diversions, above; how much of the low
+  recorded volume they explain is not known.
+- **The rain is AORC as it is.** It is about 30 % above the three rain
+  gauges with a full report on the rain grid (The rain against rain
+  gauges, above); the case does not correct it.
+- **No loss of soil water.** With a deep fraction of 0 and no
+  evaporation the stores return all their water in time; the records
+  over 53 days show less (The weeks after the storm, above).
 - **Hollows off the streams.** After the streams are cut, the bed inside
   the basin still has closed hollows off the streams that hold 1.34
   million m3 (8.6 mm over the basin; Bear Creek: 1.7 mm). The run ends

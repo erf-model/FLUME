@@ -136,6 +136,14 @@ Green-Ampt conductivity from SSURGO's `ksat_r`; default `texture`).
 on a neighbouring basin: they do not transfer (4.2 times the recorded
 volume there).
 
+`prepare_bear_creek.py --coarsen 2` writes the same case on cells of 60 m
+(default 1; a `--data` folder of its own). With the values of
+`lateral_ksat` that run gives 0.31 of the recorded volume and an
+efficiency of -0.115 (0.72 and 0.773 at 30 m): the fit holds on the 30 m
+grid only. The table and the two checks of the inputs
+(`check_rain_gauges.py`, `check_long_record.py`) are in
+`Tests/NorthClearCreek/README.md`.
+
 ## Data and acknowledgements
 
 Nothing downloaded is redistributed in this repository; the script
@@ -666,7 +674,8 @@ values themselves.
   channel value would make the bound run's peak sooner and higher.
 - AORC is an analysis of gauges, radar and other analyses on 1 km cells.
   Gochis et al. (2015) find Stage IV radar rain low in the foothills in
-  this storm; AORC was not checked against a gauge in the basin.
+  this storm. AORC at 14 daily rain gauges on the rain grid is 0.96 of
+  their mean over the storm (`Tests/NorthClearCreek/README.md`).
 - No reservoir or diversion is modelled.
 - The run ends at 12:00 UTC on 14 September; the recession went on for
   days.
