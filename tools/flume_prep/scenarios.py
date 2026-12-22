@@ -15,6 +15,9 @@ A scenario table is a CSV file with one row per run:
   ``storm_percent``, ``storm_step``, ``storm_start`` and ``storm_temporal``.
 - ``files`` (optional): inputs files for the row, separated by spaces,
   relative to the table, each included with ``FILE =``.
+- ``weight`` (optional): the weight of the run in the exceedance fractions
+  of its group (flume_prep/exceedance.py): a finite number above 0 in every
+  row. Without the column every run weighs 1.
 - any column whose name starts with ``flume.`` or ``amrex.``: a FLUME key
   for the row, given its cell as the value; an empty cell gives nothing.
 - ``site`` (optional, with a sites table only): the site of the row. Empty:
@@ -43,6 +46,7 @@ import re
 import statistics
 from pathlib import Path
 
+from .exceedance import parse_weight
 from .grid import PrepError
 
 NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -85,10 +89,10 @@ def read_table(path, base):
     """The rows of a scenario table, checked. `base` resolves relative paths."""
     rows, head = _read_csv(path, "--scenarios")
     for c in head:
-        if not (c in ("name", "group", "files", "site") or c in STORM or KEY.match(c)
-                or TAG.match(c)):
+        if not (c in ("name", "group", "files", "site", "weight") or c in STORM
+                or KEY.match(c) or TAG.match(c)):
             raise PrepError(f"--scenarios {path}: column {c!r} is not name, group, site, files, "
-                            f"tag_<word>, storm_<option> ({', '.join(STORM)}) or a key "
+                            f"weight, tag_<word>, storm_<option> ({', '.join(STORM)}) or a key "
                             f"flume.* or amrex.*")
     seen = set()
     for c in head:
@@ -137,9 +141,13 @@ def read_table(path, base):
         if "temporal" in storm and not Path(storm["temporal"]).is_file():
             raise PrepError(f"--scenarios {path}: row {n} ({name}), column storm_temporal: "
                             f"{storm['temporal']}: no such file")
+        weight = None
+        if "weight" in cells:
+            weight = parse_weight(cells["weight"], f"--scenarios {path}: row {n} ({name})")
         out.append({
             "name": name,
             "site": site,
+            "weight": weight,          # None without the column: every run weighs 1
             "group": cells.get("group") or "all",
             "tags": {c: v for c, v in cells.items() if TAG.match(c)},
             "storm": storm,

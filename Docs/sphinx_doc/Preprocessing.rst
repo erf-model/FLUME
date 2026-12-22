@@ -245,7 +245,26 @@ cells; the area weights are those of MRMS above.
 time-lagged ensemble, N forecasts of the same period. Each member is
 written to its own folder, and ``members.csv`` is a scenario table for
 ``tools/run_scenarios.py`` (:ref:`sec:ScenarioRuns`), one case per member.
-The members are weighted equally.
+By default the members are weighted equally. ``--member-weights age``
+adds a column ``weight`` to ``members.csv``: for member :math:`i`, whose
+cycle is :math:`a_i` hours before ``--hrrr``,
+
+.. math::
+
+   w_i = 2^{-a_i / H},
+
+with :math:`H` the half-life in hours, given by ``--weight-half-life``
+(above 0, required with ``age``; no default). The newest member has
+:math:`w = 1` and a member :math:`H` hours older has half of it.
+**Why a weight by age:** an older cycle covers the same window with a
+longer lead. **What it is:** a choice of the user. HRRR gives no weight to
+a cycle, and the law and :math:`H` are not fitted to any record of
+forecasts. Unequal weights lower the effective number of members,
+:math:`(\sum_i w_i)^2 / \sum_i w_i^2`, which ``members.txt`` states: 24
+members with :math:`H = 2` h count as about 5.8, and the newest holds 0.29
+of the weight; with :math:`H = 0.5` h they count as about 1.7.
+``run_scenarios.py`` uses the weights in its exceedance fractions
+(:ref:`sec:ExceedanceFractions`).
 
 For the storm of 13 February 2025 over the Las Flores Canyon basin
 (``Tests/EatonLasFlores``), from 18 UTC to 03 UTC, the cycles of 09 to
@@ -695,7 +714,10 @@ storm of ``prepare_design_storm.py`` (``storm_ari``, ``storm_duration``,
   ``water_balance.txt`` of every run and writes ``assets.csv`` (one row
   per scenario and asset), ``balance.csv`` (one row per scenario), and
   ``spread_assets.csv`` and ``spread_balance.csv``: per group, the
-  minimum, median, mean and maximum.
+  minimum, median, mean and maximum. It also writes
+  ``exceedance_assets.csv``, and ``exceedance`` writes maps: the share of
+  the runs of a group above a threshold
+  (:ref:`sec:ExceedanceFractions`).
 
 **Why:** the time each asset stands flooded, and how much water stands
 over it, across many events, is the input of a fragility or cost study.
@@ -754,6 +776,110 @@ columns, the options and the tests.
 
    Depth over the site in the run with the river peak at 2.6 m, one frame
    per plotfile, and the water level at the lowest pad (breaker_1).
+
+.. _sec:ExceedanceFractions:
+
+Exceedance fractions of a group of runs
+---------------------------------------
+
+The runs of a group can be read as members of an ensemble, for example
+the time-lagged HRRR members of :ref:`sec:HrrrRain`. ``run_scenarios.py``
+writes, per group, the share of the runs in which a value was above a
+threshold. With :math:`N` runs in the group, run :math:`i` of weight
+:math:`w_i > 0`, its value :math:`x_i` and the threshold :math:`c`,
+
+.. math::
+
+   F = \frac{\sum_{i=1}^{N} w_i \, e_i}{\sum_{i=1}^{N} w_i},
+   \qquad
+   e_i = \begin{cases} 1 & x_i > c \\ 0 & \text{otherwise.} \end{cases}
+
+The weights come from the optional column ``weight`` of the scenario
+table: a finite number above 0 in every row, or ``write`` stops. Without
+the column every :math:`w_i = 1`. Only the ratios of the weights of one
+group matter. When all weights of a group are equal, :math:`F` is written
+as the one division :math:`k / N`, with :math:`k` the number of runs above
+the threshold. The weight is not an input of FLUME: a new ``write`` with
+other weights does not make a finished run run again; run ``gather`` and
+``exceedance`` again after it. The weights of a group must sum to a finite
+number, or both commands stop.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Input
+     - Default
+     - Effect
+   * - column ``weight`` of ``--scenarios``
+     - 1 in every row
+     - :math:`w_i`; finite and above 0 in every row.
+   * - ``gather --time-above S``
+     - not written
+     - s, finite, 0 or more: adds the share of the runs whose
+       ``time_above``, the total over all spells, is longer than
+       :math:`S`.
+   * - ``exceedance --depth H [H ...]``
+     - required
+     - m, each finite and above 0, each once: one map per depth.
+   * - ``exceedance --crs`` or ``--rasters``
+     - one is required
+     - The run's coordinate system, as for ``export_flood_maps.py``;
+       ``--rasters`` also checks the grid, and is refused with sites.
+   * - ``exceedance --plot-file PREFIX``
+     - ``plt``
+     - The run's ``flume.plot_file``; not empty, not an absolute path and
+       without ``..``.
+
+**Per asset.** ``gather`` writes ``exceedance_assets.csv``: per group and
+asset, the runs, the sum of their weights, the runs in which the asset was
+ever above its critical level (``first_above`` 0 or more in
+``asset_levels.txt``, :ref:`sec:AssetLevels`) and their share :math:`F`.
+With ``--time-above S`` it adds the runs whose ``time_above`` is longer
+than :math:`S` seconds, and their share. ``time_above`` is the total time
+above the level over all spells, not the longest single spell: two spells
+of 400 s count as longer than :math:`S = 600`. The other tables of
+``gather`` are as before.
+
+**Per cell.** ``run_scenarios.py exceedance --depth H`` reads
+``max_depth`` (:ref:`sec:FloodMaps`, a run with ``flume.flood_maps = 1``)
+from the last plotfile of every run, and writes for each depth :math:`H`
+the map of :math:`F` with :math:`x_i` the largest depth of run :math:`i`
+in the cell and :math:`c = H`:
+``<out>/exceedance/<group>/depth_above_<H>m.tif``, a GeoTIFF on the run's
+grid as those of :ref:`sec:FloodMapGeoTIFF`, values from 0 to 1, with
+``exceedance.txt`` (the runs, their weights and plotfiles, the grid and a
+summary of each map). Every run of a group must be on the same grid and
+end at the same time, or the script stops. With sites the maps go in
+``<out>/exceedance/<site>/<group>/``. Two groups whose names differ only
+in case stop it, since they would share a folder on macOS and Windows.
+The maps of a group that is no longer in the table are removed. A
+single-precision run holds ``max_depth`` as 4-byte reals; for it
+:math:`H` is rounded to a 4-byte real before the comparison, so a cell
+that holds :math:`H` itself is not above :math:`H` in either precision. A
+cell of permanent water deeper than :math:`H` has :math:`F = 1` in every
+group.
+
+A run that did not finish, or whose inputs changed since it ran, stops
+both commands and is named, as in ``gather`` before: a run without a
+result is not counted as below the threshold.
+
+**What the fraction is not.** :math:`F` is a share of the runs. It
+estimates a probability only if the runs are independent, equally likely
+draws of what can happen, and then only as well as :math:`N` runs can.
+Time-lagged cycles of one model are not such draws: they share the model
+and most of their data, and their spread is not calibrated against
+observed rain. ``--member-weights age`` does not change that. With equal
+weights :math:`F` moves in steps of :math:`1/N`, and :math:`F = 0` means
+that no member exceeded the threshold, not that it cannot happen. Unequal
+weights lower the effective number of runs,
+:math:`(\sum_i w_i)^2 / \sum_i w_i^2`, which ``exceedance.txt`` records
+as ``effective_runs``. With very unequal weights a fraction can round to
+1 (or 0) while not all (or some) runs are above; the integer columns
+``exceeded_runs`` and ``longer_runs`` are the exact record.
+``time_above`` stops at the end of the run, and the maps follow the state
+at step ends (:ref:`sec:FloodMapGeoTIFF`). The work continues PR #119 (the
+HRRR members) and uses the runner of PRs #84 and #88.
 
 .. _sec:ERADExport:
 

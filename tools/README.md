@@ -67,7 +67,10 @@ area of the basin to round-off.
 `run_scenarios.py` runs FLUME over a table of scenarios, one row per run
 (for example return periods and samples, or a pump out of service), and
 gathers the asset levels and the water balance of every run into one
-table of results, with the spread of each group of runs. Its storms are
+table of results, with the spread of each group of runs and the share of
+the runs, weighted if the table gives weights, in which each asset was
+above its critical level; `exceedance` writes the same share per cell for
+a depth, as GeoTIFF maps. Its storms are
 those of `prepare_design_storm.py`. It runs the decks itself, one after
 another, or leaves a shell script for a batch job and a Slurm job array.
 With `--sites` the same scenarios run at every site of a table, each site
@@ -133,7 +136,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/greenampt.py` | Green-Ampt soil from SSURGO: the texture classes and the conductivity, suction and porosity of Table 4-7 of the SWMM manual, a map unit's area-weighted values, and the Soil Data Access query (moved from `Tests/EatonLasFlores`, with the porosity and the first mineral horizon added). With `conductivity="ksat"`, `map_unit_soil` takes each component's `ksat` (mm/h) in place of the table's conductivity and stops on one that is not finite and above 0; `ssurgo_table_ksat` and `sda_ksat` read SSURGO's `chorizon.ksat_r` (um/s) per component and horizon from a tabular folder or from Soil Data Access, and `component_ksat` gives the value of one horizon in mm/h (1 um/s = 3.6 mm/h). |
 | `tests/test_prepare_aorc.py` | 19 tests of the AORC rain on synthetic Zarr stores in the layout of the real ones: the hours of a period and whole hours, the hour each value belongs to (the end of its hour), the volume against AORC cells drawn as polygons and cut with shapely, the row order, a period across the new year (two stores), a stand-in for the bucket (only the chunks under the grid are fetched, and nothing twice), each check of a store (units, axes, spacing, an uneven axis, a grid outside the store, a missing chunk, a missing value, an hour the time axis lacks, the units and order of the time axis, an hour missing in the middle of it), the options, and the chunk names. No network. |
 | `tests/test_greenampt.py` | The Table 4-7 porosity, the horizons with no soil, a map unit without the deficit, the porosity of a map unit, the first mineral horizon, the Soil Data Access queries, the conductivity of a map unit from ksat worked by hand (68.58 mm/h) with its stops, the table's conductivity to the last bit, the ksat of a horizon from a tabular folder and from Soil Data Access (21 map units in two queries, an answer with no horizon stops), the basin of a plane, and the outlet snapped near the edges of the grid or outside it. No network. |
-| `tests/test_prepare_hrrr.py` | 16 tests of the HRRR rain on synthetic GRIB2 messages in the layout of the real ones: the intervals, leads and labels of 60- and 15-minute rain, the limits (before the cycle, off the steps, past 48 h, 15-minute rain before December 2020, a cycle not on the hour, before the bucket or in the future), the byte range from an index (with the first hour listed twice, as in the files of 2014-2016), each check of a message, the volume against HRRR cells drawn as polygons and cut with shapely, 15-minute depths as rates, three members and their scenario table read by `run_scenarios.py`, the options, a stand-in for the bucket (only the rain message is fetched; a message cut short stops), members that stop before a download (a forecast the bucket does not hold, a local message of a later member that is not there), runs of one layout into the folder of the other, and errors other than a missing file passed on whole. No network. |
+| `tests/test_prepare_hrrr.py` | 18 tests of the HRRR rain on synthetic GRIB2 messages in the layout of the real ones: the intervals, leads and labels of 60- and 15-minute rain, the limits (before the cycle, off the steps, past 48 h, 15-minute rain before December 2020, a cycle not on the hour, before the bucket or in the future), the byte range from an index (with the first hour listed twice, as in the files of 2014-2016), each check of a message, the volume against HRRR cells drawn as polygons and cut with shapely, 15-minute depths as rates, three members and their scenario table read by `run_scenarios.py`, the weights by age against 2^(-a/H) by hand and each check of their two options, the options, a stand-in for the bucket (only the rain message is fetched; a message cut short stops), members that stop before a download (a forecast the bucket does not hold, a local message of a later member that is not there), runs of one layout into the folder of the other, and errors other than a missing file passed on whole. No network. |
 | `tests/test_netcdf_rain.py` | 56 tests of the rain on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `tests/test_netcdf_surge.py` | 65 tests of the wind and pressure on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
@@ -154,9 +157,11 @@ the user's three thresholds. It reads local files only.
 | `prepare_unit_hydrograph.py` | The unit-hydrograph command. Its options and the values of a basin are in the tables below. |
 | `flume_prep/unit_hydrograph.py` | The dimensionless curve of NEH 630 Table 16-2, the gamma curve, the unit hydrograph and its sum over the blocks, the two loss rules, the rain of each block, the GeoJSON rings and the area of a polygon in each rain cell. |
 | `tests/test_prepare_unit_hydrograph.py` | 89 tests (one needs pyproj and is skipped without it) against the handbook's Example 16-1 and Table 16-5, closed forms of the losses and of one block of rain, polygons cut by a grid, and every check that must stop. No network. |
-| `run_scenarios.py` | The scenario command: `write`, `run` and `gather`. Its options are in the table below. |
+| `run_scenarios.py` | The scenario command: `write`, `run`, `gather` and `exceedance`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
-| `tests/test_run_scenarios.py` | 75 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files. No network. |
+| `tests/test_run_scenarios.py` | 110 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files; the weights and the exceedance fractions of the assets by hand (1 of 4 members: 0.25; with weights 4, 3, 2, 1 and the newest above: 0.4), each check of a weight, the four tables of before byte for byte, and what `exceedance` does with numpy alone: the share per cell in both precisions, the effective number of runs, and the options, names and weight sums that must stop. No network. |
+| `flume_prep/exceedance.py` | The check of a weight, the weighted share of the runs above a threshold (one number and per cell), the weights by age, the checks of `--depth` and the GeoTIFF maps of `exceedance`. |
+| `tests/test_exceedance.py` | 11 tests of the maps of `exceedance` on hand-made plotfiles of four members, each cell's share by hand, with and without weights, read back with rasterio; a single-precision run; the record against the file; sites; old maps removed; runs on different grids or of different lengths. Skipped without rasterio (so not run in CI, which has numpy and pytest only). No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
 | `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
 | `prepare_site.py` | The site command. Its options are in the table below. |
@@ -515,8 +520,23 @@ hrrr_t2025021311,hrrr,hrrr_t2025021311/rain.inputs,2025-02-13T11:00Z,8
 
 Add the columns of your run (such as `flume.stop_time`) to it, or give its
 rows with the `files` of your own table. `run_scenarios.py` then runs one
-case per member and gathers the spread of the results. The members are
-weighted equally; HRRR gives no weight or probability to a member. A
+case per member and gathers the spread of the results. By default the
+members are weighted equally; HRRR gives no weight or probability to a
+member. `--member-weights age` adds a last column `weight` to
+`members.csv` (and to `members.txt`, with a line that states the law):
+`2^(-a / H)` for a member whose cycle is `a` hours before `--hrrr`, `H`
+the hours of `--weight-half-life`. With `--members 3 --member-weights age
+--weight-half-life 2` the weights are 1.0, 0.7071067811865476 and 0.5.
+The reason for a weight by age is that an older cycle covers the same
+window with a longer lead. The law and `H` are a choice of the user, not a
+calibrated weighting; `--weight-half-life` has no default. Unequal weights
+lower the effective number of members, (sum w)^2 / sum w^2, which
+`members.txt` states on its weight line: 24 members with `H` = 2 h count
+as about 5.8 and the newest holds 0.29 of the weight; with `H` = 0.5 h
+they count as about 1.7. `run_scenarios.py` uses the column
+in its exceedance fractions (see Exceedance fractions). With `equal`, or
+without the option, `members.csv` and `members.txt` are byte for byte
+those of the earlier version. A
 run into an `--out` of an earlier run removes the outputs of the other
 layout: the members, `members.csv` and `members.txt` for one member, the
 top-level `rain/`, `rain.inputs` and `rain.txt` for several, and the
@@ -597,6 +617,8 @@ against the gauge's 212 mm.
 | `--hrrr CYCLE` | none | HRRR forecast rain, with `--data`: the cycle, UTC, on a whole hour, from 30 July 2014 and not in the future; at or before `--start`. |
 | `--hrrr-step` | `60` | With `--hrrr`: `60` or `15`, the minutes of each rain interval. 15 needs cycles from 2 December 2020 on. `--start` and `--end` must be whole steps from each cycle, and `--end` at most 48 h after it (18 h with 15), and within the forecast the bucket holds. |
 | `--members` | `1` | With `--hrrr`: from 1 to 24, the number of cycles, each one hour before the last. Above 1, one folder per member and `members.csv` (see above). |
+| `--member-weights` | `equal` | With `--members` of 2 or more: `equal` (no column `weight` in `members.csv`) or `age` (a column `weight`, `2^(-a / H)`, `a` the hours of the member's cycle before `--hrrr`). Given with one member, or without `--hrrr`, it stops the script. |
+| `--weight-half-life H` | none | With `--member-weights age`, and required there: `H` in hours, finite and above 0, and long enough that the weight of the oldest member is above 0 in double precision. Given without `age`, it stops the script. |
 | `--netcdf FILE` | none | NetCDF rain: a CF NetCDF file (NetCDF-3, or NetCDF-4 named `.nc`, `.nc4`, `.cdf` or `.netcdf`). |
 | `--rain-var` | none | With `--netcdf`: the rain variable. Not empty; must be a variable of the file. Required when the file has more than one candidate. Not allowed with `--data` or `--hrrr`. |
 | `--time-label` | none | With `--netcdf`, a file without time bounds, and required there: `end` or `start`, the end or the start of the interval each value holds over. Not allowed with time bounds, with `--data` or with `--hrrr`. |
@@ -1322,6 +1344,7 @@ out. The columns:
 | `files` | no | Inputs files of the row, separated by spaces, relative to the table; each must exist. |
 | `flume.*`, `amrex.*` | no | A FLUME key of the row, with its cell as the value, written as it is; an empty cell gives nothing. |
 | `site` | no | With `--sites` only: the site of the row (a name of the sites table, regardless of case). Empty or absent: the row runs at every site. A value without `--sites` stops `write`. |
+| `weight` | no | The weight of the run in the exceedance fractions of its group (see Exceedance fractions): a finite number above 0 in every row; an empty cell stops `write`. Without the column every run weighs 1. It is kept in `scenarios.json` and is not an input of FLUME. |
 
 A value is written into the deck as it is given, in the table and in
 `--set`: values separated by spaces are several values of the key
@@ -1446,6 +1469,109 @@ pad, so set the critical level a margin above the top of the pad
 asset is spread over the runs of its group that have it: runs with
 different gauges give different counts in `runs`.
 
+#### Exceedance fractions
+
+The runs of a group can be members of an ensemble, such as the HRRR
+members of `prepare_rain.py --members`. For a group of N runs with weights
+w_i (the column `weight`, or 1), the exceedance fraction is the weighted
+share of the runs in which a value x_i was above a threshold c:
+
+```text
+F = sum(w_i e_i) / sum(w_i),   e_i = 1 if x_i > c, else 0
+```
+
+Only the ratios of the weights of one group matter. When all weights of a
+group are equal, F is written as the one division k / N, k the number of
+runs above the threshold. A new `write` with other weights changes only
+`scenarios.json`: the runs keep their hashes and are not run again; run
+`gather` and `exceedance` again after it.
+
+`gather` writes `exceedance_assets.csv`, per group and asset (per site,
+group and asset with sites): `runs`, `weight_sum`, `exceeded_runs` (the
+runs in which the asset was ever above its critical level, `flooded` 1 in
+`assets.csv`) and `exceeded_fraction`, their F. With `--time-above S` it
+adds `time_above_s` (S), `longer_runs` (the runs whose `time_above` is
+longer than S seconds) and `longer_fraction`. `time_above` is the total
+time above the level over all spells, not the longest single spell: two
+spells of 400 s count as longer than S = 600. As in the spreads, an asset
+is counted over the runs of its group that have it. For four members with
+the asset above its level in the newest only:
+
+| Weights (newest first) | `weight_sum` | `exceeded_runs` | `exceeded_fraction` |
+| --- | --- | --- | --- |
+| none, or all equal | 4 | 1 | 0.25 |
+| 4, 3, 2, 1 | 10 | 1 | 0.4 |
+| 1, 2, 3, 4 | 10 | 1 | 0.1 |
+
+`exceedance --depth H [H ...]` writes the same share per cell, for the
+largest depth of each run: it reads `max_depth` of the last plotfile of
+every run (`<PREFIX><last step>`, the step of the last line of `run.out`;
+FLUME writes a plotfile at the end of every run) and writes, per group,
+`--out/exceedance/<group>/depth_above_<H>m.tif` (with sites
+`--out/exceedance/<site>/<group>/`): single band, float32, north up, on
+the run's grid, each cell the share of the runs whose `max_depth` is above
+H m, from 0 to 1; no cell is no-data. The tags hold the depth, the group,
+the number of runs and the sum of their weights. `exceedance.txt` beside
+them records the grid, the sum of the weights, `effective_runs`
+((sum w)^2 / sum w^2), each run with its weight, its share of the sum, its
+plotfile (relative to `--out`) and time, and for each map the cells above
+0, the cells at 1 and the largest value, counted on the float32 values of
+the file. The maps of an earlier run in the folder are removed first.
+After every group is written, the maps of groups (or sites) that are no
+longer in the table are removed: under `--out/exceedance/`, in each folder
+that holds an `exceedance.txt` and was not written by this run, that file
+and its `depth_above_*m.tif` go, and the folder if that leaves it empty.
+No other file is touched.
+
+What stops the two commands:
+
+- a run that did not finish, or whose inputs changed since it ran, as in
+  `gather` before. A run without a result is never counted as below the
+  threshold, and the fractions are not renormalised over the rest;
+- a weight in `scenarios.json` that is not a finite number above 0, or
+  the weights of a group that do not sum to a finite number (1e308 and
+  1.5e308); the message names the column `weight` and the group;
+- `exceedance`: runs of one group on different grids, or that ended at
+  different times (beyond 1e-6 of the time: the largest depths of runs of
+  different lengths are not compared); two groups of a site whose names
+  differ only in case (`G` and `g` would share a folder on macOS and
+  Windows); a `--plot-file` that is an absolute path or holds `..` (every
+  run would read one plotfile); a plotfile of the
+  last step that is not there (give `--plot-file`), has no `max_depth`
+  (run with `flume.flood_maps = 1`) or a value that is not finite; a group
+  whose name is not letters, digits, `_` and `-` (it is a folder), or a
+  scenario (a site, with sites) named `exceedance`; `--rasters` with
+  sites, or a `--rasters` grid that is not the plotfile's.
+
+Limits:
+
+- **Not a calibrated probability.** F is a share of the runs. Time-lagged
+  HRRR members are successive cycles of one model: they are not
+  independent, and their spread is not calibrated against observed rain.
+  Weights by age do not change that.
+- **`time_above`** stops at the end of the run, so `longer_fraction` is a
+  lower bound where runs end with the asset still above its level
+  (`above_at_end_runs` of `spread_assets.csv`).
+- **Step ends.** `max_depth` follows the state at step ends, as in the
+  flood maps.
+- **A depth at the threshold** is not above it. A single-precision run
+  holds `max_depth` as 4-byte reals; for it H is rounded to a 4-byte real
+  before the comparison, so a cell that holds H itself is not above H in
+  either precision (float32(0.3) is above the double 0.3).
+- **Steps of 1/N.** With equal weights F moves in steps of 1/N. F = 0
+  means that no member exceeded the threshold, not that it cannot happen;
+  if the members were independent draws, F would estimate a probability
+  only as well as N runs can.
+- **Effective number of runs.** Unequal weights lower it: (sum w)^2 /
+  sum w^2, `effective_runs` in `exceedance.txt`.
+- **Rounding.** With very unequal weights a fraction can round to 1 (or
+  0) while `exceeded_runs` shows not all (or some) runs above; the integer
+  columns are the exact record.
+- **Permanent water.** A cell of a lake or river deeper than H has F = 1
+  in every group.
+- **float32 maps.** The fractions are written as float32, as the other
+  maps.
+
 ### Options of run_scenarios.py
 
 | Mode and option | Default | Allowed values and effect |
@@ -1464,6 +1590,12 @@ different gauges give different counts in `runs`.
 | `run --launcher CMD` | `mpiexec -n {np}` | The launcher and its options, split as a shell would (quote a word with spaces), `{np}` replaced by `--np`; must hold `{np}` when `--np` is above 0. A launcher that cannot be started stops `run`. |
 | `run --again` | off | Run every scenario, including those finished with their present inputs. |
 | `gather --out DIR` | required | The `--out` of `write`, after `run`. |
+| `gather --time-above S` | not written | s, finite, 0 or more: adds to `exceedance_assets.csv` the runs whose `time_above` (the total over all spells, not the longest spell) is longer than S, and their weighted share. |
+| `exceedance --out DIR` | required | The `--out` of `write`, after `run`. The maps go in `DIR/exceedance/`. |
+| `exceedance --depth H [H ...]` | required | m, each finite and above 0; one map per depth. Two depths that would share a file name (`%g` of the depth) stop the script. |
+| `exceedance --crs` | none | The run's coordinate system, a projected system in metres. Exactly one of `--crs` and `--rasters`. |
+| `exceedance --rasters FILE` | none | The `rasters.txt` of `prepare_rasters.py` for the runs: its `crs` gives the system and its grid must be the plotfiles'. Not with sites. |
+| `exceedance --plot-file PREFIX` | `plt` | The `flume.plot_file` of the runs, read inside each run's folder; not empty, not an absolute path, no `..` part. |
 
 ### Output for ERAD
 
