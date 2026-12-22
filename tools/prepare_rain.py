@@ -23,7 +23,8 @@ already there. Without it the files must be in DIR/<product>/ under their
 MRMS names, .grib2.gz or .grib2. --missing says what a missing MRMS value
 under the grid does: stop (default) stops the script, zero takes 0, previous
 takes the value of the same MRMS cell in the file before (a missing value
-in the first file stops). rain.txt counts the filled cells of each file.
+in the first file stops). rain.txt counts the filled cells of each file
+and, with previous, the longest run of files one cell was filled over.
 
 HRRR: --hrrr is the forecast cycle (UTC, a whole hour, at or before
 --start); the rain of each interval of --hrrr-step minutes (60 default, or
@@ -74,7 +75,9 @@ def parse(argv):
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
     p.add_argument("--product")
-    p.add_argument("--missing")
+    p.add_argument("--missing", metavar="stop|zero|previous",
+                   help="MRMS rain: what a missing value under the grid does: stop (default), "
+                        "zero, or previous (the value of the same cell in the file before)")
     p.add_argument("--rain-cell", type=float)
     p.add_argument("--data", type=Path)
     p.add_argument("--download", action="store_true")
@@ -183,6 +186,8 @@ class _Mrms:
 
     def grids(self):
         w = self.weights
+        if self.fill is not None:
+            self.fill.reset()      # a second pass over the files is as the first
         for t in self.times:
             vals, _, _ = mrms.read(self.files[t], self.product, t, w)
             if self.fill is not None:
@@ -194,6 +199,10 @@ class _Mrms:
             r = w.apply(mrms.rate_of(vals, self.product), self.files[t].name)
             t1 = (t - self.start).total_seconds()
             yield t1 - self.step, t1, r
+        if self.fill is not None and self.fill.how == "previous" and self.fill.longest:
+            n = self.fill.longest
+            self.log(f"--missing previous: the longest run of fills of one MRMS cell is "
+                     f"{n} files ({n * self.step} s)")
 
     def facts(self):
         w = self.weights
@@ -219,6 +228,9 @@ class _Mrms:
                       for what, n_src, n_rain in f]
             facts += [("missing_filled_mrms_cells", sum(n for _, n, _ in f)),
                       ("missing_filled_rain_cells", sum(n for _, _, n in f))]
+            if self.fill.how == "previous":
+                n = self.fill.longest
+                facts.append(("missing_previous_longest_run", f"{n} files ({n * self.step} s)"))
         return facts
 
 

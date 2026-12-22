@@ -195,7 +195,12 @@ with a fill, and ``rain.txt`` records the option (``missing``), the number
 of files with a fill (``missing_filled_files``), one line per such file
 with its MRMS cells and rain cells (``missing_filled_file``), and the sums
 over the files (``missing_filled_mrms_cells``,
-``missing_filled_rain_cells``). A missing value outside the rain grid is
+``missing_filled_rain_cells``). With ``previous`` it also records the
+largest number of files in a row over which one MRMS cell was filled, and
+that number times the product's step
+(``missing_previous_longest_run N files (S s)``): the oldest value used
+was read that long before the interval it stands in for. A cell that is
+read again starts from 0. A missing value outside the rain grid is
 neither filled nor counted. Any other value of ``--missing`` stops the
 script, as does ``--missing`` with ``--hrrr``, ``--aorc`` or ``--netcdf``.
 A file that is not there still stops the script with every value of the

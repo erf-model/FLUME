@@ -462,7 +462,7 @@ See :doc:`Preprocessing`.
   zero`` or ``--missing previous`` is given. ``zero`` can only lower the
   depth; ``previous`` repeats the rain of an earlier interval for as long
   as a cell stays missing. ``rain.txt`` counts the filled cells of each
-  file. A whole MRMS file that is not there stops the script.
+  file and gives the longest run of files one cell was filled over. A whole MRMS file that is not there stops the script.
 - **Unit-hydrograph inflows are lumped and linear.**
   ``tools/prepare_unit_hydrograph.py`` treats a basin outside the domain as
   one area with one time of concentration, one loss rule and the mean rain

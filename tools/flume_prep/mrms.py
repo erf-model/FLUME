@@ -357,12 +357,21 @@ class Fill:
     weights: a rain cell cut by an MRMS edge mixes filled and read values.
 
     `files` lists every file with a fill: (what, MRMS cells, rain cells).
+    With "previous", `longest` is the largest number of files in a row
+    over which one MRMS cell was filled, so the oldest value used was read
+    `longest` files before the file it stood in for. A cell that is read
+    again starts from 0.
     """
 
     def __init__(self, weights, how):
         if how not in MISSING[1:]:
             raise PrepError(f"--missing {how}: must be one of {', '.join(MISSING)}")
-        self.weights, self.how, self.prev, self.files = weights, how, None, []
+        self.weights, self.how = weights, how
+        self.reset()
+
+    def reset(self):
+        """Before the first file of a pass over the files."""
+        self.prev, self.files, self.age, self.longest = None, [], None, 0
 
     def fill(self, w, what):
         """The window values `w` of the file `what` with its missing values filled."""
@@ -380,7 +389,14 @@ class Fill:
                 w[bad] = self.prev[bad]
             self.files.append((what, int(bad.size), n_rain))
         if self.how == "previous":
-            self.prev = w
+            # a copy: the caller may change the array it gets
+            self.prev = w.copy()
+            # the files in a row each cell has been filled over, this one included
+            age = np.zeros(w.size, dtype=np.int64)
+            if bad.size:
+                age[bad] = self.age[bad] + 1
+                self.longest = max(self.longest, int(age.max()))
+            self.age = age
         return w
 
 

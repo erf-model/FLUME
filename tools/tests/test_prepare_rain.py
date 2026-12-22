@@ -594,6 +594,7 @@ def test_missing_zero_takes_0_and_counts(tmp_path):
         "MRMS_RadarOnly_QPE_15M_00.00_20230929-124500.grib2.gz mrms_cells 2 rain_cells 7"]
     assert fact(report, "missing_filled_mrms_cells") == ["3"]
     assert fact(report, "missing_filled_rain_cells") == ["13"]
+    assert fact(report, "missing_previous_longest_run") == []      # a line of previous only
     # the mean depth: (14 + 10 + 2.125) mm over 8 cells
     assert abs(float(fact(report, "depth_mean_mm")[0]) - 3.265625) < 1e-5
     assert said == [
@@ -608,7 +609,8 @@ def test_missing_previous_takes_the_file_before_and_carries_a_fill_on(tmp_path):
     12:45 it is still missing and takes that 3 again (a fill carried on),
     and (1, 1) takes the 2 of 12:30, not the 1 of 12:15."""
     gap_files(tmp_path)
-    out = prepare_rain.run(gap_args(tmp_path, "--missing", "previous"), log=lambda *_: None)
+    said = []
+    out = prepare_rain.run(gap_args(tmp_path, "--missing", "previous"), log=said.append)
     idx = read_index(out)
     want = ([[4.0, 6.0, 8.0, 6.0], [4.0, 8.0, 12.0, 8.0]],
             [[8.0, 9.0, 10.0, 9.0], [8.0, 10.0, 12.0, 10.0]],
@@ -625,6 +627,10 @@ def test_missing_previous_takes_the_file_before_and_carries_a_fill_on(tmp_path):
         "MRMS_RadarOnly_QPE_15M_00.00_20230929-124500.grib2.gz mrms_cells 2 rain_cells 7"]
     assert fact(report, "missing_filled_mrms_cells") == ["3"]
     assert fact(report, "missing_filled_rain_cells") == ["13"]
+    # (2, 2) is filled at 12:30 and at 12:45: 2 files in a row, 2 x 900 s
+    assert fact(report, "missing_previous_longest_run") == ["2 files (1800 s)"]
+    assert said[-1] == ("--missing previous: the longest run of fills of one MRMS cell is "
+                        "2 files (1800 s)") and len(said) == 3
     # the mean depth: (14 + 19 + 12.625) mm over 8 cells
     assert abs(float(fact(report, "depth_mean_mm")[0]) - 5.703125) < 1e-5
 
@@ -660,6 +666,76 @@ def test_missing_outside_the_rain_grid_is_not_filled_or_counted(tmp_path):
     assert fact(report, "missing_filled_file") == []
     assert fact(report, "missing_filled_mrms_cells") == ["0"]
     assert fact(report, "missing_filled_rain_cells") == ["0"] and said == []
+    assert fact(report, "missing_previous_longest_run") == ["0 files (0 s)"]
+
+
+def test_missing_previous_longest_run_starts_again_when_a_cell_is_read(tmp_path):
+    """Four files: MRMS (2, 2) is missing in the second and in the fourth and
+    read in the third (5 mm), (1, 1) is missing in the fourth only. No cell
+    is filled twice in a row: the longest run is 1 file, and the fourth file
+    takes the 5 of the third, not the value carried from the first."""
+    s = utc(2023, 9, 29, 12)
+    for m, centre, other in ((15, 3.0, 1.0), (30, -1.0, 1.0), (45, 5.0, 1.0),
+                             (60, -1.0, -1.0)):
+        v = np.full((4, 5), 1.0)
+        v[2, 2], v[1, 1] = centre, other
+        grib(tmp_path / "data" / "RadarOnly_QPE_15M", v, -74.0, 40.7, "RadarOnly_QPE_15M",
+             s + dt.timedelta(minutes=m))
+    a = gap_args(tmp_path, "--missing", "previous")
+    a.end = "2023-09-29T13:00"
+    said = []
+    out = prepare_rain.run(a, log=said.append)
+    report = (out / "rain.txt").read_text()
+    assert fact(report, "missing_filled_files") == ["2 of 4"]
+    assert fact(report, "missing_filled_mrms_cells") == ["3"]
+    assert fact(report, "missing_previous_longest_run") == ["1 files (900 s)"]
+    assert said[-1].endswith("is 1 files (900 s)")
+    # the south row of the fourth grid, in mm: 1, (1 + 5)/2, 5, (5 + 1)/2
+    assert np.abs(read_asc(read_index(out)[3][1])[1][1]
+                  - 4.0 * np.array([1.0, 3.0, 5.0, 3.0])).max() < 1e-6
+
+
+def gap_source(tmp_path, how):
+    """The MRMS source of prepare_rain.py on the files of gap_files()."""
+    a = gap_args(tmp_path, "--missing", how)
+    grid = Grid(a.crs, a.lower[0], a.lower[1], a.cells[0], a.cells[1], a.cell)
+    rain, _ = mrms.rain_grid(grid, None)
+    return prepare_rain._Mrms(a, rain, utc(2023, 9, 29, 12), utc(2023, 9, 29, 12, 45),
+                              lambda *_: None)
+
+
+def test_missing_a_second_pass_over_the_files_is_as_the_first(tmp_path):
+    gap_files(tmp_path)
+    for how, n_lines in (("zero", 6), ("previous", 7)):
+        src = gap_source(tmp_path, how)
+        first = [(t0, t1, r.copy()) for t0, t1, r in src.grids()]
+        facts = src.facts()
+        again = [(t0, t1, r.copy()) for t0, t1, r in src.grids()]
+        assert len(first) == len(again) == 3
+        for (a0, a1, ra), (b0, b1, rb) in zip(first, again):
+            assert (a0, a1) == (b0, b1) and np.array_equal(ra, rb)
+        assert src.facts() == facts and len(src.fill.files) == 2
+        assert len([k for k, _ in facts if k.startswith("missing")]) == n_lines
+
+
+def test_missing_previous_keeps_its_own_copy_of_the_file_before(tmp_path):
+    """The window is the whole 4 x 5 file, so MRMS (2, 2) is value 12."""
+    gap_files(tmp_path)
+    fill = gap_source(tmp_path, "previous").fill
+    assert (fill.weights.nrow, fill.weights.ncol) == (4, 5)
+    w1 = np.full(20, 1.0)
+    w1[12] = 3.0
+    got = fill.fill(w1, "first")
+    w1[:] = 70.0          # the caller changes what it gave and what it got
+    got[:] = 80.0
+    w2 = np.full(20, 2.0)
+    w2[12] = -1.0
+    got = fill.fill(w2, "second")
+    assert got[12] == 3.0 and w2[12] == -1.0 and fill.files == [("second", 1, 6)]
+    got[:] = 90.0
+    w3 = np.full(20, 0.5)
+    w3[12] = -3.0
+    assert fill.fill(w3, "third")[12] == 3.0 and fill.longest == 2
 
 
 # rain.txt of the run below as written before --missing, without the lines of the
@@ -706,8 +782,8 @@ def test_missing_off_writes_what_it_wrote_before(tmp_path):
     assert kept == BEFORE_MISSING.format(crs=EQC, x0=GAP_LOWER[0], y0=GAP_LOWER[1],
                                          cell=0.5 * D)
     assert "missing" not in kept
-    assert got["off"]["rain/rain_20230929-120000.asc"].split(b"\n")[-3:] == [
-        b"4 6 8 6", b"4 8 12 8", b""]
+    assert got["off"]["rain/rain_20230929-120000.asc"].decode().splitlines()[-2:] == [
+        "4 6 8 6", "4 8 12 8"]
     assert got["stop"] == got["off"]
     for how in ("zero", "previous"):
         assert {k: v for k, v in got[how].items() if k != "rain.txt"} == {
@@ -715,11 +791,10 @@ def test_missing_off_writes_what_it_wrote_before(tmp_path):
         lines = got[how]["rain.txt"].decode().splitlines()
         new = [ln for ln in lines if ln.startswith("missing")]
         assert [ln for ln in lines if ln not in new] == report.splitlines()
-        assert [ln.split()[0] for ln in new] == [
-            "missing", "missing_filled_files", "missing_filled_mrms_cells",
-            "missing_filled_rain_cells"]
+        assert new[0].startswith(f"missing {how} (")
         assert new[1:] == ["missing_filled_files 0 of 1", "missing_filled_mrms_cells 0",
-                           "missing_filled_rain_cells 0"]
+                           "missing_filled_rain_cells 0"] + (
+            ["missing_previous_longest_run 0 files (0 s)"] if how == "previous" else [])
 
 
 def test_missing_value_must_be_one_of_three(tmp_path):

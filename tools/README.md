@@ -125,7 +125,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
 | `tests/test_flume_prep.py` | 55 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
-| `tests/test_prepare_rain.py` | 32 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `tests/test_prepare_rain.py` | 35 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `flume_prep/aorc.py` | AORC hourly rain: the hours of a period, the store of each year, the download of its metadata and of the chunks that hold the grid, and the checks and read of each hour through GDAL's Zarr driver. |
 | `flume_prep/basin.py` | The D8 drainage basin of an outlet on a DEM, after a priority flood (moved from `Tests/EatonLasFlores`), and the drainage itself (filled levels, receivers, drainage areas) on eight or four neighbours. |
 | `flume_prep/streams.py` | The stream cells of a bed on the four-neighbour drainage, the breached bed, and the volume of the hollows. numpy only. |
@@ -280,6 +280,10 @@ there stops it, with a list of the times. A damaged or empty file stops it,
 with its name. The grids are written into `rain.part`, which replaces
 `rain` only at the end, and the old `rain.inputs` and `rain.txt` are
 removed first, so a run that stops leaves no index that mixes two runs.
+A run that stops also leaves the `rain` folder of an earlier run in `--out`
+as it was, without `rain.txt`: those grids are of the earlier run and its
+options (with `--missing zero` or `previous`, they may hold filled
+values), not of the run that stopped.
 
 **Missing values.** `--missing` says what a missing MRMS value under the
 rain grid does:
@@ -303,9 +307,15 @@ for `--missing previous` on three 15-minute files, two of them with gaps):
     missing_filled_file MRMS_RadarOnly_QPE_15M_00.00_20230929-124500.grib2.gz mrms_cells 2 rain_cells 7
     missing_filled_mrms_cells 3
     missing_filled_rain_cells 13
+    missing_previous_longest_run 2 files (1800 s)
 
 `rain_cells` counts the rain cells that share area with a filled MRMS cell.
 The two sums are over the files: a cell filled in two files counts twice.
+`missing_previous_longest_run` is written with `previous` only: the largest
+number of files in a row over which one MRMS cell was filled, and that
+number times the product's step. The oldest value used was read that long
+before the interval it stands in for; a cell that is read again starts
+from 0. The script prints the same line at the end when it is not 0.
 With `zero` or `previous` and no gap, the lines are there with counts of 0
 and the grids are those of a run without the option. With `stop`, or
 without the option, `rain.txt` has none of these lines. A file that is not
@@ -2287,8 +2297,8 @@ Limits:
 - `--missing zero` and `--missing previous` put rain that was not measured
   into the grids: `zero` can only lower the depth, and `previous` repeats
   the rain of an earlier interval for as long as a cell stays missing, with
-  no limit on the number of files. Read the counts in `rain.txt` before
-  using the rain. A whole MRMS file that is not there still stops the
+  no limit on the number of files. Read the counts and
+  `missing_previous_longest_run` in `rain.txt` before using the rain. A whole MRMS file that is not there still stops the
   script.
 - `MultiSensor_QPE_01H_Pass2` is out about 2 hours after the hour and the
   radar-only products a few minutes after their time, so the script serves
@@ -2678,10 +2688,16 @@ the first's), the counts and the mean depth in `rain.txt`, the lines
 printed, the stop in the first file with `previous`, missing values
 outside the rain grid, `rain.txt` of a run without the option against the
 text written before the option existed, the same bytes with `stop`, and
-each stop of the option. 17 one-line changes to the new code (among them a
-zero fill left out, `previous` filled with 0 or with the first file, each
-count off, a fill not printed, 0 taken as missing, and the option accepted
-with another source) were each caught by at least one test.
+each stop of the option. They also pin the longest run of fills (2 files
+in the case above; 1 file in a case of four files where a cell is missing,
+read, and missing again), a second pass over the files against the first,
+and the next fill after the caller changes the arrays it gave and got. 25
+one-line changes to the new code (among them a zero fill left out,
+`previous` filled with 0 or with the first file, each count off, a fill
+not printed, 0 taken as missing, the option accepted with another source,
+the run length not started again or off by one, no reset before a second
+pass, and the file before kept without a copy) were each caught by at
+least one test.
 
 The NetCDF rain tests write CF NetCDF files with netCDF4. A file on the
 run's own cells must give each interval to the 6 digits written. On
