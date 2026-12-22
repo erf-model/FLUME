@@ -139,10 +139,12 @@ the user's three thresholds. It reads local files only.
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
+| `flume_prep/coops.py` | NOAA CO-OPS station datums: the request, the record of each download, and a tidal datum minus NAVD88 with its checks. |
 | `flume_prep/geoglows.py` | GEOGLOWS v2 river discharge: the requests, the record of each download, the time intervals of each product and the step table. |
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
 | `tests/test_prepare_gauges.py` | 107 tests of the gauges and the scores on synthetic records and plotfiles, with `scale=` and `lag=` of an inflow. No network. |
+| `tests/test_gauge_datums.py` | 40 tests of the tidal datums and of a tidal site on synthetic station answers. No network. |
 | `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
@@ -762,6 +764,7 @@ Version 2 instead (see *GEOGLOWS reaches* below). The script writes:
 bronx_q    USGS-01302020   inflow  point 594800 4524500
 bronx      USGS-01302020   stage
 bronx_up   USGS-01302025   stage   at 594900 4524300 datum=12.5
+harbor     USGS-0XXXXXXX   stage   at 594600 4523700 datum=MLLW@8518750  # a placeholder id
 trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 ```
 
@@ -772,7 +775,8 @@ trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 | use | `inflow` writes the discharge as an inflow; `stage` writes a gauge and the observed stage. |
 | `point X Y` or `line X0 Y0 X1 Y1` | Inflow only, one of them required: where FLUME adds the water. Inside the domain or on its edge; the two ends of a line must differ. |
 | `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
-| `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. |
+| `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. A finite number. |
+| `datum=NAME@STATION` | Stage only, optional, in place of `datum=M` (at most one `datum=` a line): the gauge datum is the tidal datum NAME (`MHHW`, `MHW`, `DTL`, `MTL`, `MSL`, `MLW` or `MLLW`) of the NOAA CO-OPS tide station STATION (7 digits), put on NAVD88 with the station's published datums. Any other name or id stops the script. |
 | `scale=F` | Inflow only, optional, after the place: the discharge is multiplied by F, above 0 and at most 10. `prepare_site.py --gauges-source usgs` writes it as the ratio of the drainage areas of the inflow and the gauge. `gauges.txt` and the table's header record it. |
 | `lag=S` | Inflow from a USGS gauge only, optional, after the place, before or after `scale=`: s, finite, within 30 days (2592000 s) of 0. The gauge's value of time T is written at T + S, so S above 0 is for a gauge upstream of the inflow and S below 0 for one downstream. The record read is that of [`--start` - S, `--end` - S], moved outward to whole seconds, with 1 h more at each end. `prepare_site.py --gauge-celerity` writes it as the distance along the river over the celerity. `gauges.txt` and the table's header record it. Not for a GEOGLOWS reach. |
 
@@ -780,7 +784,33 @@ trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 0.028316846592 m^3/s. The stage is the gauge datum plus the gage height.
 The gauge datum is the altitude of the site in the API (ft) when its
 vertical datum is NAVD88, the datum of 3DEP; another datum stops the script
-unless the line gives `datum=M`.
+unless the line gives `datum=M` or `datum=NAME@STATION`.
+
+**A gauge on a tidal datum.** With `datum=NAME@STATION` the gage height is
+taken as a height above the tidal datum NAME of the CO-OPS station, and
+
+$$z = h + \Delta, \qquad \Delta = D - N$$
+
+where $z$ is the water-surface elevation on NAVD88 (m), $h$ the gage height
+(m), and $D$ and $N$ the heights of the tidal datum and of NAVD88 in m
+above the station datum, from
+`https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datums.json?units=metric`.
+The station's own zero cancels in the difference. At The Battery, New York
+(8518750, epoch 1983-2001) MLLW is 1.002 m and NAVD88 1.848 m, so
+$\Delta = -0.846$ m: 1 m above MLLW is 0.154 m on NAVD88. The USGS altitude
+is not used, as with `datum=M`. The answer is kept in
+`DIR/coops/datums_<station>.json`; the header of the stage table and
+`gauges.txt` record the station, $D$, $N$, the tidal epoch NOAA reports and
+the day of the download. The script stops when the station has no NAVD88
+value (Hawaii, the Pacific islands, part of Alaska, the Great Lakes
+stations) or its orthometric datum is not NAVD88, when it has no datum of
+that name or more than one, when the answer is not in metres, when a value
+is not a finite number, and when $|\Delta|$ is above 20 m. The ranges and
+intervals in the same answer (`GT`, `MN`, `DHQ`, `DLQ`, `HWI`, `LWI`) are
+not levels and are not accepted as NAME. The datums hold at the station: a
+gauge away from it has another tide, so $\Delta$ is an estimate there.
+For a gauge whose zero is a known height above a tidal datum, add that
+height to the $\Delta$ of `gauges.txt` and give the sum as `datum=M`.
 
 **Checks.** Every record is read and checked, and every table made,
 before any file is written; the tables, `marks.txt`, `gauges.inputs` and
@@ -789,7 +819,10 @@ to mix with the new ones. Each value must be a finite number with the unit
 of its parameter, at a time with an offset from UTC. The values are put in
 time order, and two at the same time stop the script. A negative
 discharge (a tidal site) stops the script, since FLUME's inflows take
-discharges of at least 0. A record that does not span [`--start`,
+discharges of at least 0; the message gives the number of negative values
+and the lowest. A tidal site serves as a `stage`: its `stage_<name>.txt`
+is in the format of a level file and can be the `flume.bc.<name>.file` of
+a `stage` boundary segment, which takes levels below 0. A record that does not span [`--start`,
 `--end`] is noted in `gauges.txt`; FLUME holds the end values beyond it.
 For an inflow with `lag=S` the record is that of the period moved by the
 lag, with 1 h more at each end, so that a lag that is no multiple of the
@@ -909,8 +942,8 @@ that of a double-precision run.
 | `--start` | required | Time 0 of the run, UTC: `YYYY-MM-DDTHH:MM`, with `:SS`, `Z` or `+00:00` if you like. |
 | `--end` | required | The end of the records, as `--start`. After `--start`. |
 | `--sites FILE` | required | The sites file above. |
-| `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period, and from `DIR/geoglows/`, one a reach and request. A record written for another request stops the script. |
-| `--download` | off | Fetch each record not yet in `DIR/usgs/` or `DIR/geoglows/`; a record already there is kept, and one written for another request stops the script: delete it to fetch it again. An API key in the environment variable `API_USGS_PAT` is sent with each USGS request; without one, the API allows fewer requests an hour. GEOGLOWS needs no key; an error answer of its API (HTTP 400, for an unknown river id or a forecast date it does not hold) stops the script with the API's reason and writes no record. |
+| `--data DIR` | required | The records are read from `DIR/usgs/`, one JSON file a site and parameter, named after the site, the parameter and the period, from `DIR/geoglows/`, one a reach and request, and from `DIR/coops/`, one a tide station of a `datum=NAME@STATION`. A record written for another request stops the script. |
+| `--download` | off | Fetch each record not yet in `DIR/usgs/`, `DIR/geoglows/` or `DIR/coops/`; a record already there is kept, and one written for another request stops the script: delete it to fetch it again. An API key in the environment variable `API_USGS_PAT` is sent with each USGS request; without one, the API allows fewer requests an hour. GEOGLOWS needs no key; an error answer of its API (HTTP 400, for an unknown river id or a forecast date it does not hold) stops the script with the API's reason and writes no record. |
 | `--out DIR` | required | Where the files above go. The old `gauges.inputs`, `gauges.txt`, `marks.txt`, `inflow_*.txt` and `stage_*.txt` are removed first, once every check has passed. A path with a double quote stops the script, since it cannot go in a FLUME deck. The deck holds absolute paths: write it again if the directory moves. |
 | `--marks CSV` | none | The high-water marks. |
 | `--mark-columns X Y Z [ID]` | none | With `--marks`, and required there: 3 or 4 different column names. This and the two options below stop the script without `--marks`. |
@@ -2353,7 +2386,9 @@ Limits:
   reads a cell whose bed is the cell mean, so the modelled stage is
   smoothed there.
 - Datums other than NAVD88 are not converted (the tools do not use VDatum):
-  give `datum=M` and marks already on the datum of the bed.
+  give `datum=M` and marks already on the datum of the bed. The one
+  exception is a stage gauge on a tidal datum, `datum=NAME@STATION`, whose
+  offset holds at the tide station and is an estimate away from it.
 - An inflow adds water inside the domain and nothing else: it gives no
   momentum, and FLUME does not take water out at a negative discharge.
 - The synthetic network is a design, not a survey. Its catchments are the
@@ -2408,6 +2443,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Forecast rain | NOAA *High-Resolution Rapid Refresh (HRRR)*, NOAA Global Systems Laboratory and NCEP Environmental Modeling Center, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-hrrr-pds/> (read on 10 December 2026). Cite as "NOAA High-Resolution Rapid Refresh (HRRR) was accessed on [date] from https://registry.opendata.aws/noaa-hrrr-pds.", with the date of `rain.txt`. | As for MRMS: open to the public; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded and turned into rates. Nothing is redistributed; the tests use synthetic messages |
 | Hourly rain analysis | NOAA Office of Water Prediction, *Analysis of Record for Calibration (AORC)* version 1.1, NOAA Open Data Dissemination (NODD) on AWS, <https://registry.opendata.aws/noaa-nws-aorc/>, bucket `noaa-nws-aorc-v1-1-1km` (read on 10 December 2026). Cite as "NOAA Analysis of Record for Calibration (AORC) was accessed on [date] from https://registry.opendata.aws/noaa-nws-aorc.", with the date of `rain.txt`. The gauge check used the hourly data of the *U.S. Climate Reference Network* (NOAA National Centers for Environmental Information), station Boulder 14 W, <https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/>. | As for MRMS: open to the public; NOAA asks for attribution, that no NOAA endorsement be implied, and that modified data not be presented as the original. The grids written here are modified: regridded. Nothing is redistributed; the tests use synthetic stores |
 | Stream discharge and gage height | U.S. Geological Survey, *USGS Water Data for the Nation*, Water Data APIs (OGC API), <https://api.waterdata.usgs.gov/ogcapi/v1>; the collections `monitoring-locations` and `continuous`, and for `prepare_site.py --gauges-source usgs` `time-series-metadata` (read on 4 December 2026) | USGS data are in the U.S. public domain. Recent values are provisional and may be revised; `gauges.txt` counts them |
+| Tidal datums of tide stations (`datum=NAME@STATION`) | Center for Operational Oceanographic Products and Services (CO-OPS), NOAA National Ocean Service, *Tides and Currents*, <https://tidesandcurrents.noaa.gov>; station datums through the CO-OPS Metadata API, <https://api.tidesandcurrents.noaa.gov/mdapi/prod/> (read on 22 December 2026) | A work of the U.S. Government in the public domain, free to use; NOAA asks for attribution (<https://tidesandcurrents.noaa.gov/disclaimers.html>). `gauges.txt` carries the credit and the day of the download. Nothing is redistributed; the tests use synthetic answers |
 | River discharge of ungauged rivers | *GEOGLOWS Hydrological Model Version 2*, GEOGLOWS and the European Centre for Medium-Range Weather Forecasts (ECMWF), through the REST API <https://geoglows.ecmwf.int/api/v2>; registry <https://registry.opendata.aws/geoglows-v2>. Described in R. C. Hales, E. J. Nelson, M. Souffront, A. L. Gutierrez, C. Prudhomme, S. Kopp, D. P. Ames, G. P. Williams and N. L. Jones (2025), Advancing global hydrologic modeling with the GEOGloWS ECMWF streamflow service, *Journal of Flood Risk Management* 18(1), e12859, <https://doi.org/10.1111/jfr3.12859> (the paper describes version 1). Citation asked for: "GEOGLOWS Hydrological Model Version 2 was accessed on [date] from https://registry.opendata.aws/geoglows-v2.", with the date of each download, which the credit line of `gauges.txt` carries; each table's header carries the licence. | Creative Commons Attribution 4.0 (CC BY 4.0). The runoff is © 2023 ECMWF, source <https://www.ecmwf.int>, under CC BY 4.0; ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use. The tables written here are modified: cut to the period, and for a statistic, combined over the members. The river network derives from TDX-Hydro, under CC BY-SA 4.0. Nothing is redistributed; the tests use synthetic records |
 | River network (`prepare_site.py --rivers-source geoglows`) | The streams files of the *GEOGLOWS Hydrological Model Version 2*, bucket `geoglows-v2` on AWS, <https://registry.opendata.aws/geoglows-v2>: `hydrography-global/vpu-boundaries.gpkg` and `hydrography/vpu=<VPU>/streams_<VPU>.gpkg`. The network derives from TDX-Hydro of the U.S. National Geospatial-Intelligence Agency. Read on 4 December 2026. | The AWS registry and the bucket's licence file give CC BY 4.0, with the TDX-Hydro lines under CC BY-SA 4.0; the GEOGLOWS catalog page gave CC BY-NC-SA 4.0 on the same day. Check before passing a streams file on. The file written is modified: cut to the reaches at the domain, forked reaches cut to one line. With `--gauges-source usgs` a second file holds the reaches of the search box with their contributing areas (`USContArea`, `DSContArea`), not modified. Nothing is redistributed |
 | Flood depth for the screen (`--screen-source iowa-dnr`) | Iowa Department of Natural Resources, with the Iowa Flood Center, *Draft Flood Depth of the 2-Dimensional Base Level Engineering Modeled Annual Chance Flood Events*, <https://geodata.iowa.gov/pages/8789521879b141f284e3c1d4c44a78b3>; one zip per HUC-8 at `https://iowageodata2.s3.us-east-2.amazonaws.com/inlandWaters/floodplains/flood_depth2/depth_<HUC>.zip`. Read on 4 December 2026. | The page names no licence. It says the 2D BLE information is free to the citizens of Iowa, the project partners and other professionals, and that the grids are a draft, not for regulatory use, usable as best available data. With no licence named, nothing is redistributed and no raster is committed; the tests use synthetic rasters |
@@ -2434,7 +2470,10 @@ NLCD, to the Natural Resources Conservation Service for SSURGO and Soil
 Data Access, and to the City of New York for its open building footprints.
 Thanks to the U.S. Geological Survey and its Water Resources Mission Area
 for the stream gauges and the Water Data APIs, and to the people who keep
-the gauges running through floods. Thanks to the OpenStreetMap
+the gauges running through floods. Thanks to the Center for Operational
+Oceanographic Products and Services (CO-OPS) of the NOAA National Ocean
+Service for the tide stations, their published datums and the Metadata
+API. Thanks to the OpenStreetMap
 contributors for the streets, and to the operators of the Overpass API for
 serving them. Thanks to the GEOGLOWS team at Brigham Young University and
 its partners, and to ECMWF, for the GEOGLOWS Hydrological Model and its
@@ -2834,6 +2873,26 @@ the byte order, the paging, the negative discharge, the trapezoid, the
 gauge cell check, the grid check of the plotfile, the paging guards, the
 layout and order of a record and the marks below the bed) were each caught
 by at least one test.
+
+The tidal-datum tests (`tests/test_gauge_datums.py`) write answers of the
+CO-OPS Metadata API in its layout and replace the download, so none needs
+the network. They pin the offset by hand (MLLW 1.000 m and NAVD88 1.250 m
+above the station datum: 0.5 m above MLLW is 0.25 m on NAVD88), the
+offsets of The Battery, New York (8518750: MLLW -0.846 m, MSL -0.063 m,
+MHHW 0.695 m, typed in from the API's answer of 22 December 2026), each
+check that must stop (no NAVD88 value, no datum of the name, feet, a value
+that is not finite, two values, another orthometric datum, a range in place
+of a datum, the bound of 20 m at and past its edge), the sites-file field
+and its faults, the request, the record and a record of another station,
+one download a station, the header and the `gauges.txt` lines, and the
+files of a run without the field, character for character as the script
+wrote them before it. A tidal site is tested both ways: its discharge
+stops an inflow with the count of negative values and the lowest, and its
+stage, below 0 too, is written. 21 one-line changes to the code (among
+them the sign of the offset, the request in feet, the units check, the
+row read, NAVD88 replaced by the station datum, the count of negative
+discharges and the datum read and ignored) were each caught by at least
+one test.
 
 The sewer tests pin the pipe capacity and the rational flow against their
 formulas, a street pipe by hand from the bed to the inverts, the cut into
