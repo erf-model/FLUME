@@ -344,7 +344,10 @@ def test_member_weights_by_age(tmp_path):
     rep = (out / "members.txt").read_text().splitlines()
     assert rep[1] == "# member cycle depth_mean_mm depth_max_mm rate_max_mm_h weight"
     assert rep[2] == ("# weight 2^(-a / H): a the hours of the cycle before the newest, "
-                      "H = 2.0 h (--weight-half-life), a choice of the user")
+                      "H = 2.0 h (--weight-half-life), a choice of the user; effective "
+                      "number of members (sum w)^2 / sum w^2 = 2.78361")
+    # (1 + 0.70711 + 0.5)^2 / (1 + 0.5 + 0.25) = 4.87132 / 1.75
+    assert (1 + 0.5 ** 0.5 + 0.5) ** 2 / 1.75 == pytest.approx(2.78361, abs=5e-6)
     assert rep[4] == "hrrr_t2025021311 2025-02-13T11:00Z 8 8 4 0.7071067811865476"
     # the lines of the equal run are those of the age run without the weights
     was = plain[1].splitlines()
@@ -379,6 +382,11 @@ def test_member_weight_options_stop(tmp_path):
          "--weight-half-life inf: hours, finite and above 0"),
         (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", "1e-3"],
          "--weight-half-life 0.001: the weight of the oldest of the 3 members"),
+        # with the --missing of MRMS rain beside them, each still stops
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", 2,
+              "--missing", "zero"], "--missing: for MRMS rain, not with --hrrr"),
+        (["--data", data, "--missing", "zero", "--member-weights", "age",
+          "--weight-half-life", 2], "--member-weights, --weight-half-life: need --hrrr"),
         (["--data", data, "--member-weights", "age"], "--member-weights: need --hrrr"),
         (["--data", data, "--weight-half-life", 2], "--weight-half-life: need --hrrr"),
         (["--aorc", "--data", data, "--member-weights", "equal"],

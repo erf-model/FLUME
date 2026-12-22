@@ -1,8 +1,10 @@
-"""Tests of `run_scenarios.py exceedance` and flume_prep/exceedance.py.
+"""Tests of the maps of `run_scenarios.py exceedance`.
 
 The members are hand-made plotfiles whose largest depth is known in every
 cell, so each fraction is worked out by hand here; every GeoTIFF is read
-back with rasterio. FLUME is not run.
+back with rasterio, so the file is skipped without it. The tests of the
+fractions and of the options that need numpy alone are in
+test_run_scenarios.py. FLUME is not run.
 Run from the repository: python3 -m pytest tools/tests
 """
 import shutil
@@ -40,12 +42,12 @@ DEPTHS = [
 NAMES = ("m12", "m11", "m10", "m09")
 
 
-def finish(folder, depth, step=10, lo=(X0, Y0), cell=DX, prefix="plt", size=8, extra=None):
+def finish(folder, depth, step=10, lo=(X0, Y0), cell=DX, prefix="plt", size=8, time=100.0):
     """The files of a finished run with flood maps: run.out, run.hash and the
     plotfile of its last step."""
     d = np.array(depth, dtype=float)
-    fields = {"depth": d * 0.5, "max_depth": d, **(extra or {})}
-    write_plotfile(folder / f"{prefix}{step:05d}", fields, time=100.0, lo=lo, cell=cell,
+    fields = {"depth": d * 0.5, "max_depth": d}
+    write_plotfile(folder / f"{prefix}{step:05d}", fields, time=time, lo=lo, cell=cell,
                    size=size)
     (folder / "asset_levels.txt").write_text("# Asset levels\n" + trs.ASSETS_HEAD)
     (folder / "run.out").write_text(f"start\nFLUME: {step} step(s), time 100 s\n")
@@ -75,37 +77,6 @@ def read(path):
         return r.read(1), r.crs, r.transform, r.nodata, r.tags()
 
 
-def test_cell_fraction_by_hand():
-    d = [np.array(x) for x in DEPTHS]
-    # above 0.3 m: cell by cell, the members that are; 0.3 itself is not above 0.3
-    assert (ex.cell_fraction([1.0] * 4, d, 0.3)
-            == np.array([[0.0, 0.25, 1.0], [0.0, 0.5, 0.75]])).all()
-    # weights 4, 3, 2, 1, the newest first
-    assert (ex.cell_fraction([4.0, 3.0, 2.0, 1.0], d, 0.3)
-            == np.array([[0.0, 0.4, 1.0], [0.0, 0.6, 0.9]])).all()
-    assert (ex.cell_fraction([4.0, 3.0, 2.0, 1.0], d, 1.0)
-            == np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.4]])).all()
-    # equal weights that are not 1: the plain count over the number
-    third = [np.array([1.0]), np.array([0.0]), np.array([0.0])]
-    assert ex.cell_fraction([0.3] * 3, third, 0.5)[0] == 1 / 3
-    with pytest.raises(PrepError, match="1 weights for 4 runs"):
-        ex.cell_fraction([1.0], d, 0.3)
-    # one run at a time, two depths at once; a run too few or too many stops
-    c = ex.CellFractions([4.0, 3.0, 2.0, 1.0], [0.3, 1.0])
-    for x in d[:3]:
-        c.add(x)
-    with pytest.raises(PrepError, match="4 weights for 3 runs"):
-        c.result()
-    c.add(d[3])
-    got = c.result()
-    assert (got[0] == np.array([[0.0, 0.4, 1.0], [0.0, 0.6, 0.9]])).all()
-    assert (got[1] == np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.4]])).all()
-    with pytest.raises(PrepError, match="4 weights for more runs"):
-        c.add(d[0])
-    with pytest.raises(PrepError, match="0 weights for 0 runs"):
-        ex.cell_fraction([], [], 0.3)
-
-
 def test_maps_of_equal_members_by_hand(tmp_path):
     out = members(tmp_path)
     lines = exceed(out)
@@ -128,9 +99,10 @@ def test_maps_of_equal_members_by_hand(tmp_path):
     assert rec[1:] == [
         f"out {out}", "group hrrr", f"crs {CRS}", f"x0 {X0!r}", f"y0 {Y0!r}",
         f"x1 {X0 + 3 * DX!r}", f"y1 {Y0 + 2 * DX!r}", "nx 3", "ny 2", "dx 4.0", "dy 4.0",
-        "nodata -9999.0", "runs 4", "weight_sum 4.0", "# run weight share plotfile time_s",
-        "run m12 1.0 0.25 plt00010 100.0", "run m11 1.0 0.25 plt00010 100.0",
-        "run m10 1.0 0.25 plt00010 100.0", "run m09 1.0 0.25 plt00010 100.0",
+        "nodata -9999.0", "runs 4", "weight_sum 4.0", "effective_runs 4.0",
+        "# run weight share plotfile time_s",
+        "run m12 1.0 0.25 m12/plt00010 100.0", "run m11 1.0 0.25 m11/plt00010 100.0",
+        "run m10 1.0 0.25 m10/plt00010 100.0", "run m09 1.0 0.25 m09/plt00010 100.0",
         "# map depth_m cells_above_0 cells_at_1 largest_fraction",
         "map depth_above_0.3m.tif 0.3 4 1 1.0", "map depth_above_1m.tif 1.0 2 1 1.0"]
 
@@ -145,8 +117,12 @@ def test_maps_of_weighted_members_by_hand(tmp_path):
     got = read(folder / "depth_above_1m.tif")[0]
     assert (got == np.array([[0.0, 0.0, 0.4], [0.0, 0.0, 1.0]], dtype=f32)).all()
     rec = (folder / "exceedance.txt").read_text()
-    assert "weight_sum 10.0\n" in rec and "run m12 4.0 0.4 plt00010 100.0\n" in rec
+    assert "weight_sum 10.0\n" in rec and "run m12 4.0 0.4 m12/plt00010 100.0\n" in rec
+    # the record counts the float32 values of the file: 0.4 is 0.4000000059604645 there
     assert "map depth_above_1m.tif 1.0 2 1 1.0\n" in rec
+    # (4 + 3 + 2 + 1)^2 / (16 + 9 + 4 + 1) = 100 / 30
+    eff = [ln for ln in rec.splitlines() if ln.startswith("effective_runs ")]
+    assert len(eff) == 1 and float(eff[0].split()[1]) == pytest.approx(100 / 30, rel=1e-14)
     # another depth into the same folder: the maps of before do not stay
     exceed(out, depth=("0.25",))
     assert sorted(p.name for p in folder.iterdir()) == ["depth_above_0.25m.tif",
@@ -163,6 +139,74 @@ def test_single_precision_run_and_another_prefix(tmp_path):
     exceed(out, "--plot-file", "map")
     got = read(out / "exceedance" / "hrrr" / "depth_above_1m.tif")[0]
     assert (got == np.array([[0.0, 0.0, 0.25], [0.0, 0.0, 1.0]], dtype=np.float32)).all()
+    # the newest member holds float32(0.3) in cell (0, 0), which is 0.30000001192...:
+    # the depth 0.3 is rounded to float32 too, so that cell is not above it, as in a
+    # double-precision run; 0.31 and 0.5 are above
+    assert np.float32(0.3) > 0.3
+    got = read(out / "exceedance" / "hrrr" / "depth_above_0.3m.tif")[0]
+    assert (got == np.array([[0.0, 0.5, 0.75], [0.0, 0.25, 1.0]], dtype=np.float32)).all()
+    assert "run m12 1.0 0.25 m12/map123456 100.0\n" in \
+        (out / "exceedance" / "hrrr" / "exceedance.txt").read_text()
+
+
+def test_the_record_counts_the_values_of_the_file(tmp_path):
+    """Weights 1, 1e-9, 1e-9, 1e-9: every cell the newest member has above 0.3 m
+    holds at least 1 / (1 + 3e-9), which is 1 in float32 and below 1 in float64.
+    Only cell (2, 0) is above in all four. The file holds 1 in the four cells, and
+    so the record counts 4 cells at 1, not the 1 of the float64 values."""
+    out = members(tmp_path, (1, 1e-9, 1e-9, 1e-9))
+    exceed(out, depth=("0.3",))
+    folder = out / "exceedance" / "hrrr"
+    assert 1 / (1 + 3e-9) < 1.0 and np.float32(1 / (1 + 3e-9)) == 1.0
+    got = read(folder / "depth_above_0.3m.tif")[0]
+    assert (got == np.array([[0.0, 1.0, 1.0], [0.0, 1.0, 1.0]], dtype=np.float32)).all()
+    assert "map depth_above_0.3m.tif 0.3 4 4 1.0\n" in (folder / "exceedance.txt").read_text()
+
+
+def test_main_writes_the_maps(tmp_path, capsys):
+    out = members(tmp_path)
+    rs.main(["exceedance", "--out", str(out), "--depth", "1", "--crs", CRS])
+    assert capsys.readouterr().out == (
+        f"run_scenarios.py: 1 maps of 1 group(s): {out / 'exceedance'}\n")
+    assert (out / "exceedance" / "hrrr" / "depth_above_1m.tif").is_file()
+    with pytest.raises(SystemExit, match="run_scenarios.py: --crs"):
+        rs.main(["exceedance", "--out", str(out), "--depth", "1", "--crs", "EPSG:4326"])
+
+
+def test_runs_of_different_lengths_stop(tmp_path):
+    out = members(tmp_path)
+    shutil.rmtree(out / "m10" / "plt00010")
+    finish(out / "m10", DEPTHS[2], time=90.0)
+    with pytest.raises(PrepError, match=r"group hrrr: scenario m10 ended at 90.0 s "
+                                        r"\(plt00010\), scenario m12 at 100.0 s"):
+        exceed(out)
+    assert not (out / "exceedance").exists()
+    # round-off of the last step is not a different length
+    shutil.rmtree(out / "m10" / "plt00010")
+    finish(out / "m10", DEPTHS[2], time=100.0 * (1 + 1e-12))
+    exceed(out)
+
+
+def test_maps_of_groups_no_longer_there_are_removed(tmp_path):
+    out = members(tmp_path)
+    exceed(out)
+    root = out / "exceedance"
+    (root / "hrrr" / "notes.txt").write_text("mine\n")
+    (root / "keep").mkdir()
+    (root / "keep" / "depth_above_1m.tif").write_text("no record beside it\n")
+    # the same runs under another group name
+    table = (tmp_path / "s.csv").read_text().replace(",hrrr", ",lagged")
+    rs.write(trs.setup(tmp_path, table), **QUIET)
+    for n in NAMES:                          # run again: the decks name their group
+        (out / n / "run.hash").write_text((out / n / "inputs.hash").read_text())
+    exceed(out)
+    assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == [
+        "hrrr", "hrrr/notes.txt", "keep", "keep/depth_above_1m.tif", "lagged",
+        "lagged/depth_above_0.3m.tif", "lagged/depth_above_1m.tif", "lagged/exceedance.txt"]
+    (root / "hrrr" / "notes.txt").unlink()
+    (root / "hrrr" / "exceedance.txt").write_text("old\n")
+    exceed(out)                              # an old folder with only its maps goes whole
+    assert sorted(p.name for p in root.iterdir()) == ["keep", "lagged"]
 
 
 def test_rasters_gives_the_system_and_checks_the_grid(tmp_path):
@@ -174,35 +218,8 @@ def test_rasters_gives_the_system_and_checks_the_grid(tmp_path):
     r.write_text(f"crs {CRS}\nx0 {X0 + 4!r}\ny0 {Y0!r}\nnx 3\nny 2\ncell {DX!r}\n")
     with pytest.raises(PrepError, match="plt00010: 3 x 2 cells .* not the grid of --rasters"):
         exceed(out, crs=("--rasters", str(r)))
-
-
-@pytest.mark.parametrize("depth,message", [
-    (("0",), "--depth 0.0: m, finite and above 0"),
-    (("-0.3",), "--depth -0.3: m, finite and above 0"),
-    (("nan",), "--depth nan: m, finite and above 0"),
-    (("inf",), "--depth inf: m, finite and above 0"),
-    (("0.3", "0.30"), "--depth 0.3 and 0.3: both would be written as depth_above_0.3m.tif"),
-    (("0.3", "0.3000000001"), "both would be written as depth_above_0.3m.tif"),
-])
-def test_depths_must_be_above_0_and_once(tmp_path, depth, message):
-    out = members(tmp_path)
-    with pytest.raises(PrepError, match=message):
-        exceed(out, depth=depth)
-    assert not (out / "exceedance").exists()
-
-
-def test_options_stop(tmp_path):
-    out = members(tmp_path)
-    for crs in ((), ("--crs", CRS, "--rasters", str(tmp_path / "r.txt"))):
-        with pytest.raises(PrepError, match="exactly one of --crs and --rasters"):
-            exceed(out, crs=crs)
     with pytest.raises(PrepError, match="--crs"):
         exceed(out, crs=("--crs", "EPSG:4326"))
-    with pytest.raises(PrepError, match="--plot-file: not empty"):
-        exceed(out, "--plot-file", "")
-    with pytest.raises(PrepError, match="no scenarios.json"):
-        exceed(tmp_path / "none")
-    assert not (out / "exceedance").exists()
 
 
 def test_runs_that_are_not_ready_stop(tmp_path):
@@ -241,18 +258,6 @@ def test_members_must_share_the_grid_and_hold_the_map(tmp_path):
     with pytest.raises(PrepError, match=r"max_depth is not finite in cell \(2, 1\)"):
         exceed(out)
     assert not (out / "exceedance").exists()
-
-
-def test_names_that_cannot_be_folders_stop(tmp_path):
-    rs.write(trs.setup(tmp_path, "name,group\nExceedance,g\n"), **QUIET)
-    finish(tmp_path / "out" / "Exceedance", DEPTHS[0])
-    with pytest.raises(PrepError, match="a scenario is named Exceedance: .* is where the "
-                                        "maps go"):
-        exceed(tmp_path / "out")
-    rs.write(trs.setup(tmp_path, "name,group\na,25 yr\n"), **QUIET)
-    finish(tmp_path / "out" / "a", DEPTHS[0])
-    with pytest.raises(PrepError, match="scenario a: group '25 yr': .*letters, digits"):
-        exceed(tmp_path / "out")
 
 
 def test_sites_get_their_own_maps(tmp_path):

@@ -13,9 +13,16 @@ largest depth of the run was above a depth). When every weight of the
 group is the same, F is the count of such runs over the number of runs,
 k / N, computed as that one division.
 
-F is a share of the members. It is a probability only as far as the
-members are an independent, calibrated sample, which time-lagged cycles of
-one model are not.
+F is a share of the members. It estimates a probability only if the
+members are independent, equally likely draws of what can happen, and
+then only as well as N runs can; time-lagged cycles of one model are not
+such draws. Unequal weights lower the effective number of runs,
+(sum_i w_i)^2 / sum_i w_i^2.
+
+A plotfile of a single-precision run holds its depths as 4-byte reals:
+for it the threshold is rounded to a 4-byte real before the comparison,
+so a cell that holds the threshold itself is not above it in either
+precision.
 
 Every check that fails raises PrepError with a message that names the
 option, the file, the row or the column.
@@ -38,6 +45,61 @@ def parse_weight(text, where):
         raise PrepError(f"{where}, column weight: {text!r}: a finite number above 0 (an "
                         f"empty cell is not taken as 1)")
     return w
+
+
+def weight_sum(weights, where):
+    """The sum of the weights of a group, which must be finite."""
+    total = 0.0
+    for w in weights:
+        total += w
+    if not math.isfinite(total):
+        raise PrepError(f"column weight: the weights of {where} sum to {total!r}, not a "
+                        f"finite number; give smaller weights (only their ratios matter)")
+    return total
+
+
+def effective_number(weights):
+    """(sum w)^2 / sum w^2, from the shares w / sum w: N for equal weights,
+    towards 1 as one run holds all the weight."""
+    total = weight_sum(weights, "the group")
+    return 1.0 / sum((w / total) ** 2 for w in weights)
+
+
+def check_plot_file(prefix):
+    """--plot-file: the run's flume.plot_file, read inside each run's folder."""
+    from pathlib import PurePath
+    if not prefix:
+        raise PrepError("--plot-file: not empty (the run's flume.plot_file)")
+    p = PurePath(prefix)
+    if p.is_absolute() or prefix[0] in "/\\" or ".." in p.parts:
+        raise PrepError(f"--plot-file {prefix}: a prefix inside each run's folder, not an "
+                        f"absolute path or one with '..' (every run would read one "
+                        f"plotfile)")
+    return prefix
+
+
+def remove_old(root, keep):
+    """Under `root`, the maps of folders that hold an exceedance.txt and are
+    not in `keep`: the record and the depth_above_*m.tif files go, and the
+    folder if that leaves it empty. Nothing else is touched."""
+    if not root.is_dir():
+        return
+    for rec in sorted(root.rglob("exceedance.txt")):
+        folder = rec.parent
+        if folder in keep or folder == root:
+            continue
+        try:
+            rec.unlink()
+            for old in folder.glob("depth_above_*m.tif"):
+                old.unlink()
+        except OSError as e:
+            raise PrepError(f"{folder}: cannot remove the maps of an earlier run ({e})")
+        for d in (folder, folder.parent):
+            if d != root:
+                try:
+                    d.rmdir()
+                except OSError:
+                    break                  # not empty: other files stay
 
 
 def fraction(weights, hits):
@@ -67,8 +129,10 @@ class CellFractions:
         self.equal = len(set(self.weights)) == 1
         self.n, self.total, self.above = 0, 0.0, None
 
-    def add(self, depth):
-        """The next run, in the order of the weights: its array of depths."""
+    def add(self, depth, single=False):
+        """The next run, in the order of the weights: its array of depths.
+        `single`: the depths are 4-byte reals (widened), so each threshold
+        is rounded to a 4-byte real first."""
         import numpy as np
         if self.n >= len(self.weights):
             raise PrepError(f"exceedance fraction: {len(self.weights)} weights for more runs")
@@ -76,7 +140,7 @@ class CellFractions:
             self.above = [np.zeros(depth.shape) for _ in self.thresholds]
         w = 1.0 if self.equal else self.weights[self.n]
         for a, h in zip(self.above, self.thresholds):
-            a += np.where(depth > h, w, 0.0)
+            a += np.where(depth > (float(np.float32(h)) if single else h), w, 0.0)
         self.total += w
         self.n += 1
 

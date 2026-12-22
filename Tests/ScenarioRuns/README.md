@@ -9,12 +9,15 @@ overtopped. Krishnamoorthy et al. (2026) run floods of 2- to 500-year
 return periods, 10 samples each. The tool writes one FLUME deck per row of
 a CSV table, runs them one after another, and gathers the asset levels
 (`asset_levels.txt`, `flume.gauges.<name>.critical_elevation`) and the
-water balance of every run into four CSV tables:
+water balance of every run into five CSV tables:
 
 - `assets.csv`: one row per scenario and asset;
 - `balance.csv`: one row per scenario, the last line of its water balance;
 - `spread_assets.csv` and `spread_balance.csv`: per group of runs, the
-  minimum, median, mean and maximum.
+  minimum, median, mean and maximum;
+- `exceedance_assets.csv`: per group and asset, the share of the runs in
+  which the asset was above its critical level (`tools/README.md`,
+  Exceedance fractions).
 
 The storm of each row is written by `tools/prepare_design_storm.py`
 (`Tests/DesignStorm`) from the NOAA Atlas 14 depths of Rock Valley, Iowa,

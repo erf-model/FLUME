@@ -486,7 +486,8 @@ def run(a, log=print):
     if by_age:
         lines.insert(1, f"# weight 2^(-a / H): a the hours of the cycle before the newest, "
                         f"H = {a.weight_half_life!r} h (--weight-half-life), a choice of the "
-                        f"user\n")
+                        f"user; effective number of members (sum w)^2 / sum w^2 = "
+                        f"{exceedance.effective_number(share):.6g}\n")
     for name, c, st, w in stats:
         lines.append(f"{name} {c:%Y-%m-%dT%H:%M}Z {st[0]:.6g} {st[1]:.6g} {st[2]:.6g}"
                      f"{' ' + repr(w) if by_age else ''}\n")

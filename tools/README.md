@@ -159,9 +159,9 @@ the user's three thresholds. It reads local files only.
 | `tests/test_prepare_unit_hydrograph.py` | 89 tests (one needs pyproj and is skipped without it) against the handbook's Example 16-1 and Table 16-5, closed forms of the losses and of one block of rain, polygons cut by a grid, and every check that must stop. No network. |
 | `run_scenarios.py` | The scenario command: `write`, `run`, `gather` and `exceedance`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
-| `tests/test_run_scenarios.py` | 96 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files; the weights and the exceedance fractions of the assets by hand (1 of 4 members: 0.25; with weights 4, 3, 2, 1 and the newest above: 0.4), each check of a weight, and the four tables of before byte for byte. No network. |
+| `tests/test_run_scenarios.py` | 110 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files; the weights and the exceedance fractions of the assets by hand (1 of 4 members: 0.25; with weights 4, 3, 2, 1 and the newest above: 0.4), each check of a weight, the four tables of before byte for byte, and what `exceedance` does with numpy alone: the share per cell in both precisions, the effective number of runs, and the options, names and weight sums that must stop. No network. |
 | `flume_prep/exceedance.py` | The check of a weight, the weighted share of the runs above a threshold (one number and per cell), the weights by age, the checks of `--depth` and the GeoTIFF maps of `exceedance`. |
-| `tests/test_exceedance.py` | 16 tests of `exceedance` on hand-made plotfiles of four members, each cell's share by hand, with and without weights, read back with rasterio; sites; and each check that must stop. Skipped without rasterio. No network. |
+| `tests/test_exceedance.py` | 11 tests of the maps of `exceedance` on hand-made plotfiles of four members, each cell's share by hand, with and without weights, read back with rasterio; a single-precision run; the record against the file; sites; old maps removed; runs on different grids or of different lengths. Skipped without rasterio (so not run in CI, which has numpy and pytest only). No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
 | `flume_prep/erad_export.py` | The gauge files and plotfiles at the asset cells, the cell polygons in lon/lat, the flood models, the GeoJSON and ERAD's HazardSystem. |
 | `prepare_site.py` | The site command. Its options are in the table below. |
@@ -527,8 +527,13 @@ member. `--member-weights age` adds a last column `weight` to
 `2^(-a / H)` for a member whose cycle is `a` hours before `--hrrr`, `H`
 the hours of `--weight-half-life`. With `--members 3 --member-weights age
 --weight-half-life 2` the weights are 1.0, 0.7071067811865476 and 0.5.
-The law and `H` are a choice of the user, not a calibrated weighting;
-`--weight-half-life` has no default. `run_scenarios.py` uses the column
+The reason for a weight by age is that an older cycle covers the same
+window with a longer lead. The law and `H` are a choice of the user, not a
+calibrated weighting; `--weight-half-life` has no default. Unequal weights
+lower the effective number of members, (sum w)^2 / sum w^2, which
+`members.txt` states on its weight line: 24 members with `H` = 2 h count
+as about 5.8 and the newest holds 0.29 of the weight; with `H` = 0.5 h
+they count as about 1.7. `run_scenarios.py` uses the column
 in its exceedance fractions (see Exceedance fractions). With `equal`, or
 without the option, `members.csv` and `members.txt` are byte for byte
 those of the earlier version. A
@@ -1478,14 +1483,17 @@ F = sum(w_i e_i) / sum(w_i),   e_i = 1 if x_i > c, else 0
 Only the ratios of the weights of one group matter. When all weights of a
 group are equal, F is written as the one division k / N, k the number of
 runs above the threshold. A new `write` with other weights changes only
-`scenarios.json`: the runs keep their hashes and are not run again.
+`scenarios.json`: the runs keep their hashes and are not run again; run
+`gather` and `exceedance` again after it.
 
 `gather` writes `exceedance_assets.csv`, per group and asset (per site,
 group and asset with sites): `runs`, `weight_sum`, `exceeded_runs` (the
 runs in which the asset was ever above its critical level, `flooded` 1 in
 `assets.csv`) and `exceeded_fraction`, their F. With `--time-above S` it
 adds `time_above_s` (S), `longer_runs` (the runs whose `time_above` is
-longer than S seconds) and `longer_fraction`. As in the spreads, an asset
+longer than S seconds) and `longer_fraction`. `time_above` is the total
+time above the level over all spells, not the longest single spell: two
+spells of 400 s count as longer than S = 600. As in the spreads, an asset
 is counted over the runs of its group that have it. For four members with
 the asset above its level in the newest only:
 
@@ -1504,18 +1512,31 @@ FLUME writes a plotfile at the end of every run) and writes, per group,
 the run's grid, each cell the share of the runs whose `max_depth` is above
 H m, from 0 to 1; no cell is no-data. The tags hold the depth, the group,
 the number of runs and the sum of their weights. `exceedance.txt` beside
-them records the grid, each run with its weight, its share of the sum, its
-plotfile and time, and for each map the cells above 0, the cells at 1 and
-the largest value. The maps of an earlier run in the folder are removed
-first.
+them records the grid, the sum of the weights, `effective_runs`
+((sum w)^2 / sum w^2), each run with its weight, its share of the sum, its
+plotfile (relative to `--out`) and time, and for each map the cells above
+0, the cells at 1 and the largest value, counted on the float32 values of
+the file. The maps of an earlier run in the folder are removed first.
+After every group is written, the maps of groups (or sites) that are no
+longer in the table are removed: under `--out/exceedance/`, in each folder
+that holds an `exceedance.txt` and was not written by this run, that file
+and its `depth_above_*m.tif` go, and the folder if that leaves it empty.
+No other file is touched.
 
 What stops the two commands:
 
 - a run that did not finish, or whose inputs changed since it ran, as in
   `gather` before. A run without a result is never counted as below the
   threshold, and the fractions are not renormalised over the rest;
-- a weight in `scenarios.json` that is not a finite number above 0;
-- `exceedance`: runs of one group on different grids; a plotfile of the
+- a weight in `scenarios.json` that is not a finite number above 0, or
+  the weights of a group that do not sum to a finite number (1e308 and
+  1.5e308); the message names the column `weight` and the group;
+- `exceedance`: runs of one group on different grids, or that ended at
+  different times (beyond 1e-6 of the time: the largest depths of runs of
+  different lengths are not compared); two groups of a site whose names
+  differ only in case (`G` and `g` would share a folder on macOS and
+  Windows); a `--plot-file` that is an absolute path or holds `..` (every
+  run would read one plotfile); a plotfile of the
   last step that is not there (give `--plot-file`), has no `max_depth`
   (run with `flume.flood_maps = 1`) or a value that is not finite; a group
   whose name is not letters, digits, `_` and `-` (it is a folder), or a
@@ -1534,7 +1555,20 @@ Limits:
 - **Step ends.** `max_depth` follows the state at step ends, as in the
   flood maps.
 - **A depth at the threshold** is not above it. A single-precision run
-  holds `max_depth` as float32, compared with H as read.
+  holds `max_depth` as 4-byte reals; for it H is rounded to a 4-byte real
+  before the comparison, so a cell that holds H itself is not above H in
+  either precision (float32(0.3) is above the double 0.3).
+- **Steps of 1/N.** With equal weights F moves in steps of 1/N. F = 0
+  means that no member exceeded the threshold, not that it cannot happen;
+  if the members were independent draws, F would estimate a probability
+  only as well as N runs can.
+- **Effective number of runs.** Unequal weights lower it: (sum w)^2 /
+  sum w^2, `effective_runs` in `exceedance.txt`.
+- **Rounding.** With very unequal weights a fraction can round to 1 (or
+  0) while `exceeded_runs` shows not all (or some) runs above; the integer
+  columns are the exact record.
+- **Permanent water.** A cell of a lake or river deeper than H has F = 1
+  in every group.
 - **float32 maps.** The fractions are written as float32, as the other
   maps.
 
@@ -1556,12 +1590,12 @@ Limits:
 | `run --launcher CMD` | `mpiexec -n {np}` | The launcher and its options, split as a shell would (quote a word with spaces), `{np}` replaced by `--np`; must hold `{np}` when `--np` is above 0. A launcher that cannot be started stops `run`. |
 | `run --again` | off | Run every scenario, including those finished with their present inputs. |
 | `gather --out DIR` | required | The `--out` of `write`, after `run`. |
-| `gather --time-above S` | not written | s, finite, 0 or more: adds to `exceedance_assets.csv` the runs whose `time_above` is longer than S, and their weighted share. |
+| `gather --time-above S` | not written | s, finite, 0 or more: adds to `exceedance_assets.csv` the runs whose `time_above` (the total over all spells, not the longest spell) is longer than S, and their weighted share. |
 | `exceedance --out DIR` | required | The `--out` of `write`, after `run`. The maps go in `DIR/exceedance/`. |
 | `exceedance --depth H [H ...]` | required | m, each finite and above 0; one map per depth. Two depths that would share a file name (`%g` of the depth) stop the script. |
 | `exceedance --crs` | none | The run's coordinate system, a projected system in metres. Exactly one of `--crs` and `--rasters`. |
 | `exceedance --rasters FILE` | none | The `rasters.txt` of `prepare_rasters.py` for the runs: its `crs` gives the system and its grid must be the plotfiles'. Not with sites. |
-| `exceedance --plot-file PREFIX` | `plt` | The `flume.plot_file` of the runs; not empty. |
+| `exceedance --plot-file PREFIX` | `plt` | The `flume.plot_file` of the runs, read inside each run's folder; not empty, not an absolute path, no `..` part. |
 
 ### Output for ERAD
 

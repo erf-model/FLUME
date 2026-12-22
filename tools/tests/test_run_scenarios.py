@@ -8,11 +8,13 @@ Run from the repository: python3 -m pytest tools/tests
 """
 import csv
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -917,3 +919,179 @@ def test_gather_fractions_by_site(tmp_path):
         "site,group,asset,runs,weight_sum,exceeded_runs,exceeded_fraction\n"
         "A,g,t1,2,2,2,1\n"
         "B,g,t1,2,2,1,0.5\n")
+
+
+# ------------------------------------------------- the fractions per cell (numpy only)
+
+# the largest depth (m) of four members, the newest first: 2 rows of 3 cells, rows
+# from the south. Cell (0, 0) holds 0.3 exactly in the newest and is dry in the rest.
+DEPTHS = [
+    [[0.3, 0.5, 2.0], [0.0, 0.31, 1.5]],
+    [[0.0, 0.2, 2.0], [0.0, 0.10, 0.9]],
+    [[0.0, 0.2, 2.0], [0.0, 0.40, 1.0]],
+    [[0.0, 0.2, 2.0], [0.0, 0.10, 0.2]],
+]
+
+
+def test_cell_fraction_by_hand():
+    d = [np.array(x) for x in DEPTHS]
+    # above 0.3 m: cell by cell, the members that are; 0.3 itself is not above 0.3
+    assert (ex.cell_fraction([1.0] * 4, d, 0.3)
+            == np.array([[0.0, 0.25, 1.0], [0.0, 0.5, 0.75]])).all()
+    # weights 4, 3, 2, 1, the newest first
+    assert (ex.cell_fraction([4.0, 3.0, 2.0, 1.0], d, 0.3)
+            == np.array([[0.0, 0.4, 1.0], [0.0, 0.6, 0.9]])).all()
+    assert (ex.cell_fraction([4.0, 3.0, 2.0, 1.0], d, 1.0)
+            == np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.4]])).all()
+    # equal weights that are not 1: the plain count over the number
+    third = [np.array([1.0]), np.array([0.0]), np.array([0.0])]
+    assert ex.cell_fraction([0.3] * 3, third, 0.5)[0] == 1 / 3
+    with pytest.raises(PrepError, match="1 weights for 4 runs"):
+        ex.cell_fraction([1.0], d, 0.3)
+    # one run at a time, two depths at once; a run too few or too many stops
+    c = ex.CellFractions([4.0, 3.0, 2.0, 1.0], [0.3, 1.0])
+    for x in d[:3]:
+        c.add(x)
+    with pytest.raises(PrepError, match="4 weights for 3 runs"):
+        c.result()
+    c.add(d[3])
+    got = c.result()
+    assert (got[0] == np.array([[0.0, 0.4, 1.0], [0.0, 0.6, 0.9]])).all()
+    assert (got[1] == np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.4]])).all()
+    with pytest.raises(PrepError, match="4 weights for more runs"):
+        c.add(d[0])
+    with pytest.raises(PrepError, match="0 weights for 0 runs"):
+        ex.cell_fraction([], [], 0.3)
+
+
+def test_cell_fraction_of_a_single_precision_run():
+    """A 4-byte plotfile is widened when read: float32(0.3) is 0.30000001192..., above
+    the double 0.3. With `single` the depth is rounded the same way, so a cell that
+    holds the depth itself is not above it; without, it would be."""
+    d = [np.array(x, dtype=np.float32).astype(np.float64) for x in DEPTHS]
+    for h, want in ((0.3, [[0.0, 0.25, 1.0], [0.0, 0.5, 0.75]]),
+                    (0.5, [[0.0, 0.0, 1.0], [0.0, 0.0, 0.75]]),
+                    (0.1, [[0.25, 1.0, 1.0], [0.0, 0.5, 1.0]])):
+        c = ex.CellFractions([1.0] * 4, [h])
+        for x in d:
+            c.add(x, single=True)
+        assert (c.result()[0] == np.array(want)).all(), h
+    assert ex.cell_fraction([1.0] * 4, d, 0.3)[0, 0] == 0.25      # widened, not rounded
+
+
+def test_effective_number_by_hand():
+    assert ex.effective_number([1.0] * 4) == 4.0
+    assert ex.effective_number([2.5]) == 1.0
+    # (4 + 3 + 2 + 1)^2 / (16 + 9 + 4 + 1) = 100 / 30; one run with nearly all: 1
+    assert ex.effective_number([4.0, 3.0, 2.0, 1.0]) == pytest.approx(100 / 30, rel=1e-14)
+    assert ex.effective_number([1.0, 1e-12]) == pytest.approx(1.0, abs=1e-11)
+    # weights whose squares overflow, but whose sum does not: from the shares
+    assert ex.effective_number([1e200, 1e200]) == 2.0
+    # 24 members by age: half-life 2 h and 0.5 h
+    w = ex.age_weights(24, 2.0)
+    assert ex.effective_number(w) == pytest.approx(5.8256, abs=5e-5)
+    assert w[0] / sum(w) == pytest.approx(0.29296, abs=5e-6)
+    assert ex.effective_number(ex.age_weights(24, 0.5)) == pytest.approx(5 / 3, abs=1e-9)
+
+
+def exceed(out, *extra, depth=("0.3",), crs=("--crs", "EPSG:26914")):
+    rs.exceedance(rs.parse(["exceedance", "--out", str(out), "--depth", *depth, *crs, *extra]),
+                  **QUIET)
+
+
+@pytest.mark.parametrize("depth,message", [
+    (("0",), "--depth 0.0: m, finite and above 0"),
+    (("-0.3",), "--depth -0.3: m, finite and above 0"),
+    (("nan",), "--depth nan: m, finite and above 0"),
+    (("inf",), "--depth inf: m, finite and above 0"),
+    (("0.3", "0.30"), "--depth 0.3 and 0.3: both would be written as depth_above_0.3m.tif"),
+    (("0.3", "0.3000000001"), "both would be written as depth_above_0.3m.tif"),
+])
+def test_exceedance_depths_must_be_above_0_and_once(tmp_path, depth, message):
+    out = member_runs(tmp_path)
+    with pytest.raises(PrepError, match=message):
+        exceed(out, depth=depth)
+    assert not (out / "exceedance").exists()
+
+
+def test_exceedance_options_stop(tmp_path):
+    out = member_runs(tmp_path)
+    for crs in ((), ("--crs", "EPSG:26914", "--rasters", str(tmp_path / "r.txt"))):
+        with pytest.raises(PrepError, match="exactly one of --crs and --rasters"):
+            exceed(out, crs=crs)
+    with pytest.raises(PrepError, match="--plot-file: not empty"):
+        exceed(out, "--plot-file", "")
+    # an absolute prefix, or one that leaves the run's folder, would give every run
+    # the same plotfile
+    for bad in (str(tmp_path / "plt"), "/plt", "../plt", "maps/../../plt"):
+        with pytest.raises(PrepError, match="--plot-file .*: a prefix inside each run's "
+                                            "folder, not an absolute path or one with"):
+            exceed(out, "--plot-file", bad)
+    ex.check_plot_file("maps/plt")                   # a folder inside the run is fine
+    ex.check_plot_file("plt..a")                     # two dots in a name are not '..'
+    with pytest.raises(PrepError, match="no scenarios.json"):
+        exceed(tmp_path / "none")
+    assert not (out / "exceedance").exists()
+
+
+def test_exceedance_through_main_names_the_option(tmp_path):
+    out = member_runs(tmp_path)
+    with pytest.raises(SystemExit, match=r"run_scenarios.py: --depth 0.0: m, finite"):
+        rs.main(["exceedance", "--out", str(out), "--depth", "0", "--crs", "EPSG:26914"])
+
+
+def test_exceedance_names_that_cannot_be_folders_stop(tmp_path):
+    rs.write(setup(tmp_path, "name,group\nExceedance,g\n"), **QUIET)
+    with pytest.raises(PrepError, match="a scenario is named Exceedance: .* is where the "
+                                        "maps go"):
+        exceed(tmp_path / "out")
+    rs.write(setup(tmp_path, "name,group\na,25 yr\n"), **QUIET)
+    with pytest.raises(PrepError, match="scenario a: group '25 yr': .*letters, digits"):
+        exceed(tmp_path / "out")
+    # G and g are two groups, but one folder on macOS and Windows
+    rs.write(setup(tmp_path, "name,group\na,G\nb,h\nc,g\n"), **QUIET)
+    with pytest.raises(PrepError, match="groups G and g differ only in case"):
+        exceed(tmp_path / "out")
+    rs.write(sites_setup(tmp_path, "name,group\na,G\nc,g\n", SITES), **QUIET)
+    with pytest.raises(PrepError, match="groups G and g at site A differ only in case"):
+        exceed(tmp_path / "out")
+    # the same spelling at two sites is one group per site
+    rs.write(sites_setup(tmp_path, "name,group,site\na,G,A\nc,g,B\n", SITES), **QUIET)
+    with pytest.raises(PrepError, match="did not finish"):
+        exceed(tmp_path / "out")
+    assert not list((tmp_path / "out").rglob("exceedance.txt"))
+
+
+def test_weights_that_sum_past_the_largest_number_stop(tmp_path):
+    """1e308 + 1.5e308 is inf in double precision: the fractions would be nan."""
+    assert math.isinf(1e308 + 1.5e308)
+    out = member_runs(tmp_path, ("1e308", "1.5e308", 1, 1, 7))
+    for f in ("assets.csv", "exceedance_assets.csv"):
+        (out / f).unlink(missing_ok=True)
+    with pytest.raises(PrepError, match=r"column weight: the weights of group hrrr \(--out "
+                                        r".*scenarios.json\) sum to inf, not a finite number"):
+        gather_text(out)
+    assert not (out / "assets.csv").exists() and not (out / "exceedance_assets.csv").exists()
+    with pytest.raises(PrepError, match=r"column weight: the weights of group hrrr .* sum "
+                                        r"to inf"):
+        exceed(out)
+    assert not (out / "exceedance").exists()
+    # each alone is a weight like any other
+    out = member_runs(tmp_path, ("1e308", "1e-308", 1, 1, 7))
+    assert gather_text(out).splitlines()[1].startswith("hrrr,pad,4,1e+308,1,")
+
+
+def test_remove_old_takes_only_folders_with_a_record(tmp_path):
+    root = tmp_path / "exceedance"
+    for d in ("old", "kept", "site/old", "mine"):
+        (root / d).mkdir(parents=True)
+    for d in ("old", "kept", "site/old"):
+        (root / d / "exceedance.txt").write_text("x\n")
+        (root / d / "depth_above_1m.tif").write_text("x\n")
+    (root / "mine" / "depth_above_1m.tif").write_text("no record\n")
+    (root / "exceedance.txt").write_text("not a folder of maps\n")
+    ex.remove_old(root, {root / "kept"})
+    assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == [
+        "exceedance.txt", "kept", "kept/depth_above_1m.tif", "kept/exceedance.txt", "mine",
+        "mine/depth_above_1m.tif"]
+    ex.remove_old(tmp_path / "none", set())            # no folder: nothing to do

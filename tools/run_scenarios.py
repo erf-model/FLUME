@@ -48,8 +48,9 @@ or whose inputs changed since it ran, stops it. It also writes
 DIR/exceedance_assets.csv: per group and asset, the runs, the sum of
 their weights, the runs in which the asset was above its critical level
 and their weighted share sum(w e) / sum(w) (k / N with equal weights);
-with --time-above S (s, 0 or more) also the runs whose time_above is
-longer than S and their weighted share.
+with --time-above S (s, 0 or more) also the runs whose time_above (the
+total over all spells, not the longest spell) is longer than S and their
+weighted share. The weights of a group must sum to a finite number.
 
 exceedance: for each group, reads max_depth of the last plotfile of every
 run (PREFIX + the last step, PREFIX the run's flume.plot_file, default
@@ -58,9 +59,11 @@ above 0), DIR/exceedance/<group>/depth_above_<H>m.tif: per cell, the
 weighted share of the runs whose largest depth was above H, a GeoTIFF on
 the run's grid, float32, north up, and exceedance.txt beside it. With
 sites the folder is DIR/exceedance/<site>/<group>/ and --rasters is
-refused (one grid per site). Every run of a group must be on one grid. A
-scenario that did not finish, or whose inputs changed, stops it, as in
-gather. The shares are shares of the runs, not calibrated probabilities.
+refused (one grid per site). Every run of a group must be on one grid
+and end at one time; two groups whose names differ only in case stop it;
+PREFIX may not be an absolute path or hold '..'. The maps of groups no
+longer in the table are removed. A scenario that did not finish, or
+whose inputs changed, stops it, as in gather. The shares are shares of the runs, not calibrated probabilities.
 See tools/README.md.
 """
 import argparse
@@ -398,10 +401,21 @@ def _stop_unready(a, missing, stale):
                         f"{', '.join(stale)}; run them again")
 
 
+def _weight_sums(m, a):
+    """Stops on a group whose weights do not sum to a finite number."""
+    groups = {}
+    for s in m["scenarios"]:
+        groups.setdefault((s.get("site", ""), s["group"]), []).append(weight_of(s, a.out))
+    for (site, g), ws in groups.items():
+        ex.weight_sum(ws, f"group {g}{' at site ' + site if site else ''} "
+                          f"(--out {a.out}, {sc.MANIFEST})")
+
+
 def gather(a, log=print):
     out = a.out.resolve()
     m = sc.read_manifest(out)
     by_site = "sites" in m
+    _weight_sums(m, a)
     if a.time_above is not None and (not math.isfinite(a.time_above) or a.time_above < 0.0):
         raise PrepError(f"--time-above {a.time_above!r}: s, finite and 0 or more")
     tag_names = sorted({k for s in m["scenarios"] for k in s["tags"]})
@@ -503,18 +517,23 @@ def exceedance(a, log=print):
     if (a.crs is None) == (a.rasters is None):
         raise PrepError("give exactly one of --crs and --rasters (a plotfile carries no "
                         "coordinate system)")
-    if not a.plot_file:
-        raise PrepError("--plot-file: not empty (the run's flume.plot_file)")
+    ex.check_plot_file(a.plot_file)
     m = sc.read_manifest(out)
     by_site = "sites" in m
     if by_site and a.rasters is not None:
         raise PrepError(f"--rasters {a.rasters}: not with sites (each site has its own "
                         f"grid); give --crs")
-    ref = fm.read_rasters_record(a.rasters)[0] if a.rasters is not None else None
-    crs = ref.crs if ref is not None else a.crs
-    check_metric_crs(crs, "--crs" if ref is None else f"--rasters {a.rasters}: crs")
-    # the maps go in --out/exceedance/[<site>/]<group>/: no run may own that folder
+    _weight_sums(m, a)
+    # the maps go in --out/exceedance/[<site>/]<group>/: no run may own that folder,
+    # and two groups of a site may not share one where names differ only in case
+    spelt = {}
     for s in m["scenarios"]:
+        was = spelt.setdefault((s.get("site", ""), s["group"].lower()), s["group"])
+        if was != s["group"]:
+            raise PrepError(f"--out {a.out}: groups {was} and {s['group']}"
+                            f"{' at site ' + s['site'] if by_site else ''} differ only in "
+                            f"case: their maps would share one folder on macOS and "
+                            f"Windows; rename one")
         top = s["site"] if by_site else s["name"]
         if top.lower() == ex.FOLDER:
             raise PrepError(f"--out {a.out}: a {'site' if by_site else 'scenario'} is named "
@@ -535,7 +554,10 @@ def exceedance(a, log=print):
             runs.setdefault((s.get("site", ""), s["group"]), []).append(
                 (s, folder / f"{a.plot_file}{done[0]:05d}"))
     _stop_unready(a, missing, stale)
-    written = 0
+    ref = fm.read_rasters_record(a.rasters)[0] if a.rasters is not None else None
+    crs = ref.crs if ref is not None else a.crs
+    check_metric_crs(crs, "--crs" if ref is None else f"--rasters {a.rasters}: crs")
+    written, folders = 0, set()
     for (site, g), members in runs.items():
         grid, first, lines = None, None, []
         weights = [weight_of(s, a.out) for s, _ in members]
@@ -567,14 +589,22 @@ def exceedance(a, log=print):
                                 f"scenario {first} on {grid.nx} x {grid.ny} cells from "
                                 f"({grid.x0!r}, {grid.y0!r}) to ({grid.x1!r}, {grid.y1!r}): "
                                 f"the runs of a group must be on one grid")
-            fractions.add(d)
-            lines.append((label(s), plt.name, head["time"]))
-        total = sum(weights)
+            if lines and abs(head["time"] - lines[0][2]) > 1e-6 * max(abs(head["time"]),
+                                                                      abs(lines[0][2])):
+                raise PrepError(f"group {g}{' at site ' + site if site else ''}: scenario "
+                                f"{label(s)} ended at {head['time']!r} s ({plt.name}), "
+                                f"scenario {lines[0][0]} at {lines[0][2]!r} s: the largest "
+                                f"depths of runs of different lengths are not compared; "
+                                f"give the runs of a group one flume.stop_time")
+            fractions.add(d, single=head["real_size"] == 4)
+            lines.append((label(s), plt.relative_to(out).as_posix(), head["time"]))
+        total = ex.weight_sum(weights, f"group {g}")
         rec = [f"date {dt.date.today().isoformat()}", f"out {out}",
                *([f"site {site}"] if site else []), f"group {g}", f"crs {grid.crs}",
                f"x0 {grid.x0!r}", f"y0 {grid.y0!r}", f"x1 {grid.x1!r}", f"y1 {grid.y1!r}",
                f"nx {grid.nx}", f"ny {grid.ny}", f"dx {grid.dx!r}", f"dy {grid.dy!r}",
                f"nodata {ex.NODATA!r}", f"runs {len(members)}", f"weight_sum {total!r}",
+               f"effective_runs {ex.effective_number(weights)!r}",
                "# run weight share plotfile time_s"]
         rec += [f"run {name} {w!r} {w / total!r} {plt} {t!r}"
                 for (name, plt, t), w in zip(lines, weights)]
@@ -586,13 +616,16 @@ def exceedance(a, log=print):
         maps, tags = {}, {}
         for h, fr in zip(depths, fractions.result()):
             stem = f"depth_above_{ex.depth_label(h)}m"
-            maps[stem] = fr
+            maps[stem] = fr = fr.astype(np.float32)     # as written: the record counts these
             tags[stem] = {**tag, "depth_m": repr(h), "map": stem}
             rec.append(f"map {stem}.tif {h!r} {int((fr > 0.0).sum())} "
                        f"{int((fr == 1.0).sum())} {float(fr.max())!r}")
         folder = out / ex.FOLDER / site / g if site else out / ex.FOLDER / g
         ex.write_maps(folder, grid, maps, tags, "\n".join(rec) + "\n")
         written += len(maps)
+        folders.add(folder)
+    # the maps of groups (or sites) that are no longer in the table do not stay
+    ex.remove_old(out / ex.FOLDER, folders)
     log(f"run_scenarios.py: {written} maps of {len(runs)} group(s): {out / ex.FOLDER}")
     return out
 
