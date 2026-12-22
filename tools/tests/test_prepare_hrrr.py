@@ -310,6 +310,91 @@ def test_members_and_their_scenario_table(tmp_path):
     assert not (out / "members.csv").exists() and not (out / "members.txt").exists()
 
 
+def member_messages(data, n=3):
+    cycles = [CYCLE - dt.timedelta(hours=i) for i in range(n)]
+    for i, c in enumerate(cycles):
+        for t1 in (utc(2025, 2, 13, 14), utc(2025, 2, 13, 15)):
+            m = int((t1 - c).total_seconds()) // 60
+            message(local(data, c, 60, m), np.full((NR, NC), 2.0 * (i + 1)), c, m - 60, m)
+
+
+def test_member_weights_by_age(tmp_path):
+    data = tmp_path / "data"
+    member_messages(data)
+    common = ("--hrrr", "2025-02-13T12:00Z", "--members", 3, "--data", data)
+    when = dict(start="2025-02-13T13:00Z", end="2025-02-13T15:00Z")
+    out = prepare_rain.run(args(tmp_path, *common, **when), log=lambda s: None)
+    plain = (out / "members.csv").read_text(), (out / "members.txt").read_text()
+    assert "weight" not in plain[0] and "weight" not in plain[1]
+    # equal, the default, named: the same bytes
+    prepare_rain.run(args(tmp_path, *common, "--member-weights", "equal", **when),
+                     log=lambda s: None)
+    assert ((out / "members.csv").read_text(), (out / "members.txt").read_text()) == plain
+    # age with a half-life of 2 h: 2^0, 2^(-1/2), 2^(-2/2) for the cycles 0, 1, 2 h back
+    prepare_rain.run(args(tmp_path, *common, "--member-weights", "age",
+                          "--weight-half-life", 2, **when), log=lambda s: None)
+    assert (out / "members.csv").read_text() == (
+        "name,group,files,tag_cycle,tag_first_lead_h,weight\n"
+        "hrrr_t2025021312,hrrr,hrrr_t2025021312/rain.inputs,2025-02-13T12:00Z,2,1.0\n"
+        "hrrr_t2025021311,hrrr,hrrr_t2025021311/rain.inputs,2025-02-13T11:00Z,3,"
+        "0.7071067811865476\n"
+        "hrrr_t2025021310,hrrr,hrrr_t2025021310/rain.inputs,2025-02-13T10:00Z,4,0.5\n")
+    rows = scenarios.read_table(out / "members.csv", out)
+    assert [r["weight"] for r in rows] == [1.0, 0.5 ** 0.5, 0.5]
+    rep = (out / "members.txt").read_text().splitlines()
+    assert rep[1] == "# member cycle depth_mean_mm depth_max_mm rate_max_mm_h weight"
+    assert rep[2] == ("# weight 2^(-a / H): a the hours of the cycle before the newest, "
+                      "H = 2.0 h (--weight-half-life), a choice of the user")
+    assert rep[4] == "hrrr_t2025021311 2025-02-13T11:00Z 8 8 4 0.7071067811865476"
+    # the lines of the equal run are those of the age run without the weights
+    was = plain[1].splitlines()
+    assert len(rep) == len(was) + 1 and rep[0] == was[0] and rep[-1] == was[-1]
+    assert [ln.rsplit(" ", 1)[0] for ln in [rep[1]] + rep[3:6]] == was[1:5]
+    # equal again into the same folder: no column stays
+    prepare_rain.run(args(tmp_path, *common, **when), log=lambda s: None)
+    assert ((out / "members.csv").read_text(), (out / "members.txt").read_text()) == plain
+
+
+def test_member_weight_options_stop(tmp_path):
+    data = tmp_path / "data"
+    member_messages(data)
+    h = ["--hrrr", "2025-02-13T12:00Z", "--data", data]
+    cases = [
+        (h + ["--members", 3, "--member-weights", "age"],
+         "--member-weights age: needs --weight-half-life H"),
+        (h + ["--members", 3, "--weight-half-life", 2],
+         "--weight-half-life 2.0: for --member-weights age"),
+        (h + ["--members", 3, "--member-weights", "equal", "--weight-half-life", 2],
+         "--weight-half-life 2.0: for --member-weights age"),
+        (h + ["--member-weights", "equal"], "--member-weights equal: needs --members of 2"),
+        (h + ["--members", 1, "--member-weights", "age", "--weight-half-life", 2],
+         "--member-weights age: needs --members of 2"),
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", 0],
+         "--weight-half-life 0.0: hours, finite and above 0"),
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", -2],
+         "--weight-half-life -2.0: hours, finite and above 0"),
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", "nan"],
+         "--weight-half-life nan: hours, finite and above 0"),
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", "inf"],
+         "--weight-half-life inf: hours, finite and above 0"),
+        (h + ["--members", 3, "--member-weights", "age", "--weight-half-life", "1e-3"],
+         "--weight-half-life 0.001: the weight of the oldest of the 3 members"),
+        (["--data", data, "--member-weights", "age"], "--member-weights: need --hrrr"),
+        (["--data", data, "--weight-half-life", 2], "--weight-half-life: need --hrrr"),
+        (["--aorc", "--data", data, "--member-weights", "equal"],
+         "--member-weights: for HRRR rain, not with --aorc"),
+        (["--netcdf", tmp_path / "x.nc", "--weight-half-life", 2],
+         "--weight-half-life: for MRMS, HRRR or AORC rain, not with --netcdf"),
+    ]
+    for extra, msg in cases:
+        with pytest.raises(PrepError, match=msg):
+            prepare_rain.run(args(tmp_path, *extra, start="2025-02-13T13:00Z",
+                                  end="2025-02-13T15:00Z"), log=lambda s: None)
+        assert not (tmp_path / "out").exists(), extra
+    with pytest.raises(SystemExit):                       # argparse: not a choice
+        args(tmp_path, *h, "--members", 3, "--member-weights", "linear")
+
+
 def test_options_stop(tmp_path):
     data = tmp_path / "data"
     cases = [

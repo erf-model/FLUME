@@ -9,6 +9,7 @@ usage: prepare_rain.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                         [--missing stop|zero|previous]
                         | --hrrr YYYY-MM-DDTHH:MM --data DIR [--download]
                           [--hrrr-step 60|15] [--members N]
+                          [--member-weights equal|age [--weight-half-life H]]
                         | --aorc --data DIR [--download]
                         | --netcdf FILE [--rain-var NAME] [--time-label end|start])
                        [--rain-cell M]
@@ -34,6 +35,10 @@ fetched from the NOAA bucket on AWS. --members N (default 1) takes the N
 cycles --hrrr, --hrrr - 1 h, ...: a time-lagged ensemble. With N > 1 each
 member is written to <out>/hrrr_t<YYYYMMDDHH>/ as below, and <out>/members.csv
 is a scenario table for tools/run_scenarios.py (see tools/README.md).
+--member-weights age adds a column weight to it, 2^(-a / H) for a member
+a hours older than --hrrr, H the hours of --weight-half-life (above 0,
+required with age): a choice of the user, not a calibrated weighting.
+equal (the default) writes no column: every member weighs the same.
 
 AORC: --aorc takes the hourly rain of the NOAA Analysis of Record for
 Calibration, version 1.1, from February 1979 on, for the hours from start
@@ -60,7 +65,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flume_prep import aorc, hrrr, mrms, ncrain  # noqa: E402
+from flume_prep import aorc, exceedance, hrrr, mrms, ncrain  # noqa: E402
 from flume_prep.grid import Grid, PrepError, seconds_text, time_stamp, write_asc  # noqa: E402
 
 DEFAULT_PRODUCT = "MultiSensor_QPE_01H_Pass2"
@@ -84,6 +89,8 @@ def parse(argv):
     p.add_argument("--hrrr")
     p.add_argument("--hrrr-step", type=int)
     p.add_argument("--members", type=int)
+    p.add_argument("--member-weights", choices=("equal", "age"))
+    p.add_argument("--weight-half-life", type=float, metavar="H")
     p.add_argument("--aorc", action="store_true")
     p.add_argument("--netcdf", type=Path)
     p.add_argument("--rain-var")
@@ -94,7 +101,8 @@ def parse(argv):
 
 def _check_source(a):
     """One source: MRMS (--data, --download, --product, --missing), HRRR (--hrrr with
-    --data, --download, --hrrr-step, --members), AORC (--aorc with --data,
+    --data, --download, --hrrr-step, --members, --member-weights,
+    --weight-half-life), AORC (--aorc with --data,
     --download) or --netcdf (--rain-var, --time-label)."""
     if (a.data is None) == (a.netcdf is None):
         raise PrepError("give one source of rain: --data DIR (MRMS, HRRR with --hrrr or "
@@ -107,7 +115,8 @@ def _check_source(a):
     nc = [o for o, v in (("--rain-var", a.rain_var), ("--time-label", a.time_label))
           if v is not None]
     hr = [o for o, v in (("--hrrr", a.hrrr), ("--hrrr-step", a.hrrr_step),
-                         ("--members", a.members)) if v is not None]
+                         ("--members", a.members), ("--member-weights", a.member_weights),
+                         ("--weight-half-life", a.weight_half_life)) if v is not None]
     if a.netcdf is not None:
         if a.product is not None:
             raise PrepError("--product: for MRMS rain, not with --netcdf")
@@ -132,6 +141,16 @@ def _check_source(a):
             raise PrepError(f"--members {a.members}: from 1 to {hrrr.MAX_MEMBERS}")
         if a.hrrr_step is not None and a.hrrr_step not in hrrr.STEPS:
             raise PrepError(f"--hrrr-step {a.hrrr_step}: 60 or 15 (minutes)")
+        if a.member_weights is not None and (a.members or 1) < 2:
+            raise PrepError(f"--member-weights {a.member_weights}: needs --members of 2 or "
+                            f"more (one member has no table)")
+        if a.member_weights == "age":
+            if a.weight_half_life is None:
+                raise PrepError("--member-weights age: needs --weight-half-life H (hours)")
+            exceedance.age_weights(a.members, a.weight_half_life)
+        elif a.weight_half_life is not None:
+            raise PrepError(f"--weight-half-life {a.weight_half_life!r}: for "
+                            f"--member-weights age")
     else:
         if nc:
             raise PrepError(f"{', '.join(nc)}: for --netcdf, not with MRMS rain (--data)")
@@ -448,25 +467,35 @@ def run(a, log=print):
         return _write(out, source, grid, rain, k, start, end)[0]
     out.mkdir(parents=True, exist_ok=True)
     rows, stats, weights = [], [], None
-    for c, t in zip(cycles, todo):
+    # the weight of each member by its age (--member-weights age), or no column
+    by_age = a.member_weights == "age"
+    share = exceedance.age_weights(n, a.weight_half_life) if by_age else [None] * n
+    for c, t, w in zip(cycles, todo, share):
         name = f"hrrr_t{c:%Y%m%d%H}"
         source = _Hrrr(a, rain, start, end, log, c, t, weights)
         weights = source.weights
         _, st = _write(out / name, source, grid, rain, k, start, end)
-        rows.append(f"{name},hrrr,{name}/rain.inputs,{c:%Y-%m-%dT%H:%M}Z,{t[0][2]}\n")
-        stats.append((name, c, st))
+        rows.append(f"{name},hrrr,{name}/rain.inputs,{c:%Y-%m-%dT%H:%M}Z,{t[0][2]}"
+                    f"{',' + repr(w) if by_age else ''}\n")
+        stats.append((name, c, st, w))
     # members.txt, then members.csv last: the table is there only for a complete set
     lines = [f"# HRRR time-lagged members of {start:%Y-%m-%dT%H:%M}Z to {end:%Y-%m-%dT%H:%M}Z,"
              f" {step}-minute rain, newest cycle first\n"
-             "# member cycle depth_mean_mm depth_max_mm rate_max_mm_h\n"]
-    for name, c, st in stats:
-        lines.append(f"{name} {c:%Y-%m-%dT%H:%M}Z {st[0]:.6g} {st[1]:.6g} {st[2]:.6g}\n")
-    means = sorted(st[0] for _, _, st in stats)
+             f"# member cycle depth_mean_mm depth_max_mm rate_max_mm_h"
+             f"{' weight' if by_age else ''}\n"]
+    if by_age:
+        lines.insert(1, f"# weight 2^(-a / H): a the hours of the cycle before the newest, "
+                        f"H = {a.weight_half_life!r} h (--weight-half-life), a choice of the "
+                        f"user\n")
+    for name, c, st, w in stats:
+        lines.append(f"{name} {c:%Y-%m-%dT%H:%M}Z {st[0]:.6g} {st[1]:.6g} {st[2]:.6g}"
+                     f"{' ' + repr(w) if by_age else ''}\n")
+    means = sorted(st[0] for _, _, st, _ in stats)
     lines.append(f"# depth_mean_mm over the members: min {means[0]:.6g} "
                  f"median {float(np.median(means)):.6g} max {means[-1]:.6g}\n")
     (out / "members.txt").write_text("".join(lines))
-    (out / "members.csv").write_text("name,group,files,tag_cycle,tag_first_lead_h\n"
-                                      + "".join(rows))
+    (out / "members.csv").write_text("name,group,files,tag_cycle,tag_first_lead_h"
+                                      f"{',weight' if by_age else ''}\n" + "".join(rows))
     return out
 
 

@@ -5,7 +5,10 @@ usage: run_scenarios.py write --scenarios FILE (--deck FILE | --sites FILE) --ou
                               [--set KEY=VALUE ...] [--include FILE ...]
                               [--pfds FILE] [--temporal FILE]
        run_scenarios.py run --out DIR --flume EXE [--np N] [--launcher CMD] [--again]
-       run_scenarios.py gather --out DIR
+       run_scenarios.py gather --out DIR [--time-above S]
+       run_scenarios.py exceedance --out DIR --depth H [H ...]
+                                   (--crs EPSG:26915 | --rasters rasters.txt)
+                                   [--plot-file PREFIX]
 
 write: one folder DIR/<name> per row of --scenarios (a CSV file; the
 columns are in flume_prep/scenarios.py and tools/README.md), each with
@@ -21,6 +24,10 @@ with one row per site (name, deck, and optionally pfds, temporal, files
 and tag_<word>). Every scenario runs at every site, in DIR/<site>/<name>,
 with the site's deck and storms and the site's files included after the
 --include files; a scenario with a site column runs at that site only.
+A column weight of --scenarios (a finite number above 0 in every row;
+without it every run weighs 1) is kept in scenarios.json for the
+exceedance fractions below. It is not an input of FLUME: a new write with
+other weights does not make a finished run run again.
 
 run: runs the scenarios one after another in their folders, each as
 `LAUNCHER EXE DECK FILE=scenario.inputs > run.out 2>&1`, where LAUNCHER is
@@ -37,12 +44,31 @@ DIR/balance.csv (one row per scenario, the last line of the log),
 DIR/spread_assets.csv and DIR/spread_balance.csv (per group: n, min,
 median, mean and max). With sites, every table has a column site first
 and the spreads are per site and group. A scenario that did not finish,
-or whose inputs changed since it ran, stops it. See tools/README.md.
+or whose inputs changed since it ran, stops it. It also writes
+DIR/exceedance_assets.csv: per group and asset, the runs, the sum of
+their weights, the runs in which the asset was above its critical level
+and their weighted share sum(w e) / sum(w) (k / N with equal weights);
+with --time-above S (s, 0 or more) also the runs whose time_above is
+longer than S and their weighted share.
+
+exceedance: for each group, reads max_depth of the last plotfile of every
+run (PREFIX + the last step, PREFIX the run's flume.plot_file, default
+plt; a run with flume.flood_maps = 1) and writes, for each --depth H (m,
+above 0), DIR/exceedance/<group>/depth_above_<H>m.tif: per cell, the
+weighted share of the runs whose largest depth was above H, a GeoTIFF on
+the run's grid, float32, north up, and exceedance.txt beside it. With
+sites the folder is DIR/exceedance/<site>/<group>/ and --rasters is
+refused (one grid per site). Every run of a group must be on one grid. A
+scenario that did not finish, or whose inputs changed, stops it, as in
+gather. The shares are shares of the runs, not calibrated probabilities.
+See tools/README.md.
 """
 import argparse
 import contextlib
 import copy
+import datetime as dt
 import io
+import math
 import shlex
 import subprocess
 import sys
@@ -50,6 +76,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from flume_prep import exceedance as ex  # noqa: E402
 from flume_prep import scenarios as sc  # noqa: E402
 from flume_prep.grid import PrepError  # noqa: E402
 
@@ -76,6 +103,13 @@ def parse(argv):
     r.add_argument("--again", action="store_true")
     g = sub.add_parser("gather")
     g.add_argument("--out", type=Path, required=True)
+    g.add_argument("--time-above", type=float, metavar="S")
+    e = sub.add_parser("exceedance")
+    e.add_argument("--out", type=Path, required=True)
+    e.add_argument("--depth", type=float, nargs="+", required=True, metavar="H")
+    e.add_argument("--crs")
+    e.add_argument("--rasters", type=Path)
+    e.add_argument("--plot-file", default="plt", metavar="PREFIX")
     return p.parse_args(argv)
 
 
@@ -245,6 +279,8 @@ def write(a, log=print):
         (folder / sc.INPUTS_HASH).write_text(sc.inputs_hash(job["deck"], folder) + "\n")
         entry = {"name": row["name"], "group": row["group"], "tags": job["tags"],
                  "storm": row["storm"], "keys": row["keys"], "files": row["files"]}
+        if row["weight"] is not None:
+            entry["weight"] = row["weight"]
         if job["site"]:
             entry = {"site": job["site"], **entry, "deck": job["deck"]}
         manifest["scenarios"].append(entry)
@@ -342,12 +378,34 @@ A_COLS = ("critical_elevation", "flooded", "above_now", "first_above", "last_abo
           "max_over_level", "max_depth")
 
 
+def weight_of(s, out):
+    """The weight of a scenario of the manifest (1 without a column weight)."""
+    w = s.get("weight", 1.0)
+    if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) or w <= 0:
+        raise PrepError(f"--out {out}: {sc.MANIFEST}: scenario {label(s)}: weight {w!r}: a "
+                        f"finite number above 0; write the scenarios again")
+    return float(w)
+
+
+def _stop_unready(a, missing, stale):
+    if missing:
+        raise PrepError(f"--out {a.out}: {len(missing)} scenario(s) did not finish: "
+                        f"{', '.join(missing)} (no line 'FLUME: N step(s), time T s' in "
+                        f"run.out); run them first")
+    if stale:
+        raise PrepError(f"--out {a.out}: {len(stale)} scenario(s) changed since they ran, "
+                        f"or ran without a record of their inputs (run.hash): "
+                        f"{', '.join(stale)}; run them again")
+
+
 def gather(a, log=print):
     out = a.out.resolve()
     m = sc.read_manifest(out)
     by_site = "sites" in m
+    if a.time_above is not None and (not math.isfinite(a.time_above) or a.time_above < 0.0):
+        raise PrepError(f"--time-above {a.time_above!r}: s, finite and 0 or more")
     tag_names = sorted({k for s in m["scenarios"] for k in s["tags"]})
-    assets, balance, bal_cols, missing, stale = [], [], [], [], []
+    assets, balance, bal_cols, missing, stale, weights = [], [], [], [], [], []
     for s in m["scenarios"]:
         folder = folder_of(out, s)
         if sc.finished(folder / "run.out") is None:
@@ -359,23 +417,18 @@ def gather(a, log=print):
         base = {"scenario": s["name"], "group": s["group"], **s["tags"]}
         if by_site:
             base = {"site": s["site"], **base}
+        weight = weight_of(s, a.out)
         for row in sc.read_asset_levels(folder / "asset_levels.txt"):
             flooded = 1 if row["first_above"] >= 0 else 0
             assets.append({**base, "asset": row["name"], "flooded": flooded,
                            **{k: row[k] for k in A_COLS if k != "flooded"}})
+            weights.append(weight)       # of the row of assets beside it
         names, last = sc.read_balance(folder / "water_balance.txt")
         for c in names:
             if c not in bal_cols:
                 bal_cols.append(c)
         balance.append({**base, **last})
-    if missing:
-        raise PrepError(f"--out {a.out}: {len(missing)} scenario(s) did not finish: "
-                        f"{', '.join(missing)} (no line 'FLUME: N step(s), time T s' in "
-                        f"run.out); run them first")
-    if stale:
-        raise PrepError(f"--out {a.out}: {len(stale)} scenario(s) changed since they ran, "
-                        f"or ran without a record of their inputs (run.hash): "
-                        f"{', '.join(stale)}; run them again")
+    _stop_unready(a, missing, stale)
     lead = ["site"] if by_site else []
     sc.write_csv(out / "assets.csv",
                  [*lead, "scenario", "group", *tag_names, "asset", *A_COLS], assets)
@@ -384,13 +437,24 @@ def gather(a, log=print):
     # the spreads go per site (with sites) and group, in the order of the manifest
     keys = list(dict.fromkeys((s.get("site", ""), s["group"]) for s in m["scenarios"]))
     asset_names = list(dict.fromkeys(r["asset"] for r in assets))
-    spread_a = []
+    spread_a, exceed = [], []
     for site, g in keys:
         for name in asset_names:
-            rs = [r for r in assets
-                  if r["group"] == g and r["asset"] == name and r.get("site", "") == site]
+            pick = [k for k, r in enumerate(assets)
+                    if r["group"] == g and r["asset"] == name and r.get("site", "") == site]
+            rs = [assets[k] for k in pick]
             if not rs:
                 continue
+            ws = [weights[k] for k in pick]
+            over = [r["flooded"] == 1 for r in rs]
+            erow = {"site": site, "group": g, "asset": name, "runs": len(rs),
+                    "weight_sum": sum(ws), "exceeded_runs": sum(over),
+                    "exceeded_fraction": ex.fraction(ws, over)}
+            if a.time_above is not None:
+                longer = [r["time_above"] > a.time_above for r in rs]
+                erow.update(time_above_s=a.time_above, longer_runs=sum(longer),
+                            longer_fraction=ex.fraction(ws, longer))
+            exceed.append(erow)
             row = {"site": site, "group": g, "asset": name, "runs": len(rs),
                    "flooded_runs": sum(r["flooded"] for r in rs),
                    "above_at_end_runs": sum(r["above_now"] > 0 for r in rs)}
@@ -407,6 +471,11 @@ def gather(a, log=print):
         head += [f"{col}_{k}" for k in stats]
     head += ["first_above_min", "first_above_median"]
     sc.write_csv(out / "spread_assets.csv", head, spread_a)
+    sc.write_csv(out / "exceedance_assets.csv",
+                 [*lead, "group", "asset", "runs", "weight_sum", "exceeded_runs",
+                  "exceeded_fraction",
+                  *(["time_above_s", "longer_runs", "longer_fraction"]
+                    if a.time_above is not None else [])], exceed)
     spread_b = []
     for site, g in keys:
         rs = [r for r in balance if r["group"] == g and r.get("site", "") == site]
@@ -422,10 +491,116 @@ def gather(a, log=print):
     return out
 
 
+def exceedance(a, log=print):
+    """Per group, the weighted share of the runs whose largest depth is
+    above each --depth, per cell, as GeoTIFF files."""
+    import numpy as np
+    from flume_prep import flood_maps as fm
+    from flume_prep import plotfile
+    from flume_prep.grid import check_metric_crs
+    out = a.out.resolve()
+    depths = ex.check_depths(a.depth)
+    if (a.crs is None) == (a.rasters is None):
+        raise PrepError("give exactly one of --crs and --rasters (a plotfile carries no "
+                        "coordinate system)")
+    if not a.plot_file:
+        raise PrepError("--plot-file: not empty (the run's flume.plot_file)")
+    m = sc.read_manifest(out)
+    by_site = "sites" in m
+    if by_site and a.rasters is not None:
+        raise PrepError(f"--rasters {a.rasters}: not with sites (each site has its own "
+                        f"grid); give --crs")
+    ref = fm.read_rasters_record(a.rasters)[0] if a.rasters is not None else None
+    crs = ref.crs if ref is not None else a.crs
+    check_metric_crs(crs, "--crs" if ref is None else f"--rasters {a.rasters}: crs")
+    # the maps go in --out/exceedance/[<site>/]<group>/: no run may own that folder
+    for s in m["scenarios"]:
+        top = s["site"] if by_site else s["name"]
+        if top.lower() == ex.FOLDER:
+            raise PrepError(f"--out {a.out}: a {'site' if by_site else 'scenario'} is named "
+                            f"{top}: {out / ex.FOLDER} is where the maps go")
+        if not sc.NAME.match(s["group"]):
+            raise PrepError(f"--out {a.out}: scenario {label(s)}: group {s['group']!r}: the "
+                            f"maps of a group go in a folder of its name: letters, digits, _ "
+                            f"and - only")
+    missing, stale, runs = [], [], {}
+    for s in m["scenarios"]:
+        folder = folder_of(out, s)
+        done = sc.finished(folder / "run.out")
+        if done is None:
+            missing.append(label(s))
+        elif not sc.current(deck_of(m, s), folder):
+            stale.append(label(s))
+        else:
+            runs.setdefault((s.get("site", ""), s["group"]), []).append(
+                (s, folder / f"{a.plot_file}{done[0]:05d}"))
+    _stop_unready(a, missing, stale)
+    written = 0
+    for (site, g), members in runs.items():
+        grid, first, lines = None, None, []
+        weights = [weight_of(s, a.out) for s, _ in members]
+        fractions = ex.CellFractions(weights, depths)
+        for s, plt in members:
+            if not (plt / "Header").is_file():
+                raise PrepError(f"scenario {label(s)}: no plotfile {plt} of its last step "
+                                f"(--plot-file {a.plot_file}: give the run's "
+                                f"flume.plot_file)")
+            head, f = plotfile.read(plt, only=["max_depth"])
+            if "max_depth" not in f:
+                raise PrepError(f"{plt}: no max_depth (run with flume.flood_maps = 1)")
+            d = f["max_depth"]
+            if not np.isfinite(d).all():
+                j, i = np.argwhere(~np.isfinite(d))[0]
+                raise PrepError(f"{plt}: max_depth is not finite in cell ({i}, {j})")
+            this = fm.plotfile_grid(plt, head, crs)
+            if grid is None:
+                grid, first = this, label(s)
+                if ref is not None and not fm.same_grid(grid, fm.MapGrid.of(ref),
+                                                        head["real_size"]):
+                    raise PrepError(f"{plt}: {grid.nx} x {grid.ny} cells of {grid.dx!r} by "
+                                    f"{grid.dy!r} m from ({grid.x0!r}, {grid.y0!r}), not the "
+                                    f"grid of --rasters {a.rasters}")
+            elif this != grid:
+                raise PrepError(f"group {g}{' at site ' + site if site else ''}: scenario "
+                                f"{label(s)} is on {this.nx} x {this.ny} cells from "
+                                f"({this.x0!r}, {this.y0!r}) to ({this.x1!r}, {this.y1!r}), "
+                                f"scenario {first} on {grid.nx} x {grid.ny} cells from "
+                                f"({grid.x0!r}, {grid.y0!r}) to ({grid.x1!r}, {grid.y1!r}): "
+                                f"the runs of a group must be on one grid")
+            fractions.add(d)
+            lines.append((label(s), plt.name, head["time"]))
+        total = sum(weights)
+        rec = [f"date {dt.date.today().isoformat()}", f"out {out}",
+               *([f"site {site}"] if site else []), f"group {g}", f"crs {grid.crs}",
+               f"x0 {grid.x0!r}", f"y0 {grid.y0!r}", f"x1 {grid.x1!r}", f"y1 {grid.y1!r}",
+               f"nx {grid.nx}", f"ny {grid.ny}", f"dx {grid.dx!r}", f"dy {grid.dy!r}",
+               f"nodata {ex.NODATA!r}", f"runs {len(members)}", f"weight_sum {total!r}",
+               "# run weight share plotfile time_s"]
+        rec += [f"run {name} {w!r} {w / total!r} {plt} {t!r}"
+                for (name, plt, t), w in zip(lines, weights)]
+        rec.append("# map depth_m cells_above_0 cells_at_1 largest_fraction")
+        tag = {"group": g, "runs": str(len(members)), "weight_sum": repr(total),
+               "written_by": "tools/run_scenarios.py exceedance",
+               "value": "weighted share of the runs with max_depth above depth_m",
+               **({"site": site} if site else {})}
+        maps, tags = {}, {}
+        for h, fr in zip(depths, fractions.result()):
+            stem = f"depth_above_{ex.depth_label(h)}m"
+            maps[stem] = fr
+            tags[stem] = {**tag, "depth_m": repr(h), "map": stem}
+            rec.append(f"map {stem}.tif {h!r} {int((fr > 0.0).sum())} "
+                       f"{int((fr == 1.0).sum())} {float(fr.max())!r}")
+        folder = out / ex.FOLDER / site / g if site else out / ex.FOLDER / g
+        ex.write_maps(folder, grid, maps, tags, "\n".join(rec) + "\n")
+        written += len(maps)
+    log(f"run_scenarios.py: {written} maps of {len(runs)} group(s): {out / ex.FOLDER}")
+    return out
+
+
 def main(argv=None):
     a = parse(sys.argv[1:] if argv is None else argv)
     try:
-        {"write": write, "run": run, "gather": gather}[a.mode](a)
+        {"write": write, "run": run, "gather": gather, "exceedance": exceedance}[a.mode](a)
     except PrepError as e:
         sys.exit(f"run_scenarios.py: {e}")
 

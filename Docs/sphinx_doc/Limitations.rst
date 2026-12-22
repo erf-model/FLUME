@@ -493,6 +493,9 @@ See :doc:`Preprocessing`.
   30 July 2014, at most 48 h ahead (18 h for most cycles, 15 h in
   2014-2016), on 3 km cells, hourly or (from December 2020) every 15
   minutes. Its ensemble is
-  time-lagged: successive cycles of the one model, equally weighted, not a
-  calibrated probability. The WPC forecasts and the GEFS and HREF
+  time-lagged: successive cycles of the one model, equally weighted or
+  weighted by age with a half-life the user gives. The exceedance
+  fractions of ``run_scenarios.py`` over its members are shares of the
+  members, not calibrated probabilities
+  (:ref:`sec:ExceedanceFractions`). The WPC forecasts and the GEFS and HREF
   ensembles are not read (:ref:`sec:HrrrRain`).
