@@ -392,7 +392,17 @@ An ``inflow`` becomes a table of time (s) and discharge
 the gauge datum, the site's altitude in NAVD88 or ``datum=M`` of the sites
 file, plus the gage height. ``scale=F`` after the place of an inflow
 multiplies its discharge by F (above 0, at most 10); the site command writes
-it for a gauge whose drainage area differs from that of the inflow. The
+it for a gauge whose drainage area differs from that of the inflow.
+``lag=S`` there (s, finite, within 30 days of 0) writes the value that a
+USGS gauge gives at time T at T + S. The record read is that of
+[``--start`` - S, ``--end`` - S] with 1 h more at each end, and the table
+keeps the values from the last at or before time 0 to the first at or
+after the end of the run. The site command writes ``lag=`` with
+``--gauge-celerity`` (:ref:`sec:SiteBuilder`). If the moved values stop
+short of either end of the run by more than the median interval between
+them, or the record holds one value, the script stops. This holds for any
+``lag=``, 0 included; an inflow without ``lag=`` is written with a note
+instead. The
 script also writes ``gauges.inputs`` with
 the keys, and ``gauges.txt`` with the source, the counts, the gaps, the
 values not yet approved and the cell of each gauge. Every record is checked
@@ -1155,10 +1165,55 @@ bias of the model's areas that is the same at the crossing and at the gauge
 cancels in the ratio. The area along a reach is taken as linear between its
 two ends. A gauge that qualifies and lies inside the domain also gets a
 stage line; when the same gauge drives the inflow, that stage checks the
-channel between the edge and the gauge, not the inflow. There is no lag for
-the travel time between gauge and edge: at 20 km along the river it is
-about 1.9 h at 3 m/s. ``site.txt`` gives the distance along the river for
-each gauge used. The rule and its limits are in ``tools/README.md``.
+channel between the edge and the gauge, not the inflow. ``site.txt`` gives
+the distance along the river for each gauge used. The rule and its limits
+are in ``tools/README.md``.
+
+Without ``--gauge-celerity`` the gauge's record is used at its own times,
+with no lag for the travel time between gauge and edge. With
+``--gauge-celerity`` :math:`c` (m/s, finite and above 0, no default) the
+record is moved by the travel time of the flood wave,
+
+.. math::
+
+   \tau = \frac{L}{c} , \qquad
+   Q_\mathrm{in}(t) = \frac{A_\mathrm{in}}{A_g}\, Q_g(t - \sigma\,\tau) ,
+
+where :math:`L` (m) is the distance along the river between the gauge and
+the crossing, :math:`Q_g` the gauge's discharge, :math:`Q_\mathrm{in}` the
+inflow, and :math:`\sigma = +1` for a gauge upstream of the crossing and
+:math:`-1` for one downstream. A gauge upstream sees the wave first, so
+its record is written later; a gauge downstream sees it last, so its
+record is written earlier. At 20 km, :math:`\tau` is 10000 s (2.8 h) at
+2 m/s, 1.9 h at 3 m/s and 5.6 h at 1 m/s. ``sites.txt`` carries
+:math:`\sigma\,\tau` as ``lag=``, and ``site.txt`` records :math:`L`,
+:math:`c` and the lag in a ``gauge_lag`` line. With the option a gauge
+qualifies only when :math:`L` is known, when :math:`\tau` is at most 30
+days, and when its series covers ``--gauge-period`` moved by the lag.
+**What the shift leaves out:** it is a pure translation. The wave does not
+flatten between the gauge and the edge, and no tributary or local inflow
+joins. **Why the celerity is not the water speed:** the wave is a change
+of discharge, and it moves at :math:`\mathrm{d}Q/\mathrm{d}A`, not at
+:math:`Q/A`. A guide for flow within the banks: for a kinematic wave in a
+wide channel with Manning friction the discharge per unit width is
+:math:`q = h^{5/3} S^{1/2} / n` (depth :math:`h`, bed slope :math:`S`,
+Manning coefficient :math:`n`), the mean speed is :math:`U = q / h`, and
+
+.. math::
+
+   c = \frac{\mathrm{d} q}{\mathrm{d} h} = \frac{5}{3}\, U .
+
+A finite width lowers it: in a rectangular channel of width :math:`B`,
+
+.. math::
+
+   \frac{c}{U} = \frac{5}{3} - \frac{4}{3}\, \frac{h}{B + 2 h} ,
+
+1.56 for :math:`B = 10 h`. Once the river is out of bank, the storage on
+the floodplain lowers the celerity, and it can fall below the water speed
+in the channel. Where two gauges on the river exist, the time between
+their peaks over the distance between them gives a better value. The tool
+does not compute :math:`c`.
 
 The river network is that of the GEOGLOWS Hydrological Model Version 2
 (from TDX-Hydro), the depth rasters are the draft 2D Base Level
