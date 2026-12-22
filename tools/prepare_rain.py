@@ -6,6 +6,7 @@ usage: prepare_rain.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                        --start YYYY-MM-DDTHH:MM --end YYYY-MM-DDTHH:MM --out DIR
                        (--data DIR [--download]
                         [--product MultiSensor_QPE_01H_Pass2|RadarOnly_QPE_15M|PrecipRate]
+                        [--missing stop|zero|previous]
                         | --hrrr YYYY-MM-DDTHH:MM --data DIR [--download]
                           [--hrrr-step 60|15] [--members N]
                         | --aorc --data DIR [--download]
@@ -19,7 +20,10 @@ the run is --start (UTC); the rain ends at --end.
 MRMS: --download fetches the MRMS files of (start, end] from the NOAA Open
 Data Dissemination bucket on AWS into DIR/<product>/, keeping any file
 already there. Without it the files must be in DIR/<product>/ under their
-MRMS names, .grib2.gz or .grib2.
+MRMS names, .grib2.gz or .grib2. --missing says what a missing MRMS value
+under the grid does: stop (default) stops the script, zero takes 0, previous
+takes the value of the same MRMS cell in the file before (a missing value
+in the first file stops). rain.txt counts the filled cells of each file.
 
 HRRR: --hrrr is the forecast cycle (UTC, a whole hour, at or before
 --start); the rain of each interval of --hrrr-step minutes (60 default, or
@@ -70,6 +74,7 @@ def parse(argv):
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
     p.add_argument("--product")
+    p.add_argument("--missing")
     p.add_argument("--rain-cell", type=float)
     p.add_argument("--data", type=Path)
     p.add_argument("--download", action="store_true")
@@ -85,12 +90,17 @@ def parse(argv):
 
 
 def _check_source(a):
-    """One source: MRMS (--data, --download, --product), HRRR (--hrrr with
+    """One source: MRMS (--data, --download, --product, --missing), HRRR (--hrrr with
     --data, --download, --hrrr-step, --members), AORC (--aorc with --data,
     --download) or --netcdf (--rain-var, --time-label)."""
     if (a.data is None) == (a.netcdf is None):
         raise PrepError("give one source of rain: --data DIR (MRMS, HRRR with --hrrr or "
                         "AORC with --aorc) or --netcdf FILE")
+    if a.missing is not None and a.missing not in mrms.MISSING:
+        raise PrepError(f"--missing {a.missing}: must be one of {', '.join(mrms.MISSING)}")
+    if a.missing is not None and (a.netcdf is not None or a.aorc or a.hrrr is not None):
+        other = "--netcdf" if a.netcdf is not None else "--aorc" if a.aorc else "--hrrr"
+        raise PrepError(f"--missing: for MRMS rain, not with {other}")
     nc = [o for o, v in (("--rain-var", a.rain_var), ("--time-label", a.time_label))
           if v is not None]
     hr = [o for o, v in (("--hrrr", a.hrrr), ("--hrrr-step", a.hrrr_step),
@@ -159,6 +169,10 @@ class _Mrms:
         self.files, self.start = files, start
         _, tr, shape = mrms.read(files[times[0]], product, times[0])
         self.weights = mrms.Weights(rain, tr, shape)
+        # --missing zero or previous: the missing values are filled and counted
+        self.fill = (None if a.missing in (None, "stop")
+                     else mrms.Fill(self.weights, a.missing))
+        self.log = log
         self.header = f"MRMS {product}"
 
     def __enter__(self):
@@ -171,6 +185,12 @@ class _Mrms:
         w = self.weights
         for t in self.times:
             vals, _, _ = mrms.read(self.files[t], self.product, t, w)
+            if self.fill is not None:
+                n = len(self.fill.files)
+                vals = self.fill.fill(vals, self.files[t].name)
+                for what, n_src, n_rain in self.fill.files[n:]:
+                    self.log(f"--missing {self.fill.how}: {what}: {n_src} missing MRMS cells "
+                             f"under {n_rain} rain cells filled")
             r = w.apply(mrms.rate_of(vals, self.product), self.files[t].name)
             t1 = (t - self.start).total_seconds()
             yield t1 - self.step, t1, r
@@ -180,12 +200,26 @@ class _Mrms:
         source = f"local {self.folder}"
         if self.fetched:
             source += f", {self.fetched} of {len(self.times)} files downloaded from {mrms.BUCKET}"
-        return [("product", self.product), ("source", source), ("@times", None),
-                ("step_s", self.step), ("files", len(self.times)), ("@rain", None),
-                ("rain_method", f"exact area weights of the MRMS cells ({w.n_edge} of "
-                                f"{w.rain.nx * w.rain.ny} rain cells cut by an MRMS edge)"),
-                ("mrms_window", f"cols {w.col0} to {w.col0 + w.ncol - 1} "
-                                f"rows {w.row0} to {w.row0 + w.nrow - 1}")]
+        facts = [("product", self.product), ("source", source), ("@times", None),
+                 ("step_s", self.step), ("files", len(self.times)), ("@rain", None),
+                 ("rain_method", f"exact area weights of the MRMS cells ({w.n_edge} of "
+                                 f"{w.rain.nx * w.rain.ny} rain cells cut by an MRMS edge)"),
+                 ("mrms_window", f"cols {w.col0} to {w.col0 + w.ncol - 1} "
+                                 f"rows {w.row0} to {w.row0 + w.nrow - 1}")]
+        if self.fill is not None:
+            # the rain that was not measured: every file with a fill, then the sums
+            # (a cell filled in two files counts twice)
+            f = self.fill.files
+            how = ("0" if self.fill.how == "zero"
+                   else "the value of the same MRMS cell in the file before")
+            facts += [("missing", f"{self.fill.how} (a missing MRMS value under the rain grid "
+                                  f"takes {how})"),
+                      ("missing_filled_files", f"{len(f)} of {len(self.times)}")]
+            facts += [("missing_filled_file", f"{what} mrms_cells {n_src} rain_cells {n_rain}")
+                      for what, n_src, n_rain in f]
+            facts += [("missing_filled_mrms_cells", sum(n for _, n, _ in f)),
+                      ("missing_filled_rain_cells", sum(n for _, _, n in f))]
+        return facts
 
 
 class _Hrrr:

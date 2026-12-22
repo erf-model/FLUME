@@ -159,8 +159,47 @@ neighbours), :math:`m_j` its rate and :math:`|\cdot|` an area. **Why:** the
 rain volume over the rain grid is then that of MRMS over the same area; on
 data of 29 September 2023 it agrees within 6.2e-9 with an independent
 reference, where GDAL's average resampling differs by 1.3e-4. The shares
-of each rain cell must sum to 1 within 1e-6. Any missing MRMS value (below
-0) under the rain grid stops the script; none is taken as 0.
+of each rain cell must sum to 1 within 1e-6.
+
+MRMS marks missing data with values below 0 (-1 missing, -3 no coverage).
+``--missing`` says what such a value under the rain grid does. By default
+it stops the script, and none is taken as 0.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 14 64
+
+   * - ``--missing``
+     - Default
+     - Effect
+   * - ``stop``
+     - yes
+     - A missing MRMS value under the rain grid stops the script, with the
+       number of MRMS and rain cells. The files written are those of a run
+       without the option.
+   * - ``zero``
+     - no
+     - A missing MRMS cell takes 0.
+   * - ``previous``
+     - no
+     - A missing MRMS cell takes the value the same cell had in the file
+       before. A value that was itself filled is carried on, for as many
+       files as the cell stays missing. A missing value in the first file
+       stops the script: there is no file before it.
+
+The fill is made on the MRMS cells, before the area weights, so a rain cell
+cut by an MRMS edge mixes filled and read values. A fill is rain that was
+not measured: ``zero`` can only lower the depth, and ``previous`` repeats
+the rain of an earlier interval. The script prints one line for each file
+with a fill, and ``rain.txt`` records the option (``missing``), the number
+of files with a fill (``missing_filled_files``), one line per such file
+with its MRMS cells and rain cells (``missing_filled_file``), and the sums
+over the files (``missing_filled_mrms_cells``,
+``missing_filled_rain_cells``). A missing value outside the rain grid is
+neither filled nor counted. Any other value of ``--missing`` stops the
+script, as does ``--missing`` with ``--hrrr``, ``--aorc`` or ``--netcdf``.
+A file that is not there still stops the script with every value of the
+option.
 
 ``tools/README.md`` lists the options, the checks, the sizes of the
 files, the check of the time of each product against the others, and the

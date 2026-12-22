@@ -125,7 +125,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
 | `tests/test_flume_prep.py` | 55 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
-| `tests/test_prepare_rain.py` | 24 tests of the rain on synthetic MRMS GRIB2 files. No network. |
+| `tests/test_prepare_rain.py` | 32 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `flume_prep/aorc.py` | AORC hourly rain: the hours of a period, the store of each year, the download of its metadata and of the chunks that hold the grid, and the checks and read of each hour through GDAL's Zarr driver. |
 | `flume_prep/basin.py` | The D8 drainage basin of an outlet on a DEM, after a priority flood (moved from `Tests/EatonLasFlores`), and the drainage itself (filled levels, receivers, drainage areas) on eight or four neighbours. |
 | `flume_prep/streams.py` | The stream cells of a bed on the four-neighbour drainage, the breached bed, and the volume of the hollows. numpy only. |
@@ -273,12 +273,43 @@ run cell takes the value of the rain cell it is in.
 **Checks.** Each file must hold the product named, its unit, the valid time
 of its name and cells of 0.01 degree, on the same grid as the first file.
 MRMS marks missing data with values below 0 (-1 missing, -3 no coverage):
-any such value under the rain grid stops the script, with the number of
-MRMS and rain cells; no missing value is taken as 0. A file that is not
+by default any such value under the rain grid stops the script, with the
+number of MRMS and rain cells; no missing value is taken as 0 (see Missing
+values for `--missing`). A file that is not
 there stops it, with a list of the times. A damaged or empty file stops it,
 with its name. The grids are written into `rain.part`, which replaces
 `rain` only at the end, and the old `rain.inputs` and `rain.txt` are
 removed first, so a run that stops leaves no index that mixes two runs.
+
+**Missing values.** `--missing` says what a missing MRMS value under the
+rain grid does:
+
+| `--missing` | Effect |
+| --- | --- |
+| `stop` (default) | The script stops, as above. The files written are those of a run without the option. |
+| `zero` | A missing MRMS cell takes 0. |
+| `previous` | A missing MRMS cell takes the value the same cell had in the file before. A value that was itself filled is carried on, for as many files as the cell stays missing. A missing value in the first file stops the script: there is no file before it. Start one step later, or give `zero`. |
+
+The fill is made on the MRMS cells, before the area weights: a rain cell
+cut by an MRMS edge mixes filled and read values. A missing value outside
+the rain grid is neither filled nor counted. A fill is rain that was not
+measured, so it is never silent. The script prints one line for each file
+with a fill, and `rain.txt` gains these lines after `mrms_window` (here
+for `--missing previous` on three 15-minute files, two of them with gaps):
+
+    missing previous (a missing MRMS value under the rain grid takes the value of the same MRMS cell in the file before)
+    missing_filled_files 2 of 3
+    missing_filled_file MRMS_RadarOnly_QPE_15M_00.00_20230929-123000.grib2.gz mrms_cells 1 rain_cells 6
+    missing_filled_file MRMS_RadarOnly_QPE_15M_00.00_20230929-124500.grib2.gz mrms_cells 2 rain_cells 7
+    missing_filled_mrms_cells 3
+    missing_filled_rain_cells 13
+
+`rain_cells` counts the rain cells that share area with a filled MRMS cell.
+The two sums are over the files: a cell filled in two files counts twice.
+With `zero` or `previous` and no gap, the lines are there with counts of 0
+and the grids are those of a run without the option. With `stop`, or
+without the option, `rain.txt` has none of these lines. A file that is not
+there still stops the script with every value of `--missing`.
 
 **Coordinates.** GRIB2 gives MRMS longitudes and latitudes on a spheroid
 of radius 6378160 m and flattening 1/298.25. They are taken as WGS 84; in
@@ -550,6 +581,7 @@ against the gauge's 212 mm.
 | `--rain-cell` | the run cell | The rain grid's cell (m). A whole multiple of `--cell`. |
 | `--data DIR` | none | MRMS rain: the files are read from `DIR/<product>/` under their MRMS names, `MRMS_<product>_00.00_<YYYYMMDD>-<HHMMSS>.grib2.gz` or the same without `.gz` (not both). With `--hrrr`, the messages are read from `DIR/hrrr/`; with `--aorc`, the stores from `DIR/aorc/<year>.zarr/`. Exactly one of `--data` and `--netcdf` is required. |
 | `--product` | `MultiSensor_QPE_01H_Pass2` | With `--data`: `MultiSensor_QPE_01H_Pass2`, `RadarOnly_QPE_15M` or `PrecipRate`. Not allowed with `--netcdf`, `--hrrr` or `--aorc`. |
+| `--missing` | `stop` | MRMS rain only: `stop`, `zero` or `previous`, what a missing MRMS value under the rain grid does (see Rain from MRMS, Missing values). Any other value stops the script. Not allowed with `--netcdf`, `--hrrr` or `--aorc`. |
 | `--download` | off | With `--data`: fetch each file not yet in `DIR/<product>/` from the NOAA bucket on AWS, which starts on 14 October 2020. A file that is not there, or is not gzip, stops the script. With `--hrrr`: fetch the rain message of each interval not yet in `DIR/hrrr/` from the HRRR bucket, which starts on 30 July 2014. With `--aorc`: fetch the metadata of each year's store and the chunks under the grid not yet in `DIR/aorc/`. Not allowed with `--netcdf`. |
 | `--aorc` | off | AORC hourly rain, with `--data`: `--start` and `--end` on whole hours, from 1 February 1979 00:00 UTC and not in the future. Not allowed with `--netcdf`, `--hrrr`, `--hrrr-step`, `--members` or `--product`. |
 | `--hrrr CYCLE` | none | HRRR forecast rain, with `--data`: the cycle, UTC, on a whole hour, from 30 July 2014 and not in the future; at or before `--start`. |
@@ -2252,6 +2284,12 @@ Limits:
   raster could take a class that covers 0.7 % of it.
 - MRMS rain is on cells of about 1 km. A rain cell finer than that does not
   add detail: it splits the depth of one MRMS cell, or of the few it meets.
+- `--missing zero` and `--missing previous` put rain that was not measured
+  into the grids: `zero` can only lower the depth, and `previous` repeats
+  the rain of an earlier interval for as long as a cell stays missing, with
+  no limit on the number of files. Read the counts in `rain.txt` before
+  using the rain. A whole MRMS file that is not there still stops the
+  script.
 - `MultiSensor_QPE_01H_Pass2` is out about 2 hours after the hour and the
   radar-only products a few minutes after their time, so the script serves
   past events, not forecasts.
@@ -2629,6 +2667,21 @@ factor, the inside test, the edge points, the widened candidates, the row
 and column order, the window offset, the corner of the MRMS grid, the
 missing-value rule and the closing grid) were each caught by at least one
 test.
+
+The `--missing` tests use three 15-minute files of 4 x 5 MRMS cells on the
+plate carree projection and a rain grid of 2 x 4 cells of half an MRMS
+cell, a quarter cell off the MRMS edges, so each rate is known by hand.
+One MRMS cell is missing in the second and third files and another in the
+third. They pin the grids of `zero` and of `previous` (a fill carried on
+into the third file, and a cell that takes the second file's value, not
+the first's), the counts and the mean depth in `rain.txt`, the lines
+printed, the stop in the first file with `previous`, missing values
+outside the rain grid, `rain.txt` of a run without the option against the
+text written before the option existed, the same bytes with `stop`, and
+each stop of the option. 17 one-line changes to the new code (among them a
+zero fill left out, `previous` filled with 0 or with the first file, each
+count off, a fill not printed, 0 taken as missing, and the option accepted
+with another source) were each caught by at least one test.
 
 The NetCDF rain tests write CF NetCDF files with netCDF4. A file on the
 run's own cells must give each interval to the 6 digits written. On

@@ -457,6 +457,12 @@ See :doc:`Preprocessing`.
   from 3DEP, NLCD and SSURGO, the design storms from NOAA Atlas 14, radar
   rain from MRMS, forecast rain from HRRR. Rain and wind can also come from
   any CF NetCDF file, and river discharge from GEOGLOWS, which is global.
+- **Filled MRMS rain was not measured.** ``tools/prepare_rain.py``
+  stops on a missing MRMS value under the rain grid unless ``--missing
+  zero`` or ``--missing previous`` is given. ``zero`` can only lower the
+  depth; ``previous`` repeats the rain of an earlier interval for as long
+  as a cell stays missing. ``rain.txt`` counts the filled cells of each
+  file. A whole MRMS file that is not there stops the script.
 - **Unit-hydrograph inflows are lumped and linear.**
   ``tools/prepare_unit_hydrograph.py`` treats a basin outside the domain as
   one area with one time of concentration, one loss rule and the mean rain
