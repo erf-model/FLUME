@@ -20,8 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flume_prep import coops, gauges, usgs  # noqa: E402
 from flume_prep.grid import PrepError  # noqa: E402
 
-from test_prepare_gauges import (SITE, cli, grid, sites_file, table, values,  # noqa: E402
-                                 write_record)
+from test_prepare_gauges import (END, SITE, START, cli, grid, sites_file,  # noqa: E402
+                                 table, values, write_record)
 
 STATION = "8599999"       # synthetic: no such station
 DAY = "2026-12-20"        # the day of the download in the records written here
@@ -212,6 +212,13 @@ def test_read_sites_tidal_datum(tmp_path):
     assert [(x["datum"], x["tidal_datum"]) for x in s] == [
         (None, ("MLLW", "8518750")), (None, ("MSL", "8516945")), (1.5, None), (None, None)]
     assert s[1]["at"] == (595000.0, 4524000.0)
+    assert all(x["scale"] is None and x["lag"] is None for x in s)
+    # an inflow with scale= and lag= beside a stage with a tidal datum
+    p = sites_file(tmp_path, f"q {SITE} inflow point 594500 4523700 scale=0.5 lag=600\n"
+                             f"a {SITE} stage datum=MLLW@8518750\n")
+    s = gauges.read_sites(p, grid())
+    assert [(x["scale"], x["lag"], x["datum"], x["tidal_datum"]) for x in s] == [
+        (0.5, 600.0, None, None), (None, None, None, ("MLLW", "8518750"))]
 
 
 @pytest.mark.parametrize("line,match", [
@@ -224,11 +231,27 @@ def test_read_sites_tidal_datum(tmp_path):
                                                  "upper case"),
     ("a USGS-01302020 stage datum=", "line 1: datum= must be a number of metres"),
     ("a USGS-01302020 stage datum=nan", "'nan' is not finite"),
-    ("a USGS-01302020 stage datum=MLLW@8518750 datum=1", "each at most once"),
-    ("a USGS-01302020 stage datum=1 datum=MLLW@8518750", "each at most once"),
-    ("a USGS-01302020 stage datum=MLLW@8518750 datum=MSL@8518750", "each at most once"),
+    # a repeated datum= is named, as scale= and lag= of an inflow are (PR #132)
+    ("a USGS-01302020 stage datum=MLLW@8518750 datum=1",
+     "line 1: 'datum=1': datum= is given twice .*each at most once"),
+    ("a USGS-01302020 stage datum=1 datum=MLLW@8518750",
+     "line 1: 'datum=MLLW@8518750': datum= is given twice"),
+    ("a USGS-01302020 stage datum=MLLW@8518750 datum=MSL@8518750",
+     "line 1: 'datum=MSL@8518750': datum= is given twice"),
+    ("a USGS-01302020 stage datum=1 datum=2", "line 1: 'datum=2': datum= is given twice"),
+    # datum= is for a stage; scale= and lag= are for an inflow
     ("a USGS-01302020 inflow point 594500 4523700 datum=MLLW@8518750",
+     "an inflow needs 'point X Y' or 'line X0 Y0 X1 Y1', then at most 'scale=F' and 'lag=S'"),
+    ("a USGS-01302020 inflow point 594500 4523700 datum=MLLW@8518750 lag=5",
      "an inflow needs 'point X Y'"),
+    ("a USGS-01302020 inflow point 594500 4523700 scale=2 datum=MLLW@8518750 lag=5",
+     "an inflow needs 'point X Y'"),
+    ("a USGS-01302020 inflow point 594500 4523700 lag=5 datum=1", "an inflow needs 'point X Y'"),
+    ("a USGS-01302020 stage datum=MLLW@8518750 lag=5", "line 1: 'lag=5' is not 'at X Y' or "
+                                                       "'datum=M'"),
+    ("a USGS-01302020 stage lag=5 datum=MLLW@8518750", "line 1: 'lag=5' is not 'at X Y'"),
+    ("a USGS-01302020 stage at 595000 4524000 datum=MLLW@8518750 scale=2",
+     "line 1: 'scale=2' is not 'at X Y'"),
 ])
 def test_read_sites_tidal_datum_checks(tmp_path, line, match):
     with pytest.raises(PrepError, match=match):
@@ -406,3 +429,41 @@ def test_cli_tidal_site(tmp_path):
     z = table(out / "stage_a.txt")
     assert z[:, 1].tolist() == [0.5 + h * 0.3048 for h in (1.0, -1.0, -2.0, 0.5, 2.0)]
     assert z[2, 1] < 0.0
+
+
+def test_cli_tidal_site_with_a_lag(tmp_path):
+    """With lag= (PR #132) the table keeps the values from the last at or
+    before time 0 to the first at or after the end of the run. The count and
+    the lowest value of the message are those of the values kept: the
+    record below has 5 values below 0, the lowest -900 ft3/s, and 2 of them,
+    the lowest -40 ft3/s, among the 25 kept. The time is that of the table."""
+    import prepare_gauges
+    lag = 1800.0
+    w0, w1 = prepare_gauges.lag_window(START, END, lag)
+    t = list(range(-5400, 23401, 900))              # s after START, before the lag
+    q = [10.0] * len(t)
+    for at, v in ((-5400, -900), (-4500, -5), (-2700, -7),       # cut off before time 0
+                  (2700, -40), (9000, -30)):                     # kept
+        q[t.index(at)] = v
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE, values(t, q, "ft^3/s"),
+                 start=w0, end=w1)
+    with pytest.raises(PrepError) as e:
+        cli(tmp_path, sites=sites_file(
+            tmp_path, f"a {SITE} inflow point 594500 4523700 lag={lag!r}\n"))
+    cfs = 0.028316846592
+    assert (f"discharge {-40 * cfs:g} m3/s below 0 at 4500 s (2 of 25 values below 0, the "
+            f"lowest {-40 * cfs:g} m3/s; a tidal site?)") in str(e.value)
+    # the same site as a stage with a tidal datum, beside an inflow with a lag
+    q = [10.0] * len(t)
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE, values(t, q, "ft^3/s"),
+                 start=w0, end=w1)
+    stage_record(tmp_path, [1.0, -3.0])
+    write_datums(tmp_path, answer())
+    out = cli(tmp_path, sites=sites_file(
+        tmp_path, f"a {SITE} inflow point 594500 4523700 scale=0.5 lag={lag!r}\n"
+                  f"b {SITE} stage at 595000 4523900 datum=MSL@{STATION}\n"))
+    assert table(out / "inflow_a.txt")[:, 1].tolist() == [10.0 * cfs * 0.5] * 25
+    assert table(out / "inflow_a.txt")[0, 0] == 0.0
+    assert table(out / "stage_b.txt")[:, 1].tolist() == [0.5 + 0.3048, 0.5 - 3.0 * 0.3048]
+    rec = (out / "gauges.txt").read_text()
+    assert "lag 1800.0 s (0.5 h) (lag=)" in rec and f"datum=MSL@{STATION} of the sites" in rec

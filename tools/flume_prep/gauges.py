@@ -149,6 +149,9 @@ def read_sites(path, grid):
                     else:
                         s["datum"] = _number(rest[k][6:], what)
                     k += 1
+                elif rest[k].startswith("datum="):
+                    raise PrepError(f"{what}: '{rest[k]}': datum= is given twice ('at X Y' "
+                                    f"and 'datum=' each at most once)")
                 else:
                     raise PrepError(f"{what}: '{rest[k]}' is not 'at X Y' or 'datum=M' "
                                     f"(each at most once; M is a number of metres or "

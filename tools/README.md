@@ -144,7 +144,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |
 | `flume_prep/plotfile.py` | A one-level FLUME plotfile read into arrays. |
 | `tests/test_prepare_gauges.py` | 107 tests of the gauges and the scores on synthetic records and plotfiles, with `scale=` and `lag=` of an inflow. No network. |
-| `tests/test_gauge_datums.py` | 45 tests of the tidal datums and of a tidal site on synthetic station answers. No network. |
+| `tests/test_gauge_datums.py` | 53 tests of the tidal datums and of a tidal site on synthetic station answers, with `lag=` and `scale=` of an inflow beside them. No network. |
 | `tests/test_prepare_geoglows.py` | 62 tests of the GEOGLOWS inflows on synthetic records. No network. |
 | `prepare_sewer.py` | The sewer command. Its options are in the table below. |
 | `flume_prep/sewer.py` | The network: streets on the grid, manholes, the drainage tree, the areas, the pipe design and the SWMM file. |
@@ -776,7 +776,7 @@ trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 | `point X Y` or `line X0 Y0 X1 Y1` | Inflow only, one of them required: where FLUME adds the water. Inside the domain or on its edge; the two ends of a line must differ. |
 | `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
 | `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. A finite number. |
-| `datum=NAME@STATION` | Stage only, optional, in place of `datum=M` (at most one `datum=` a line): the gauge datum is the tidal datum NAME (`MHHW`, `MHW`, `DTL`, `MTL`, `MSL`, `MLW` or `MLLW`) of the NOAA CO-OPS tide station STATION (7 digits), put on NAVD88 with the station's published datums. Any other name or id stops the script. |
+| `datum=NAME@STATION` | Stage only, optional, in place of `datum=M` (at most one `datum=` a line; a second one stops the script and is named): the gauge datum is the tidal datum NAME (`MHHW`, `MHW`, `DTL`, `MTL`, `MSL`, `MLW` or `MLLW`) of the NOAA CO-OPS tide station STATION (7 digits), put on NAVD88 with the station's published datums. Any other name or id stops the script. |
 | `scale=F` | Inflow only, optional, after the place: the discharge is multiplied by F, above 0 and at most 10. `prepare_site.py --gauges-source usgs` writes it as the ratio of the drainage areas of the inflow and the gauge. `gauges.txt` and the table's header record it. |
 | `lag=S` | Inflow from a USGS gauge only, optional, after the place, before or after `scale=`: s, finite, within 30 days (2592000 s) of 0. The gauge's value of time T is written at T + S, so S above 0 is for a gauge upstream of the inflow and S below 0 for one downstream. The record read is that of [`--start` - S, `--end` - S], moved outward to whole seconds, with 1 h more at each end. `prepare_site.py --gauge-celerity` writes it as the distance along the river over the celerity. `gauges.txt` and the table's header record it. Not for a GEOGLOWS reach. |
 
@@ -834,7 +834,8 @@ of its parameter, at a time with an offset from UTC. The values are put in
 time order, and two at the same time stop the script. A negative
 discharge (a tidal site) stops the script, since FLUME's inflows take
 discharges of at least 0; the message gives the number of negative values
-and the lowest. A tidal site serves as a `stage`: its `stage_<name>.txt`
+and the lowest, counted over the values the table would hold (with `lag=`,
+those kept after the move). A tidal site serves as a `stage`: its `stage_<name>.txt`
 is in the format of a level file and can be the `flume.bc.<name>.file` of
 a `stage` boundary segment, which takes levels below 0. A record that does not span [`--start`,
 `--end`] is noted in `gauges.txt`; FLUME holds the end values beyond it.
@@ -2904,7 +2905,10 @@ record and the `gauges.txt` lines, and the
 files of a run without the field, character for character as the script
 wrote them before it. A tidal site is tested both ways: its discharge
 stops an inflow with the count of negative values and the lowest, and its
-stage, below 0 too, is written. 25 one-line changes to the code (among
+stage, below 0 too, is written. With `lag=` the count and the lowest
+value are those of the values kept, not of the whole record, and a line
+with `datum=` beside `lag=` or `scale=` stops on the use that does not
+take it. 28 one-line changes to the code (among
 them the sign of the offset, the request in feet, the units check, the
 row read, NAVD88 replaced by the station datum, the count of negative
 discharges and the datum read and ignored) were each caught by at least
