@@ -121,17 +121,20 @@ that starting flow (the event flow) as well.
 
 | File | What it is |
 | --- | --- |
-| `prepare_bear_creek.py` | Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
+| `prepare_bear_creek.py` | The site (grid, gauge, outlet side) and a call of `tools/flume_prep/gauged_basin.py`, the workflow shared with `Tests/NorthClearCreek`. Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
 | `inputs_bear_creek` | The run deck. Give `FILE=<case>/case.inputs FILE=<case>/soil.inputs` for Green-Ampt, `FILE=<case>/case.inputs` alone for no infiltration, or the first two and `FILE=<case>/soil_water.inputs` for the storm runs with soil water. |
 | `manning_nlcd.csv` | Manning n per NLCD class, from Table 3-5 of the SWMM manual (forest 0.40, grass 0.13, developed 0.019; water 0.032 and pasture 0.055 as given there for Yen's gravel soil and pasture). |
-| `compare_bear_creek.py` | Scores each run against the record: rain, infiltration, the water the soil kept (infiltrated less returned), volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
+| `compare_bear_creek.py` | Calls `tools/flume_prep/basin_scores.py`. Scores each run against the record: rain, infiltration, the water the soil kept (infiltrated less returned), volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
 | `screen_soil_water.py` | Steps the two stores of `column` on every basin cell with the case's rain, without a FLUME run, and scores values of the percolation, the return time and the deep fraction against the record, best first. A screen to choose what to run, not a result: its scores do not carry over to FLUME (Expected Results). |
-| `plot_bear_creek.py` | Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository. |
+| `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
+| `BearCreekTests.cmake` | The CTest definition. |
 
 `prepare_bear_creek.py` also takes `--conductivity ssurgo` (the
 Green-Ampt conductivity from SSURGO's `ksat_r`; default `texture`).
-| `BearCreekTests.cmake` | The CTest definition. |
+`Tests/NorthClearCreek` runs the values of the last storm run, unchanged,
+on a neighbouring basin: they do not transfer (4.2 times the recorded
+volume there).
 
 ## Data and acknowledgements
 

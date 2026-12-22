@@ -127,6 +127,11 @@ def test_basin_of_a_plane_is_its_row():
     assert (oj, oi) == (5, nx - 2)
     assert basin[5, :nx - 1].all() and basin.sum() == nx - 1
     assert acc[5, nx - 2] == nx - 1
+    # with_drainage: the same three, then the flood order and the receivers
+    b2, o2, a2, order, rec = priority_flood_basin(z, 30.0, (5, nx - 2), 0, with_drainage=True)
+    assert (b2 == basin).all() and o2 == (oj, oi) and (a2 == acc).all()
+    assert len(order) == ny * nx and isinstance(rec, dict)
+    assert all(rec[(5, k)] == (5, k + 1) for k in range(1, nx - 2))
     # snapping is checked on a valley in Tests/EatonLasFlores/test_las_flores.py
 
 

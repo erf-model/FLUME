@@ -492,6 +492,10 @@ record is the USGS one. The errors differ too: Woolridge reports too much
 flow early and after the main peak, this run too little before the main
 rise. One storm does not rank the two models.
 
+The values of this run, unchanged, on a neighbouring basin of the same
+storm give 4.2 times the recorded volume (:ref:`sec:NorthClearCreek`):
+they are a fit for this basin, not general values.
+
 The limits of this run: one conductivity stands for the whole column
 (the litter above it is skipped, and the less permeable bedrock at 35 to
 90 cm is in the run only through the capacity and the percolation rate of

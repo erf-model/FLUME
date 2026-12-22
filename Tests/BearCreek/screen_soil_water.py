@@ -36,11 +36,11 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
-import compare_bear_creek as cmp  # noqa: E402
+from flume_prep import basin_scores as cmp  # noqa: E402
 from flume_prep.grid import PrepError, read_asc  # noqa: E402
 
+cmp.PROG = "screen_soil_water.py"   # the name in the messages of its helpers
 STEP = 900.0                       # s, the step of the USGS record
 
 

@@ -1,0 +1,25 @@
+# North Clear Creek above its mouth near Black Hawk, Colorado, September
+# 2013 (README.md). The domain, the grids, the gauge, the rain and the stop
+# time come from the files that prepare_north_clear_creek.py writes, given
+# on the command line:
+#   FILE=<case>/case.inputs FILE=<case>/soil.inputs FILE=<case>/soil_water.inputs
+# Every value below is that of Tests/BearCreek/inputs_bear_creek
+# (test_north_clear_creek.py checks it).
+flume.max_grid_size = 64
+flume.cfl           = 0.45
+flume.order         = 2
+flume.plot_file     = plt
+flume.plot_int      = 0
+flume.log_int       = 50
+
+# Water leaves on every side; the basin's water leaves across the south
+# side at the gauge, so out_south is the discharge there.
+flume.bc.segments    = south north west east
+flume.bc.south.side  = ylo
+flume.bc.south.type  = outflow
+flume.bc.north.side  = yhi
+flume.bc.north.type  = outflow
+flume.bc.west.side   = xlo
+flume.bc.west.type   = outflow
+flume.bc.east.side   = xhi
+flume.bc.east.type   = outflow

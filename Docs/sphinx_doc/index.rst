@@ -169,5 +169,6 @@ where its rain can be the surface precipitation of ERF's microphysics
    BrooklynExample
    MontecitoExample
    BearCreekExample
+   NorthClearCreekExample
    TestCatalog
    References
