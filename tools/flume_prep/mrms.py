@@ -308,26 +308,96 @@ class Weights:
             raise PrepError(f"{self.label} grid of {a.shape} cells, not {self.shape}")
         return a[self.row0:self.row0 + self.nrow, self.col0:self.col0 + self.ncol].ravel()
 
+    def missing_under(self, w, what):
+        """Of the window values `w` (see window), those that are missing under
+        the rain grid: their places in the window (sorted) and the number of
+        rain cells that share area with one. A value is missing when it is
+        below 0 or not finite; one outside the cells the weights use is not
+        counted."""
+        if w.shape != (self.nrow * self.ncol,):
+            raise PrepError(f"{what}: {w.shape} window values, not {self.nrow * self.ncol}")
+        src = np.concatenate([self.in_src, self.edge_src])
+        bad = ~np.isfinite(w[src]) | (w[src] < 0.0)
+        if not bad.any():
+            return np.empty(0, dtype=np.int64), 0
+        cells = np.concatenate([self.in_cell, self.edge_cell])[bad]
+        return np.unique(src[bad]), int(np.unique(cells).size)
+
     def apply(self, w, what):
         """The rain grid (rows north first) of the window values `w` (see window).
 
         A value below 0 is missing in MRMS (-1 missing, -3 no coverage), so
         a rain cell that shares area with one stops, as do values that are
-        not finite (in a NetCDF file, the fill values).
+        not finite (in a NetCDF file, the fill values). For MRMS, Fill
+        replaces such values first when --missing asks for it.
         """
-        if w.shape != (self.nrow * self.ncol,):
-            raise PrepError(f"{what}: {w.shape} window values, not {self.nrow * self.ncol}")
-        src = np.concatenate([self.in_src, self.edge_src])
-        bad = ~np.isfinite(w[src]) | (w[src] < 0.0)
-        if bad.any():
-            cells = np.concatenate([self.in_cell, self.edge_cell])[bad]
-            raise PrepError(f"{what}: {np.unique(src[bad]).size} {self.label} cells under "
-                            f"{np.unique(cells).size} rain cells are {self.missing}")
+        bad, n_rain = self.missing_under(w, what)
+        if bad.size:
+            raise PrepError(f"{what}: {bad.size} {self.label} cells under "
+                            f"{n_rain} rain cells are {self.missing}")
         out = np.zeros(self.rain.nx * self.rain.ny)
         out[self.in_cell] = w[self.in_src]
         out += np.bincount(self.edge_cell, weights=self.edge_w * w[self.edge_src],
                            minlength=out.size)
         return out.reshape(self.rain.shape)
+
+
+MISSING = ("stop", "zero", "previous")   # --missing: what a missing MRMS value does
+
+
+class Fill:
+    """The missing MRMS values under the rain grid, filled (--missing).
+
+    `how` is "zero" or "previous" ("stop" needs no Fill: Weights.apply
+    stops). With "zero" a missing MRMS cell takes 0. With "previous" it
+    takes the value the same MRMS cell had in the file before, as used: a
+    value that was itself filled is carried on, for as many files as the
+    cell stays missing. The first file has no file before it, so a missing
+    value there stops. The fill is made on the MRMS cells, before the area
+    weights: a rain cell cut by an MRMS edge mixes filled and read values.
+
+    `files` lists every file with a fill: (what, MRMS cells, rain cells).
+    With "previous", `longest` is the largest number of files in a row
+    over which one MRMS cell was filled, so the oldest value used was read
+    `longest` files before the file it stood in for. A cell that is read
+    again starts from 0.
+    """
+
+    def __init__(self, weights, how):
+        if how not in MISSING[1:]:
+            raise PrepError(f"--missing {how}: must be one of {', '.join(MISSING)}")
+        self.weights, self.how = weights, how
+        self.reset()
+
+    def reset(self):
+        """Before the first file of a pass over the files."""
+        self.prev, self.files, self.age, self.longest = None, [], None, 0
+
+    def fill(self, w, what):
+        """The window values `w` of the file `what` with its missing values filled."""
+        bad, n_rain = self.weights.missing_under(w, what)
+        if bad.size:
+            w = w.copy()
+            if self.how == "zero":
+                w[bad] = 0.0
+            elif self.prev is None:
+                raise PrepError(f"{what}: {bad.size} {self.weights.label} cells under {n_rain} "
+                                f"rain cells are {self.weights.missing}, and --missing previous "
+                                f"has no file before the first; start one step later, or "
+                                f"give --missing zero")
+            else:
+                w[bad] = self.prev[bad]
+            self.files.append((what, int(bad.size), n_rain))
+        if self.how == "previous":
+            # a copy: the caller may change the array it gets
+            self.prev = w.copy()
+            # the files in a row each cell has been filled over, this one included
+            age = np.zeros(w.size, dtype=np.int64)
+            if bad.size:
+                age[bad] = self.age[bad] + 1
+                self.longest = max(self.longest, int(age.max()))
+            self.age = age
+        return w
 
 
 def rain_grid(grid, rain_cell):
