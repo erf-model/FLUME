@@ -2252,6 +2252,32 @@ needs downloads and is not a test.
        range. Needs numpy; not
        registered without it.
 
+The same workflow on a second basin
+-----------------------------------
+
+Files in ``Tests/NorthClearCreek`` (:ref:`sec:NorthClearCreek`). The case
+itself needs downloads and is not a test.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``north_clear_creek_helpers``
+     - ``test_north_clear_creek.py``: the deck and the Manning table
+       against those of ``Tests/BearCreek``, value for value; the site
+       values, and a site with a missing or unknown key, an outlet side
+       other than east or south, or a value out of its range refused; the
+       run domain that starts on the south face of the outlet's row, the
+       basin cells south of it left out and counted, the stop above
+       the allowed count, and the stop when a cell kept drains through a
+       cell left out; the outlet side and gauge name read from
+       ``case.txt`` (east and ``evergreen`` for a case written before the
+       line existed); the score on the water that leaves across the south
+       side, the stop when water leaves through another side, and the
+       gauge file name. Needs numpy; not registered without it.
+
 Montecito debris flows
 ----------------------
 

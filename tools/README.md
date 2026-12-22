@@ -138,6 +138,9 @@ the user's three thresholds. It reads local files only.
 | `tests/test_netcdf_surge.py` | 65 tests of the wind and pressure on synthetic CF NetCDF files. No network; skipped without netCDF4. |
 | `prepare_gauges.py` | The gauges command. Its options are in the table below. |
 | `compare_gauges.py` | Scores a run against the files of `prepare_gauges.py`. |
+| `flume_prep/gauged_basin.py` | The case of a gauged basin under the September 2013 storm, from a site (grid, USGS gauge, outlet side) that a case script gives to `configure`: bed, Manning, Green-Ampt soil, starting moisture, soil layer, AORC rain, the gauge record and the run domain that ends at the gauge on its east or south side (a few basin cells beyond that face may be left out if the site allows a count and no kept cell drains through them) (moved from `Tests/BearCreek/prepare_bear_creek.py`; used by `Tests/BearCreek` and `Tests/NorthClearCreek`). |
+| `flume_prep/basin_scores.py` | The scores of such a case against its gauge: discharge from the cumulative outflow of the outlet side, peak, volume, Nash-Sutcliffe efficiency, and the checks on the balance and on the water through the other sides (moved from `Tests/BearCreek/compare_bear_creek.py`). |
+| `flume_prep/basin_plot.py` | The figure of such a case: hourly rain on the basin above, observed and modelled discharge below (moved from `Tests/BearCreek/plot_bear_creek.py`). Needs matplotlib. |
 | `flume_prep/usgs.py` | USGS Water Data API requests, the record of each download, the unit and time checks. |
 | `flume_prep/geoglows.py` | GEOGLOWS v2 river discharge: the requests, the record of each download, the time intervals of each product and the step table. |
 | `flume_prep/gauges.py` | The sites file, the high-water marks, FLUME's gauge cell rule and the scores. |

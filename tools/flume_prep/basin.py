@@ -72,13 +72,15 @@ def drainage(z, cell, neighbours=NEIGHBOURS, low_first=False):
     return w, order, rec, acc
 
 
-def priority_flood_basin(z, cell, outlet_ij, snap_cells):
+def priority_flood_basin(z, cell, outlet_ij, snap_cells, with_drainage=False):
     """Basin draining to the snapped outlet on D8 after a priority flood.
 
     z has row 0 = south and cells of `cell` m. The outlet (j, i) is snapped
     to the cell of largest drainage area in the square of half-width
     `snap_cells` around it. Returns the mask of the basin, the snapped
-    (j, i) and the drainage area in cells of every cell."""
+    (j, i) and the drainage area in cells of every cell; with
+    `with_drainage` also the cells in the order of the flood and the
+    receiver of each (as `drainage` returns them)."""
     _, order, rec, acc = drainage(z, cell)
     cj, ci = outlet_ij
     if not (0 <= cj < z.shape[0] and 0 <= ci < z.shape[1]):
@@ -95,4 +97,6 @@ def priority_flood_basin(z, cell, outlet_ij, snap_cells):
     for j, i in order:          # a cell comes after its receiver in the flood order
         if (j, i) in rec and basin[rec[(j, i)]]:
             basin[j, i] = True
+    if with_drainage:
+        return basin, (oj, oi), acc, order, rec
     return basin, (oj, oi), acc

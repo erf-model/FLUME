@@ -243,7 +243,14 @@ See :doc:`theory/SourceTerms`.
   it and an efficiency of 0.77, with 0.72 of the event volume and a last
   rise still too high and too early. The Green-Ampt conductivity from a
   texture table can be several times below what forest soils take; the
-  prepare tools have no general option for it, only this case's script.
+  prepare tools have no general option for it, only the scripts of the
+  two gauged-basin cases (``tools/flume_prep/gauged_basin.py``).
+  The same values, unchanged, on North Clear Creek, 14 km away in the
+  same storm, give 4.2 times the recorded event volume and an efficiency
+  of -28 (:ref:`sec:NorthClearCreek`): the soil-water values are fitted
+  for a basin and do not transfer to its neighbour. The model gives both
+  basins about the same share of the rain as runoff (14 % on Bear Creek,
+  17 % on North Clear Creek), where the records have 19 and 4 %.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

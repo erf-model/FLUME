@@ -7,8 +7,8 @@ them slightly above. :doc:`TestCatalog` lists every test.
 
 The pages that follow this one compare FLUME with another solver and with
 measurements: :doc:`EATest4Example`, :doc:`UrbanRainLabExample`,
-:doc:`ManholeExample`, :doc:`BrooklynExample`, :doc:`MontecitoExample` and
-:doc:`BearCreekExample`.
+:doc:`ManholeExample`, :doc:`BrooklynExample`, :doc:`MontecitoExample`,
+:doc:`BearCreekExample` and :doc:`NorthClearCreekExample`.
 
 Lake at rest
 ------------

@@ -1,0 +1,30 @@
+# Manning n of the NLCD classes on the Bear Creek grid, from Table 3-5
+# (overland flow) of the EPA SWMM Hydrology Reference Manual Vol. I
+# (Rossman and Huber 2016, EPA/600/R-15/162A). The row used for each class:
+#   11 open water                   gravel soil (Yen 2001), as a bed of gravel  0.032
+#   12 perennial ice and snow       bare clay-loam, eroded (Engman 1986)        0.02
+#   21 developed, open space        light turf (Crawford and Linsley 1966)      0.20
+#   22-24 developed, low to high    rough impervious surface (Yen 2001)         0.019
+#   31 barren                       bare clay-loam, eroded (Engman 1986)        0.02
+#   41-43 forest, 52 shrub/scrub,   dense shrubbery and forest litter (C. and L.) 0.40
+#   90 woody wetlands
+#   71 grassland, 95 herbaceous     range, natural (Engman 1986)                0.13
+#   wetlands
+#   81 pasture and hay              pasture (Yen 2001)                          0.055
+# Classes 21-71 take the values of Tests/EatonLasFlores/manning_nlcd.csv.
+class,manning
+11,0.032
+12,0.02
+21,0.20
+22,0.019
+23,0.019
+24,0.019
+31,0.02
+41,0.40
+42,0.40
+43,0.40
+52,0.40
+71,0.13
+81,0.055
+90,0.40
+95,0.13
