@@ -377,6 +377,14 @@ See :doc:`theory/Boundaries`.
   supercritical flow.
 - **A zero_gradient side can draw water in,** with no bound on what enters;
   the water balance counts it.
+- **Gauge inflows moved by a travel time** (``tools/prepare_site.py
+  --gauge-celerity``, :ref:`sec:SiteBuilder`) are a pure translation of the
+  gauge's record: the wave does not flatten on the way, and no tributary
+  or local inflow joins between the gauge and the edge. One celerity,
+  chosen by the user, serves every inflow and the whole hydrograph. A
+  gauge downstream of the edge needs its record up to the end of the run
+  plus the travel time, so a run that ends near the present stops in
+  ``tools/prepare_gauges.py``. Without the option there is no lag.
 
 Surge
 -----

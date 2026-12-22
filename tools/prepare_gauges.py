@@ -17,9 +17,13 @@ The run is NX x NY cells of DX m from the lower left corner (X0, Y0) in
 --download fetches each record of [start, end] from the USGS Water Data
 APIs into DIR/usgs/, keeping any file already there. An inflow with
 lag=S (s) in --sites is the gauge's record written S later: its record is
-that of [start - S, end - S], moved outward to whole seconds. If the
-record stops short of either end of that period by more than its own
-largest gap between values, the script stops.
+that of [start - S, end - S], moved outward to whole seconds and widened
+by 1 h at each end, so that values on both sides of the run are there.
+The table keeps the values from the last at or before time 0 to the first
+at or after the end of the run; its first time can be below 0. If the
+values stop short of either end of the run by more than the median
+interval between them, or the record holds one value, the script stops.
+This holds for any lag=, 0 included.
 
 A site GEOGLOWS-<river id> is a reach of the GEOGLOWS Hydrological Model
 Version 2, for a river with no gauge: an inflow only, from the hourly
@@ -87,26 +91,40 @@ def write_table(path, head, times, values):
             f.write(f"{t:.17g} {v:.17g}\n")
 
 
+LAG_MARGIN = 3600            # s, read on each side of the moved period of a lagged inflow
+
+
 def lag_window(start, end, lag):
     """The period of the gauge's record for a run of [start, end] with
-    lag= `lag` s: [start - lag, end - lag], moved outward to whole seconds."""
-    return (start - dt.timedelta(seconds=math.ceil(lag)),
-            end - dt.timedelta(seconds=math.floor(lag)))
+    lag= `lag` s: [start - lag, end - lag], moved outward to whole seconds
+    and widened by LAG_MARGIN at each end."""
+    return (start - dt.timedelta(seconds=math.ceil(lag) + LAG_MARGIN),
+            end - dt.timedelta(seconds=math.floor(lag) - LAG_MARGIN))
 
 
-def lagged(times, lag, span, path, site, window):
-    """The times of a record moved `lag` s later. They must reach both ends
-    of the run, 0 and `span` s, to within the record's largest gap; else stop."""
+def lagged(times, vals, lag, span, path, site, window):
+    """(times, values) of a record moved `lag` s later, from the last value
+    at or before time 0 to the first at or after `span` s, the end of the
+    run. The values must reach both ends of the run to within the median
+    interval between them; else stop."""
+    need = (f"{path}: lag={lag!r} of {site} needs its record from {usgs._stamp(window[0])} to "
+            f"{usgs._stamp(window[1])} (the run moved by the lag, and {LAG_MARGIN} s more at "
+            f"each end)")
+    if len(times) < 2:
+        raise PrepError(f"{need}, but the record holds one value: its sampling interval is "
+                        f"not known and no table can be made of it. Give a run period that "
+                        f"the record covers")
     out = [t + lag for t in times]
-    gap = max((b - a for a, b in zip(times, times[1:])), default=0.0)
-    if out[0] > gap or span - out[-1] > gap:
-        raise PrepError(f"{path}: lag={lag!r} of {site} needs its record from "
-                        f"{usgs._stamp(window[0])} to {usgs._stamp(window[1])} (the run moved "
-                        f"by the lag), but with the lag its values go from {out[0]:g} to "
-                        f"{out[-1]:g} s of a run of 0 to {span:g} s, short by more than their "
-                        f"largest gap of {gap:g} s; the table would hold an end value in place "
-                        f"of the record. Give a run period that the record covers")
-    return out
+    step = float(np.median(np.diff(times)))
+    if out[0] > step or span - out[-1] > step:
+        raise PrepError(f"{need}, but with the lag its values go from {out[0]:g} to "
+                        f"{out[-1]:g} s of a run of 0 to {span:g} s, short by more than the "
+                        f"median interval between them, {step:g} s; the table would hold an "
+                        f"end value in place of the record. Give a run period that the record "
+                        f"covers")
+    lo = max((k for k, t in enumerate(out) if t <= 0.0), default=0)
+    hi = min((k for k, t in enumerate(out) if t >= span), default=len(out) - 1)
+    return out[lo:hi + 1], vals[lo:hi + 1]
 
 
 def run(a, log=print):
@@ -228,7 +246,8 @@ def run(a, log=print):
         w0, w1 = (start, end) if lag is None else lag_window(start, end, lag)
         p, rec, times, vals, provisional, qualified = recs[(s["site"], param, w0, w1)]
         if lag is not None:
-            times = lagged(times, lag, (end - start).total_seconds(), p, s["site"], (w0, w1))
+            times, vals = lagged(times, vals, lag, (end - start).total_seconds(), p, s["site"],
+                                 (w0, w1))
         loc = rec["location"]
         line = (f"{s['use']} {s['name']} {s['site']} ({loc.get('name')}): {len(times)} values "
                 f"from {times[0]:g} to {times[-1]:g} s")
@@ -253,8 +272,8 @@ def run(a, log=print):
             if lag is not None:
                 head += (f"# lag {lag!r} s ({lag / 3600.0:.6g} h) (lag= of the sites file: the "
                          f"gauge's value of time T is written at T + lag,\n"
-                         f"# the travel time between the gauge and the inflow; the record is "
-                         f"that of {usgs._stamp(w0)} to {usgs._stamp(w1)})\n")
+                         f"# the travel time between the gauge and the inflow; from the "
+                         f"record of {usgs._stamp(w0)} to {usgs._stamp(w1)})\n")
                 line += (f"; lag {lag!r} s ({lag / 3600.0:.6g} h) (lag=), the record of "
                          f"{usgs._stamp(w0)} to {usgs._stamp(w1)}")
             tables.append((name, head + "# time (s)  discharge (m3/s)\n", times, v))

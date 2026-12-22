@@ -21,7 +21,10 @@ wave between the gauge and the inflow, above 0 for a gauge upstream of
 the inflow and below 0 for one downstream (prepare_site.py
 --gauge-celerity writes it as the distance along the river over the
 celerity). prepare_gauges.py then reads the gauge's record of
-[start - S, end - S].
+[start - S, end - S] with 1 h more at each end, and stops if its values
+do not reach both ends of the run to within the median interval between
+them; this holds for any lag=, 0 included, while an inflow without lag=
+is written with a note.
 
 A site GEOGLOWS-<river id> (9 digits) is a reach of the GEOGLOWS model, for
 a river with no gauge; it is an inflow only (flume_prep/geoglows.py).
@@ -96,13 +99,16 @@ def read_sites(path, grid):
                         raise PrepError(f"{what}: scale={rest[-1][6:]} must be above 0 and at "
                                         f"most {MAX_SCALE:g}")
                 elif rest[-1].startswith("lag=") and s["lag"] is None:
-                    s["lag"] = _number(rest[-1][4:], what)
+                    s["lag"] = _number(rest[-1][4:], what) + 0.0     # -0 is 0
                     if abs(s["lag"]) > MAX_LAG:
                         raise PrepError(f"{what}: lag={rest[-1][4:]} must be within "
                                         f"{MAX_LAG:g} s (30 days) of 0")
                     if is_geoglows(site):
                         raise PrepError(f"{what}: lag= is for the record of a USGS gauge, not "
                                         f"for a GEOGLOWS reach")
+                elif rest[-1].startswith(("scale=", "lag=")):
+                    raise PrepError(f"{what}: '{rest[-1]}': {rest[-1].split('=')[0]}= is given "
+                                    f"twice")
                 else:
                     break
                 rest = rest[:-1]

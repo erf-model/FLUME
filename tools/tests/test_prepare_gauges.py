@@ -814,7 +814,8 @@ def test_compare_checks(tmp_path):
     ("q1 USGS-01302020 inflow point 594500 4523700 scale=nan", "not finite"),
     ("q1 USGS-01302020 inflow point 594500 4523700 scale=x", "'x' is not a number"),
     ("q1 USGS-01302020 inflow scale=0.9 point 594500 4523700", "needs 'point X Y' or 'line"),
-    ("q1 USGS-01302020 inflow point 594500 4523700 scale=1 scale=1", "needs 'point X Y'"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 scale=1 scale=1",
+     "'scale=1': scale= is given twice"),
     ("q1 USGS-01302020 stage scale=0.9", "not 'at X Y' or 'datum=M'"),
 ])
 def test_read_sites_scale_checks(tmp_path, line, match):
@@ -888,7 +889,8 @@ def lag_record(tmp_path, lag, first, last, site=SITE):
     ("q1 USGS-01302020 inflow point 594500 4523700 lag=2592001",
      "lag=2592001 must be within 2.592e\\+06 s \\(30 days\\) of 0"),
     ("q1 USGS-01302020 inflow point 594500 4523700 lag=-2592001", "must be within"),
-    ("q1 USGS-01302020 inflow point 594500 4523700 lag=1 lag=1", "needs 'point X Y'"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 lag=5 lag=6", "'lag=5': lag= is given twice"),
+    ("q1 USGS-01302020 inflow point 594500 4523700 LAG=5", "needs 'point X Y' or 'line"),
     ("q1 USGS-01302020 inflow lag=1 point 594500 4523700", "needs 'point X Y' or 'line"),
     ("q1 USGS-01302020 stage lag=1", "not 'at X Y' or 'datum=M'"),
     ("q1 GEOGLOWS-760021611 inflow point 594500 4523700 lag=1",
@@ -904,26 +906,32 @@ def test_read_sites_lag(tmp_path):
                              "b USGS-01302020 inflow point 594500 4523700 lag=-360.5 scale=2\n"
                              "c USGS-01302020 inflow point 594500 4523700 lag=2592000\n"
                              "d USGS-01302020 inflow point 594500 4523700 lag=0\n"
-                             "e USGS-01302020 inflow point 594500 4523700\n")
+                             "e USGS-01302020 inflow point 594500 4523700\n"
+                             "f USGS-01302020 inflow point 594500 4523700 lag=-0\n")
     s = gauges.read_sites(p, grid())
     assert [(x["scale"], x["lag"]) for x in s] == [(0.5, 10000.0), (2.0, -360.5),
-                                                   (None, 2592000.0), (None, 0.0), (None, None)]
+                                                   (None, 2592000.0), (None, 0.0), (None, None),
+                                                   (None, 0.0)]
+    assert repr(s[5]["lag"]) == "0.0"                 # -0 is written as 0
 
 
-def test_lag_window_is_the_run_moved_back_by_the_lag_outward_to_seconds():
+def test_lag_window_is_the_run_moved_back_by_the_lag_and_widened_by_an_hour():
     s = dt.timedelta(seconds=1)
-    assert prepare_gauges.lag_window(START, END, 10000.0) == (START - 10000 * s,
-                                                              END - 10000 * s)
-    assert prepare_gauges.lag_window(START, END, -3600.0) == (START + 3600 * s, END + 3600 * s)
-    assert prepare_gauges.lag_window(START, END, 0.5) == (START - s, END)
-    assert prepare_gauges.lag_window(START, END, -0.5) == (START, END + s)
+    assert prepare_gauges.LAG_MARGIN == 3600
+    assert prepare_gauges.lag_window(START, END, 10000.0) == (START - 13600 * s, END - 6400 * s)
+    assert prepare_gauges.lag_window(START, END, -3600.0) == (START, END + 7200 * s)
+    assert prepare_gauges.lag_window(START, END, 0.0) == (START - 3600 * s, END + 3600 * s)
+    assert prepare_gauges.lag_window(START, END, 0.5) == (START - 3601 * s, END + 3600 * s)
+    assert prepare_gauges.lag_window(START, END, -0.5) == (START - 3600 * s, END + 3601 * s)
 
 
 def test_cli_lags_an_inflow_from_an_upstream_gauge(tmp_path):
-    """20000 m at 2 m/s: the gauge's record of 15:13:20 to 21:13:20 is written
-    10000 s later. The peak moves from 900 s to 10900 s; no value changes but
-    for the scale."""
-    _, t = lag_record(tmp_path, LAG, -9900, 10800)
+    """20000 m at 2 m/s: the gauge's record is written 10000 s later. The
+    record read is that of 14:13:20 to 22:13:20, values each 900 s from
+    -13500 to 14400 s; the table keeps those from -10800 s (at -800 s, the
+    last before 0) to 11700 s (at 21700 s, the first after 21600). The peak
+    moves from 900 s to 10900 s; no value changes but for the scale."""
+    lag_record(tmp_path, LAG, -13500, 14400)
     write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
                  values(range(0, 21601, 900), [triangle(x) for x in range(0, 21601, 900)],
                         "ft^3/s"))
@@ -931,8 +939,9 @@ def test_cli_lags_an_inflow_from_an_upstream_gauge(tmp_path):
                                  f"lag={LAG!r}\nno {SITE} inflow point 594600 4523700\n")
     out = cli(tmp_path, sites=sites)
     q, plain = table(out / "inflow_up.txt"), table(out / "inflow_no.txt")
+    t = list(range(-10800, 11701, 900))
     assert q[:, 0].tolist() == [x + 10000.0 for x in t]
-    assert q[0, 0] == 100.0 and q[-1, 0] == 20800.0
+    assert q[0, 0] == -800.0 and q[-1, 0] == 21700.0 and len(q) == 26
     assert q[:, 1].tolist() == [triangle(x) * CFS * 0.75 for x in t]
     k, kp = int(np.argmax(q[:, 1])), int(np.argmax(plain[:, 1]))
     assert (plain[kp, 0], q[k, 0]) == (900.0, 10900.0)
@@ -942,63 +951,107 @@ def test_cli_lags_an_inflow_from_an_upstream_gauge(tmp_path):
     assert head[1].startswith("# times 0.75 (scale=")
     assert head[2] == ("# lag 10000.0 s (2.77778 h) (lag= of the sites file: the gauge's value "
                        "of time T is written at T + lag,")
-    assert head[3] == ("# the travel time between the gauge and the inflow; the record is that "
-                       "of 2021-09-01T15:13:20Z to 2021-09-01T21:13:20Z)")
+    assert head[3] == ("# the travel time between the gauge and the inflow; from the record "
+                       "of 2021-09-01T14:13:20Z to 2021-09-01T22:13:20Z)")
     rec = (out / "gauges.txt").read_text()
-    assert ("inflow up USGS-01302020 (TEST): 24 values from 100 to 20800 s, largest gap 900 s"
+    assert ("inflow up USGS-01302020 (TEST): 26 values from -800 to 21700 s, largest gap 900 s"
             in rec)
     assert ("; times 0.75 (scale=); lag 10000.0 s (2.77778 h) (lag=), the record of "
-            "2021-09-01T15:13:20Z to 2021-09-01T21:13:20Z; peak") in rec
+            "2021-09-01T14:13:20Z to 2021-09-01T22:13:20Z; peak") in rec
+    assert "does not span the whole period" not in rec    # a lag that is no multiple of 900 s
     assert "source local" in rec and "2 of 2" not in rec
 
 
 def test_cli_lags_an_inflow_from_a_downstream_gauge(tmp_path):
-    """A gauge 1 h of travel below the edge: its record of 19:00 to 01:00 is
-    written 3600 s earlier. Its peak at 900 s is before its window; a value at
-    9000 s of the gauge is at 5400 s of the table."""
-    _, t = lag_record(tmp_path, -3600.0, 3600, 25200)
+    """A gauge 1 h of travel below the edge: its record is written 3600 s
+    earlier. The record read is that of 18:00 to 02:00; the table keeps
+    19:00 to 01:00, at 0 to 21600 s. A value at 9000 s of the gauge is at
+    5400 s of the table."""
+    lag_record(tmp_path, -3600.0, 0, 28800)
     sites = sites_file(tmp_path, f"dn {SITE} inflow point 594500 4523700 lag=-3600\n")
     out = cli(tmp_path, sites=sites)
     q = table(out / "inflow_dn.txt")
+    t = list(range(3600, 25201, 900))
     assert q[:, 0].tolist() == [x - 3600.0 for x in t] and q[0, 0] == 0.0 and q[-1, 0] == 21600.0
     assert q[:, 1].tolist() == [triangle(x) * CFS for x in t]
     assert q[6].tolist() == [5400.0, triangle(9000.0) * CFS] and triangle(9000.0) == 40.0
     text = (out / "inflow_dn.txt").read_text()
     assert "# lag -3600.0 s (-1 h) (lag= of the sites file" in text
-    assert "that of 2021-09-01T19:00:00Z to 2021-09-02T01:00:00Z)" in text
+    assert "from the record of 2021-09-01T18:00:00Z to 2021-09-02T02:00:00Z)" in text
     assert "does not span the whole period" not in (out / "gauges.txt").read_text()
 
 
 def test_cli_lag_needs_a_record_that_covers_the_moved_period(tmp_path):
     sites = sites_file(tmp_path, f"up {SITE} inflow point 594500 4523700 lag={LAG!r}\n")
+    need = ("lag=10000.0 of USGS-01302020 needs its record from 2021-09-01T14:13:20Z to "
+            "2021-09-01T22:13:20Z \\(the run moved by the lag, and 3600 s more at each end\\), "
+            "but ")
     # the record of the run itself is not the one read
     write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
                  values([0, 900], [1, 2], "ft^3/s"))
-    with pytest.raises(PrepError, match="no record USGS-01302020_00060_20210901T151320_"
-                                        "20210901T211320.json \\(--sites line 1: lag=10000.0, "
-                                        "so the record of 2021-09-01T15:13:20Z to "
-                                        "2021-09-01T21:13:20Z\\); give --download"):
+    with pytest.raises(PrepError, match="no record USGS-01302020_00060_20210901T141320_"
+                                        "20210901T221320.json \\(--sites line 1: lag=10000.0, "
+                                        "so the record of 2021-09-01T14:13:20Z to "
+                                        "2021-09-01T22:13:20Z\\); give --download"):
         cli(tmp_path, sites=sites)
-    # values that stop 11600 s before the end of the run: more than their gap of 900 s
-    p, _ = lag_record(tmp_path, LAG, -9900, 0)
-    with pytest.raises(PrepError, match="lag=10000.0 of USGS-01302020 needs its record from "
-                                        "2021-09-01T15:13:20Z to 2021-09-01T21:13:20Z .* go "
-                                        "from 100 to 10000 s of a run of 0 to 21600 s, short by "
-                                        "more than their largest gap of 900 s"):
+    # values that stop 11600 s before the end of the run, each 900 s
+    p, _ = lag_record(tmp_path, LAG, -13500, 0)
+    with pytest.raises(PrepError, match=need + "with the lag its values go from -3500 to 10000 "
+                                        "s of a run of 0 to 21600 s, short by more than the "
+                                        "median interval between them, 900 s"):
         cli(tmp_path, sites=sites)
     assert not (tmp_path / "out").exists()
     # values that begin 10000 s after the start of the run
-    p.unlink()
-    lag_record(tmp_path, LAG, 0, 10800)
-    with pytest.raises(PrepError, match="go from 10000 to 20800 s"):
+    lag_record(tmp_path, LAG, 0, 14400)
+    with pytest.raises(PrepError, match="go from 10000 to 24400 s"):
         cli(tmp_path, sites=sites)
-    # one gap short at each end passes, with the note of the end values
-    lag_record(tmp_path, LAG, -9900 + 900, 10800 - 0)
-    with pytest.raises(PrepError, match="go from 1000 to 20800 s"):
+    # an outage of 12600 s inside the record does not loosen the ends: the values, each 900 s
+    # but for the outage, stop 2600 s before the end of the run
+    t = list(range(-13500, -8999, 900)) + list(range(3600, 9001, 900))
+    assert max(np.diff(t)) == 12600 and np.median(np.diff(t)) == 900
+    w0, w1 = prepare_gauges.lag_window(START, END, LAG)
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
+                 values(t, [5.0] * len(t), "ft^3/s"), start=w0, end=w1)
+    with pytest.raises(PrepError, match="go from -3500 to 19000 s .* median interval between "
+                                        "them, 900 s"):
+        cli(tmp_path, sites=sites)
+    # 1000 s short at the start is more than one interval; 100 s and 800 s at the ends pass,
+    # with the note of the end values
+    lag_record(tmp_path, LAG, -9000, 14400)
+    with pytest.raises(PrepError, match="go from 1000 to 24400 s"):
         cli(tmp_path, sites=sites)
     lag_record(tmp_path, LAG, -9900, 10800)
     out = cli(tmp_path, sites=sites)
+    q = table(out / "inflow_up.txt")
+    assert (q[0, 0], q[-1, 0]) == (100.0, 20800.0)
     assert "does not span the whole period" in (out / "gauges.txt").read_text()
+    # one value tells no interval
+    lag_record(tmp_path, LAG, 900, 900)
+    with pytest.raises(PrepError, match=need + "the record holds one value: its sampling "
+                                        "interval is not known"):
+        cli(tmp_path, sites=sites)
+
+
+def test_cli_lag_0_reads_the_wider_record_and_checks_its_ends(tmp_path):
+    """lag=0 is a lag: the record of 17:00 to 01:00 is read and must reach
+    both ends of the run. Without lag= a record that starts inside the run
+    is written with a note."""
+    w0, w1 = prepare_gauges.lag_window(START, END, 0.0)
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
+                 values(range(3600, 25201, 900), [5.0] * 25, "ft^3/s"), start=w0, end=w1)
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
+                 values(range(3600, 21601, 900), [5.0] * 21, "ft^3/s"))
+    with pytest.raises(PrepError, match="lag=0.0 of USGS-01302020 .* go from 3600 to 25200 s"):
+        cli(tmp_path, sites=sites_file(tmp_path, f"z {SITE} inflow point 594500 4523700 "
+                                                 f"lag=-0\n"))
+    out = cli(tmp_path, sites=sites_file(tmp_path, f"z {SITE} inflow point 594500 4523700\n"))
+    assert "does not span the whole period" in (out / "gauges.txt").read_text()
+    write_record(tmp_path / "data" / "usgs", SITE, usgs.DISCHARGE,
+                 values(range(-3600, 25201, 900), [5.0] * 33, "ft^3/s"), start=w0, end=w1)
+    out = cli(tmp_path, sites=sites_file(tmp_path, f"z {SITE} inflow point 594500 4523700 "
+                                                   f"lag=-0\n"))
+    assert table(out / "inflow_z.txt")[:, 0].tolist() == list(range(0, 21601, 900))
+    assert "# lag 0.0 s (0 h) (lag=" in (out / "inflow_z.txt").read_text()
 
 
 def test_cli_downloads_the_record_of_the_moved_period(tmp_path, monkeypatch):
@@ -1006,8 +1059,8 @@ def test_cli_downloads_the_record_of_the_moved_period(tmp_path, monkeypatch):
 
     def fake(site, param, w0, w1, path, log):
         asked.append((site, param, w0, w1))
-        first = int((w0 - START).total_seconds())
-        t = list(range(first, first + 21601, 900))
+        t = list(range(int((w0 - START).total_seconds()),
+                       int((w1 - START).total_seconds()) + 1, 900))
         write_record(path.parent, site, param, values(t, [5.0] * len(t), "ft^3/s"),
                      start=w0, end=w1)
     monkeypatch.setattr(usgs, "download", fake)
@@ -1016,9 +1069,10 @@ def test_cli_downloads_the_record_of_the_moved_period(tmp_path, monkeypatch):
                                  f"no {SITE} inflow point 594700 4523700\n"
                                  f"up2 {SITE} inflow point 594800 4523700 lag=7200\n")
     out = cli(tmp_path, "--download", sites=sites)
-    h = dt.timedelta(hours=2)
-    assert asked == [(SITE, usgs.DISCHARGE, START - h, END - h),
-                     (SITE, usgs.DISCHARGE, START + h, END + h), (SITE, usgs.DISCHARGE, START, END)]
+    h = dt.timedelta(hours=1)
+    assert asked == [(SITE, usgs.DISCHARGE, START - 3 * h, END - h),
+                     (SITE, usgs.DISCHARGE, START + h, END + 3 * h),
+                     (SITE, usgs.DISCHARGE, START, END)]
     for name in ("up", "dn", "no", "up2"):
         assert table(out / f"inflow_{name}.txt")[:, 0].tolist() == list(range(0, 21601, 900))
     assert "3 of 3 records downloaded" in (out / "gauges.txt").read_text()
