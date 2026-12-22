@@ -774,6 +774,7 @@ trib       GEOGLOWS-760021611  inflow  line 594500 4523700 594500 4523900
 | `at X Y` | Stage only, optional: where FLUME reads the stage. Without it, the site's own position from the API. Either must be inside the domain. |
 | `datum=M` | Stage only, optional: the gauge datum (m) on the datum of the bed, in place of the USGS altitude. |
 | `scale=F` | Inflow only, optional, after the place: the discharge is multiplied by F, above 0 and at most 10. `prepare_site.py --gauges-source usgs` writes it as the ratio of the drainage areas of the inflow and the gauge. `gauges.txt` and the table's header record it. |
+| `lag=S` | Inflow from a USGS gauge only, optional, after the place, before or after `scale=`: s, finite, within 30 days (2592000 s) of 0. The gauge's value of time T is written at T + S, so S above 0 is for a gauge upstream of the inflow and S below 0 for one downstream. The record read is that of [`--start` - S, `--end` - S], moved outward to whole seconds. `prepare_site.py --gauge-celerity` writes it as the distance along the river over the celerity. `gauges.txt` and the table's header record it. Not for a GEOGLOWS reach. |
 
 **Units and datum.** 1 ft = 0.3048 m exactly, so 1 ft^3/s =
 0.028316846592 m^3/s. The stage is the gauge datum plus the gage height.
@@ -790,6 +791,11 @@ time order, and two at the same time stop the script. A negative
 discharge (a tidal site) stops the script, since FLUME's inflows take
 discharges of at least 0. A record that does not span [`--start`,
 `--end`] is noted in `gauges.txt`; FLUME holds the end values beyond it.
+For an inflow with `lag=S` the record is that of the period moved by the
+lag, and its values, moved, must reach time 0 and the end of the run to
+within the record's own largest gap between values; if not, the script
+stops and names the period it needs. A gap at an end within that bound is
+noted as above.
 Values not yet approved (provisional) and qualifiers (such as ice) are
 counted, not left out.
 
@@ -2177,13 +2183,24 @@ of the GEOGLOWS model. The rule, for each inflow crossing:
    GEOGLOWS line. Its `gauge_choice` line in `site.txt` names the gauges
    on its river that failed steps 3 and 4 and why; a gauge on another
    river is not named there, only in its own `gauge` line.
+6. **Lag**, only with `--gauge-celerity c` (m/s). With L the distance (m)
+   along the river between the gauge and the crossing, the travel time of
+   the flood wave is L / c. A gauge upstream of the crossing sees the
+   wave first: its record is written L / c later (`lag=` +L / c in
+   `sites.txt`). A gauge downstream sees it last: its record is written
+   L / c earlier (`lag=` -L / c). A gauge then passes only if L is known
+   (the directions of its reach and of the inflow reach), if L / c is at
+   most 30 days, and, with `--gauge-period`, if its series covers the
+   period moved by the lag, [START - lag, END - lag], in place of the
+   period itself. `site.txt` gets a `gauge_lag` line with L, c and the
+   lag in s and h, and `sites.txt` a comment with the same.
 
 The window of step 4 bounds the change in area between the gauge and the
 crossing, not the distance between them. The distance is bounded only by
 the search box: a gauge more than `--gauge-search` beyond the domain is
 not seen. Each `gauge_choice` line gives the distance along the river
 from the crossing to the chosen gauge, so that the travel time can be
-judged (see the limits below). A gauge that passes for an inflow and lies
+judged (step 6 and the limits below). A gauge that passes for an inflow and lies
 inside the domain also gets a stage line, when it has a gage-height
 series (00065) over `--gauge-period` and a gauge datum on NAVD88, so that
 `compare_gauges.py` can score the run there. When that gauge also drives
@@ -2224,10 +2241,23 @@ for and `site.txt` says so.
 
 Limits:
 
-- **No travel time.** The gauge's record is used at its own times. A
-  gauge upstream leads the flow at the edge, and one below the inflow
-  lags it, by the travel time between them. At 20 km along the river
-  that is about 1.9 h at 3 m/s and 5.6 h at 1 m/s.
+- **Travel time only with `--gauge-celerity`.** Without the option the
+  gauge's record is used at its own times. A gauge upstream leads the
+  flow at the edge, and one below the inflow lags it, by the travel time
+  between them. At 20 km along the river that is 2.8 h (10000 s) at
+  2 m/s, about 1.9 h at 3 m/s and 5.6 h at 1 m/s.
+- **The lag is a pure translation.** With `--gauge-celerity` the record
+  is moved in time and nothing else: the wave does not flatten on the
+  way (no attenuation), and no tributary or local inflow joins between
+  the gauge and the edge. One celerity serves every inflow and the whole
+  hydrograph, though the celerity of a real wave changes with the
+  discharge.
+- **The celerity is the user's.** It is the speed of the flood wave, not
+  of the water. For a kinematic wave in a wide channel with Manning
+  friction, q = h^(5/3) S^(1/2) / n per unit width, so c = dq/dh =
+  (5/3) U with U = q / h the mean speed: about 1.7 m/s for water at
+  1 m/s. This is a guide for the choice; the tool does not compute a
+  celerity, from the record or otherwise.
 - **Linear scaling.** The discharge is scaled by A_in / A_g with an
   exponent of 1. If the flow at a site scales as A^b instead, the scaled
   flow is off by a factor R^(1-b): for a ratio of 1.25 that is 4.6 % at
@@ -2270,6 +2300,7 @@ Limits:
 | `--gauge-snap M` | `500` | m, finite, above 0: how far a gauge may be from its reach. Only with `--gauges-source`. |
 | `--gauge-search M` | `30000` | m, finite, 0 or more: the domain grown by this is the box where gauges and reaches are read. Only with `--gauges-source`. |
 | `--gauge-period START END` | none | Two times `YYYY-MM-DDTHH:MM[:SS]` in UTC, END after START: a gauge's discharge series must cover them. Only with `--gauges-source`. |
+| `--gauge-celerity C` | none (no lag) | m/s, finite, above 0: the celerity of the flood wave. The record of a gauge used for an inflow is moved by L / C, L the distance (m) along the river between the gauge and the crossing: later for a gauge upstream, earlier for one downstream (`lag=` in `sites.txt`, s). A gauge whose L is unknown, whose lag is above 30 days, or whose series does not cover `--gauge-period` moved by the lag is not used. Only with `--gauges-source`. |
 | `--data DIR` | required with a source | The folder of downloaded files; made if missing, not an existing file. Only with `--rivers-source`, `--screen-source` or `--gauges-source`. |
 | `--download` | off | Fetch the files that `--data` does not hold whole and with their record. Only with `--rivers-source`, `--screen-source` or `--gauges-source`. |
 

@@ -15,7 +15,11 @@ The run is NX x NY cells of DX m from the lower left corner (X0, Y0) in
 
 --sites lists the gauges (see flume_prep/gauges.py and tools/README.md).
 --download fetches each record of [start, end] from the USGS Water Data
-APIs into DIR/usgs/, keeping any file already there.
+APIs into DIR/usgs/, keeping any file already there. An inflow with
+lag=S (s) in --sites is the gauge's record written S later: its record is
+that of [start - S, end - S], moved outward to whole seconds. If the
+record stops short of either end of that period by more than its own
+largest gap between values, the script stops.
 
 A site GEOGLOWS-<river id> is a reach of the GEOGLOWS Hydrological Model
 Version 2, for a river with no gauge: an inflow only, from the hourly
@@ -34,6 +38,7 @@ against them.
 """
 import argparse
 import datetime as dt
+import math
 import sys
 from pathlib import Path
 
@@ -80,6 +85,28 @@ def write_table(path, head, times, values):
         f.write(head)
         for t, v in zip(times, values):
             f.write(f"{t:.17g} {v:.17g}\n")
+
+
+def lag_window(start, end, lag):
+    """The period of the gauge's record for a run of [start, end] with
+    lag= `lag` s: [start - lag, end - lag], moved outward to whole seconds."""
+    return (start - dt.timedelta(seconds=math.ceil(lag)),
+            end - dt.timedelta(seconds=math.floor(lag)))
+
+
+def lagged(times, lag, span, path, site, window):
+    """The times of a record moved `lag` s later. They must reach both ends
+    of the run, 0 and `span` s, to within the record's largest gap; else stop."""
+    out = [t + lag for t in times]
+    gap = max((b - a for a, b in zip(times, times[1:])), default=0.0)
+    if out[0] > gap or span - out[-1] > gap:
+        raise PrepError(f"{path}: lag={lag!r} of {site} needs its record from "
+                        f"{usgs._stamp(window[0])} to {usgs._stamp(window[1])} (the run moved "
+                        f"by the lag), but with the lag its values go from {out[0]:g} to "
+                        f"{out[-1]:g} s of a run of 0 to {span:g} s, short by more than their "
+                        f"largest gap of {gap:g} s; the table would hold an end value in place "
+                        f"of the record. Give a run period that the record covers")
+    return out
 
 
 def run(a, log=print):
@@ -147,17 +174,23 @@ def run(a, log=print):
                 raise PrepError(f"{p}: {e}")
             continue
         param = usgs.DISCHARGE if s["use"] == "inflow" else usgs.GAGE_HEIGHT
-        key = (s["site"], param)
+        lag = s["lag"]
+        w0, w1 = (start, end) if lag is None else lag_window(start, end, lag)
+        key = (s["site"], param, w0, w1)
         if key in recs:
             continue
-        p = folder / usgs.record_name(s["site"], param, start, end)
+        p = folder / usgs.record_name(s["site"], param, w0, w1)
         if not p.exists():
             if not a.download:
-                raise PrepError(f"--data {folder}: no record {p.name}; give --download")
+                raise PrepError(f"--data {folder}: no record {p.name}"
+                                + ("" if lag is None else
+                                   f" (--sites line {s['line']}: lag={lag!r}, so the record of "
+                                   f"{usgs._stamp(w0)} to {usgs._stamp(w1)})")
+                                + "; give --download")
             folder.mkdir(parents=True, exist_ok=True)
-            usgs.download(s["site"], param, start, end, p, log)
+            usgs.download(s["site"], param, w0, w1, p, log)
             fetched += 1
-        rec = usgs.load(p, s["site"], param, start, end)
+        rec = usgs.load(p, s["site"], param, w0, w1)
         recs[key] = (p, rec) + usgs.series(rec, p, start)
 
     from pyproj import Transformer
@@ -191,7 +224,11 @@ def run(a, log=print):
             report.append(line)
             continue
         param = usgs.DISCHARGE if s["use"] == "inflow" else usgs.GAGE_HEIGHT
-        p, rec, times, vals, provisional, qualified = recs[(s["site"], param)]
+        lag = s["lag"]
+        w0, w1 = (start, end) if lag is None else lag_window(start, end, lag)
+        p, rec, times, vals, provisional, qualified = recs[(s["site"], param, w0, w1)]
+        if lag is not None:
+            times = lagged(times, lag, (end - start).total_seconds(), p, s["site"], (w0, w1))
         loc = rec["location"]
         line = (f"{s['use']} {s['name']} {s['site']} ({loc.get('name')}): {len(times)} values "
                 f"from {times[0]:g} to {times[-1]:g} s")
@@ -213,6 +250,13 @@ def run(a, log=print):
                 head += (f"# times {s['scale']!r} (scale= of the sites file: the ratio of the "
                          f"drainage areas)\n")
                 line += f"; times {s['scale']!r} (scale=)"
+            if lag is not None:
+                head += (f"# lag {lag!r} s ({lag / 3600.0:.6g} h) (lag= of the sites file: the "
+                         f"gauge's value of time T is written at T + lag,\n"
+                         f"# the travel time between the gauge and the inflow; the record is "
+                         f"that of {usgs._stamp(w0)} to {usgs._stamp(w1)})\n")
+                line += (f"; lag {lag!r} s ({lag / 3600.0:.6g} h) (lag=), the record of "
+                         f"{usgs._stamp(w0)} to {usgs._stamp(w1)}")
             tables.append((name, head + "# time (s)  discharge (m3/s)\n", times, v))
             inflows.append((s, name))
             line += (f"; peak {v.max():.6g} m3/s, volume {trapezoid(times, v):.6g} m3 from the "

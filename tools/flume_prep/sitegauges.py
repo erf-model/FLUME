@@ -26,7 +26,19 @@ The rule:
    [1/R, R]: no large tributary joins between them.
 5. Choice. Of the gauges that pass, the one with A_in / A_g closest to 1
    (as a ratio), then the lower id. Its discharge is scaled by A_in / A_g
-   (the scale= of the sites file), with no lag for the travel time.
+   (the scale= of the sites file). Without --gauge-celerity there is no
+   lag for the travel time.
+6. Lag, with --gauge-celerity c (m/s) only. With L the distance (m) along
+   the river between the gauge and the crossing, the travel time of the
+   flood wave is L / c. A gauge upstream of the crossing sees the wave
+   first, so its record is written L / c later (lag= +L / c in the sites
+   file); a gauge downstream sees it last, so its record is written L / c
+   earlier (lag= -L / c). The shift is a pure translation: it leaves out
+   the attenuation of the wave and the tributaries between the two. A
+   gauge then passes only if L is known (the directions of its reach and
+   of the inflow reach), if L / c is at most 30 days, and, with
+   --gauge-period, if its series covers the period moved by the lag,
+   [START - lag, END - lag], in place of the period itself.
 
 Contributing areas come from the columns USContArea and DSContArea (m2)
 of the GEOGLOWS streams, the areas at the upstream and the downstream end
@@ -58,6 +70,7 @@ from dataclasses import dataclass
 
 from .fetch import request_hash
 from .files import temporary, write_whole
+from .gauges import MAX_LAG
 from .grid import PrepError, iso_time
 from .site import _links, whole
 from .usgs import API, DISCHARGE, GAGE_HEIGHT, INSTANT, _finite, _pages
@@ -564,18 +577,30 @@ def gauge_name(sid):
     return NAME.sub("_", sid.lower())
 
 
+def lag_of(where, dist, celerity):
+    """The lag (s) of an inflow against its gauge `dist` m away along the
+    river: the gauge's value of time T belongs at T + lag at the inflow.
+    Above 0 for a gauge upstream, below 0 for one downstream."""
+    travel = dist / celerity
+    if travel == 0.0:
+        return 0.0
+    return travel if where == "upstream" else -travel
+
+
 def choose(grid, ins, reaches, gauges, ratio, snap, period=None, tol=1.0, lines=None,
-           downloaded=None):
+           downloaded=None, celerity=None):
     """The gauges for the inflow crossings `ins`.
 
     `tol` is the distance (m) within which linked reaches touch (the --snap
     of the rivers); `lines` {id: LineString running downstream} overrides
     the network's own lines, as the reaches of prepare_site.py, which cut a
     forked reach to one line; `downloaded` is the day of the gauge record,
-    named when a series does not cover the period.
+    named when a series does not cover the period; `celerity` (m/s) is
+    --gauge-celerity, or None for no lag.
 
     Returns (picks, stages, record): picks {inflow name: dict gauge, ratio,
-    where, area, along} for the inflows that get a gauge; stages, the
+    where, area, along and, with a celerity, lag in s} for the inflows that
+    get a gauge; stages, the
     gauges inside the domain that pass for some inflow and can give a stage
     line; record, the record lines of every gauge and inflow."""
     from .gauges import inside
@@ -588,7 +613,7 @@ def choose(grid, ins, reaches, gauges, ratio, snap, period=None, tol=1.0, lines=
     for g in gauges:
         head = (f"gauge {g.id} ({g.name}) at {g.x!r} {g.y!r}, USGS drainage area "
                 f"{g.area_usgs:.6g} km2, discharge from {g.q[0]:%Y-%m-%d} to {g.q[1]:%Y-%m-%d}")
-        if not _covers(g.q, period):
+        if celerity is None and not _covers(g.q, period):   # with a lag: per inflow, below
             rec.append(f"{head}: left out, its discharge does not cover --gauge-period"
                        + ("" if downloaded is None else
                           f" (the list of series was downloaded on {downloaded})"))
@@ -630,20 +655,47 @@ def choose(grid, ins, reaches, gauges, ratio, snap, period=None, tol=1.0, lines=
                 continue
             dist = (along(by_id, lines_of, sn.reach, sn.s, c.reach, s_in) if where == "upstream"
                     else along(by_id, lines_of, c.reach, s_in, sn.reach, sn.s))
-            cands.append((_log_ratio(q), gid, g, q, where, dist))
+            lag = None
+            if celerity is not None:
+                if dist is None:
+                    why.append(f"{gid} {where}, no distance along the river for "
+                               f"--gauge-celerity (a reach of unknown direction)")
+                    continue
+                lag = lag_of(where, dist, celerity)
+                if abs(lag) > MAX_LAG:
+                    why.append(f"{gid} {where}, {dist:.6g} m at --gauge-celerity {celerity!r} "
+                               f"m/s is a lag above {MAX_LAG:g} s (30 days)")
+                    continue
+                d = dt.timedelta(seconds=lag)
+                if period is not None and not _covers(g.q, (period[0] - d, period[1] - d)):
+                    why.append(f"{gid} {where}, its discharge ({g.q[0]:%Y-%m-%dT%H:%M:%S}Z to "
+                               f"{g.q[1]:%Y-%m-%dT%H:%M:%S}Z) does not cover --gauge-period "
+                               f"moved by the lag of {lag!r} s"
+                               + ("" if downloaded is None else
+                                  f" (the list of series was downloaded on {downloaded})"))
+                    continue
+            cands.append((_log_ratio(q), gid, g, q, where, dist, lag))
             passed[gid] = g
         if not cands:
             rec.append(f"gauge_choice {c.name}: GEOGLOWS area {a_in:.6g} km2; no gauge passes"
                        + (f" ({'; '.join(why)})" if why else "") + "; GEOGLOWS inflow kept")
             continue
         cands.sort(key=lambda t: (t[0], t[1]))
-        _, gid, g, q, where, dist = cands[0]
+        _, gid, g, q, where, dist, lag = cands[0]
         picks[c.name] = {"gauge": g, "ratio": q, "where": where, "area": a_in, "along": dist}
+        if celerity is not None:
+            picks[c.name]["lag"] = lag
         others = [t[1] for t in cands[1:]]
         rec.append(f"gauge_choice {c.name}: GEOGLOWS area {a_in:.6g} km2; gauge {gid} {where}"
                    + ("" if dist is None else f", {dist / 1000.0:.3g} km along the river")
                    + f", area ratio {q:.6g}, discharge times {q!r}"
                    + (f"; also passing: {' '.join(others)}" if others else ""))
+        if celerity is not None:
+            rec.append(f"gauge_lag {c.name}: gauge {gid} {where}, distance {dist!r} m along "
+                       f"the river, celerity {celerity!r} m/s (--gauge-celerity), lag {lag!r} s "
+                       f"({lag / 3600.0:.6g} h): the gauge's record is written "
+                       f"{abs(lag)!r} s {'earlier' if lag < 0.0 else 'later'}, with no "
+                       f"attenuation and no inflow between the gauge and the edge")
     stages = []
     for gid, g in sorted(passed.items()):
         if not inside(grid, g.x, g.y):

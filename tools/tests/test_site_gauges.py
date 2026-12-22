@@ -107,10 +107,10 @@ def gauges_of(rec, tmp_path):
     return sg.read_gauges(rec, p, CRS)
 
 
-def crossings(tmp_path, reverse=()):
+def crossings(tmp_path, reverse=(), rows=NET):
     """The inflow crossings of the network, and its reaches with areas."""
     from flume_prep import site as st
-    path = network(tmp_path / "net.gpkg", reverse=reverse)
+    path = network(tmp_path / "net.gpkg", rows=rows, reverse=reverse)
     a = prepare_site.parse(["--crs", CRS, "--cell", "10", "--margin", "400", "--out", "o",
                             "--site", repr(SX), repr(SY), "--rivers", str(path)])
     a.id_field, a.down_field, a.order_field, a.min_order = "LINKNO", "DSLINKNO", None, None
@@ -546,6 +546,15 @@ def test_a_stopped_run_leaves_no_sites_file(tmp_path):
      "END 2024-06-21T05:00 must be after START"),
     (("--gauges-source", "usgs", "--gauge-period", "June", "2024-06-21T05:00"),
      "--gauge-period START 'June' is not a time"),
+    (("--gauge-celerity", "2"), "--gauge-celerity is only for --gauges-source"),
+    (("--gauges-source", "usgs", "--gauge-celerity", "0"),
+     "--gauge-celerity must be finite and greater than 0 \\(got 0.0\\)"),
+    (("--gauges-source", "usgs", "--gauge-celerity", "-2"),
+     "--gauge-celerity must be finite and greater than 0"),
+    (("--gauges-source", "usgs", "--gauge-celerity", "nan"),
+     "--gauge-celerity must be finite and greater than 0"),
+    (("--gauges-source", "usgs", "--gauge-celerity", "inf"),
+     "--gauge-celerity must be finite and greater than 0"),
 ])
 def test_gauge_option_checks(tmp_path, opts, msg):
     rivers = network(tmp_path / "net.gpkg")
@@ -738,3 +747,164 @@ def test_prepare_site_gives_its_own_lines_for_a_forked_reach(tmp_path, monkeypat
                "--gauge-search", "2000", "--data", str(tmp_path / "data"), "--download")
     assert res["picks"][f"in_{B}"]["gauge"].id == "USGS-00000003"
     assert res["picks"][f"in_{B}"]["where"] == "downstream"
+
+
+# ---------------------------------------------------------------- the lag of --gauge-celerity
+
+R1, R2, LOOP = 760000021, 760000022, 760000023
+# one straight river along y = 4787000: R1 enters through the west side at x = 719600,
+# 20600 m along it; LOOP begins and ends at one point, so it has no direction
+LAGNET = [(R1, R2, [(699000, 4787000), (720000, 4787000)], (100.0, 110.0)),
+          (R2, -1, [(720000, 4787000), (723000, 4787000)], (110.0, 112.0)),
+          (LOOP, R1, [(699000, 4787000), (698000, 4788000), (699000, 4787000)], (90.0, 100.0))]
+G_UP = {"USGS-00000021": (699600.0, 4787000.0, 100.0 + 10.0 * 600.0 / 21000.0)}     # 20000 m above
+G_DOWN = {"USGS-00000022": (719900.0, 4787000.0, 100.0 + 10.0 * 20900.0 / 21000.0)}  # 300 m below
+G_LOOP = {"USGS-00000023": (698000.0, 4788000.0, 95.0)}
+
+
+def test_lag_of_by_hand():
+    # 20000 m at 2 m/s is 10000 s: later for a gauge upstream, earlier for one downstream
+    assert sg.lag_of("upstream", 20000.0, 2.0) == 10000.0
+    assert sg.lag_of("downstream", 20000.0, 2.0) == -10000.0
+    assert sg.lag_of("upstream", 20000.0, 1.0) == 20000.0       # 5.6 h
+    assert sg.lag_of("upstream", 300.0, 0.5) == 600.0
+    zero = sg.lag_of("downstream", 0.0, 2.0)
+    assert zero == 0.0 and math.copysign(1.0, zero) == 1.0
+
+
+def lag_pick(tmp_path, gauges, celerity, period=None, spans=None):
+    ins, reaches = crossings(tmp_path, rows=LAGNET)
+    assert [(c.reach, c.side) for c in ins] == [(R1, "xlo")]
+    gs, _ = gauges_of(record(gauges, spans=spans), tmp_path)
+    picks, _, rec = sg.choose(GRID, ins, reaches, gs, 1.25, 500.0, period, celerity=celerity,
+                              downloaded="2026-12-04")
+    return picks.get(f"in_{R1}"), rec
+
+
+def test_the_lag_of_a_gauge_upstream_and_of_one_downstream(tmp_path):
+    pk, rec = lag_pick(tmp_path, G_UP, 2.0)
+    assert pk["where"] == "upstream" and pk["along"] == pytest.approx(20000.0, abs=1e-4)
+    assert pk["lag"] == pytest.approx(10000.0, abs=1e-4)
+    assert pk["lag"] == pk["along"] / 2.0
+    line = [s for s in rec if s.startswith(f"gauge_lag in_{R1}:")]
+    assert len(line) == 1
+    assert line[0] == (f"gauge_lag in_{R1}: gauge USGS-00000021 upstream, distance "
+                       f"{pk['along']!r} m along the river, celerity 2.0 m/s (--gauge-celerity), "
+                       f"lag {pk['lag']!r} s (2.77778 h): the gauge's record is written "
+                       f"{pk['lag']!r} s later, with no attenuation and no inflow between the "
+                       f"gauge and the edge")
+    pk, rec = lag_pick(tmp_path, G_DOWN, 2.0)
+    assert pk["where"] == "downstream" and pk["along"] == pytest.approx(300.0, abs=1e-4)
+    assert pk["lag"] == pytest.approx(-150.0, abs=1e-4)
+    line = [s for s in rec if s.startswith(f"gauge_lag in_{R1}:")][0]
+    assert f"lag {pk['lag']!r} s (-0.0416667 h)" in line
+    assert f"is written {-pk['lag']!r} s earlier" in line
+    # 1 m/s: 5.6 h
+    pk, _ = lag_pick(tmp_path, G_UP, 1.0)
+    assert pk["lag"] == pytest.approx(20000.0, abs=1e-4)
+
+
+def test_without_a_celerity_the_choice_and_its_record_are_those_of_before(tmp_path):
+    pk, rec = lag_pick(tmp_path, {**G_UP, **G_DOWN}, None)
+    assert set(pk) == {"gauge", "ratio", "where", "area", "along"}
+    assert not any(s.startswith("gauge_lag") or "celerity" in s for s in rec)
+    assert [s for s in rec if s.startswith("gauge_choice")] == [
+        f"gauge_choice in_{R1}: GEOGLOWS area {pk['area']:.6g} km2; gauge USGS-00000022 "
+        f"downstream, 0.3 km along the river, area ratio {pk['ratio']:.6g}, discharge times "
+        f"{pk['ratio']!r}; also passing: USGS-00000021"]
+    # with a celerity the choice is the same and its line too; one line more
+    pk2, rec2 = lag_pick(tmp_path, {**G_UP, **G_DOWN}, 2.0)
+    assert {k: pk2[k] for k in pk} == pk
+    assert [s for s in rec2 if not s.startswith("gauge_lag")] == rec
+
+
+def test_the_period_is_moved_by_the_lag(tmp_path):
+    period = (parse_time("2024-06-21T05:00", "s"), parse_time("2024-06-22T05:00", "e"))
+    # upstream, 10000 s = 2 h 46 min 40 s: the record of 02:13:20 to 02:13:20 is needed
+    ends = {"USGS-00000021": ("2000-01-01T00:00:00Z", "2024-06-22T03:00:00Z")}
+    pk, rec = lag_pick(tmp_path, G_UP, None, period, ends)
+    assert pk is None and any("does not cover --gauge-period" in s for s in rec)
+    pk, _ = lag_pick(tmp_path, G_UP, 2.0, period, ends)
+    assert pk["gauge"].id == "USGS-00000021"
+    begins = {"USGS-00000021": ("2024-06-21T03:00:00Z", "2030-01-01T00:00:00Z")}
+    pk, _ = lag_pick(tmp_path, G_UP, None, period, begins)
+    assert pk["gauge"].id == "USGS-00000021"
+    pk, rec = lag_pick(tmp_path, G_UP, 2.0, period, begins)
+    assert pk is None
+    line = [s for s in rec if s.startswith("gauge_choice")][0]
+    assert ("no gauge passes (USGS-00000021 upstream, its discharge (2024-06-21T03:00:00Z to "
+            "2030-01-01T00:00:00Z) does not cover --gauge-period moved by the lag of ") in line
+    assert "(the list of series was downloaded on 2026-12-04)); GEOGLOWS inflow kept" in line
+    # downstream, 150 s: the record of 05:02:30 to 05:02:30 of the next day is needed
+    ends = {"USGS-00000022": ("2000-01-01T00:00:00Z", "2024-06-22T05:00:00Z")}
+    pk, _ = lag_pick(tmp_path, G_DOWN, None, period, ends)
+    assert pk["gauge"].id == "USGS-00000022"
+    pk, rec = lag_pick(tmp_path, G_DOWN, 2.0, period, ends)
+    assert pk is None and any("moved by the lag of -1" in s for s in rec)
+    begins = {"USGS-00000022": ("2024-06-21T05:02:00Z", "2030-01-01T00:00:00Z")}
+    pk, _ = lag_pick(tmp_path, G_DOWN, None, period, begins)
+    assert pk is None
+    pk, _ = lag_pick(tmp_path, G_DOWN, 2.0, period, begins)
+    assert pk["gauge"].id == "USGS-00000022"
+
+
+def test_a_lag_needs_a_distance_and_at_most_30_days(tmp_path):
+    # on the loop the gauge is upstream, by the links, but no distance can be measured
+    pk, _ = lag_pick(tmp_path, G_LOOP, None)
+    assert pk["where"] == "upstream" and pk["along"] is None
+    pk, rec = lag_pick(tmp_path, G_LOOP, 2.0)
+    assert pk is None
+    assert any("no gauge passes (USGS-00000023 upstream, no distance along the river for "
+               "--gauge-celerity (a reach of unknown direction)); GEOGLOWS inflow kept" in s
+               for s in rec)
+    # 20000 m at 0.0077 m/s is 30.06 days; at 0.0078 m/s 29.7 days
+    pk, rec = lag_pick(tmp_path, G_UP, 0.0077)
+    assert pk is None and any("m at --gauge-celerity 0.0077 m/s is a lag above 2.592e+06 s "
+                              "(30 days)" in s for s in rec)
+    pk, _ = lag_pick(tmp_path, G_UP, 0.0078)
+    assert pk["lag"] == pytest.approx(20000.0 / 0.0078, rel=1e-8)
+
+
+def test_prepare_site_writes_the_lag(tmp_path):
+    rivers = network(tmp_path / "net.gpkg")
+    data = tmp_path / "data"
+    put_record(data, record(), 2000.0)
+    opts = ("--rivers", str(rivers), "--gauges-source", "usgs", "--gauge-search", "2000",
+            "--data", str(data))
+    res = site(tmp_path, *opts, "--gauge-celerity", "2", out="with")
+    pk = res["picks"][f"in_{B}"]
+    # gauge 3 is 200 m east of the crossing, downstream, on a line of slope 100 / 2500
+    slope = math.hypot(1.0, 100.0 / 2500.0)
+    assert pk["where"] == "downstream" and pk["lag"] == pytest.approx(-100.0 * slope, rel=1e-9)
+    sites = (tmp_path / "with" / "sites.txt").read_text().splitlines()
+    body = [s for s in sites if not s.startswith("#")]
+    assert body[0].startswith(f"in_{B}  USGS-00000003  inflow  line ")
+    assert body[0].endswith(f"  scale={pk['ratio']!r}  lag={pk['lag']!r}")
+    assert (f"# in_{B}: lag {pk['lag']!r} s (-0.0278 h) = -{pk['along']!r} m along the river "
+            f"/ 2.0 m/s (--gauge-celerity): the gauge's value of time T is written at T + lag"
+            ) in sites
+    rec = (tmp_path / "with" / "site.txt").read_text()
+    assert "gauges_source usgs ratio 1.25 snap 500.0 search 2000.0 box " in rec
+    assert [s for s in rec.splitlines() if s.startswith("gauges_source")][0].endswith(
+        " celerity 2.0")
+    assert (f"gauge_lag in_{B}: gauge USGS-00000003 downstream, distance {pk['along']!r} m "
+            f"along the river, celerity 2.0 m/s (--gauge-celerity), lag {pk['lag']!r} s "
+            f"(-0.0278 h): the gauge's record is written {-pk['lag']!r} s earlier") in rec
+    from flume_prep import gauges as gg
+    s = gg.read_sites(tmp_path / "with" / "sites.txt", GRID)
+    assert [(x["name"], x["scale"], x["lag"]) for x in s] == [
+        (f"in_{B}", pk["ratio"], pk["lag"]), (f"in_{D}", None, None),
+        ("usgs_00000003", None, None)]
+    # without the option: no lag anywhere, and the files of the run with it but for its lines
+    res = site(tmp_path, *opts, out="plain")
+    assert "lag" not in res["picks"][f"in_{B}"]
+    plain = {n: (tmp_path / "plain" / n).read_text() for n in prepare_site.FILES}
+    assert "lag=" not in plain["sites.txt"] and ": lag " not in plain["sites.txt"]
+    assert "gauge_lag" not in plain["site.txt"] and "celerity" not in plain["site.txt"]
+    cut = [s.replace(f"  lag={pk['lag']!r}", "") for s in sites if ": lag " not in s]
+    assert "\n".join(cut) + "\n" == plain["sites.txt"]
+    cut = [s[:-len(" celerity 2.0")] if s.startswith("gauges_source") else s
+           for s in rec.splitlines() if not s.startswith("gauge_lag")]
+    assert "\n".join(cut) + "\n" == plain["site.txt"]
+    for n in ("site.inputs", "site.geojson", "commands.txt"):
+        assert (tmp_path / "with" / n).read_text() == plain[n]

@@ -14,7 +14,14 @@ given. `datum=M` gives the gauge datum (m, on the datum of the bed) of a
 stage site in place of the USGS altitude. `scale=F` after the place of an
 inflow multiplies its discharge by F (above 0, at most 10), for a gauge
 whose drainage area differs from that of the inflow (prepare_site.py
-writes it as the ratio of the two areas).
+writes it as the ratio of the two areas). `lag=S` after the place of an
+inflow from a USGS gauge writes the gauge's value of time T at T + S
+(s, finite, at most 30 days either way): the travel time of the flood
+wave between the gauge and the inflow, above 0 for a gauge upstream of
+the inflow and below 0 for one downstream (prepare_site.py
+--gauge-celerity writes it as the distance along the river over the
+celerity). prepare_gauges.py then reads the gauge's record of
+[start - S, end - S].
 
 A site GEOGLOWS-<river id> (9 digits) is a reach of the GEOGLOWS model, for
 a river with no gauge; it is an inflow only (flume_prep/geoglows.py).
@@ -32,6 +39,7 @@ from .usgs import check_site_id
 NAME = re.compile(r"[A-Za-z0-9_]+")
 EPS = np.finfo(float).eps
 MAX_SCALE = 10.0          # largest scale= of an inflow
+MAX_LAG = 30.0 * 86400.0  # s, largest lag= of an inflow either way: the dates stay in range
 
 
 def _number(text, what):
@@ -51,7 +59,7 @@ def inside(grid, x, y):
 
 def read_sites(path, grid):
     """The sites file: a list of dicts name, site, use, where, at, datum,
-    scale and line (the line number in the file)."""
+    scale, lag and line (the line number in the file)."""
     try:
         lines = path.read_text().splitlines()
     except OSError as e:
@@ -79,13 +87,24 @@ def read_sites(path, grid):
         else:
             check_site_id(site, what)
         s = {"name": name, "site": site, "use": use, "where": None, "at": None, "datum": None,
-             "scale": None, "line": n}
+             "scale": None, "lag": None, "line": n}
         if use == "inflow":
-            if rest and rest[-1].startswith("scale="):
-                s["scale"] = _number(rest[-1][6:], what)
-                if not 0.0 < s["scale"] <= MAX_SCALE:
-                    raise PrepError(f"{what}: scale={rest[-1][6:]} must be above 0 and at most "
-                                    f"{MAX_SCALE:g}")
+            while rest:                          # scale=F and lag=S, each at most once
+                if rest[-1].startswith("scale=") and s["scale"] is None:
+                    s["scale"] = _number(rest[-1][6:], what)
+                    if not 0.0 < s["scale"] <= MAX_SCALE:
+                        raise PrepError(f"{what}: scale={rest[-1][6:]} must be above 0 and at "
+                                        f"most {MAX_SCALE:g}")
+                elif rest[-1].startswith("lag=") and s["lag"] is None:
+                    s["lag"] = _number(rest[-1][4:], what)
+                    if abs(s["lag"]) > MAX_LAG:
+                        raise PrepError(f"{what}: lag={rest[-1][4:]} must be within "
+                                        f"{MAX_LAG:g} s (30 days) of 0")
+                    if is_geoglows(site):
+                        raise PrepError(f"{what}: lag= is for the record of a USGS gauge, not "
+                                        f"for a GEOGLOWS reach")
+                else:
+                    break
                 rest = rest[:-1]
             if rest[:1] == ["point"] and len(rest) == 3:
                 s["where"] = ("point", [_number(w, what) for w in rest[1:]])
@@ -96,7 +115,7 @@ def read_sites(path, grid):
                     raise PrepError(f"{what}: the two ends of the line are the same point")
             else:
                 raise PrepError(f"{what}: an inflow needs 'point X Y' or 'line X0 Y0 X1 Y1', "
-                                f"then at most 'scale=F'")
+                                f"then at most 'scale=F' and 'lag=S'")
             pts = s["where"][1]
             for x, y in zip(pts[0::2], pts[1::2]):
                 if not inside(grid, x, y):

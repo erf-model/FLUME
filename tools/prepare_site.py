@@ -12,7 +12,8 @@ usage: prepare_site.py --crs EPSG:26914 --cell DX --margin M --out DIR
                         [--screen-depth-scale F] [--screen-min-depth H]
                         [--screen-buffer B]]
                        [--gauges-source usgs [--gauge-ratio R] [--gauge-snap M]
-                        [--gauge-search M] [--gauge-period START END]]
+                        [--gauge-search M] [--gauge-period START END]
+                        [--gauge-celerity C]]
                        [--data DIR [--download]]
 
 The site is a point on --crs (--site), a point in degrees on WGS 84
@@ -57,7 +58,13 @@ also gets a stage line. Gauges are looked for within --gauge-search
 (default 30000 m) of the domain and placed on the reach within
 --gauge-snap (default 500 m) whose area matches the gauge's USGS
 drainage area best, within the same window. With --gauge-period the
-series must cover it. The reaches and their areas come from --rivers
+series must cover it. --gauge-celerity C (m/s, finite and above 0; no
+default, and without it no lag) moves the gauge's record by the travel
+time of the flood wave, the distance along the river over C: later for a
+gauge upstream of the edge, earlier for one downstream (lag= in
+sites.txt, s). The shift is a pure translation, with no attenuation and
+no inflow between the gauge and the edge; C is the speed of the flood
+wave, not of the water. The reaches and their areas come from --rivers
 (it needs the columns USContArea and DSContArea, m2) or are read for the
 search box into DIR/geoglows-network/; the gauges are kept in
 DIR/usgs-gauges/.
@@ -130,6 +137,7 @@ def parse(argv):
     p.add_argument("--gauge-snap", type=float)
     p.add_argument("--gauge-search", type=float)
     p.add_argument("--gauge-period", nargs=2, metavar=("START", "END"))
+    p.add_argument("--gauge-celerity", type=float, metavar="C")
     return p.parse_args(argv)
 
 
@@ -221,7 +229,8 @@ def checks(a):
             raise PrepError("--screen-source without --download needs --screen-huc, the HUC-8 "
                             "of the site: its lookup is a download")
     gauge_only = (("--gauge-ratio", a.gauge_ratio), ("--gauge-snap", a.gauge_snap),
-                  ("--gauge-search", a.gauge_search), ("--gauge-period", a.gauge_period))
+                  ("--gauge-search", a.gauge_search), ("--gauge-period", a.gauge_period),
+                  ("--gauge-celerity", a.gauge_celerity))
     if a.gauges_source is None:
         for name, v in gauge_only:
             if v is not None:
@@ -238,6 +247,8 @@ def checks(a):
         _positive("--gauge-snap", a.gauge_snap)
         a.gauge_search = 30000.0 if a.gauge_search is None else a.gauge_search
         _positive("--gauge-search", a.gauge_search, zero=True)
+        if a.gauge_celerity is not None:
+            _positive("--gauge-celerity", a.gauge_celerity)
         a.period = None
         if a.gauge_period is not None:
             a.period = (parse_time(a.gauge_period[0], "--gauge-period START"),
@@ -449,7 +460,8 @@ def fetch_gauges(a, grid, ins, reaches, log):
     lines = [f"gauges_source usgs ratio {a.gauge_ratio!r} snap {a.gauge_snap!r} search "
              f"{a.gauge_search!r} box {' '.join(f'{v:.4f}' for v in bbox)}"
              + ("" if a.period is None else
-                f" period {a.period[0]:%Y-%m-%dT%H:%M:%S}Z {a.period[1]:%Y-%m-%dT%H:%M:%S}Z")]
+                f" period {a.period[0]:%Y-%m-%dT%H:%M:%S}Z {a.period[1]:%Y-%m-%dT%H:%M:%S}Z")
+             + ("" if a.gauge_celerity is None else f" celerity {a.gauge_celerity!r}")]
     if a.rivers_source is not None:
         npath = a.data / "geoglows-network" / sg.network_name(grid, a.gauge_search)
         nrec = _stored(a, npath, lambda: sg.check_network(npath, grid, a.gauge_search),
@@ -489,11 +501,11 @@ def fetch_gauges(a, grid, ins, reaches, log):
             own[c.reach] = st._orient(by_id[c.reach], by_id, ups, a.snap)
     picks, stages, rec = sg.choose(grid, ins, net, gauges, a.gauge_ratio, a.gauge_snap,
                                    a.period, tol=a.snap, lines=own,
-                                   downloaded=grec["downloaded"])
+                                   downloaded=grec["downloaded"], celerity=a.gauge_celerity)
     return picks, stages, gauges, lines + rec
 
 
-def sites_file(ins, lines, picks, stages):
+def sites_file(ins, lines, picks, stages, celerity=None):
     """The text of sites.txt."""
     out = ["# written by tools/prepare_site.py: each river that enters the domain, for",
            "# tools/prepare_gauges.py --sites"]
@@ -505,9 +517,16 @@ def sites_file(ins, lines, picks, stages):
             out.append(geo)
             continue
         g = pk["gauge"]
-        out += [f"# {c.name}: USGS gauge {g.id} ({g.name}), {pk['where']}; discharge times the "
-                f"ratio of the GEOGLOWS areas",
-                f"{c.name}  {g.id}  inflow  {where}  scale={pk['ratio']!r}",
+        out.append(f"# {c.name}: USGS gauge {g.id} ({g.name}), {pk['where']}; discharge times "
+                   f"the ratio of the GEOGLOWS areas")
+        lag = ""
+        if pk.get("lag") is not None:
+            out.append(f"# {c.name}: lag {pk['lag']!r} s ({pk['lag'] / 3600.0:.6g} h) = "
+                       f"{'-' if pk['lag'] < 0.0 else ''}{pk['along']!r} m along the river / "
+                       f"{celerity!r} m/s (--gauge-celerity): the gauge's value of time T is "
+                       f"written at T + lag")
+            lag = f"  lag={pk['lag']!r}"
+        out += [f"{c.name}  {g.id}  inflow  {where}  scale={pk['ratio']!r}{lag}",
                 f"# without the gauge: {geo}"]
     for g in stages:
         out.append(f"{sg.gauge_name(g.id)}  {g.id}  stage")
@@ -640,7 +659,7 @@ def _run(a, log):
     ins = [c for c in found if c.kind == "inflow"]
     files = {"site.inputs": "\n".join(deck) + "\n"}
     if ins:
-        files["sites.txt"] = sites_file(ins, lines, picks, stages)
+        files["sites.txt"] = sites_file(ins, lines, picks, stages, a.gauge_celerity)
     files.update({
         "site.geojson": json.dumps(geojson(a, grid, geom, found, lines, gauges, picks),
                                    indent=1) + "\n",
