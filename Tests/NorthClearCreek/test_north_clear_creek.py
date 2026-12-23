@@ -2,10 +2,13 @@
 """Unit tests of the North Clear Creek case, with no download (CTest
 north_clear_creek_helpers): what the case shares with Tests/BearCreek (the
 deck and the Manning table, value for value), the site, the run domain
-that starts on the south face of the gauge's row, and the scores on the
-water that leaves across the south side. Each value is worked by hand.
+that starts on the south face of the gauge's row, the scores on the
+water that leaves across the south side, and the helpers of
+check_rain_gauges.py and check_long_record.py. Each value is worked by hand.
 Exit 1 on the first failure. Needs numpy.
 """
+import contextlib
+import io
 import sys
 import tempfile
 from pathlib import Path
@@ -372,8 +375,88 @@ def test_long_record():
           "two values, or a flow of 0, stop")
 
 
+def test_run_volumes():
+    """check_long_record.py --runs: the volumes of a run beside the record."""
+    # 2 m3/s across the south up to 200 h and 5 after, 1 m3/s across the
+    # east; 10 km2; lines at 0, 200 and 400 h only
+    def log_of(hours, south, east):
+        return dict(time=np.array(hours) * 3600.0, out_south=np.array(south) * 3600.0,
+                    out_east=np.array(east) * 3600.0)
+    log = log_of([0.0, 200.0, 400.0], [0.0, 400.0, 1400.0], [0.0, 200.0, 400.0])
+    want = [(0.0, 180.0, 0.36 * 360.0), (180.0, 300.0, 0.36 * (40.0 + 500.0))]
+    got = L.run_volumes(log, "south", 10.0)
+    check(len(got) == 2 and np.allclose(got, want, rtol=1e-12),
+          "the water of a run across the south, 0 to 180 and 180 to 300 h; 600 h is not reached")
+    turned = dict(log, out_east=log["out_south"], out_south=log["out_east"])
+    check(np.allclose(L.run_volumes(turned, "east", 10.0), want), "and across the east")
+    for end in (180.0, 180.0 * (1.0 - 1.0e-10)):
+        got = L.run_volumes(log_of([0.0, end], [0.0, 360.0], [0.0, 0.0]), "south", 10.0)
+        check(len(got) == 1 and abs(got[0][2] - 129.6) < 1e-6, "a run that ends at 180 h has that window")
+    bad = {"a side the log does not have": (log, "north"),
+           "more water through another side": (log, "east"),
+           "a run shorter than 180 h": (log_of([0.0, 179.0], [0.0, 1.0], [0.0, 0.0]), "south"),
+           "a log that starts at 200 h": (log_of([200.0, 400.0], [400.0, 1400.0], [0.0, 0.0]), "south"),
+           "a value that is not finite": (log_of([0.0, 200.0, 400.0], [0.0, float("nan"), 9.0],
+                                                 [0.0, 0.0, 0.0]), "south"),
+           "times that go back": (log_of([0.0, 200.0, 190.0, 400.0], [0.0, 1.0, 2.0, 3.0],
+                                         [0.0] * 4), "south")}
+    for what, (lg, side) in bad.items():
+        check(raises(L.run_volumes, lg, side, 10.0), f"{what} stops")
+
+    # the whole script on a record of 1.5 m3/s at 0 h, then 3 m3/s from
+    # 0.25 h to 180 h and 2.5 m3/s after: the record less 1.5 m3/s
+    hours = np.arange(0.0, 1272.25, 0.25)
+    rec = np.where(hours == 0.0, 1.5, np.where(hours <= 180.0, 3.0, 2.5))
+    event = [0.36 * (1.5 * 180.0 - 0.5 * 1.5 * 0.25), 0.36 * (1.0 * 120.0 + 0.5 * 0.5 * 0.25)]
+    keep = L.usgs.load, L.usgs.series
+    L.usgs.load = lambda *a: None
+    L.usgs.series = lambda *a: (list(hours * 3600.0), list(rec), 0, None)
+
+    def said_by(*args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            stopped = stops(L.main, base + list(args))
+        return stopped, out.getvalue().splitlines()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / L.usgs.record_name("USGS-06718550", L.usgs.DISCHARGE, L.FROM, L.TO)).write_text("")
+            base = ["--site", "USGS-06718550", "--area-km2", "10", "--rain-mm", "100", "--data", str(tmp)]
+            run = tmp / "run_a"
+            for d in (run, tmp / "empty", tmp / "other" / "run_a"):
+                d.mkdir(parents=True)
+            head = "# step time out_south out_east\n"
+            lines = [f"{k} {t:.17g} {v:.17g} {e:.17g}\n" for k, (t, v, e) in
+                     enumerate(zip(log["time"], log["out_south"], log["out_east"]))]
+            (run / "water_balance.txt").write_text(head + "".join(lines))
+            stopped, out = said_by("--runs", str(run), "--side", "south")
+            rows = [ln.split() for ln in out if ln.startswith("run_a ")]
+            check(not stopped and len(rows) == 2 and all(
+                r[1:3] == ["%.0f" % w[0], "%.0f" % w[1]] and abs(float(r[3]) - w[2]) <= 0.00501
+                and abs(float(r[4]) - e) <= 0.00501 for r, w, e in zip(rows, want, event)),
+                "the printed rows: the run, and the record less its flow at 0 h, by hand")
+            before = said_by()
+            check(not before[0] and before[1] == out[:len(before[1])] and len(out) == len(before[1]) + 3,
+                  "without --runs the rest is the same")
+            (tmp / "other" / "run_a" / "water_balance.txt").write_text(head + "".join(lines)[:-9])
+            for args, text in ((["--runs", str(run)], "--runs and --side go together"),
+                               (["--side", "south"], "--runs and --side go together"),
+                               (["--runs", str(run), str(tmp / "other" / "run_a"), "--side", "south"],
+                                "same folder name"),
+                               (["--runs", str(tmp / "empty"), "--side", "south"], "is missing"),
+                               (["--runs", str(run), "--side", "east"], "is --side right?"),
+                               (["--runs", str(tmp / "other" / "run_a"), "--side", "south"],
+                                "line 4 is not complete")):
+                stopped, out = said_by(*args)
+                check(stopped and out[-1].startswith("check_long_record.py: FAIL") and text in out[-1],
+                      f"stops and says: {text}")
+    finally:
+        L.usgs.load, L.usgs.series = keep
+
+
 def main():
-    for f in (test_rain_gauges, test_long_record, test_same_values_as_bear_creek, test_site, test_coarsen, test_run_domain_south,
+    for f in (test_rain_gauges, test_long_record, test_run_volumes,
+              test_same_values_as_bear_creek, test_site, test_coarsen, test_run_domain_south,
               test_scores_south):
         f()
     print("test_north_clear_creek.py: all passed")

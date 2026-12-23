@@ -2305,7 +2305,8 @@ itself needs downloads and is not a test.
        each grid times the hours it holds with the south row first, the
        cell of a point); ``check_long_record.py`` (the volume and the
        recession time of an exponential recession against the closed
-       form). Needs numpy; not registered without it.
+       form; the volumes of a run across the side of the gauge, and a run
+       too short or a side it does not have refused). Needs numpy; not registered without it.
 
 Montecito debris flows
 ----------------------
