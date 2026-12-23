@@ -4,7 +4,11 @@
 
 project = "FLUME"
 author = "FLUME and ERF developers"
-copyright = " "
+copyright = (
+    "2022, The Regents of the University of California, through Lawrence Berkeley National "
+    "Laboratory, Lawrence Livermore National Laboratory, Argonne National Laboratory and "
+    "Alliance for Energy Innovation, LLC"
+)
 version = ""
 release = ""
 language = "en"

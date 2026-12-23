@@ -1,0 +1,3 @@
+# A time in hexadecimal: 0x3c is 60 for strtod.
+0 grid_short.asc
+0x3c grid_short.asc

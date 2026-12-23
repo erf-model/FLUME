@@ -348,6 +348,9 @@ sw_nodes(abort_sewer_nodes_items nodes_items.txt
     "${swn}, line 2: a line holds a node name, its x and its y in m; it holds 2 item\\(s\\)")
 sw_nodes(abort_sewer_nodes_twice nodes_twice.txt "${swn}, line 2: node J1 is listed twice")
 sw_nodes(abort_sewer_nodes_nan nodes_nan.txt "${swn}, line 1: y must be a finite number; it is \"nan\"")
+sw_nodes(abort_sewer_nodes_hex nodes_hex.txt "${swn}, line 1: x must be a finite number; it is \"0x18\"")
+sw_nodes(abort_sewer_nodes_long_word nodes_long_word.txt
+    "${swn}, line 1: y must be a finite number; it is \"metres__metres__metres__metres__metres__\\.\\.\\.\" \\(200 characters\\)")
 sw_nodes(abort_sewer_nodes_outside nodes_outside.txt
     "${swn}, line 1: node J1 must be inside the domain: from 0 to 32 in y \\(flume\\.prob_lo and flume\\.prob_hi\\); it is 32\\.5")
 sw_nodes(abort_sewer_nodes_same_cell nodes_same_cell.txt

@@ -11,10 +11,8 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cerrno>
 #include <climits>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -75,17 +73,6 @@ private:
     std::size_t m_pos = 0;
 };
 
-//! The whole token as a finite double, or false.
-bool
-to_double (const std::string& t, double& v)
-{
-    if (t.empty()) { return false; }
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtod(t.c_str(), &end);
-    return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
-}
-
 //! Read and parse the file, keeping the part the domain reads. Runs on the
 //! I/O rank only; every failed check throws RasterError.
 Raster
@@ -112,7 +99,7 @@ parse (const std::string& key, const std::string& path, const amrex::Geometry& g
         const std::string k = lower(t);
         const auto it = std::find(known.begin(), known.end(), k);
         if (it == known.end()) {
-            fail(w + ": unknown header keyword " + t + "; an ESRI ASCII grid has ncols, nrows,"
+            fail(w + ": unknown header keyword " + shown(t) + "; an ESRI ASCII grid has ncols, nrows,"
                  " xllcorner or xllcenter, yllcorner or yllcenter, cellsize (or dx and dy) and an"
                  " optional NODATA_value, and its values are finite numbers");
         }
@@ -120,7 +107,7 @@ parse (const std::string& key, const std::string& path, const amrex::Geometry& g
         if (seen[m] != 0) { fail(w + ": header keyword " + t + " is given twice"); }
         const std::string v = tok.next();
         if (!to_double(v, hv[m])) {
-            fail(w + ": header keyword " + t + " needs a finite number; it has \"" + v + "\"");
+            fail(w + ": header keyword " + t + " needs a finite number; it has " + shown(v));
         }
         seen[m] = 1;
         t = tok.next();
@@ -229,7 +216,7 @@ parse (const std::string& key, const std::string& path, const amrex::Geometry& g
     while (!t.empty()) {
         double v = 0.0;
         if (!to_double(t, v)) {
-            fail(w + ": value " + std::to_string(count + 1) + " is not a finite number: \"" + t + "\"");
+            fail(w + ": value " + std::to_string(count + 1) + " is not a finite number: " + shown(t));
         }
         if (count < n) {
             const long long i = count % nx;

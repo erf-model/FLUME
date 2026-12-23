@@ -155,11 +155,11 @@ flume_add_abort_test(abort_drains_orifice_coefficient_above_1
     EXPECT "${drk}\\.orifice_coefficient must be > 0 and <= 1; it is 1\\.2"
     ARGS ${rok} ${dr} flume.drains.g.orifice_coefficient=1.2)
 flume_add_abort_test(abort_drains_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.g\\.perimiter"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.g\\.perimiter = "
     ARGS ${rok} ${dr} flume.drains.g.perimiter=1)
 # A key of a name that flume.drains.names does not list.
 flume_add_abort_test(abort_drains_unlisted_name
-    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.other\\.location"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.drains\\.other\\.location = "
     ARGS ${rok} ${dr} flume.drains.other.location=1\ 1)
 # Two inlets in one cell (12, 12) and (14, 14) m: cell (2, 2) of 5 m.
 flume_add_abort_test(abort_drains_same_cell
@@ -497,6 +497,9 @@ flume_add_abort_test(abort_drains_file_inf
 flume_add_abort_test(abort_drains_file_hex
     EXPECT "${drk}\\.file \\([^)]*inlets_hex\\.txt\\), line 2: x must be a finite number; it is \"0x10\""
     ARGS ${rok} ${drf} flume.drains.g.file=${bad_dr}/inlets_hex.txt)
+flume_add_abort_test(abort_drains_file_long_word
+    EXPECT "${drk}\\.file \\([^)]*inlets_long_word\\.txt\\), line 2: y must be a finite number; it is \"metres__metres__metres__metres__metres__\\.\\.\\.\" \\(200 characters\\)"
+    ARGS ${rok} ${drf} flume.drains.g.file=${bad_dr}/inlets_long_word.txt)
 # A coefficient so small that the rate of the cell is 0 (in single
 # precision the coefficient itself reads as 0, and the range check stops).
 if(NOT FLUME_PRECISION STREQUAL "SINGLE")

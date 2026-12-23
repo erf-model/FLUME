@@ -227,15 +227,8 @@ parse_nodes (const std::string& path, const amrex::Geometry& geom, std::vector<s
         double v[2] = {0.0, 0.0};
         for (int d = 0; d < 2; ++d) {
             const std::string& s = tok[static_cast<std::size_t>(d) + 1];
-            std::size_t used = 0;
-            bool ok = true;
-            try {
-                v[d] = std::stod(s, &used);
-            } catch (...) {
-                ok = false;
-            }
-            if (!ok || used != s.size() || !std::isfinite(v[d])) {
-                return where + ": " + dir_name[d] + " must be a finite number; it is \"" + s + "\"";
+            if (!to_double(s, v[d])) {
+                return where + ": " + dir_name[d] + " must be a finite number; it is " + shown(s);
             }
             const double lo = static_cast<double>(geom.ProbLo(d));
             const double hi = static_cast<double>(geom.ProbHi(d));

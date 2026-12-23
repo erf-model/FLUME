@@ -126,6 +126,13 @@ def main():
         "beyond_float.asc": good + "0 0\n1e39 0\n",
         "nodata.asc": good + "NODATA_value -9999\n0 0\n-9999 0\n",
         "negative.asc": good + "0 0\n-0.5 0\n",
+        # 0x14 is 20 and 0x1p-3 is 0.125 for strtod.
+        "header_hex.asc": good.replace("cellsize 20", "cellsize 0x14") + "0 0\n0 0\n",
+        "value_hex.asc": good + "0 0\n0x1p-3 0\n",
+        # Tokens longer than the 40 characters a message shows.
+        "header_long_word.asc": good.replace("cellsize 20", "cellsize " + 25 * "metres__") + "0 0\n0 0\n",
+        "keyword_long_word.asc": 25 * "cellsize" + " 20\n" + good + "0 0\n0 0\n",
+        "value_long_word.asc": good + "0 0\n0 " + 25 * "metres__" + "\n",
     }
     for name, text in cases.items():
         (bad / name).write_text(text)

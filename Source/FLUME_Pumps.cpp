@@ -2,6 +2,7 @@
 #include "FLUME_CellExchange.H"
 #include "FLUME_Gauges.H"
 #include "FLUME_State.H"
+#include "FLUME_Text.H"
 #include "FLUME_TimeTable.H"
 #include "FLUME_WaterBalance.H"
 
@@ -167,13 +168,14 @@ Pump::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real /*dt*
         // A level below the bed of the intake cell is never met: the pump
         // would not stop. Most likely a depth given for an elevation.
         if (m_switched && m_off_level < m_bed_intake) {
-            std::ostringstream msg;
-            msg << std::setprecision(std::numeric_limits<amrex::Real>::digits10)
-                << "flume.pumps." << m_name << ".off_level must be at or above the bed of the"
-                << " intake cell (" << m_intake[0] << ", " << m_intake[1] << "), " << m_bed_intake
-                << " m: the on and off levels are surface elevations, not depths; it is "
-                << m_off_level;
-            amrex::Abort(msg.str());
+            // Both are amrex::Real values: every digit of that type, so that
+            // a level just below the bed does not print as the bed.
+            amrex::Abort("flume.pumps." + m_name + ".off_level must be at or above the bed of the"
+                         " intake cell (" + std::to_string(m_intake[0]) + ", "
+                         + std::to_string(m_intake[1]) + "), "
+                         + all_digits(static_cast<amrex::Real>(m_bed_intake))
+                         + " m: the on and off levels are surface elevations, not depths; it is "
+                         + all_digits(static_cast<amrex::Real>(m_off_level)));
         }
     }
     // The depths of the two cells, on every rank: all that follows is the
