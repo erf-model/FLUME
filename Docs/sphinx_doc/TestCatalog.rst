@@ -2667,7 +2667,9 @@ Input checks
        numbers of values, values out of range, unknown and unused keys,
        keys that need or exclude each other, fields that are not finite.
    * - ``abort_raster_*``
-     - Each check of the raster reader, on files in ``Tests/Raster/bad``.
+     - Each check of the raster reader, on files in ``Tests/Raster/bad``:
+       among them a header value and a cell value in hexadecimal, and words
+       of 200 characters, which the message cuts after 40.
    * - ``abort_rain_*``
      - Each check of the rain inputs and of the hyetograph reader, on files
        in ``Tests/Rain/bad``: among them a time and a rate in hexadecimal,
@@ -2706,7 +2708,8 @@ Input checks
        cell and an inlet in a building cell; an unknown type, a key of the
        other type, a location with a file or neither; a list file that is
        missing, a directory, empty, or holds a line with another number of
-       items, a word, a hexadecimal or an infinite number, or a point
+       items, a word (also one of 200 characters, cut after 40), a
+       hexadecimal or an infinite number, or a point
        outside the domain; inlets of a list whose areas exceed their cell,
        in the cell of another name (also at UTM coordinates, in double and
        single precision), or in a building cell; a coefficient so small
@@ -2717,7 +2720,7 @@ Input checks
        a file without an outlet, the count of values, values not finite or
        outside the domain, one switch level without the other, an off
        level at or above the on level or below the bed of the intake
-       cell, the intake and the outlet in one
+       cell (also by the last digit of the build's precision), the intake and the outlet in one
        cell or in a building cell, a curve file that is missing, has a
        discharge below 0 or one that rises, or a level difference given
        twice, or is empty, an unknown key, a key of a name not listed and
@@ -2821,7 +2824,8 @@ Input checks
        above it by less than ``flume.dry_depth``, without a stop time.
    * - ``abort_rain_gridded_*``, ``abort_rain_cell_*``
      - Each check of the index reader and the grids (files in
-       ``Tests/RainField/bad``), each cell key, cell keys with another type,
+       ``Tests/RainField/bad``; among them a time in hexadecimal and one of
+       200 characters), each cell key, cell keys with another type,
        and a step that needs more than :math:`10^4` sub-intervals.
 
 Not repeated at second order: the closed forms of one first-order step, the
@@ -3350,7 +3354,8 @@ manhole of junction J1 is an orifice M1 (``BOTTOM``, ``Qcoeff`` 0.167,
    * - ``abort_sewer_*``
      - Each check of the inputs stops the run with a message naming the
        key: the nodes file (missing, empty, a line of 2 items, a node twice,
-       not finite, outside the domain, two nodes in a cell (also at UTM
+       not finite, in hexadecimal, a word of 200 characters, outside the
+       domain, two nodes in a cell (also at UTM
        coordinates, in double and single precision), a node not in
        the network or in a building cell, an inlet's node not listed); the
        ``.inp`` (missing, CFS units, ponding, ``[INLET_USAGE]``,

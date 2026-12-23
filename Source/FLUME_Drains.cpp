@@ -32,11 +32,10 @@ namespace flume {
 
 namespace {
 
-//! The whole token as a finite decimal double, or false. A hexadecimal
-//! number (0x10) is not one; a number too small for a double is its nearest
-//! (0 or a denormal), one too large is not finite.
+//! As to_double of FLUME_Text.H, but a number too small for a double is its
+//! nearest (0 or a denormal); one too large is not finite.
 bool
-to_double (const std::string& t, double& v)
+to_coordinate (const std::string& t, double& v)
 {
     if (t.empty() || t.find_first_of("xX") != std::string::npos) { return false; }
     char* end = nullptr;
@@ -95,9 +94,9 @@ parse_inlets (const std::string& key, const std::string& path, const amrex::Geom
         }
         double v[2] = {0.0, 0.0};
         for (int d = 0; d < 2; ++d) {
-            if (!to_double(tok[d], v[d])) {
-                return where + ": " + dir_name[d] + " must be a finite number; it is \"" + tok[d]
-                       + "\"";
+            if (!to_coordinate(tok[d], v[d])) {
+                return where + ": " + dir_name[d] + " must be a finite number; it is "
+                       + shown(tok[d]);
             }
             const double lo = static_cast<double>(geom.ProbLo(d));
             const double hi = static_cast<double>(geom.ProbHi(d));

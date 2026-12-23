@@ -1779,7 +1779,7 @@ set(rok flume.n_cell=8\ 8 flume.prob_hi=40\ 40)
 set(bad ${CMAKE_CURRENT_SOURCE_DIR}/Raster/bad)
 set(rfile "flume\\.bed\\.file \\([^)]*\\): ")
 foreach(case
-        "unknown_key|unknown header keyword cellsise"
+        "unknown_key|unknown header keyword \"cellsise\"; an ESRI ASCII grid has ncols"
         "twice|header keyword ncols is given twice"
         "no_ncols|the header has no ncols"
         "ncols_fraction|ncols must be a whole number from 1 to 2\\^30; it is 2\\.5"
@@ -1792,15 +1792,22 @@ foreach(case
         "small|the raster covers 0 to 38 in x, which does not hold the domain, 0 to 40"
         "short_y|the raster covers 0 to 38 in y, which does not hold the domain, 0 to 40"
         "header_not_number|header keyword cellsize needs a finite number; it has \"twenty\""
+        "header_hex|header keyword cellsize needs a finite number; it has \"0x14\""
+        "value_hex|value 3 is not a finite number: \"0x1p-3\""
+        "header_long_word|header keyword cellsize needs a finite number; it has \"metres__metres__metres__metres__metres__\\.\\.\\.\" \\(200 characters\\)"
+        "keyword_long_word|unknown header keyword \"cellsizecellsizecellsizecellsizecellsize\\.\\.\\.\" \\(200 characters\\)"
+        "value_long_word|value 4 is not a finite number: \"metres__metres__metres__metres__metres__\\.\\.\\.\" \\(200 characters\\)"
         "dx_no_dy|the header needs cellsize, or dx and dy, but not both"
         "y_corner_and_center|the header needs exactly one of yllcorner and yllcenter"
         "no_nrows|the header has no nrows"
         "extent_inf|the raster's extent is not finite"
         "huge_header|the header says 1073741824 x 1073741824 = 1152921504606846976 values, more than a file of 78 bytes can hold"
         "nodata|36 cell\\(s\\) of the domain read a NODATA_value cell of the raster")
-    string(REPLACE "|" ";" pair "${case}")
-    list(GET pair 0 file)
-    list(GET pair 1 expect)
+    # The file, then the message, which may hold a ";" (a list split would
+    # drop what follows it).
+    string(REGEX MATCH "^([^|]*)[|](.*)$" pair "${case}")
+    set(file "${CMAKE_MATCH_1}")
+    set(expect "${CMAKE_MATCH_2}")
     flume_add_abort_test(abort_raster_${file} EXPECT "${rfile}${expect}"
         ARGS ${rok} flume.bed.file=${bad}/${file}.asc)
 endforeach()

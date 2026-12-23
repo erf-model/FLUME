@@ -11,9 +11,7 @@
 #include <AMReX_ParallelDescriptor.H>
 
 #include <algorithm>
-#include <cerrno>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -24,17 +22,6 @@
 namespace flume {
 
 namespace {
-
-//! The whole token as a finite double, or false.
-bool
-to_double (const std::string& t, double& v)
-{
-    if (t.empty()) { return false; }
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtod(t.c_str(), &end);
-    return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
-}
 
 //! Parse an index of grids on the I/O rank: lines of a time and `n_grid`
 //! paths. Returns the message of the first failed check, or an empty string.
@@ -75,7 +62,7 @@ parse_index (const std::string& key, const std::string& path, const std::string&
         }
         double tv = 0.0;
         if (!to_double(tok[0], tv)) {
-            return where + ": the time must be a finite number; it is \"" + tok[0] + "\"";
+            return where + ": the time must be a finite number; it is " + shown(tok[0]);
         }
         if (!time.empty() && !(tv > time.back())) {
             return where + ": the time must be above the time of the entry before ("

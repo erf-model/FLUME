@@ -3,7 +3,11 @@ Input files
 
 A relative file name is taken from the directory the run starts in. A name
 with spaces goes in double quotes. Each message about a file names the key,
-the file and the position of the fault.
+the file and the position of the fault. Numbers in these files are decimal:
+a hexadecimal number such as ``0x10`` stops the run. A token that is not a
+number is shown in the message, cut after 40 characters. Both also hold for
+the lists of inlets (``flume.drains.<name>.file``) and of nodes
+(``flume.sewer.nodes_file``).
 
 .. _sec:RasterFiles:
 
@@ -47,7 +51,7 @@ ESRI ASCII grids (``.asc``), which QGIS and ArcGIS write:
 Rules:
 
 * The values follow, ``ncols`` per row, the northern row first: exactly
-  ``ncols`` times ``nrows`` finite numbers.
+  ``ncols`` times ``nrows`` finite decimal numbers.
 * The raster is on the coordinates of the run, in metres, and holds the
   whole domain. FLUME does not reproject or change units.
 * A cell that reads a ``NODATA_value`` cell stops the run.
@@ -77,12 +81,10 @@ Hyetograph files
 Rules:
 
 * ``#`` starts a comment. Blank lines are skipped.
-* Each line holds two finite decimal numbers (a hexadecimal number such as
-  ``0x10`` stops the run); the rate is at least 0; the times increase
-  strictly. At least one line. Times may be negative: an entry before the
-  run starts sets its first rate (with ``linear``, the rate interpolated
-  between it and the next entry). A token that is not a number is
-  named in the message, cut after 40 characters.
+* Each line holds two finite decimal numbers; the rate is at least 0; the
+  times increase strictly. At least one line. Times may be negative: an
+  entry before the run starts sets its first rate (with ``linear``, the rate
+  interpolated between it and the next entry).
 * Before the first time the rate is the first one, and after the last time
   the last one. A storm that starts after the run starts needs a first line
   of rate 0; a storm that ends needs a last line of rate 0. The run prints a

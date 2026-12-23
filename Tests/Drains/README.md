@@ -41,7 +41,7 @@ cell are added. The model is in `Docs/sphinx_doc/theory/SourceTerms.rst`
 | `inlets_all.txt`, `inlets_twice.txt`, `inlets_west.txt`, `inlets_east.txt` | Lists for `inputs_approach` and `inputs_approach_two`: one inlet at the centre of each cell; two inlets in each cell; the western and the eastern 8 cells. |
 | `inlets_basin.txt`, `inlets_basin_halves.txt`, `inlets_basin_two.txt`, `inlets_basin_moved.txt` | Lists for the basins: the inlet of cell (8, 8); two inlets in that cell; that inlet and one in cell (3, 3); one inlet in cell (3, 3). |
 | `inlets_basin_2_1.txt`, `inlets_basin_1_2.txt` | Two inlets in cell (8, 8) and one in cell (3, 3), and the reverse. |
-| `bad/` | List files that must stop the run: a line of three items, a word, a hexadecimal number, an infinite number, a point outside the domain, no inlet, an inlet in a building cell; `inlets_utm_a.txt` and `inlets_utm_b.txt`, two files with an inlet each in one cell of a grid at UTM coordinates. |
+| `bad/` | List files that must stop the run: a line of three items, a word (also one of 200 characters), a hexadecimal number, an infinite number, a point outside the domain, no inlet, an inlet in a building cell; `inlets_utm_a.txt` and `inlets_utm_b.txt`, two files with an inlet each in one cell of a grid at UTM coordinates. |
 | `DrainsTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt`. |
 
 The abort test of an inlet in a building cell takes the buildings of

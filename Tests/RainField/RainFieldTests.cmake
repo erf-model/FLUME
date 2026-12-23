@@ -132,6 +132,8 @@ foreach(case
         "three_items|, line 2: a line holds a time in s and the path of an ESRI ASCII grid of the rain rate in mm/h; it holds 3 item\\(s\\)"
         "time_not_a_number|, line 2: the time must be a finite number; it is \"later\""
         "time_infinite|, line 2: the time must be a finite number; it is \"inf\""
+        "time_hex|, line 3: the time must be a finite number; it is \"0x3c\""
+        "time_long_word|, line 3: the time must be a finite number; it is \"minutes_minutes_minutes_minutes_minutes_\\.\\.\\.\" \\(200 characters\\)"
         "not_increasing|, line 3: the time must be above the time of the entry before \\(600 s\\); it is 300"
         "empty|: the file holds no entry: it needs at least one line with a time in s and the path of an ESRI ASCII grid of the rain rate in mm/h")
     # The file, then the message, which may hold a ";" (a list split would

@@ -5,9 +5,7 @@
 #include <AMReX_ParallelDescriptor.H>
 
 #include <algorithm>
-#include <cerrno>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -19,28 +17,6 @@
 namespace flume {
 
 namespace {
-
-//! The whole token as a finite decimal double, or false. A hexadecimal
-//! number (0x10) is not one.
-bool
-to_double (const std::string& t, double& v)
-{
-    if (t.empty() || t.find_first_of("xX") != std::string::npos) { return false; }
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtod(t.c_str(), &end);
-    return end == t.c_str() + t.size() && errno != ERANGE && std::isfinite(v);
-}
-
-//! A token as a message shows it: in quotes, and cut after 40 characters
-//! with its length when it is longer.
-std::string
-shown (const std::string& t)
-{
-    constexpr std::size_t max_shown = 40;
-    if (t.size() <= max_shown) { return "\"" + t + "\""; }
-    return "\"" + t.substr(0, max_shown) + "...\" (" + std::to_string(t.size()) + " characters)";
-}
 
 //! Parse the file on the I/O rank. Returns the message of the first failed
 //! check, or an empty string.

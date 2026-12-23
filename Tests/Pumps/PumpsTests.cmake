@@ -413,6 +413,19 @@ flume_add_abort_test(abort_pumps_off_below_bed
     ARGS ${pu_none} flume.pumps.names=p "flume.pumps.p.intake=13.5 5.5"
          "flume.pumps.p.outlet=2.5 3.5" flume.pumps.p.rate=0.05 flume.pumps.p.on_level=0.75
          flume.pumps.p.off_level=0.5)
+# The number just below the bed of 1 m in the build's precision: the message
+# shows every digit, and does not say that 1 m is below 1 m.
+if(FLUME_PRECISION STREQUAL "SINGLE")
+    set(pu_below 0.99999994)
+else()
+    set(pu_below 0.99999999999999989)
+endif()
+string(REPLACE "." "\\." pu_below_re "${pu_below}")
+flume_add_abort_test(abort_pumps_off_just_below_bed
+    EXPECT "\\(13, 5\\), 1 m: the on and off levels are surface elevations, not depths; it is ${pu_below_re}(?![\\w.])"
+    ARGS ${pu_none} flume.pumps.names=p "flume.pumps.p.intake=13.5 5.5"
+         "flume.pumps.p.outlet=2.5 3.5" flume.pumps.p.rate=0.05 flume.pumps.p.on_level=1.5
+         flume.pumps.p.off_level=${pu_below})
 flume_add_abort_test(abort_pumps_rate_count
     EXPECT "flume\\.pumps\\.p\\.rate"
     ARGS ${pu_base} "flume.pumps.p.rate=0.05 0.06")
@@ -436,13 +449,13 @@ flume_add_abort_test(abort_pumps_outlet_in_building
 # A key of a pump that flume.pumps.names does not list is unknown, as are a
 # misspelled key of a listed pump and a pump key without flume.pumps.names.
 flume_add_abort_test(abort_pumps_unlisted
-    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.q\\.rate"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.q\\.rate = "
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.q.rate=0.05)
 flume_add_abort_test(abort_pumps_unknown_key
-    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.rat"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.rat = "
     ARGS ${pu_base} flume.pumps.p.rate=0.05 flume.pumps.p.rat=0.05)
 flume_add_abort_test(abort_pumps_no_names
-    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.intake = 2\\.5 3\\.5; flume\\.pumps\\.p\\.rate"
+    EXPECT "Unknown key\\(s\\) in the flume namespace: flume\\.pumps\\.p\\.intake = 2\\.5 3\\.5; flume\\.pumps\\.p\\.rate = "
     ARGS ${pu_none} "flume.pumps.p.intake=2.5 3.5" flume.pumps.p.rate=0.05)
 # A pump moves water that is there: on a dry domain (inputs_stream with no
 # water, no stop time) its rate does not set the time step, and the run
