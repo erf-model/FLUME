@@ -3,10 +3,10 @@ Input files
 
 A relative file name is taken from the directory the run starts in. A name
 with spaces goes in double quotes. Each message about a file names the key,
-the file and the position of the fault. Numbers are decimal: a hexadecimal
-number such as ``0x10`` stops the run. A token that is not a number is shown
-in the message, cut after 40 characters. Both also hold for the lists of
-inlets (``flume.drains.<name>.file``) and of nodes
+the file and the position of the fault. Numbers in these files are decimal:
+a hexadecimal number such as ``0x10`` stops the run. A token that is not a
+number is shown in the message, cut after 40 characters. Both also hold for
+the lists of inlets (``flume.drains.<name>.file``) and of nodes
 (``flume.sewer.nodes_file``).
 
 .. _sec:RasterFiles:
