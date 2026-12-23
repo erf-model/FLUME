@@ -713,6 +713,8 @@ checkpoints restart only inputs that have one of the two keys (otherwise
 the restart stops on the list of sources). Building cells
 (``flume.buildings.file``) take the capacity given for them like any other
 cell; give 0 there for roofs without canopy.
+``tools/prepare_rasters.py --canopy-table`` writes the grid from land cover
+and a table of capacities (:doc:`Preprocessing`).
 
 .. list-table::
    :header-rows: 1

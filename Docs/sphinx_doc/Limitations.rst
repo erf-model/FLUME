@@ -279,8 +279,9 @@ See :doc:`theory/SourceTerms`.
 - **Green-Ampt** leaves the ponded depth out of the head, so its loss is low
   under deep ponding. The **curve number** does not infiltrate water that
   runs on from other cells.
-- **Canopy capacity** is an input, not derived from leaf area or land
-  cover. Water that runs on is not intercepted.
+- **Canopy capacity** is an input, not derived from leaf area.
+  ``tools/prepare_rasters.py --canopy-table`` maps it from land cover with
+  the user's own table. Water that runs on is not intercepted.
 - **Evaporation** takes a prescribed rate from surface water only; it does
   not use radiation, wind, humidity or ERF's surface fluxes.
 - **Gridded rain** files must not change during the run.

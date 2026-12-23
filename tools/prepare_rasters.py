@@ -9,7 +9,8 @@ usage: prepare_rasters.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                                             [--min-height M] [--gap-cells N]
                                             [--gap-close-at-edge]]
                           [--landcover nlcd|FILE [--nlcd-year Y] [--manning-table CSV]
-                                                 [--landcover-var V]]
+                                                 [--landcover-var V]
+                                                 [--canopy-table CSV]]
                           [--soil ssurgo|FILE [--soil-field F] [--soil-missing-key K]
                                               [--conductivity-table CSV]]
 
@@ -39,8 +40,11 @@ cell upstream of it; with --stream-manning the stream cells of manning.asc
 take N in place of the value of their land cover. Without --stream-area
 the files are as before.
 
-No Manning or conductivity table is built in: give your own CSV
-(class,manning or texture,conductivity). See tools/README.md.
+--canopy-table writes canopy.asc, the storage capacity of the canopy (mm) of
+each cell by its land-cover class, 0 in the building cells of --buildings.
+
+No Manning, canopy or conductivity table is built in: give your own CSV
+(class,manning; class,capacity or texture,conductivity). See tools/README.md.
 """
 import argparse
 import datetime as dt
@@ -82,6 +86,7 @@ def parse(argv):
     p.add_argument("--nlcd-year", type=int)
     p.add_argument("--manning-table", type=Path)
     p.add_argument("--landcover-var")
+    p.add_argument("--canopy-table", type=Path)
     p.add_argument("--soil")
     p.add_argument("--soil-field")
     p.add_argument("--soil-missing-key")
@@ -99,7 +104,8 @@ def check(a):
              ("height_field", "buildings", None), ("gap_close_at_edge", "gap_cells", None),
              ("height_scale", "height_field", None), ("min_height", "height_field", None),
              ("gap_cells", "buildings", None), ("nlcd_year", "landcover", "nlcd"),
-             ("manning_table", "landcover", None), ("soil_field", "soil", None),
+             ("manning_table", "landcover", None), ("canopy_table", "landcover", None),
+             ("soil_field", "soil", None),
              ("soil_missing_key", "soil", None), ("conductivity_table", "soil", None))
     for opt, base, value in needs:
         if getattr(a, opt) is None:
@@ -302,6 +308,19 @@ def _write(a, grid, out, data, put, log):
             write_asc(put("manning.asc"), n, grid, "%.6g")
             deck.append(f"flume.friction.manning_file = \"{out / 'manning.asc'}\"\n")
             report.append(f"manning_table {table}\n" + summary(n, "manning"))
+
+        if a.canopy_table is not None:
+            table = local(a.canopy_table, "--canopy-table")
+            c = landcover.canopy_from_table(classes, table)
+            report.append(f"canopy_table {table}\n")
+            if a.buildings is not None:
+                roof = height > 0.0
+                report.append(f"canopy_building_cells_set_to_0 {int((c[roof] > 0.0).sum())}\n")
+                c = np.where(roof, 0.0, c)
+            write_asc(put("canopy.asc"), c, grid, "%.6g")
+            deck.append(f"flume.interception.capacity_file = \"{out / 'canopy.asc'}\"\n"
+                        "# the canopy needs rain: set flume.rain.type\n")
+            report.append(summary(c, "canopy_capacity_mm"))
 
     if a.soil is not None:
         from flume_prep import soil
