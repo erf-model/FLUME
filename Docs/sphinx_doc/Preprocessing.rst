@@ -40,13 +40,19 @@ own cell centre.
        raster cell that holds the centre (FLUME's rule for a centre on an
        edge); on a coarser grid, the class that covers the largest part of
        the cell (a tie to the lowest class).
+   * - ``canopy.asc``
+     - ``flume.interception.capacity_file``
+     - The same classes, and the user's table (``--canopy-table``,
+       ``class,capacity``) of the storage capacity of the canopy for each
+       class, mm of water over the whole cell. With ``--buildings`` the
+       building cells get 0. FLUME needs rain with this key.
    * - ``conductivity.asc``
      - ``flume.infiltration.green_ampt.conductivity_file``
      - SSURGO map units through Soil Data Access, or polygons with a key,
        and the user's table of conductivity (mm/h) for each key. The
        SSURGO key is the surface texture of the dominant component.
 
-No Manning or soil table is built in: each value comes from the user's own
+No Manning, canopy or soil table is built in: each value comes from the user's own
 CSV, and a class or key on the grid with no row stops the script. The
 script also writes ``rasters.inputs``, the keys above with the domain, and
 ``rasters.txt``, the sources, the date and the counts. Green-Ampt suction and

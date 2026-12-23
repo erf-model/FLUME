@@ -410,6 +410,21 @@ def test_manning_table(tmp_path):
         landcover.manning_from_table(np.array([[11, 22], [22, 22], [23, 21]]), t)
 
 
+def test_canopy_table(tmp_path):
+    t = tmp_path / "c.csv"
+    t.write_text("class,capacity\n11,0\n41,2.5\n")
+    c = landcover.canopy_from_table(np.array([[11, 41], [41, 11]]), t)
+    assert (c == np.array([[0.0, 2.5], [2.5, 0.0]])).all()
+    with pytest.raises(PrepError, match=r"--canopy-table .*no row for '42' \(1 cells\)"):
+        landcover.canopy_from_table(np.array([[11, 42]]), t)
+    for text, msg in (("class,manning\n11,0\n", "first line must be 'class,capacity'"),
+                      ("class,capacity\n11,-1\n", "--canopy-table .*capacity -1 of '11'"),
+                      ("class,capacity\n11,inf\n", "finite")):
+        t.write_text(text)
+        with pytest.raises(PrepError, match=msg):
+            landcover.canopy_from_table(np.array([[11]]), t)
+
+
 # ---------------------------------------------------------------- soil
 
 def test_dominant_keys():
@@ -526,6 +541,27 @@ def test_cli_end_to_end(tmp_path):
                 "flume.infiltration.green_ampt.conductivity_file"):
         assert key in deck
     assert "flume.buildings.height" not in deck
+
+
+def test_cli_canopy(tmp_path):
+    """The classes of test_cli_end_to_end; a building cell has no canopy."""
+    lc = geotiff(tmp_path / "lc.tif", np.array([[21, 22], [23, 24]], np.uint8),
+                 99.0, 213.0, 6.0, nodata=0)
+    (tmp_path / "c.csv").write_text("class,capacity\n21,0\n22,0.5\n23,1.25\n24,2\n")
+    args = ["--landcover", str(lc), "--canopy-table", str(tmp_path / "c.csv")]
+    out = run_cli(tmp_path, *args)
+    _, c = read_asc(out / "canopy.asc")
+    assert c.tolist() == [[0, 0.5, 0.5, 0.5], [1.25, 2, 2, 2], [1.25, 2, 2, 2]]
+    deck, rep = (out / "rasters.inputs").read_text(), (out / "rasters.txt").read_text()
+    assert f"\nflume.interception.capacity_file = \"{(out / 'canopy.asc').resolve()}\"\n" in deck
+    assert "canopy_capacity_mm_max 2\n" in rep and "canopy_building" not in rep
+    assert not (out / "manning.asc").exists()
+    bld = polygons(tmp_path / "b.geojson", [([square(104.5, 203.5, 106.5, 205.5)], {}),
+                                            ([square(103, 207, 105, 209)], {})])   # of class 21
+    run_cli(tmp_path, *args, "--buildings", str(bld))
+    _, c = read_asc(out / "canopy.asc")
+    assert c.tolist() == [[0, 0.5, 0.5, 0.5], [1.25, 2, 2, 2], [1.25, 0, 2, 2]]
+    assert "canopy_building_cells_set_to_0 1\n" in (out / "rasters.txt").read_text()
 
 
 def test_cli_that_stops_leaves_out_as_it_was(tmp_path):
@@ -708,6 +744,7 @@ def test_ssurgo_takes_only_whole_number_map_unit_keys(tmp_path, monkeypatch):
     (["--soil", "ssurgo", "--soil-field", "k"], "uses the field 'key'"),
     (["--soil", "ssurgo", "--soil-missing-key", " "], "must not be empty"),
     (["--manning-table", "n.csv"], "--manning-table needs --landcover"),
+    (["--canopy-table", "c.csv"], "--canopy-table needs --landcover"),
     (["--height-field", "h"], "--height-field needs --buildings"),
     (["--bed", "3dep", "--data", "d"], "no such file"),
     (["--bed", "3dep", "--data", "d", "--dem-cell", "0"], "--dem-cell must be"),

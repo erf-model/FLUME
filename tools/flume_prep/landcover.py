@@ -1,7 +1,8 @@
-"""Land-cover classes on the grid of the run, and a Manning map from a table.
+"""Land-cover classes on the grid of the run, and maps of Manning's n and
+of the canopy capacity from tables.
 
-No class-to-Manning table is built in: the values come from the user's own
-CSV (`class,manning`), so that every number in a run has a source the user
+No class table is built in: the values come from the user's own CSV
+(`class,manning` or `class,capacity`), so that every number in a run has a source the user
 chose. A published table is planned once its paper is at hand.
 """
 import math
@@ -187,7 +188,17 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
 
 def manning_from_table(classes, table_path):
     """Manning's n (s/m^(1/3)) of each cell from a CSV `class,manning`; values at least 0."""
-    table = read_table(table_path, "class", "manning", int, 0.0, "--manning-table")
+    return _from_table(classes, table_path, "manning", "--manning-table")
+
+
+def canopy_from_table(classes, table_path):
+    """The canopy's storage capacity (mm) of each cell from a CSV `class,capacity`;
+    values at least 0."""
+    return _from_table(classes, table_path, "capacity", "--canopy-table")
+
+
+def _from_table(classes, table_path, name, option):
+    table = read_table(table_path, "class", name, int, 0.0, option)
     u, inv = np.unique(classes, return_inverse=True)
     return apply_table(inv.reshape(np.shape(classes)), [int(k) for k in u], table,
-                       "--manning-table", table_path)
+                       option, table_path)
