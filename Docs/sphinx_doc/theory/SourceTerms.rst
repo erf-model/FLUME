@@ -987,8 +987,9 @@ down a valley that falls along its axis.
   runoff is too high on coarse cells.
 * It reduces the effect of the grid and does not remove it. In full runs
   with :math:`w` = 10 m the volume at the gauge at 30 m is 1.12 and 1.27
-  times that at 60 m on two basins (2.3 and 2.5 without the key;
-  :ref:`sec:NorthClearCreek`). Totals agree between grids better than
+  times that at 60 m on two basins (2.3 and 2.5 without the key), and
+  1.55 times on the second with the values fitted to it
+  (:ref:`sec:NorthClearCreek`). Totals agree between grids better than
   places do.
 * Any cell below both neighbours is a valley cell, also a dip of a rough
   bed. FLUME prints the number of valley cells and the storage they lose at

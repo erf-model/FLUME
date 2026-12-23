@@ -18,7 +18,11 @@ was prepared once and run once, and no value was changed after the run.
 
 Two more runs, one per basin on cells of 60 m, show that the result
 depends on the grid as much as on the basin: the water at the gauge
-falls by a factor of 2.3 to 2.5. Checks of the inputs follow: the rain
+falls by a factor of 2.3 to 2.5. With four values fitted to its own
+record and a valley width of 10 m, North Clear Creek passes 1.27 times its
+recorded volume at 30 m, with an efficiency of -0.138 (0.439 at 60 m,
+where they were fitted). Checks of the
+inputs follow: the rain
 against rain gauges, the gauge records over the 53 days after the start,
 and what is known of regulation.
 
@@ -355,12 +359,213 @@ What the width does not do:
   efficiency goes from 0.773 to 0.733 and the volume from 0.72 to 1.10 of
   the record; the highest flow, 55.9 m\ :sup:`3`/s, is further above the
   record's 38.2 than the 42.6 without the width. The other values were
-  fitted at 30 m without it, and would need a new fit with it.
+  fitted at 30 m without it, and would need a new fit with it (below).
 * **The 0.832 at 60 m is not a reason to use 60 m.** Part of the agreement
   of the 60 m grid comes from errors that cancel (:ref:`sec:SoilValley`).
 * **North Clear Creek moves away from its record**, to 6.2 times its
   volume at 30 m and 4.9 times at 60 m. The width changes how the result
   depends on the grid, not why the two basins look alike to the model.
+
+Values fitted to this basin
+---------------------------
+
+The four soil-water values were then fitted to the record of this gauge,
+with the valley width of 10 m kept, and the same was done for Bear Creek.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 22 22 22
+
+   * -
+     - Bear Creek values
+     - North Clear Creek, own fit
+     - Bear Creek, new fit (not adopted)
+   * - ``percolation``, mm/h
+     - 2
+     - **10.5**
+     - 3.64
+   * - ``transmissivity``, m\ :sup:`2`/h
+     - 1
+     - **0.972**
+     - 2.4
+   * - ``return_time``, h
+     - 240
+     - **47.8**
+     - 210
+   * - ``deep_fraction``
+     - 0
+     - **0.0937**
+     - 0.0205
+
+**How they were chosen.** About 500 sets per basin were stepped in a
+soil-only calculation of the ``lateral`` stores on the 60 m grid. Its
+outflow was routed to the gauge through a ground store that fills first (12
+mm on Bear Creek, 25 mm here), a delay and a linear reservoir, all fitted to
+earlier FLUME runs. The sets were scored on the event flow of the 180 h. The
+20 best per basin were then run on to 600 h, and 44 more were scored on the
+recorded volumes from 180 to 300 h and from 300 to 600 h as well. One set
+per basin, the first of its 44, went to FLUME, once at 60 m and once at 30
+m, and no value was changed after those runs. The soil-only calculation is
+not in the repository.
+
+.. figure:: figures/north_clear_creek_fit.png
+   :width: 90%
+
+   Rain on the basin and discharge at the North Clear Creek gauge at 30 m
+   with a valley width of 10 m: the Bear Creek values and the values
+   fitted to this basin, with the record of USGS gauge 06718550.
+
+.. list-table:: North Clear Creek, 180 h
+   :header-rows: 1
+   :widths: 30 14 14 14 14 14
+
+   * -
+     - Bear Creek values, 30 m
+     - Own values, 30 m
+     - Bear Creek values, 60 m
+     - Own values, 60 m
+     - Record
+   * - Volume at the gauge, mm
+     - 46.8
+     - **9.6**
+     - 36.7
+     - 6.2
+     - 7.56
+   * - Highest flow, m\ :sup:`3`/s
+     - 55.3
+     - **13.1**
+     - 43.6
+     - 13.4
+     - 11.3
+   * - at, h
+     - 103.5
+     - **104.0**
+     - 104.75
+     - 168.0
+     - 100.75
+   * - NSE of the event flow
+     - -71.22
+     - **-0.138**
+     - -42.45
+     - 0.439
+     -
+   * - Returned by the lower store, mm
+     - 25.8
+     - 205.6
+     - 25.4
+     - 199.7
+     -
+   * - Left through the deep fraction, mm
+     - 0
+     - 21.3
+     - 0
+     - 20.6
+     -
+
+.. list-table:: Bear Creek, 180 h
+   :header-rows: 1
+   :widths: 30 14 14 14 14 14
+
+   * -
+     - Present values, 30 m
+     - New fit, 30 m
+     - Present values, 60 m
+     - New fit, 60 m
+     - Record
+   * - Volume at the gauge, mm
+     - 39.2
+     - 42.0
+     - 35.0
+     - 37.0
+     - 35.6
+   * - Highest flow, m\ :sup:`3`/s
+     - 55.9
+     - 60.0
+     - 49.0
+     - 49.8
+     - 37.1
+   * - NSE of the event flow
+     - 0.733
+     - 0.645
+     - 0.832
+     - 0.824
+     -
+
+The weeks after, from runs of 600 h at 60 m. The runs have no rain after
+180 h; rain that fell later is in the record and not in the runs.
+
+.. list-table:: Volume at the gauge, mm
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * -
+     - 0 to 180 h
+     - 180 to 300 h
+     - 300 to 600 h
+   * - North Clear Creek, own values
+     - 6.2
+     - 6.6
+     - 7.0
+   * - Record
+     - 7.6
+     - 6.2
+     - 6.5
+   * - Bear Creek, present values
+     - 35.0
+     - 13.3
+     - 17.1
+   * - Bear Creek, new fit
+     - 37.0
+     - 12.8
+     - 18.5
+   * - Record
+     - 35.6
+     - 27.2
+     - 20.1
+
+* **North Clear Creek comes much closer to its record.** At 30 m the volume
+  is 1.27 times the record's (6.2 times with the Bear Creek values) and the
+  highest flow 13.1 m\ :sup:`3`/s against 11.3. At 60 m the volume is 0.82
+  times the record's, but the highest flow is that of the last rise (13.4 m\
+  :sup:`3`/s, where the record has 4.3); the main rise reaches 7.4 m\
+  :sup:`3`/s at 103.5 h.
+* **The course of the flow still differs.** An efficiency of -0.138 at 30 m
+  means that the mean of the record is a slightly better guide to the flow
+  at a given time than the run. The model passes less than 0.1 mm before 90
+  h, where the record has 1.2 mm; the basin starts dry. At 30 m the flow
+  stays above the record for about 30 hours after the main peak, and the
+  last rise reaches 11.0 m\ :sup:`3`/s where the record has 4.3. That last
+  rise is the largest part of the error.
+* **The weeks after are close in volume on North Clear Creek**: within 8 %
+  of the record from 180 to 300 h and from 300 to 600 h, at 60 m. Both
+  volumes were used in the fit. The record has no value from 245.75 to 366
+  h; the straight line across that gap makes up 2.4 of its 6.2 mm and 2.2 of
+  its 6.5 mm.
+* **The Bear Creek values stay as they are.** The new fit lowers the
+  efficiency on both grids. Between 180 and 300 h both sets pass about half
+  of the recorded volume (13.3 and 12.8 of 27.2 mm); from 300 to 600 h the
+  new fit is closer (18.5 against 17.1, record 20.1 mm).
+  Of the 44 sets scored on the later volumes, 9 gave 22 mm or more between
+  180 and 300 h (record 27.2); their efficiency for the storm is 0.64 at
+  most in the soil-only calculation, where the present values have 0.70.
+* **The fit holds less well on the other grid.** It was made at 60 m. At 30
+  m the volume is 1.55 times that at 60 m here (1.27 with the Bear Creek
+  values) and 1.14 times on Bear Creek (1.12).
+* **The values are a calibration, not soil properties.** Quite different
+  sets score alike: on North Clear Creek the 6 sets within 0.05 of the best
+  efficiency have percolations from 4.5 to 16 mm/h and return times from 31
+  to 120 h; on Bear Creek 19 sets are that close.
+* **With the North Clear Creek set the water circulates.** The lower store
+  returns about 200 mm in the 180 h, more than the rain, and about nine
+  tenths of the water returned soaks in again. At 180 h (30 m) 9.6 mm of the
+  189.5 mm of rain has passed the gauge, 21 mm has left through the deep
+  fraction, 7 mm is on the ground and 152 mm is still in the two stores. The
+  deep fraction is taken on each pass through the lower store, so the loss
+  grows: 84 mm, 45 % of the rain, by 600 h at 60 m. That the basin's water
+  does this is not known.
+* **This is a fit, not a test.** The storm and the volumes up to 600 h were
+  both used to choose the values. No other storm was run, and the values are
+  not shown to hold for a third basin.
 
 The rain against rain gauges
 ----------------------------
@@ -422,7 +627,9 @@ fraction of 0 and no evaporation, all the water in the two stores returns
 to the surface in time. So the Bear Creek values, fitted on 180 h, would
 also pass more than that basin's record over the 53 days. A deep
 fraction above 0 lowers the amount without changing the pace;
-evaporation over the weeks is not modelled. Neither was tried here.
+evaporation over the weeks is not modelled. The pace stays the same
+only where the returned water does not soak in again; it does so with the
+values fitted to this basin (above), which have a deep fraction of 0.0937.
 
 Regulation and diversions
 -------------------------
@@ -446,8 +653,8 @@ One storm on two basins shows that the Bear Creek values are not general;
 it does not rank basins or models. The result depends on the grid, and no
 grid finer than 30 m was run. Reservoirs and diversions are not modelled.
 The rain is AORC as it is, about 30 % above three gauges here. The
-stores lose no water: with a deep fraction of 0 and no evaporation all
-of it returns in time. Closed
+stores of the first run lose no water: with a deep fraction of 0 and no
+evaporation all of it returns in time. Closed
 hollows off the streams hold 8.6 mm over the basin in the prepared 30 m
 bed (Bear Creek: 1.7 mm); most of that water does not reach the gauge.
 

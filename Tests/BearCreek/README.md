@@ -134,7 +134,7 @@ that starting flow (the event flow) as well.
 Green-Ampt conductivity from SSURGO's `ksat_r`; default `texture`).
 `Tests/NorthClearCreek` runs the values of the last storm run, unchanged,
 on a neighbouring basin: they do not transfer (4.2 times the recorded
-volume there).
+volume there; 1.27 times with values fitted to that basin).
 
 `prepare_bear_creek.py --coarsen 2` writes the same case on cells of 60 m
 (default 1; a `--data` folder of its own). With the values of
@@ -142,7 +142,9 @@ volume there).
 efficiency of -0.115 (0.72 and 0.773 at 30 m): the fit holds on the 30 m
 grid only. With `flume.soil_water.valley_width=10` the two grids give 0.98
 and 1.10 of the recorded volume (60 and 30 m), with efficiencies of 0.832
-and 0.733. The tables and the two checks of the inputs
+and 0.733. A new fit with the width gave 0.824 and 0.645, and like the
+present values about half of the recorded volume from 180 to 300 h, so the
+values stay. The tables and the two checks of the inputs
 (`check_rain_gauges.py`, `check_long_record.py`) are in
 `Tests/NorthClearCreek/README.md`.
 
