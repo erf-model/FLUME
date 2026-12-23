@@ -28,7 +28,8 @@ namespace flume {
 std::vector<std::unique_ptr<Source>>
 make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
               const amrex::DistributionMapping& dm, const Forcing* forcing,
-              const amrex::MultiFab* buildings, const Surge* surge, Weirs* weirs,
+              const amrex::MultiFab* buildings, const amrex::MultiFab& bed,
+              const Surge* surge, Weirs* weirs,
               Bridges* bridges, Channels* channels, const Burn* burn)
 {
     std::vector<std::unique_ptr<Source>> sources;
@@ -52,7 +53,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         // (read_inputs requires green_ampt with it).
         std::unique_ptr<SoilReturn> soil;
         if (in.soil_water_type != SoilWaterType::none) {
-            soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings);
+            soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings, bed);
             ga->set_soil_water(&soil->soil_water());
         }
         sources.push_back(std::move(ga));
@@ -60,7 +61,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
     } else if (in.infiltration_type == InfiltrationType::sma) {
         // read_inputs requires the soil water with sma: the layer it fills.
         AMREX_ALWAYS_ASSERT(in.soil_water_type != SoilWaterType::none);
-        auto soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings);
+        auto soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings, bed);
         sources.push_back(std::make_unique<SmaInfiltration>(in, geom, ba, dm, buildings,
                                                             soil->soil_water()));
         sources.push_back(std::move(soil));

@@ -225,7 +225,8 @@ flume_add_regtest(friction_channel_subcell NPROCS 1
     ARGS flume.subcell_reconstruction=1
     CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py fric
           ${FLUME_TEST_RUN_DIR}/friction_channel)
-set_tests_properties(friction_channel PROPERTIES FIXTURES_SETUP friction_channel_ref)
+# Appended: Tests/DebrisFlow names a fixture of the same run too.
+set_property(TEST friction_channel APPEND PROPERTY FIXTURES_SETUP friction_channel_ref)
 set_tests_properties(friction_channel_subcell PROPERTIES FIXTURES_REQUIRED friction_channel_ref)
 
 # The key: 0 or 1, at first order only, and not with weirs, bridges or

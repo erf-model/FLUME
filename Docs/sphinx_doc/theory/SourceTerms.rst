@@ -736,7 +736,8 @@ With ``flume.soil_water.type = lateral`` the soil layer of
 layer that receives more than it can hold returns the excess to the surface
 (exfiltration). A hillslope so returns its water at its foot and in the
 hollows, not where the rain fell. The two stores, their keys and their
-step are those of ``column``; ``lateral`` adds one key, the transmissivity.
+step are those of ``column``; ``lateral`` adds the transmissivity and,
+optionally, the width of the soil in the valleys (:ref:`sec:SoilValley`).
 
 **The flux.** The saturated part of a soil layer carries water down the
 slope by Darcy's law. Per unit width, through the face between a cell and a
@@ -890,6 +891,8 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   exfiltrates there and leaves as surface water where the side allows.
 * The transmissivity is linear in the water of the layer; it does not fall
   off with depth, as in TOPMODEL.
+* Without ``valley_width`` the water returned in the valleys falls with the
+  size of the cells (:ref:`sec:SoilValley`).
 * First order, with the spreading above. The speed is that of the higher
   cell (donor cell).
 * Only the soil layer moves. The lower store returns its water to the cell
@@ -901,8 +904,105 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   (:ref:`sec:Sediment`) the slopes follow it.
 * The limitations of :ref:`sec:SoilWater` hold: no field capacity, no
   evaporation from the soil, one layer.
-* Not yet compared with a gauge. The values of :math:`T` for a basin are a
+* Compared with two gauges in one storm (:ref:`sec:BearCreek`,
+  :ref:`sec:NorthClearCreek`). The values of :math:`T` for a basin are a
   calibration, as :math:`P` and :math:`k` are.
+
+.. _sec:SoilValley:
+
+The width of the valley soil
+----------------------------
+
+**Why.** Slopes hand their water to valley lines. On a grid a valley line
+is one cell wide, whatever the size :math:`d` of the cell. Per metre of
+valley its soil layer then holds :math:`C d` and percolates :math:`P d`,
+while the slopes hand it the same water on any grid. A wider cell so takes
+longer to fill, percolates more and returns less. The water returned rises
+as the cells shrink, and settles only on cells far narrower than the zone
+that seeps.
+
+**What.** With ``flume.soil_water.valley_width`` :math:`= w` (m) the soil
+layer of a valley cell is a strip of width :math:`w` along the valley. A
+cell is a valley across x where both its x neighbours are higher, by more
+than the rounding of the bed, and across y where both its y neighbours are;
+a neighbour in a building, or outside a side that is not periodic, is not
+counted as higher. In such a cell
+
+.. math::
+
+   C \to \varphi\, C , \qquad S_0 \to \varphi\, S_0 , \qquad
+   \varphi = \min\left(1, \frac{w}{d}\right) ,
+
+with :math:`d` the cell size across the valley, :math:`C` the capacity and
+:math:`S_0` the starting water, both in depth over the whole cell; the
+smaller :math:`\varphi` where the cell is a valley both ways (a pit). The
+rates :math:`P/C` and :math:`T/C` stay, so the percolation of the full
+strip is :math:`\varphi P` and its flux down the valley
+:math:`\varphi T s`: those of a strip :math:`w` wide.
+
+**A closed form.** Two planes of slope :math:`s` meet in a level valley.
+Every layer starts at :math:`S_0`, with no rain. With :math:`a = P/C` the
+slopes hand :math:`q_0 e^{-a t}` to each metre of valley,
+:math:`q_0 = 2\, T s\, S_0/C`, and the strip holds, in depth over its own
+width,
+
+.. math::
+
+   e^{-a t}\left(S_0 + \frac{q_0 t}{w}\right) ,
+
+until that is :math:`C`, at :math:`t_f`. From then on the valley has
+returned, per metre,
+
+.. math::
+
+   X(t) = \frac{q_0}{a}\left(e^{-a t_f} - e^{-a t}\right)
+          - a\, C\, w\, (t - t_f) .
+
+With no rain, and the valley line through the cell centres, the cell size is
+in neither. ``soil_lateral_valley_*`` checks cells of 15,
+5 and 3 m against it: :math:`X` = 0.3611 m\ :sup:`2`, and FLUME gives
+0.3606, 0.3605 and 0.3604. ``soil_lateral_valley_fall`` checks the flux
+down a valley that falls along its axis.
+
+**Limits.**
+
+* Off by default: a run without the key is the same to the bit.
+* The width is an input. It stands for the seepage zone along a valley
+  line; FLUME does not derive it, and a value chosen for one basin is not
+  shown to hold for another. It sets the level of the runoff: in a
+  soil-only calculation of Bear Creek (:ref:`sec:BearCreek`) at 60 m,
+  widths of 20, 10 and 5 m give 41, 47 and 51 mm. The key acts only on
+  cells wider than :math:`w`, so agreement with a grid of cells of
+  :math:`w` is no sign of a converged answer.
+* The rain of the whole cell goes into the strip, at the full infiltration
+  rate (:math:`K`, or :math:`f_{\max}`), and the strip has room for
+  :math:`\varphi C`: rain fills it :math:`d/w` times sooner than the layer
+  of a whole cell. Once it is full the rain on the cell runs off. On coarse
+  cells the valley cells are a larger part of a basin, so this raises the
+  runoff. In the same calculation with :math:`w` = 10 m, 23 mm of rain runs
+  off full valley cells at 60 m and 9 mm at 20 m, some of it to soak in
+  further down, which offsets a return that is still 22 % lower at 60 m.
+  Where the soil returns little (a low :math:`T` or a high :math:`P`), the
+  runoff is too high on coarse cells.
+* It reduces the effect of the grid and does not remove it. In full runs
+  with :math:`w` = 10 m the volume at the gauge at 30 m is 1.12 and 1.27
+  times that at 60 m on two basins (2.3 and 2.5 without the key;
+  :ref:`sec:NorthClearCreek`). Totals agree between grids better than
+  places do.
+* Any cell below both neighbours is a valley cell, also a dip of a rough
+  bed. FLUME prints the number of valley cells and the storage they lose at
+  the start; compare it with the valleys of the site.
+* The rule sees valleys along x and y, and diagonal ones whose sides are
+  steeper than the valley line; a steep valley head that runs diagonally
+  can be missed, and then depends on the cells as without the key. At 45
+  degrees the strip is :math:`w/\sqrt{2}` wide. Where the valley line lies
+  off the cell centres, less water reaches the strip. A flat
+  valley floor two or more cells wide is not a valley cell, and keeps its
+  whole layer.
+* The bed itself changes with the grid: a coarser bed has fewer and
+  smoother valleys and more closed hollows, which the key does not change.
+* The valley cells are those of the bed at the start, also with a bed that
+  changes (:ref:`sec:Sediment`).
 
 .. _sec:SmaInfiltration:
 

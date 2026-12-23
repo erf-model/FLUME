@@ -498,8 +498,10 @@ they are a fit for this basin, not general values. They are a fit for the
 30 m grid as well: on cells of 60 m (``--coarsen 2``) the same values
 give 0.31 of the recorded volume and an efficiency of -0.115, because
 the water returned where a soil layer is full halves (15.3 mm against
-34.0 mm). That page has the figure and the table. No grid finer than
-30 m was run.
+34.0 mm). With ``flume.soil_water.valley_width = 10`` the two grids give
+1.10 (30 m) and 0.98 (60 m) of the recorded volume and efficiencies of
+0.733 and 0.832, with the other values not fitted again. That page has the
+figure and the tables. No grid finer than 30 m was run.
 
 The limits of this run: one conductivity stands for the whole column
 (the litter above it is skipped, and the less permeable bedrock at 35 to

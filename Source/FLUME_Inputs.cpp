@@ -2030,6 +2030,20 @@ read_inputs (const amrex::Geometry* host_grid)
               ">= 0 and <= 1", used, both);
         param("transmissivity", in.sw_transmissivity, zero, true, inf, false, ">= 0 (m2/h)",
               lateral, "lateral");
+        {
+            amrex::Real width = zero;
+            if (query_finite(pp, "soil_water.valley_width", width)) {
+                if (!(width > zero)) {
+                    amrex::Abort("flume.soil_water.valley_width must be > 0 (m); it is "
+                                 + all_digits(width));
+                }
+                if (!lateral) {
+                    defer("flume.soil_water.valley_width is read only with"
+                          " flume.soil_water.type = lateral");
+                }
+                in.sw_valley_width = width;
+            }
+        }
         if (used && in.infiltration_type != InfiltrationType::green_ampt
             && in.infiltration_type != InfiltrationType::sma) {
             defer("flume.soil_water.type = " + type_name

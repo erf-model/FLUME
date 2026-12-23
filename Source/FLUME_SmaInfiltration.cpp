@@ -92,7 +92,8 @@ SmaInfiltration::SmaInfiltration (const Inputs& in, const amrex::Geometry& geom,
     if (too_fast > 0) {
         amrex::Abort("flume.infiltration.sma.max_rate / flume.soil_water.capacity: "
                      + std::to_string(too_fast) + " cell(s) give a rate above 1e30 1/s "
-                     "(the rate is too large for the capacity)");
+                     "(the rate is too large for the capacity, which"
+                     " flume.soil_water.valley_width lowers in valley cells)");
     }
     amrex::Print() << "FLUME: SMA infiltration: max rate " << f << " mm/h";
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) impervious"; }
@@ -124,7 +125,8 @@ SmaInfiltration::read_checkpoint (const CheckpointReader& chk)
     amrex::MultiFab::Subtract(saved, m_rate, 0, 0, 1, 0);
     if (saved.norm0(0, 0) != amrex::Real(0.0)) {
         chk.fail("its infiltration rate (flume.infiltration.sma.max_rate over"
-                 " flume.soil_water.capacity) differs from that of the inputs");
+                 " flume.soil_water.capacity, which flume.soil_water.valley_width lowers"
+                 " in valley cells) differs from that of the inputs");
     }
 }
 

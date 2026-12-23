@@ -243,7 +243,8 @@ flume_add_regtest(debris_manning_named NPROCS 1
     CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py fric
           ${FLUME_TEST_RUN_DIR}/friction_channel)
 if(TEST friction_channel AND TEST debris_manning_named)
-    set_tests_properties(friction_channel PROPERTIES FIXTURES_SETUP friction_default)
+    # Appended: Tests/SteepSlopes names a fixture of the same run too.
+    set_property(TEST friction_channel APPEND PROPERTY FIXTURES_SETUP friction_default)
     set_tests_properties(debris_manning_named PROPERTIES FIXTURES_REQUIRED friction_default)
 endif()
 

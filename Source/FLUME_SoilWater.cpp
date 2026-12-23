@@ -245,11 +245,15 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
 
 SoilReturn::SoilReturn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
                         const amrex::DistributionMapping& dm,
-                        const amrex::MultiFab* buildings)
+                        const amrex::MultiFab* buildings, const amrex::MultiFab& bed)
     : m_soil(in, geom, ba, dm, buildings), m_geom(geom), m_cell_area(cell_area(geom))
 {
     if (in.soil_water_type == SoilWaterType::lateral) {
         m_lateral = std::make_unique<SoilLateral>(in, geom, ba, dm, m_soil.capacity, buildings);
+        // After T / C is formed with the capacity of the inputs.
+        if (in.sw_valley_width) {
+            m_lateral->narrow_valleys(m_soil, bed, geom, *in.sw_valley_width);
+        }
     }
 }
 
@@ -354,7 +358,8 @@ SoilReturn::read_checkpoint (const CheckpointReader& chk)
         amrex::MultiFab::Subtract(saved, *mf, 0, 0, 1, 0);
         if (saved.norm0(0, 0) != amrex::Real(0.0)) {
             chk.fail("its soil-water parameters (flume.soil_water.capacity, percolation,"
-                     " return_time and deep_fraction) differ from those of the inputs");
+                     " return_time, deep_fraction and valley_width) differ from those of the"
+                     " inputs");
         }
     }
     chk.get_multifab(name() + "_soil", m_soil.soil);

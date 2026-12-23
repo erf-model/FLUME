@@ -87,6 +87,7 @@ python3 <repo>/Tests/SmaInfiltration/check_sma.py smp --split 36 100 20 18 2 0.2
 | `sma_balance` | 4.33 m3 infiltrated and 2.86 m3 returned of 28.8 m3 of rain; balance residual 2.1e-14 m3; every cell's ledger within 5.5e-3 of the tolerance; building cells hold nothing |
 | `sma_balance_boxes` | the same run in boxes of 8 and tiles of 4 on 2 ranks: every value of every cell identical |
 | `sma_lateral_balance` | with lateral flow: 1.48 m3 infiltrated and 1.64 m3 returned; the water of the soil adds up within 7.2e-5 of the tolerance; some cells exfiltrate |
+| `sma_lateral_valley` | the same with noise on the bed and valley strips of 0.5 m: 517 valley cells; every starting layer is that of the bed; the water adds up |
 | `sma_restart_np3_np3`, `_np2_np4` | restart from step 3000: the plotfiles to the bit; the balance to the bit on the same ranks and to 1e-13 on others |
 | `abort_sma_*` | each malformed input or mismatched restart stops the run with the message that names its key or the sources |
 
@@ -100,5 +101,5 @@ checks use (`SmaInfiltrationTests.cmake`).
 `sma_zero_rate`, `sma_percolation`, `sma_percolation_half_step`,
 `sma_rain_small_steps`, `sma_reference_green_ampt`,
 `sma_large_rate_is_green_ampt`, `sma_balance`, `sma_balance_boxes`,
-`sma_lateral_balance`, `sma_restart_np3_np3`, `sma_restart_np2_np4`, and
+`sma_lateral_balance`, `sma_lateral_valley`, `sma_restart_np3_np3`, `sma_restart_np2_np4`, and
 the `abort_sma_*` tests. They run on 1 to 4 ranks.

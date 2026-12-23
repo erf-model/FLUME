@@ -102,8 +102,11 @@ public:
 class SoilReturn : public Source
 {
 public:
+    //! `bed` (filled ghost cells) gives the valley cells of
+    //! flume.soil_water.valley_width; it is not kept.
     SoilReturn (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings);
+                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
+                const amrex::MultiFab& bed);
 
     [[nodiscard]] SoilWater& soil_water () { return m_soil; }
 

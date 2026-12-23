@@ -152,6 +152,110 @@ flume_add_regtest(soil_lateral_hillslope NPROCS 1
     INPUTS ${sl_dir}/inputs_hillslope
     CHECK ${check_sl} slh ${sl_keys} --slope -0.2 0 --hillslope 27 5)
 
+# flume.soil_water.valley_width: a V-shaped valley (inputs_valley) returns the
+# same water per metre of valley on cells of 15, 5 and 3 m, that of the closed
+# form, within 0.3 % (the steps of 10 s are of first order); without the key the
+# valley of the 15 m cells does not fill.
+set(check_sv ${Python3_EXECUTABLE} ${sl_dir}/check_valley.py)
+set(sv_keys --capacity 100 --initial 50 --width 2)
+foreach(n 21 63 105)
+    flume_add_regtest(soil_lateral_valley_${n} NPROCS 2
+        INPUTS ${sl_dir}/inputs_valley
+        ARGS flume.bed.file=${sl_dir}/valley_x.asc flume.n_cell=${n}\ 4
+        OUTPUT "valley width 2 m: 4 valley cell\\(s\\), 4 with a soil layer narrower"
+        CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 x --tol 0.003 --n-plotfiles 7)
+endforeach()
+# The valley across y, on cells of 5 m by 15 m: the strip is 2 / 15 of the
+# cell, not 2 / 5.
+flume_add_regtest(soil_lateral_valley_y NPROCS 1
+    INPUTS ${sl_dir}/inputs_valley
+    ARGS flume.bed.file=${sl_dir}/valley_y.asc flume.n_cell=12\ 21 flume.prob_hi=60\ 315
+    OUTPUT "valley width 2 m: 12 valley cell\\(s\\), 12 with a soil layer narrower"
+    CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 y --tol 0.003 --n-plotfiles 7)
+# A valley that falls along its axis at 0.1: the strip hands on the flux of
+# a strip, not that of a whole cell.
+flume_add_regtest(soil_lateral_valley_fall NPROCS 2
+    INPUTS ${sl_dir}/inputs_valley
+    ARGS flume.bed.file=${sl_dir}/valley_fall.asc flume.n_cell=63\ 12
+    CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 x --fall 0.1 --tol 0.003 --n-plotfiles 7)
+# Cells of 1.36 m by 5 m: the bed is interpolated along the level rows, and
+# differs from cell to cell by its rounding. Those dips are no valleys.
+flume_add_regtest(soil_lateral_valley_level NPROCS 2
+    INPUTS ${sl_dir}/inputs_valley
+    ARGS flume.bed.file=${sl_dir}/valley_y.asc flume.n_cell=44\ 63 flume.prob_hi=60\ 315
+    OUTPUT "valley width 2 m: 44 valley cell\\(s\\), 44 with a soil layer narrower"
+    CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 y --tol 0.003 --n-plotfiles 7)
+
+# A rough bed with buildings of 5 mm (their footprint bed is below that of
+# many neighbours), on cells of 5 m by 4 m with a strip of 2 m: the starting
+# water of every cell is S0 times the part check_valley.py works out from the
+# bed, no layer holds more than its strip, and the water adds up.
+set(sv_rough flume.bed.slope=0\ 0 flume.bed.noise=1 flume.soil_water.capacity=100
+             flume.soil_water.initial=50 flume.soil_water.percolation=1
+             flume.plot_int=500 flume.stop_time=4000
+             flume.soil_water.valley_width=2)
+flume_add_regtest(soil_lateral_valley_cells NPROCS 3
+    INPUTS ${sl_dir}/inputs_pulse
+    ARGS ${sv_rough} flume.check_int=1000
+    CHECK ${check_sv} slp ${sv_keys} --cells --n-plotfiles 3)
+flume_add_regtest(soil_lateral_valley_buildings NPROCS 2
+    INPUTS ${sl_dir}/inputs_pulse
+    ARGS ${sv_rough} flume.buildings.file=${sl_dir}/valley_buildings.asc
+         flume.buildings.height=0.005
+    CHECK ${check_sv} slp ${sv_keys} --cells --n-plotfiles 5
+          --buildings ${sl_dir}/valley_buildings.asc)
+# The same cells on 2 ranks in boxes of 16, tiles of 4: the bed of a
+# neighbour in another box is read from the ghost cells.
+flume_add_regtest(soil_lateral_valley_boxes NPROCS 2
+    INPUTS ${sl_dir}/inputs_pulse
+    ARGS ${sv_rough} flume.max_grid_size=16 fabarray.mfiter_tile_size=4\ 4\ 1024
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py slp
+          ${FLUME_TEST_RUN_DIR}/soil_lateral_valley_cells --cells)
+# A strip of the cell size or more is the whole cell: every value of
+# soil_lateral_valley_wide is that of the run without the key.
+flume_add_regtest(soil_lateral_valley_none NPROCS 2
+    INPUTS ${sl_dir}/inputs_pulse
+    ARGS flume.bed.slope=0\ 0 flume.bed.noise=1 flume.soil_water.capacity=100
+         flume.soil_water.initial=50 flume.soil_water.percolation=1 flume.plot_int=500
+         flume.stop_time=4000
+    CHECK ${check_sl} slp ${sl_keys} --slope 0 0 --ledger 50 --n-plotfiles 3)
+flume_add_regtest(soil_lateral_valley_wide NPROCS 2
+    INPUTS ${sl_dir}/inputs_pulse
+    ARGS ${sv_rough} flume.soil_water.valley_width=20
+    OUTPUT "valley width 20 m: [1-9][0-9]* valley cell\\(s\\), 0 with a soil layer narrower"
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py slp
+          ${FLUME_TEST_RUN_DIR}/soil_lateral_valley_none --cells)
+foreach(pair "valley_cells;valley_boxes" "valley_none;valley_wide")
+    list(GET pair 0 first)
+    list(GET pair 1 second)
+    if(TEST soil_lateral_${first})
+        set_tests_properties(soil_lateral_${first} PROPERTIES
+                             FIXTURES_SETUP soil_lateral_${first})
+        if(TEST soil_lateral_${second})
+            set_tests_properties(soil_lateral_${second} PROPERTIES
+                                 FIXTURES_REQUIRED soil_lateral_${first})
+        endif()
+    endif()
+endforeach()
+# A restart on other ranks follows the run, and one with another width, or
+# without it, stops.
+flume_add_restart_test(soil_lateral_valley_restart REFERENCE soil_lateral_valley_cells
+    INPUTS ${sl_dir}/inputs_pulse
+    FIRST_NPROCS 3 RESTART_NPROCS 2
+    FIRST_ARGS ${sv_rough} flume.check_int=1000 flume.max_step=1000
+    RESTART_ARGS ${sv_rough} flume.check_int=1000 flume.restart=chk01000
+    CHECK_ARGS --prefix slp --gauges 0 --balance-rtol 1e-13)
+foreach(v "width;flume.soil_water.valley_width=3" "none;")
+    list(GET v 0 name)
+    list(GET v 1 key)
+    set(deck ${sv_rough})
+    list(FILTER deck EXCLUDE REGEX "valley_width=")
+    rs_abort(abort_soil_lateral_restart_valley_${name} soil_lateral_valley_cells
+        EXPECT "its soil-water parameters \\(flume\\.soil_water\\.capacity, percolation, return_time, deep_fraction and valley_width\\) differ"
+        ARGS ${sl_dir}/inputs_pulse ${deck} ${key}
+             flume.restart=${FLUME_TEST_RUN_DIR}/soil_lateral_valley_cells/chk01000)
+endforeach()
+
 # Every store at work with lateral flow (Tests/Infiltration/inputs_balance
 # with the settings of soil_water_balance: a sloped, walled domain, second
 # order, a burst of rain, a conductivity map and buildings), buildings 5 mm
@@ -278,3 +382,16 @@ flume_add_abort_test(abort_soil_lateral_speed_too_large
     ARGS ${rok} ${sl} flume.soil_water.capacity=1e-30 flume.soil_water.initial=0
          flume.soil_water.percolation=0 flume.soil_water.transmissivity=1e20
          amrex.fpe_trap_overflow=1 amrex.fpe_trap_zero=1)
+foreach(v 0 -2)
+    flume_add_abort_test(abort_soil_lateral_valley_width_${v}
+        EXPECT "${swk}\\.valley_width must be > 0 \\(m\\); it is ${v}"
+        ARGS ${rok} ${sl} flume.soil_water.valley_width=${v})
+endforeach()
+foreach(v nan inf)
+    flume_add_abort_test(abort_soil_lateral_valley_width_${v}
+        EXPECT "${swk}\\.valley_width must be finite"
+        ARGS ${rok} ${sl} flume.soil_water.valley_width=${v})
+endforeach()
+flume_add_abort_test(abort_soil_lateral_valley_width_with_column
+    EXPECT "${swk}\\.valley_width is read only with ${swk}\\.type = lateral"
+    ARGS ${rok} ${sw} flume.soil_water.valley_width=2)

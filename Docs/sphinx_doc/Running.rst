@@ -581,7 +581,9 @@ inlets in them; the name of the file may change, but a ``location`` in
 place of a ``file``, or the reverse, stops the restart), inflows inside the domain
 (``flume.inflows.*``) with a point in another cell or a line with other
 ends, soil water (``flume.soil_water.*``) with another capacity, percolation
-rate, return time or deep fraction in any cell (``initial`` may change,
+rate, return time or deep fraction in any cell, or a
+``flume.soil_water.valley_width`` that gives another capacity in any cell
+(``initial`` may change,
 within its range: the stores continue from the checkpoint), soil water of
 type ``lateral`` from a checkpoint of type ``column`` or the reverse, or
 with another transmissivity over capacity in any cell,

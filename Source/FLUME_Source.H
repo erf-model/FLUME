@@ -204,6 +204,8 @@ public:
  * `forcing`, `surge`, `weirs`, `bridges` and `channels` (may be null) must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells
  * infiltrate nothing and hold no inlet, no inflow and no end of a pump or of a culvert.
+ * `bed` (filled ghost cells) is read only here: it marks the valley cells of
+ * flume.soil_water.valley_width.
  * `burn` (may be null) scales the Green-Ampt conductivity, the canopy
  * storage and the Manning coefficient by the factors of each cell's burn
  * severity class (flume.burn.*, FLUME_Burn.H). Prints the names, or
@@ -214,6 +216,7 @@ std::vector<std::unique_ptr<Source>> make_sources (const Inputs& in, const amrex
                                                    const amrex::DistributionMapping& dm,
                                                    const Forcing* forcing,
                                                    const amrex::MultiFab* buildings,
+                                                   const amrex::MultiFab& bed,
                                                    const Surge* surge = nullptr,
                                                    Weirs* weirs = nullptr,
                                                    Bridges* bridges = nullptr,

@@ -303,10 +303,11 @@ ranks):
   both grids (12.5 and 11.4 % of the cells on Bear Creek, 14.2 and 14.0 %
   here), so each such cell returns half the depth. Stream cells give 13
   and 16 % of it at 30 m and 19 and 25 % at 60 m; the rest comes from
-  hollows and valley floors on the slopes. A likely reason: a layer fills
+  hollows and valley floors on the slopes. The main reason: a layer fills
   along the lines where the bed gathers the slopes' water, which are one
   cell wide on either grid, so a wider cell has twice the room and twice
-  the percolation for the same inflow.
+  the percolation for the same inflow (the runs with a valley width below
+  bear it out).
 - **Where the grid acts: closed hollows.** The 60 m bed has more of them.
   After the streams are cut, the hollows of the prepared grid hold 3.51
   million m3 at 30 m and 8.79 million at 60 m here, and 1.12 and 3.56
@@ -321,6 +322,39 @@ ranks):
 - At 60 m, 17 basin cells (0.06 km2) lie beyond the outlet's face and are
   left out, against 22 cells (0.02 km2) at 30 m; the site's limit of 25
   is a count of cells.
+
+### The same runs with a valley width of 10 m
+
+`flume.soil_water.valley_width=10` on the command line of the same four
+runs. The 10 m is an assumed width, not measured and not fitted to either
+gauge. On 4 ranks Bear Creek took 3.5 hours at 30 m and 67 minutes at
+60 m, North Clear Creek 5.9 hours and 36 minutes, with other work on the
+machine:
+
+| 180 h, valley width 10 m | Bear Creek 30 m | Bear Creek 60 m | North Clear Creek 30 m | North Clear Creek 60 m |
+| --- | --- | --- | --- | --- |
+| Valley cells | 44193 | 15784 | 38820 | 14635 |
+| Volume at the gauge, mm (share of the rain) | 39.2 (0.209) | 35.0 (0.187) | 46.8 (0.247) | 36.7 (0.194) |
+| Record, mm (share) | 35.6 (0.190) | 35.6 (0.190) | 7.56 (0.040) | 7.56 (0.040) |
+| Highest flow, m3/s | 55.9 at 105.5 h | 49.0 at 107.25 h | 55.3 at 103.5 h | 43.6 at 104.75 h |
+| NSE of the event flow | 0.733 | 0.832 | -71.22 | -42.45 |
+| Returned by the lower store, mm | 29.1 | 28.9 | 25.8 | 25.4 |
+| Returned where a soil layer is full, mm | 52.6 | 42.5 | 56.2 | 47.7 |
+| On the ground at the end, mm | 5.7 | 11.2 | 9.5 | 23.2 |
+| Soaked in again, mm | 36.7 | 25.2 | 25.8 | 13.2 |
+
+- **The two grids are closer.** The volume at the gauge at 30 m is 1.12
+  times that at 60 m on Bear Creek (2.3 without the width) and 1.27 times
+  here (2.5 without). With the water left on the ground added, the
+  60 m runs are 3 % and 6 % higher than the 30 m runs.
+- **The fit is not better.** On Bear Creek at 30 m the efficiency goes
+  from 0.773 to 0.733 and the peak is further above the record's 38.2
+  m3/s. The other values were fitted at 30 m without the width.
+- **The 0.832 at 60 m is not a reason to use 60 m**: part of the agreement
+  comes from errors that cancel (the theory page on the valley width).
+- **North Clear Creek moves away from its record**: 6.2 times its volume
+  at 30 m and 4.9 times at 60 m. The width does not explain why the model
+  gives the two basins about the same runoff.
 
 ### The rain against rain gauges
 
