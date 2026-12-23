@@ -30,9 +30,12 @@ set_tests_properties(design_storm_sites PROPERTIES LABELS tools
 # 1800 s (the line FLUME prints is matched to its first digits).
 # 100-year 24-hour, Atlas 14 first quartile: 6.59 in = 167.386 mm from 1800 s
 # to 88200 s; peak 29.0917 mm/h from 7200 s.
+# 25-year 3-hour, NRCS, --areal-reduction of 200 square miles: 3.47 in times
+# 0.798 = 70.3341 mm; peak 172.369 mm/h from 5400 s.
 # The 1-hour run on 1 rank, so that a build without MPI runs it too.
 foreach(storm "nrcs;nrcs_25y_1h;3600;64.262;216.00;1"
-              "atlas14;atlas14_100y_24h;90000;167.386;29.09;2")
+              "atlas14;atlas14_100y_24h;90000;167.386;29.09;2"
+              "areal;areal_25y_3h;10800;70.334124;172.36;1")
     list(GET storm 0 name)
     list(GET storm 1 dir)
     list(GET storm 2 stop)

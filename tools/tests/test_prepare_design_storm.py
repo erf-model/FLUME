@@ -19,6 +19,7 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
+from flume_prep import areal  # noqa: E402
 from flume_prep import design_storm as ds  # noqa: E402
 from flume_prep.grid import PrepError  # noqa: E402
 
@@ -868,3 +869,132 @@ def test_failed_download_removes_every_folder_it_made(tmp_path):
             pds.run(a, log=lambda m: None, open_url=lambda url, timeout: OUTSIDE)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["kept"]
     assert list((tmp_path / "kept").iterdir()) == []
+
+
+# --- --areal-reduction: TP-40 figure 15 ------------------------------------------
+
+SQ_MI = 1.609344 ** 2        # km2
+
+
+def arf(hours, sq_mi):
+    return areal.factor(hours, sq_mi * SQ_MI, "--areal-reduction")
+
+
+def test_areal_factor_is_the_worked_example():
+    # TP-40, printed page 7: 3 hours over 200 square miles, "ratio 0.8",
+    # 2.0 inches become 1.6
+    assert arf(3, 200) == pytest.approx(0.8, abs=0.005)
+    assert round(2.0 * arf(3, 200), 1) == 1.6
+
+
+@pytest.mark.parametrize("hours, sq_mi, percent", [
+    # where a curve meets a grid line of figure 15, read by eye on the scan,
+    # not from the traced table
+    (1, 50, 80), (1, 125, 70), (3, 48, 90), (3, 193, 80), (6, 83, 90), (24, 50, 95),
+    (1, 300, 65.3), (3, 350, 78.2), (6, 400, 83), (24, 400, 91)])
+def test_areal_factor_where_the_curves_meet_the_grid(hours, sq_mi, percent):
+    assert 100 * arf(hours, sq_mi) == pytest.approx(percent, abs=0.4)
+
+
+def test_areal_table_is_whole_and_falls():
+    assert list(areal.PERCENT) == [1, 3, 6, 24]
+    assert [areal.largest_sq_mi(h) for h in (1, 2, 3, 6, 12, 24)] == [300, 300, 350, 400, 400, 400]
+    for p in areal.PERCENT.values():
+        assert p[0] == 100.0 and np.all(np.diff(p) < 0.0)
+        # each curve flattens with the area, as drawn (0.011: the rounding to 0.1)
+        slope = np.diff(p) / np.diff(areal.SQ_MI[:len(p)])
+        assert np.all(np.diff(slope) > -0.011)
+    x = np.linspace(0.01, 300, 400)
+    f = np.array([[arf(h, s) for s in x] for h in (1, 2, 3, 6, 12, 24)])
+    assert np.all(np.diff(f, axis=1) < 0.0)      # a larger area is reduced more
+    assert np.all(np.diff(f, axis=0) > 0.0)      # a longer storm less
+    assert f.max() < 1.0 and arf(1, 1e-9) == pytest.approx(1.0, abs=1e-9)
+
+
+def test_areal_factor_between_areas_and_durations():
+    # straight between 100 and 125 square miles: 72.1 and 70.0 %
+    assert arf(1, 110) == pytest.approx(0.721 - 0.4 * 0.021, abs=1e-12)
+    # 12 h is half way from 6 to 24 h in the logarithm: the geometric mean of
+    # the reductions 7.4 and 4.9 %; 2 h from 1 and 3 h (20.0 and 10.2 %)
+    assert 1 - arf(12, 50) == pytest.approx((0.074 * 0.049) ** 0.5, abs=1e-12)
+    w = np.log(2) / np.log(3)
+    assert 1 - arf(2, 50) == pytest.approx(0.2 ** (1 - w) * 0.102 ** w, abs=1e-12)
+
+
+@pytest.mark.parametrize("hours, sq_mi", [(1, 300), (2, 300), (3, 350), (6, 400), (12, 400),
+                                          (24, 400)])
+def test_areal_factor_at_the_end_of_the_curves(hours, sq_mi):
+    end = sq_mi * SQ_MI
+    assert areal.factor(hours, end, "x") > 0.6
+    with pytest.raises(PrepError, match=rf"at most {end:.8g} km2, where the curves of TP-40 for "
+                                        rf"a storm of {hours} h end"):
+        areal.factor(hours, end * (1 + 1e-12), "x")
+
+
+@pytest.mark.parametrize("extra, message", [
+    (["--areal-reduction", "0"], r"--areal-reduction 0\.0: above 0 and at most 1035\.99"),
+    (["--areal-reduction", "-5"], r"--areal-reduction -5\.0: above 0"),
+    (["--areal-reduction", "nan"], r"--areal-reduction nan: above 0"),
+    (["--areal-reduction", "inf"], r"--areal-reduction inf: above 0"),
+    (["--areal-reduction", "800", "--duration", "1"], r"at most 776\.99643 km2"),
+    (["--areal-reduction", "50", "--duration", "96", "--pattern", "atlas14", "--temporal", "t",
+      "--quartile", "all"], r"TP-40 are for 1 to 24 hours, and the storm lasts 96 h"),
+])
+def test_areal_option_errors(tmp_path, extra, message):
+    # before any file is read: there is no PFDS file
+    with pytest.raises(PrepError, match=message):
+        pds.run(args(tmp_path, "--ari", "25", *extra, text=False), log=lambda m: None)
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("hours", (1, 2, 3, 6, 12, 24))
+def test_areal_storm_is_the_point_storm_times_the_factor(tmp_path, hours):
+    opts = ["--ari", "25", "--duration", str(hours), "--start", "720"]
+    out = pds.run(args(tmp_path, *opts), log=lambda m: None)
+    point, facts = read_hyetograph(out / "hyetograph.txt"), pds._facts(out / "design_storm.txt")
+    assert not [k for k in facts if k.startswith("areal")]
+    out = pds.run(args(tmp_path, *opts, "--areal-reduction", "129.5"), log=lambda m: None)
+    got, with_ = read_hyetograph(out / "hyetograph.txt"), pds._facts(out / "design_storm.txt")
+    f = areal.factor(hours, 129.5, "x")
+    assert 0.79 < f < 0.96
+    np.testing.assert_array_equal(got[:, 0], point[:, 0])
+    np.testing.assert_allclose(got[:, 1], f * point[:, 1], rtol=1e-8)
+    # the point depth stays in the facts, the depth of the storm is beside it
+    assert with_["depth_in"] == facts["depth_in"] and with_["depth_mm"] == facts["depth_mm"]
+    assert with_["areal_area_km2"] == "129.5" and with_["areal_factor"] == f"{f:.6g}"
+    assert float(with_["areal_depth_mm"]) == pytest.approx(depth_of(got), rel=1e-5)
+    assert float(with_["rate_max_mm_h"]) == pytest.approx(got[:, 1].max(), rel=1e-5)
+
+
+def test_areal_atlas14_storm(tmp_path):
+    t = tmp_path / "t.csv"
+    t.write_text(temporal_text(12))
+    opts = ["--ari", "25", "--duration", "12", "--pattern", "atlas14", "--temporal", str(t),
+            "--quartile", "second"]
+    point = read_hyetograph(pds.run(args(tmp_path, *opts), log=lambda m: None)
+                            / "hyetograph.txt")
+    got = read_hyetograph(pds.run(args(tmp_path, *opts, "--areal-reduction", "500"),
+                                  log=lambda m: None) / "hyetograph.txt")
+    np.testing.assert_allclose(got[:, 1], areal.factor(12, 500, "x") * point[:, 1], rtol=1e-8)
+
+
+def test_areal_sites(tmp_path):
+    rows = ["rock_valley,-96.295,43.205", "Columbus-1,-82.88,39.99"]
+    opts = ["--download", "--ari", "25", "--duration", "6"]
+    table = pds.run_sites(sites_args(tmp_path, rows, *opts, "--areal-reduction", "129.5"),
+                          log=lambda m: None, open_url=point_server(TWO, []))
+    got = list(csv.DictReader(table.open()))
+    assert tuple(got[0]) == pds.SITE_COLUMNS + pds.AREAL_COLUMNS
+    f = areal.factor(6, 129.5, "x")
+    for r in got:
+        h = read_hyetograph(Path(r["folder"]) / "hyetograph.txt")
+        assert float(r["depth_mm"]) == pytest.approx(float(r["depth_in"]) * 25.4, rel=1e-5)
+        assert (r["areal_area_km2"], r["areal_factor"]) == ("129.5", f"{f:.6g}")
+        assert depth_of(h) == pytest.approx(f * float(r["depth_mm"]), rel=1e-5)
+        assert float(r["areal_depth_mm"]) == pytest.approx(depth_of(h), rel=1e-5)
+    # a bad area stops before the first download
+    calls = []
+    with pytest.raises(PrepError, match=r"--areal-reduction 2000\.0"):
+        pds.run_sites(sites_args(tmp_path, rows, *opts, "--areal-reduction", "2000"),
+                      log=lambda m: None, open_url=point_server(TWO, calls))
+    assert calls == []

@@ -151,9 +151,10 @@ def _storm_args(row, job, folder):
         raise PrepError(f"scenario {job['label']}: a storm needs "
                         f"{'a pfds file in the column pfds of --sites' if job['site'] else '--pfds'}")
     argv = ["--pfds", job["pfds"], "--ari", s["ari"], "--out", str(folder)]
-    for k in ("duration", "pattern", "quartile", "percent", "step", "start"):
+    for k in ("duration", "pattern", "quartile", "percent", "step", "start",
+              "areal_reduction"):
         if k in s:
-            argv += [f"--{k}", s[k]]
+            argv += [f"--{k.replace('_', '-')}", s[k]]
     # the row's own temporal file always goes on (prepare_design_storm.py
     # refuses it with nrcs); the site's or --temporal only to the atlas14 rows
     if "temporal" in s:

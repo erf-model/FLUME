@@ -41,7 +41,7 @@ def main():
     print(f"{last.name}: t = {head['time']} s, largest difference from {depth_mm} mm: "
           f"{worst:.3g} mm (tol {tol:.3g})")
     if not worst <= tol:
-        sys.exit("FAIL: the depth after the storm is not the Atlas 14 depth")
+        sys.exit("FAIL: the depth after the storm is not that of the storm")
     print("PASS")
 
 

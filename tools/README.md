@@ -54,7 +54,8 @@ them by the rational method and Manning's formula, and writes the EPA SWMM
 precipitation-frequency depths of a place: one return period and one
 duration, in the NRCS nested distribution of the National Engineering
 Handbook or an Atlas 14 temporal distribution. The storm holds the Atlas 14
-depth of its duration exactly. With `--sites` it fetches the depths and
+depth of its duration exactly, or with `--areal-reduction` that depth times
+the areal reduction factor of an area. With `--sites` it fetches the depths and
 writes the storm of every site of a CSV file, with one table of all sites.
 
 `prepare_unit_hydrograph.py` writes the inflow of basins outside the
@@ -159,13 +160,14 @@ the user's three thresholds. It reads local files only.
 | `tests/test_prepare_sewer.py` | 81 tests of the network on synthetic streets and grids. No network. |
 | `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
 | `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
-| `tests/test_prepare_design_storm.py` | 138 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
+| `flume_prep/areal.py` | The area-depth curves of TP-40 and the areal reduction factor of an area and a duration. |
+| `tests/test_prepare_design_storm.py` | 171 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
 | `prepare_unit_hydrograph.py` | The unit-hydrograph command. Its options and the values of a basin are in the tables below. |
 | `flume_prep/unit_hydrograph.py` | The dimensionless curve of NEH 630 Table 16-2, the gamma curve, the unit hydrograph and its sum over the blocks, the two loss rules, the rain of each block, the GeoJSON rings and the area of a polygon in each rain cell. |
 | `tests/test_prepare_unit_hydrograph.py` | 89 tests (one needs pyproj and is skipped without it) against the handbook's Example 16-1 and Table 16-5, closed forms of the losses and of one block of rain, polygons cut by a grid, and every check that must stop. No network. |
 | `run_scenarios.py` | The scenario command: `write`, `run`, `gather` and `exceedance`. Its options are in the table below. |
 | `flume_prep/scenarios.py` | The scenario table and its checks, the deck of each scenario, and the readers of `asset_levels.txt`, `water_balance.txt` and `run.out`. |
-| `tests/test_run_scenarios.py` | 110 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files; the weights and the exceedance fractions of the assets by hand (1 of 4 members: 0.25; with weights 4, 3, 2, 1 and the newest above: 0.4), each check of a weight, the four tables of before byte for byte, and what `exceedance` does with numpy alone: the share per cell in both precisions, the effective number of runs, and the options, names and weight sums that must stop. No network. |
+| `tests/test_run_scenarios.py` | 112 tests of the decks, the runs (with a stand-in for FLUME), `run_all.sh` and `run_array.sh` (run by `sh`), the sites and the tables, on hand-made output files; the weights and the exceedance fractions of the assets by hand (1 of 4 members: 0.25; with weights 4, 3, 2, 1 and the newest above: 0.4), each check of a weight, the four tables of before byte for byte, and what `exceedance` does with numpy alone: the share per cell in both precisions, the effective number of runs, and the options, names and weight sums that must stop. No network. |
 | `flume_prep/exceedance.py` | The check of a weight, the weighted share of the runs above a threshold (one number and per cell), the weights by age, the checks of `--depth` and the GeoTIFF maps of `exceedance`. |
 | `tests/test_exceedance.py` | 11 tests of the maps of `exceedance` on hand-made plotfiles of four members, each cell's share by hand, with and without weights, read back with rasterio; a single-precision run; the record against the file; sites; old maps removed; runs on different grids or of different lengths. Skipped without rasterio (so not run in CI, which has numpy and pytest only). No network. |
 | `export_erad.py` | The ERAD command. Its options are in the table below. |
@@ -1174,6 +1176,53 @@ coarser step keeps the curve at its own times, so each rate is the mean of
 the finer ones. `--start` puts the start of the storm at that time of the
 run (s, 0 to 1e9); before it the rate is 0.
 
+`--areal-reduction KM2` multiplies every rate by the ratio of the mean
+depth over an area of KM2 square kilometres to the point depth, for the
+duration of the storm. Without it every cell gets the point depth, which
+is more than the mean over a large area. KM2 is the area on which the rain
+falls and drains to the place of interest: the basin above it, not a
+domain that reaches past the basin. The factors are read from figure 15 of
+Weather Bureau Technical Paper No. 40 (TP-40, Hershfield 1961), which the
+paper gives as curves only:
+
+| Area | 1 h | 2 h | 3 h | 6 h | 12 h | 24 h |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 km2 | 0.977 | 0.986 | 0.990 | 0.992 | 0.993 | 0.994 |
+| 50 km2 | 0.897 | 0.936 | 0.952 | 0.964 | 0.969 | 0.973 |
+| 129.5 km2 | 0.800 | 0.869 | 0.898 | 0.926 | 0.940 | 0.951 |
+| 259 km2 | 0.721 | 0.808 | 0.846 | 0.891 | 0.915 | 0.933 |
+| 518 km2 | 0.668 | 0.757 | 0.798 | 0.852 | 0.890 | 0.918 |
+| 776 km2 | 0.653 | 0.743 | 0.785 | 0.837 | 0.880 | 0.912 |
+
+- Each curve was traced from the scan that NOAA serves
+  (`flume_prep/areal.py` holds the values at up to 17 areas, straight lines
+  between them). The table is within 0.3 percentage points of the traced
+  lines; how well the lines hold the data of 1961 is not known.
+- 2 and 12 hours have no curve: the reduction (1 less the factor) is a
+  power of the duration between the curves on either side. Leaving the 3-
+  or the 6-hour curve out and finding it again this way gives a factor up
+  to 0.8 percentage points too low and 0.6 too high.
+- It stops outside the curves: above 776.99 km2 (300 square miles) for 1 and
+  2 h, 906.49 km2 (350) for 3 h and 1035.99 km2 (400) for 6 to 24 h, and for
+  96 hours, which TP-40 does not cover.
+- One factor for the whole storm. The mean depth over the area is right for
+  the duration of the storm; the shorter bursts inside it are reduced by the
+  same factor, less than the curves would reduce them. In a 24-hour storm
+  over 129.5 km2 every rate is multiplied by 0.951, and the curve of 1 hour
+  gives 0.800, so the wettest hour holds 1.19 times the depth of TP-40. Use
+  the duration near the response time of the basin where the peak matters.
+- The curves are means over 20 dense gauge networks of the United States up
+  to 400 square miles. The paper found no regional pattern, and takes it
+  tentatively that the return period does not matter. Later work gives
+  other factors for some regions; none is used here.
+
+`hyetograph.txt` and `rain.inputs` then name the factor in their first
+lines, and `design_storm.txt` has `areal_area_km2`, `areal_factor`,
+`areal_depth_mm` (the depth of the storm) and `areal_method`; `depth_in` and
+`depth_mm` stay the point depth of Atlas 14. The rain is still the same in
+every cell. With `--sites` one area serves every site, and `sites.csv` has
+the first three as columns at its end.
+
 `--download` fetches `--pfds` for `--lat` and `--lon`, and with
 `--pattern atlas14` the temporal file of `--area` (1 to 4, the temporal
 areas of Atlas 14 Volume 8, Midwestern States; the area of a place is on
@@ -1235,10 +1284,11 @@ site in the order of the file:
 | `area` | The temporal area with `atlas14`, empty with `nrcs`. |
 | `atlas` | The title of the PFDS file, such as `NOAA Atlas 14 Volume 8 Version 2`. Sites may be of different volumes. |
 | `ari_years`, `duration_h` | The return period and duration. |
-| `depth_in`, `depth_mm` | The Atlas 14 depth of the storm. |
+| `depth_in`, `depth_mm` | The Atlas 14 depth of the duration, at a point. |
 | `rate_max_mm_h` | The largest rate of the hyetograph, to 6 significant digits (as in `design_storm.txt`). |
 | `pfds_source` | `downloaded` or `kept` (a file of an earlier run with the same request). |
 | `folder` | The absolute path of the site's folder. |
+| `areal_area_km2`, `areal_factor`, `areal_depth_mm` | With `--areal-reduction` only: the area, the factor and the depth of the storm (`depth_mm` times the factor). |
 
 The out directory receives:
 
@@ -1265,6 +1315,7 @@ The out directory receives:
 | `--percent` | `50` | With `atlas14` only: 10, 20, ..., 90. |
 | `--step` | `360` (`nrcs`), the file's step (`atlas14`) | Seconds: a multiple of that step that divides the duration. |
 | `--start` | `0` | The time of the run at which the storm begins (s). From 0 to 1e9. |
+| `--areal-reduction KM2` | none (the point depth) | Multiply the storm by the areal reduction factor of KM2 square kilometres (TP-40). Above 0; at most 776.99 for 1 and 2 h, 906.49 for 3 h, 1035.99 for 6, 12 and 24 h; not with 96 h. |
 | `--download` | off | Fetch the missing files from the PFDS. |
 | `--lat`, `--lon` | none | With `--download` only, and required there without `--sites`: degrees, -90 to 90 and -180 to 180, sent to 4 decimals. |
 | `--area` | none | With `--download` only; required with `atlas14` (with `--sites`, for every row without an `area`): 1, 2, 3 or 4. |
@@ -1393,7 +1444,7 @@ out. The columns:
 | `group` | no | The runs whose results are spread together, for example one return period. Empty or absent: `all`. |
 | `tag_<word>` | no | A label carried to `assets.csv` and `balance.csv`, for example `tag_ari` or `tag_sample`. |
 | `storm_ari` | for a storm | A design storm of `prepare_design_storm.py` for the row, written from `--pfds`, with this return period. |
-| `storm_duration`, `storm_pattern`, `storm_quartile`, `storm_percent`, `storm_step`, `storm_start` | no | The options `--duration`, `--pattern`, `--quartile`, `--percent`, `--step` and `--start` of the storm; empty: the default of `prepare_design_storm.py`. |
+| `storm_duration`, `storm_pattern`, `storm_quartile`, `storm_percent`, `storm_step`, `storm_start`, `storm_areal_reduction` | no | The options `--duration`, `--pattern`, `--quartile`, `--percent`, `--step`, `--start` and `--areal-reduction` of the storm; empty: the default of `prepare_design_storm.py`. |
 | `storm_temporal` | no | The temporal file of an `atlas14` storm, relative to the table; it must exist, and `prepare_design_storm.py` refuses it with `nrcs`. `--temporal` gives it for the `atlas14` rows without one. |
 | `files` | no | Inputs files of the row, separated by spaces, relative to the table; each must exist. |
 | `flume.*`, `amrex.*` | no | A FLUME key of the row, with its cell as the value, written as it is; an empty cell gives nothing. |
@@ -2585,9 +2636,10 @@ Limits:
   one and goes on. The area of a polygon is that of its projection, so
   the map scale of the coordinate system enters (under 0.1 % within a UTM
   zone).
-- A design storm is the same in every cell: no areal reduction factor is
-  applied to the point depth of Atlas 14, so over a large domain it is
-  conservative. The return period is that of the rain, not of the flood.
+- A design storm is the same in every cell. Without `--areal-reduction` it
+  has the point depth of Atlas 14, which over a large area is more than the
+  mean depth of that return period; with it, one factor holds for the whole
+  storm (above). The return period is that of the rain, not of the flood.
 - The depths are not smoothed (NEH 630.0406, above), and the annual-maximum
   series is not read. `--download` of a temporal file serves Volume 8 only.
   The NRCS pattern stops at sites where its curve falls (some arid western
@@ -2624,6 +2676,7 @@ holds two NOAA Atlas 14 files of one place (its README).
 | Flood input format of ERAD | ERAD, *Energy Resilience Analysis for electric Distribution systems*, National Laboratory of the Rockies, <https://github.com/NLR-Distribution-Suite/erad> (read at commit bf6d6a5, 4 November 2026: `erad/models/hazard/flood.py`, `erad/models/asset.py`, `erad/engine/hazard_calcs.py`); docs <https://nlr-distribution-suite.github.io/erad/> | BSD 3-Clause. Only the field names, units and the depth rule are followed; no ERAD code is copied, and erad is not needed except for `--hazard-system` |
 | Unit-hydrograph method | USDA Natural Resources Conservation Service, *National Engineering Handbook, Part 630 Hydrology, Chapter 16: Hydrographs*, 210-VI-NEH, March 2007 | A U.S. Government publication. Only the method is used; Table 16-2 is in the code, and the numbers of Example 16-1 and Table 16-5 are pinned in the tests |
 | Design-storm method | W. H. Merkel, H. F. Moody and Q. D. Quan, *National Engineering Handbook, Part 630 Hydrology, Chapter 4: Storm Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural Resources Conservation Service, August 2019, sections 630.0405 to 630.0407 | A U.S. Government publication. Only the method is used; the worked-example tables are pinned in the tests |
+| Areal reduction factors | D. M. Hershfield, *Rainfall Frequency Atlas of the United States for Durations from 30 Minutes to 24 Hours and Return Periods from 1 to 100 Years*, Technical Paper No. 40, U.S. Weather Bureau, Washington, D.C., May 1961, figure 15; scan served by the NOAA National Weather Service, <https://www.weather.gov/media/owp/oh/hdsc/docs/TechnicalPaper_No40.pdf>, read on 23 December 2026 | A U.S. Government publication. Only values traced from the figure are in the code; the paper is not redistributed |
 | Building footprints (the example below) | City of New York, Office of Technology and Innovation, *Building Footprints*, NYC Open Data, <https://data.cityofnewyork.us/d/5zhs-2jue> | NYC Open Data terms of use. The catalog record names no licence, so no file is committed |
 | Soil moisture (`prepare_moisture.py`) | NOAA Office of Water Prediction, *National Water Model*: operational output on the NOAA Open Data Dissemination (NODD) bucket `noaa-nwm-pds`, <https://registry.opendata.aws/noaa-nwm-pds/>, and the *NOAA National Water Model CONUS Retrospective Dataset* v3.0, bucket `noaa-nwm-retrospective-3-0-pds`, <https://registry.opendata.aws/nwm-archive/>; about the model <https://water.noaa.gov/about/nwm>. Layer thicknesses from the Noah-MP namelist template of WRF-Hydro, <https://github.com/NCAR/wrf_hydro_nwm_public>. Read on 10 December 2026. | NOAA data disseminated through NODD are open to the public and can be used as desired; NOAA asks for attribution, that no NOAA endorsement or affiliation be implied, and that modified data not be presented as original. The deficit grids written here are modified (sampled, averaged over layers and subtracted from a porosity). Nothing is redistributed; the tests use synthetic files |
 | Burn severity codes (`prepare_burn.py --source mtbs`) | The class definitions of the *Monitoring Trends in Burn Severity (MTBS)* program of the U.S. Geological Survey and the USDA Forest Service, FAQ "What are the MTBS thematic burn severity data class descriptions?", <https://www.mtbs.gov/faqs>; the BARC classes of the USGS BAER Imagery Support program, <https://burnseverity.cr.usgs.gov/baer/>. Both read on 5 December 2026. | Only the code definitions are used; nothing is downloaded or redistributed. The tests use synthetic rasters |
@@ -2652,6 +2705,9 @@ Hydrometeorological Design Studies Center of the NOAA National Weather
 Service and the authors of NOAA Atlas 14 for the precipitation-frequency
 estimates and the PFDS, and to the authors of NEH 630 chapter 4 and NRCS
 for a design-storm procedure documented in enough detail to reproduce.
+Thanks to D. M. Hershfield and the U.S. Weather Bureau for the area-depth
+curves of Technical Paper No. 40, and to the NOAA National Weather Service
+for keeping the paper online.
 Thanks to the authors of NEH 630 chapter 16 and to NRCS for the
 dimensionless unit hydrograph and a worked example with every number
 printed.
