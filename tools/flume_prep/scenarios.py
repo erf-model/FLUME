@@ -12,7 +12,8 @@ A scenario table is a CSV file with one row per run:
 - ``storm_<option>`` (optional): a design storm of
   ``tools/prepare_design_storm.py`` for the row: ``storm_ari`` (required
   for a storm), ``storm_duration``, ``storm_pattern``, ``storm_quartile``,
-  ``storm_percent``, ``storm_step``, ``storm_start`` and ``storm_temporal``.
+  ``storm_percent``, ``storm_step``, ``storm_start``,
+  ``storm_areal_reduction`` and ``storm_temporal``.
 - ``files`` (optional): inputs files for the row, separated by spaces,
   relative to the table, each included with ``FILE =``.
 - ``weight`` (optional): the weight of the run in the exceedance fractions
@@ -53,7 +54,7 @@ NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 KEY = re.compile(r"^(flume|amrex)\.[A-Za-z0-9_.<>-]+$")
 TAG = re.compile(r"^tag_[A-Za-z0-9_]+$")
 STORM = ("storm_ari", "storm_duration", "storm_pattern", "storm_quartile", "storm_percent",
-         "storm_step", "storm_start", "storm_temporal")
+         "storm_step", "storm_start", "storm_areal_reduction", "storm_temporal")
 MANIFEST = "scenarios.json"
 # the columns of asset_levels.txt that gather reads
 ASSET_COLUMNS = ("name", "critical_elevation", "above_now", "first_above", "last_above",

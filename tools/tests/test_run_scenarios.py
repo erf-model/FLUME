@@ -125,6 +125,20 @@ def test_write_storm_row(tmp_path):
     assert facts["depth_mm"] == "64.262" and facts["start_s"] == "3600"
 
 
+def test_write_storm_row_with_areal_reduction(tmp_path):
+    a = setup(tmp_path, "name,storm_ari,storm_duration,storm_areal_reduction\n"
+              "point,25,1,\nbasin,25,1,129.5\n", "--pfds", str(PFDS))
+    rs.write(a, **QUIET)
+    text = {n: (tmp_path / "out" / n / "storm" / "design_storm.txt").read_text()
+            for n in ("point", "basin")}
+    assert "areal" not in text["point"]
+    facts = dict(ln.split(" ", 1) for ln in text["basin"].splitlines())
+    # 129.5 km2 is 50 square miles to 6 digits: 0.8 of 64.262 mm
+    assert facts["areal_area_km2"] == "129.5"
+    assert float(facts["areal_factor"]) == pytest.approx(0.8, abs=2e-6)
+    assert float(facts["areal_depth_mm"]) == pytest.approx(51.4096, abs=2e-4)
+
+
 @pytest.mark.parametrize("table,extra,message", [
     ("nme\nx\n", (), "column 'nme' is not"),
     ("name,name\nx,y\n", (), "column 'name' twice"),
@@ -135,6 +149,8 @@ def test_write_storm_row(tmp_path):
     ("name\nx\nx\n", (), "row 3: name x twice"),
     ('name,flume.a\nx,"1\n2"\n', (), "cannot hold a line break"),
     ("name,storm_duration\nx,1\n", (), "storm_ari is required"),
+    ("name,storm_ari,storm_areal_reduction\nx,25,2000\n", ("--pfds", str(PFDS)),
+     r"x: storm: --areal-reduction 2000\.0: above 0 and at most"),
     ("name,storm_ari\nx,25\n", (), "a storm needs --pfds"),
     ("name,storm_ari\nx,abc\n", ("--pfds", str(PFDS)), "x: storm: .*invalid float"),
     ("name,storm_ari,storm_temporal\nx,25,pump.inputs\n", ("--pfds", str(PFDS)),

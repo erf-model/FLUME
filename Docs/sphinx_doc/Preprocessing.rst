@@ -670,10 +670,37 @@ point outside every Atlas 14 project area stops it with the message of the
 PFDS. ``--sites`` takes a CSV file of sites (``name``, ``lon``, ``lat``)
 and writes the storm of each in its own folder, with one table
 (``sites.csv``) of every site's depth and peak rate.
-The CTests ``design_storm_*`` (``Tests/DesignStorm``) run FLUME with two
-storms of Rock Valley, Iowa, and check ``--sites`` on two sites.
+
+An Atlas 14 depth is that of a point. The mean depth over an area of the
+same return period is smaller, and more so for a large area and a short
+storm. ``--areal-reduction A`` multiplies every rate by a factor
+:math:`F(A, d)` for the area :math:`A` (km\ :sup:`2`) and the duration
+:math:`d` of the storm, read from the curves of 1, 3, 6 and 24 hours in
+figure 15 of Weather Bureau Technical Paper No. 40 (Hershfield 1961). For 2
+and 12 hours, with a curve at :math:`d_1` below and :math:`d_2` above,
+
+.. math::
+
+   1 - F(A, d) = \bigl(1 - F(A, d_1)\bigr)^{1-w} \bigl(1 - F(A, d_2)\bigr)^{w},
+   \qquad w = \frac{\ln (d / d_1)}{\ln (d_2 / d_1)}.
+
+**Why:** without it a large basin gets the point depth in every cell, more
+rain than the return period stands for. **What:** the storm holds
+:math:`F` times the Atlas 14 depth; the paper's example, 3 hours over 200
+square miles, has a ratio of 0.8, and the tool gives 0.798. One factor
+serves the whole storm, so the shorter bursts inside it are reduced less
+than the curves would reduce them: over 129.5 km\ :sup:`2` a 24-hour storm is
+multiplied by 0.951, and the curve of 1 hour gives 0.800. With ``nrcs``,
+which nests the depth of every duration, the wettest hour is then 1.19
+times the depth for the area; an ``atlas14`` pattern does not nest those
+depths, and its wettest hour is in most cases below it. The tool stops
+beyond the end of the curves (776.99 km\ :sup:`2` for 1 and 2 hours, 906.49 for
+3 hours, 1035.99 for 6 to 24 hours) and for 96 hours.
+
+The CTests ``design_storm_*`` (``Tests/DesignStorm``) run FLUME with three
+storms of Rock Valley, Iowa, one with ``--areal-reduction``, and check ``--sites`` on two sites.
 ``tools/README.md`` lists the options, the
-checks, the limits (no areal reduction, no smoothing of the depths, and a
+checks, the limits (no smoothing of the depths, and a
 curve that falls at some arid western sites, where the tool stops and
 ``--pattern atlas14`` is the choice) and the tests. NOAA Atlas 14 data are
 in the public domain (https://www.weather.gov/disclaimer); cite the volume

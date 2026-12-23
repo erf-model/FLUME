@@ -4,12 +4,12 @@
 usage: prepare_design_storm.py --pfds FILE --ari YEARS --out DIR
                                [--duration HOURS] [--pattern nrcs|atlas14]
                                [--temporal FILE --quartile Q [--percent P]]
-                               [--step S] [--start S]
+                               [--step S] [--start S] [--areal-reduction KM2]
                                [--download --lat LAT --lon LON [--area N]]
        prepare_design_storm.py --sites FILE --download --ari YEARS --out DIR
                                [--duration HOURS] [--pattern nrcs|atlas14]
                                [--quartile Q [--percent P] [--area N]]
-                               [--step S] [--start S]
+                               [--step S] [--start S] [--areal-reduction KM2]
 
 --pfds is the point precipitation-frequency CSV of the NOAA Atlas 14
 Precipitation Frequency Data Server (PFDS): depths, partial-duration
@@ -26,6 +26,14 @@ a duration under 24 h is its middle (NEH Example 4-5). Durations 1, 2, 3,
 PFDS CSV of an area and duration), --quartile first|second|third|fourth|all
 and --percent (decile, 10 to 90, default 50). Durations 6, 12, 24 or 96 h;
 --step a multiple of the file's step (default that step).
+
+--areal-reduction KM2 (default: none, the point depth in every cell)
+multiplies every rate by the areal reduction factor of KM2 square kilometres
+and the storm's duration, from figure 15 of Weather Bureau Technical Paper
+No. 40 (Hershfield 1961). KM2 is the area the rain falls on that feeds the
+place of interest. Durations 1 to 24 h; up to 776 km2 for 1 and 2 h, 906 km2
+for 3 h and 1035 km2 from 6 h. One factor for the whole storm: the shorter
+bursts inside it are reduced less than the curves reduce them.
 
 --download fetches --pfds for --lat --lon and, with --area N (1 to 4, the
 temporal areas of Atlas 14 Volume 8, Midwestern States), --temporal, from
@@ -67,6 +75,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from flume_prep import areal  # noqa: E402
 from flume_prep import design_storm as ds  # noqa: E402
 from flume_prep.files import write_whole  # noqa: E402
 from flume_prep.grid import PrepError, seconds_text  # noqa: E402
@@ -85,6 +94,7 @@ def parse(argv):
     p.add_argument("--percent", type=int)
     p.add_argument("--step", type=float)
     p.add_argument("--start", type=float, default=0.0)
+    p.add_argument("--areal-reduction", type=float, metavar="KM2")
     p.add_argument("--download", action="store_true")
     p.add_argument("--lat", type=float)
     p.add_argument("--lon", type=float)
@@ -122,6 +132,8 @@ def _check(a):
             a.percent = 50
         if a.percent not in ds.PERCENTS:
             raise PrepError(f"--percent {a.percent}: one of 10, 20, ..., 90")
+    if a.areal_reduction is not None:
+        areal.factor(a.duration, a.areal_reduction, "--areal-reduction")
     if a.download:
         if a.lat is None or a.lon is None:
             raise PrepError("--download needs --lat and --lon")
@@ -233,7 +245,13 @@ def run(a, log=print, open_url=None):
     k = round(ratio)
     step = k * base                       # the multiple, not a value within 1e-9 of it
     depth_mm = depth_in * ds.MM_PER_IN
-    cum = frac[::k] * depth_mm
+    storm_mm, reduced = depth_mm, ""       # the depth of the storm, and how the files say it
+    if a.areal_reduction is not None:
+        arf = areal.factor(hours, a.areal_reduction, "--areal-reduction")
+        storm_mm = arf * depth_mm
+        reduced = (f" (areal reduction {arf:.6g} over {a.areal_reduction:.6g} km2 of the "
+                   f"point depth {depth_mm:.6g} mm)")
+    cum = frac[::k] * storm_mm
     ts = np.arange(cum.size) * step       # the times of the curve, k steps of base apart
     rate = np.diff(cum) / (step / 3600.0)
 
@@ -243,7 +261,7 @@ def run(a, log=print, open_url=None):
     except OSError as e:
         raise PrepError(f"--out {a.out}: cannot make the directory ({e})")
     rows = ["# Design storm by tools/prepare_design_storm.py: "
-            f"{a.ari:g}-year {hours:g}-hour, {depth_mm:.6g} mm, pattern {a.pattern}\n",
+            f"{a.ari:g}-year {hours:g}-hour, {storm_mm:.6g} mm{reduced}, pattern {a.pattern}\n",
             "# time (s)  rate (mm/h), held until the next time\n"]
     if a.start > 0.0:
         rows.append("0 0   # no rain before --start\n")
@@ -254,7 +272,7 @@ def run(a, log=print, open_url=None):
     _write(out / "hyetograph.txt", "".join(rows))
     _write(out / "rain.inputs",
         f"# Written by tools/prepare_design_storm.py on {today}\n"
-        f"# {a.ari:g}-year {hours:g}-hour design storm from {pfds.title}\n"
+        f"# {a.ari:g}-year {hours:g}-hour design storm from {pfds.title}{reduced}\n"
         "flume.rain.type = hyetograph\n"
         f"flume.rain.file = \"{out / 'hyetograph.txt'}\"\n"
         "# keep step: each rate is the mean of the interval that follows its time\n"
@@ -272,6 +290,11 @@ def run(a, log=print, open_url=None):
     else:
         lines += [f"temporal {a.temporal.resolve()}\n", f"temporal_title {tf.title}\n",
                   f"quartile {a.quartile}\n", f"percent {a.percent}\n"]
+    if a.areal_reduction is not None:
+        lines += [f"areal_area_km2 {a.areal_reduction:.10g}\n", f"areal_factor {arf:.6g}\n",
+                  f"areal_depth_mm {storm_mm:.6g}\n",
+                  "areal_method TP-40 (Hershfield 1961) figure 15, one factor for the "
+                  "whole storm\n"]
     lines += [f"step_s {step:g}\n", f"start_s {seconds_text(a.start)}\n",
               f"end_s {seconds_text(a.start + ts[-1])}\n",
               f"rate_max_mm_h {rate[i]:.6g}\n",
@@ -291,6 +314,7 @@ RESERVED = re.compile(r"(?i)(temporal|sites\.csv(\.part)?|(con|prn|aux|nul|com[1
                       r"(\..*)?)")
 SITE_COLUMNS = ("name", "lon", "lat", "area", "atlas", "ari_years", "duration_h", "depth_in",
                 "depth_mm", "rate_max_mm_h", "pfds_source", "folder")
+AREAL_COLUMNS = ("areal_area_km2", "areal_factor", "areal_depth_mm")    # --areal-reduction
 
 
 def read_sites(path, pattern, area):
@@ -398,10 +422,13 @@ def run_sites(a, log=print, open_url=None):
                      "duration_h": f["duration_h"], "depth_in": f["depth_in"],
                      "depth_mm": f["depth_mm"], "rate_max_mm_h": f["rate_max_mm_h"],
                      "pfds_source": f["pfds_source"].split(" ")[0], "folder": str(s.out)})
+        if a.areal_reduction is not None:
+            rows[-1].update({c: f[c] for c in AREAL_COLUMNS})
+    columns = SITE_COLUMNS + (AREAL_COLUMNS if a.areal_reduction is not None else ())
     table = out / "sites.csv"
 
     def write(fh):
-        w = csv.DictWriter(fh, fieldnames=SITE_COLUMNS, lineterminator="\n")
+        w = csv.DictWriter(fh, fieldnames=columns, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
     try:

@@ -5,7 +5,7 @@
 Check `tools/prepare_design_storm.py` from the NOAA Atlas 14 files of one
 place to a FLUME run. The script turns the precipitation-frequency depths
 of a return period into a hyetograph that FLUME reads with
-`flume.rain.type = hyetograph`. Two storms are written for Rock Valley,
+`flume.rain.type = hyetograph`. Three storms are written for Rock Valley,
 Iowa (43.2050 N, 96.2950 W, Atlas 14 Volume 8):
 
 - the 25-year 1-hour storm, from the NRCS nested distribution of NEH 630.0407
@@ -13,14 +13,19 @@ Iowa (43.2050 N, 96.2950 W, Atlas 14 Volume 8):
   6 minutes;
 - the 100-year 24-hour storm, from the Atlas 14 temporal distribution of
   Volume 8 area 1, first-quartile cases, 50 %, in steps of 30 minutes,
-  starting 1800 s into the run.
+  starting 1800 s into the run;
+- the 25-year 3-hour storm, NRCS, with `--areal-reduction` of 200 square
+  miles (517.998 km2): the area and duration of the worked example of TP-40,
+  which reads a ratio of 0.8 from its figure 15; the table of the tool holds
+  0.798.
 
-Each storm must hold the Atlas 14 depth of its duration and return period.
+Each storm must hold the Atlas 14 depth of its duration and return period,
+the third 0.798 times it.
 The case script reads that depth from the CSV file itself, not through the
 tool. FLUME then rains each storm on a closed, flat, dry domain, where the
 depth in every cell is the rain fallen so far. Every cell of every
 plotfile must hold the rain of the hyetograph by its time, and the last
-plotfile must hold the Atlas 14 depth.
+plotfile must hold the depth of the storm.
 
 The NEH curve itself is pinned to the published worked example in
 `tools/tests/test_prepare_design_storm.py` (NEH figures 4-63 to 4-69 and
@@ -32,10 +37,10 @@ The NEH curve itself is pinned to the published worked example in
 | --- | --- |
 | `rock_valley_ia_pds_inches.csv` | The PFDS depths of Rock Valley, IA: partial-duration series, inches, 5 minutes to 60 days, return periods 1 to 1000 years. Downloaded on 3 December 2026 from the URL below; the blank lines at the end were removed. |
 | `mw_1_24h_temporal.csv` | The Atlas 14 Volume 8 temporal distributions of area 1, 24 hours: quartile and all cases, deciles 10 to 90 %, at 0.5 h. Downloaded on 3 December 2026; the blank lines at the end were removed. |
-| `prepare_design_storm_case.py` | Runs `prepare_design_storm.py` for both storms and checks each hyetograph against the Atlas 14 depth read from the CSV file (within 1e-9 of it) and its last rate (0). |
+| `prepare_design_storm_case.py` | Runs `prepare_design_storm.py` for the three storms and checks each hyetograph against the Atlas 14 depth read from the CSV file, times the factor of the storm (within 1e-9 of it) and its last rate (0). |
 | `prepare_design_storm_sites.py` | Runs `prepare_design_storm.py --sites` on two sites at the Rock Valley point, with the PFDS file of this folder and its record put in each site folder first, so nothing is fetched. Checks each hyetograph against the one-site storm and `sites.csv` against the depth read from the CSV file. |
-| `inputs` | 16 x 8 cells of 50 m, 2 boxes, closed on all sides, bed at 0, dry. The tests give `FILE=<prep>/<storm>/rain.inputs` and the stop time. The 1-hour storm runs on 1 rank, the 24-hour storm on 2. |
-| `check_design_storm.py` | Checks a run with `Tests/Rain/check_rain.py --uniform` against the hyetograph, then the last plotfile against the Atlas 14 depth. |
+| `inputs` | 16 x 8 cells of 50 m, 2 boxes, closed on all sides, bed at 0, dry. The tests give `FILE=<prep>/<storm>/rain.inputs` and the stop time. The 1-hour and 3-hour storms run on 1 rank, the 24-hour storm on 2. |
+| `check_design_storm.py` | Checks a run with `Tests/Rain/check_rain.py --uniform` against the hyetograph, then the last plotfile against the depth of the storm. |
 | `DesignStormTests.cmake` | The CTest definitions, included from `Tests/CMakeLists.txt` when numpy imports. |
 
 ## Data and acknowledgements
@@ -67,11 +72,19 @@ Rainfall Depth and Distribution*, 210-630-H, Amend. 88, USDA Natural
 Resources Conservation Service, August 2019 (sections 630.0405 to
 630.0407).
 
+The areal reduction factor is from figure 15 of D. M. Hershfield (1961),
+*Rainfall Frequency Atlas of the United States*, U.S. Weather Bureau
+Technical Paper No. 40, served by the NOAA National Weather Service at
+<https://www.weather.gov/media/owp/oh/hdsc/docs/TechnicalPaper_No40.pdf>.
+The paper is not redistributed; only the factor traced from the figure is
+used.
+
 Thanks to the Hydrometeorological Design Studies Center of the NOAA
 National Weather Service, and to the authors of NOAA Atlas 14, for the
 precipitation-frequency estimates, the temporal distributions and the
 PFDS that serves them. Thanks to the authors of NEH 630 chapter 4 and to
-NRCS for a procedure documented in enough detail to reproduce.
+NRCS for a procedure documented in enough detail to reproduce. Thanks to
+D. M. Hershfield and the U.S. Weather Bureau for the area-depth curves.
 
 ## How to run
 
@@ -96,7 +109,8 @@ python3 <repo>/Tests/DesignStorm/check_design_storm.py storm prep/nrcs_25y_1h/hy
 ```
 
 For the 24-hour storm, use `mpiexec -n 2`, `prep/atlas14_100y_24h`,
-`flume.stop_time=90000` and `167.386`.
+`flume.stop_time=90000` and `167.386`. For the 3-hour storm, use
+`prep/areal_25y_3h`, `flume.stop_time=10800` and `70.334124`.
 
 The sites check, after the first command:
 
@@ -110,6 +124,7 @@ python3 <repo>/Tests/DesignStorm/prepare_design_storm_sites.py sites <repo>/tool
 | --- | --- | --- | --- | --- |
 | 25-year 1-hour, NRCS | 2.53 in = 64.262 mm | 11 (10 steps of 360 s and the closing 0) | 216.002 mm/h | 1800 s |
 | 100-year 24-hour, Atlas 14 area 1, first quartile, 50 % | 6.59 in = 167.386 mm | 50 (a 0 from t = 0, 48 steps of 1800 s from 1800 s, the closing 0 at 88200 s) | 29.0917 mm/h | 7200 s |
+| 25-year 3-hour, NRCS, 517.998 km2 | 3.47 in = 88.138 mm, times 0.798 = 70.334 mm | 31 (30 steps of 360 s and the closing 0) | 172.369 mm/h | 5400 s |
 
 The 1-hour storm is symmetric about its middle except for its peak 6
 minutes (1800 s to 2160 s), which hold the 6-minute depth of NEH step 8,
@@ -118,8 +133,8 @@ first-quartile storm puts most of its rain in the first 6 hours.
 
 The CTests check that every cell of every plotfile holds the rain fallen by
 its time within the bound of `check_rain.py`, that both discharges stay 0,
-that the water balance closes, and that the last plotfile holds the Atlas
-14 depth within 1e-6 of it (1e-3 in single precision). In the runs made for
+that the water balance closes, and that the last plotfile holds the depth
+of the storm within 1e-6 of it (1e-3 in single precision). In the runs made for
 this case the largest differences were 3e-17 m in every plotfile and 3e-14
 mm after the storm in double precision, 5e-6 mm in single precision, and
 the balance residual was 0; these figures are not pinned.
@@ -133,14 +148,15 @@ that note.)
 
 | Test | What it checks |
 | --- | --- |
-| `design_storm_prep` | Writes both storms; each hyetograph holds the Atlas 14 depth within 1e-9 and ends at 0. Fixture of the two runs. |
+| `design_storm_prep` | Writes the three storms; each hyetograph holds the Atlas 14 depth, the third 0.798 times it, within 1e-9 and ends at 0. Fixture of the three runs. |
 | `design_storm_nrcs` | 1 rank (so it runs without MPI too), to 3600 s. FLUME prints the hyetograph line with its peak (216.00... mm/h); every plotfile holds the rain of the hyetograph; the last holds 64.262 mm. |
 | `design_storm_atlas14` | 2 ranks, to 90000 s. Peak 29.09... mm/h; every plotfile holds the rain of the hyetograph; the last holds 167.386 mm. |
+| `design_storm_areal` | 1 rank, to 10800 s. Peak 172.36... mm/h; every plotfile holds the rain of the hyetograph; the last holds 70.334 mm. |
 | `design_storm_sites` | `--sites` on two sites (`rock_valley`, `Rock-Valley.2`): each hyetograph byte for byte that of `design_storm_prep`'s 1-hour storm, each `pfds.csv` unchanged, `sites.csv` with both sites, 2.53 in and `kept`. Needs `design_storm_prep`. |
 
 Each check was proven by a one-line change: taking the 24-hour depth for
 every duration makes `design_storm_prep` fail (127.5 mm for 64.262 mm), a
-rate of 0 in the second step makes it fail for both storms, and a wrong
+rate of 0 in the second step makes it fail for the three storms, and a wrong
 expected depth (64.0 mm) makes `check_design_storm.py` fail. Writing the
 whole record line into the `pfds_source` column of `sites.csv` makes
 `design_storm_sites` fail.

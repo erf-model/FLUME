@@ -489,6 +489,13 @@ See :doc:`Preprocessing`.
   from 3DEP, NLCD and SSURGO, the design storms from NOAA Atlas 14, radar
   rain from MRMS, forecast rain from HRRR. Rain and wind can also come from
   any CF NetCDF file, and river discharge from GEOGLOWS, which is global.
+- **A design storm is the same in every cell.** Without
+  ``--areal-reduction``, ``tools/prepare_design_storm.py`` writes the point
+  depth of Atlas 14, which over a large basin is more rain than the return
+  period stands for. With it, one factor from curves of 1961 (TP-40, traced
+  from a figure) holds for the whole storm. The short bursts inside a long
+  ``nrcs`` storm then stay too heavy for the area; those of an ``atlas14``
+  pattern are in most cases below the depth of their own duration.
 - **Filled MRMS rain was not measured.** ``tools/prepare_rain.py``
   stops on a missing MRMS value under the rain grid unless ``--missing
   zero`` or ``--missing previous`` is given. ``zero`` can only lower the
