@@ -690,7 +690,10 @@ rain than the return period stands for. **What:** the storm holds
 square miles, has a ratio of 0.8, and the tool gives 0.798. One factor
 serves the whole storm, so the shorter bursts inside it are reduced less
 than the curves would reduce them: over 129.5 km\ :sup:`2` a 24-hour storm is
-multiplied by 0.951, and the curve of 1 hour gives 0.800. The tool stops
+multiplied by 0.951, and the curve of 1 hour gives 0.800. With ``nrcs``,
+which nests the depth of every duration, the wettest hour is then 1.19
+times the depth for the area; an ``atlas14`` pattern does not nest those
+depths, and its wettest hour is in most cases below it. The tool stops
 beyond the end of the curves (776.99 km\ :sup:`2` for 1 and 2 hours, 906.49 for
 3 hours, 1035.99 for 6 to 24 hours) and for 96 hours.
 

@@ -161,7 +161,7 @@ the user's three thresholds. It reads local files only.
 | `prepare_design_storm.py` | The design-storm command. Its options are in the table below. |
 | `flume_prep/design_storm.py` | The PFDS and temporal files, the NEH 630.0407 curve, the extraction of a shorter duration and the downloads. |
 | `flume_prep/areal.py` | The area-depth curves of TP-40 and the areal reduction factor of an area and a duration. |
-| `tests/test_prepare_design_storm.py` | 171 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
+| `tests/test_prepare_design_storm.py` | 172 tests of the design storms against the NEH worked examples and synthetic files, and of `--download` and `--sites` with a stand-in for the PFDS (the Rock Valley file and the PFDS answer for a point outside Atlas 14, as served on 4 December 2026). No network. |
 | `prepare_unit_hydrograph.py` | The unit-hydrograph command. Its options and the values of a basin are in the tables below. |
 | `flume_prep/unit_hydrograph.py` | The dimensionless curve of NEH 630 Table 16-2, the gamma curve, the unit hydrograph and its sum over the blocks, the two loss rules, the rain of each block, the GeoJSON rings and the area of a polygon in each rain cell. |
 | `tests/test_prepare_unit_hydrograph.py` | 89 tests (one needs pyproj and is skipped without it) against the handbook's Example 16-1 and Table 16-5, closed forms of the losses and of one block of rain, polygons cut by a grid, and every check that must stop. No network. |
@@ -1195,25 +1195,32 @@ paper gives as curves only:
 | 776 km2 | 0.653 | 0.743 | 0.785 | 0.837 | 0.880 | 0.912 |
 
 - Each curve was traced from the scan that NOAA serves
-  (`flume_prep/areal.py` holds the values at up to 17 areas, straight lines
+  (`flume_prep/areal.py` holds the values at up to 18 areas, straight lines
   between them). The table is within 0.3 percentage points of the traced
   lines; how well the lines hold the data of 1961 is not known.
 - 2 and 12 hours have no curve: the reduction (1 less the factor) is a
   power of the duration between the curves on either side. Leaving the 3-
   or the 6-hour curve out and finding it again this way gives a factor up
-  to 0.8 percentage points too low and 0.6 too high.
+  to 0.8 percentage points too low and 0.5 too high.
 - It stops outside the curves: above 776.99 km2 (300 square miles) for 1 and
   2 h, 906.49 km2 (350) for 3 h and 1035.99 km2 (400) for 6 to 24 h, and for
   96 hours, which TP-40 does not cover.
 - One factor for the whole storm. The mean depth over the area is right for
-  the duration of the storm; the shorter bursts inside it are reduced by the
-  same factor, less than the curves would reduce them. In a 24-hour storm
-  over 129.5 km2 every rate is multiplied by 0.951, and the curve of 1 hour
-  gives 0.800, so the wettest hour holds 1.19 times the depth of TP-40. Use
-  the duration near the response time of the basin where the peak matters.
+  the duration of the storm, not for the shorter bursts inside it. With
+  `nrcs`, which nests the point depth of every shorter duration, the bursts
+  stay too heavy for the area: in a 24-hour storm over 129.5 km2 every rate is
+  multiplied by 0.951, and the curve of 1 hour gives 0.800, so the wettest
+  hour holds 1.19 times the depth of TP-40. An `atlas14` pattern does not nest
+  those depths; its wettest hour is in most cases below that depth already
+  (0.17 to 1.09 times it in nine patterns of the 25-year storm of Rock
+  Valley, IA), and the factor lowers it further. Use the duration near the
+  response time of the basin where the peak matters.
 - The curves are means over 20 dense gauge networks of the United States up
-  to 400 square miles. The paper found no regional pattern, and takes it
-  tentatively that the return period does not matter. Later work gives
+  to 400 square miles. The paper found no regional pattern. It takes it
+  tentatively that the return period does not matter, as no network had a
+  long enough record to test it, and calls the curves most reliable for the
+  longer durations, so the factors of 1 and 2 hours are the least certain.
+  Later work gives
   other factors for some regions; none is used here.
 
 `hyetograph.txt` and `rain.inputs` then name the factor in their first
@@ -3182,7 +3189,7 @@ checks of the PFDS file, the row of the duration, the quote check, the two
 volume checks, the start range, the step snap, the NaN check, the check of
 a download, the repeated return period and the byte-order mark) were each
 caught by at least one test. The CTests of
-`Tests/DesignStorm` run FLUME with two storms of a real place.
+`Tests/DesignStorm` run FLUME with three storms of a real place.
 
 The scenario tests check `scenario.inputs` line by line, every check of
 the table and of `--set` (each must stop `write`), a bad storm in a later

@@ -156,7 +156,7 @@ that note.)
 
 Each check was proven by a one-line change: taking the 24-hour depth for
 every duration makes `design_storm_prep` fail (127.5 mm for 64.262 mm), a
-rate of 0 in the second step makes it fail for both storms, and a wrong
+rate of 0 in the second step makes it fail for the three storms, and a wrong
 expected depth (64.0 mm) makes `check_design_storm.py` fail. Writing the
 whole record line into the `pfds_source` column of `sites.csv` makes
 `design_storm_sites` fail.

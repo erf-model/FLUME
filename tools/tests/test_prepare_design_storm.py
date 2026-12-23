@@ -890,7 +890,7 @@ def test_areal_factor_is_the_worked_example():
 @pytest.mark.parametrize("hours, sq_mi, percent", [
     # where a curve meets a grid line of figure 15, read by eye on the scan,
     # not from the traced table
-    (1, 50, 80), (1, 125, 70), (3, 48, 90), (3, 193, 80), (6, 83, 90), (24, 50, 95),
+    (1, 15, 91.5), (1, 50, 80), (1, 125, 70), (3, 48, 90), (3, 193, 80), (6, 83, 90), (24, 50, 95),
     (1, 300, 65.3), (3, 350, 78.2), (6, 400, 83), (24, 400, 91)])
 def test_areal_factor_where_the_curves_meet_the_grid(hours, sq_mi, percent):
     assert 100 * arf(hours, sq_mi) == pytest.approx(percent, abs=0.4)
@@ -926,9 +926,11 @@ def test_areal_factor_between_areas_and_durations():
 def test_areal_factor_at_the_end_of_the_curves(hours, sq_mi):
     end = sq_mi * SQ_MI
     assert areal.factor(hours, end, "x") > 0.6
-    with pytest.raises(PrepError, match=rf"at most {end:.8g} km2, where the curves of TP-40 for "
-                                        rf"a storm of {hours} h end"):
+    with pytest.raises(PrepError, match=rf"at most ([0-9.]+) km2, where the curves of TP-40 for "
+                                        rf"a storm of {hours} h end") as e:
         areal.factor(hours, end * (1 + 1e-12), "x")
+    shown = float(re.search(r"at most ([0-9.]+) km2", str(e.value)).group(1))
+    assert end - 0.01 < shown <= end and areal.factor(hours, shown, "x") > 0.6
 
 
 @pytest.mark.parametrize("extra, message", [
@@ -936,7 +938,7 @@ def test_areal_factor_at_the_end_of_the_curves(hours, sq_mi):
     (["--areal-reduction", "-5"], r"--areal-reduction -5\.0: above 0"),
     (["--areal-reduction", "nan"], r"--areal-reduction nan: above 0"),
     (["--areal-reduction", "inf"], r"--areal-reduction inf: above 0"),
-    (["--areal-reduction", "800", "--duration", "1"], r"at most 776\.99643 km2"),
+    (["--areal-reduction", "800", "--duration", "1"], r"at most 776\.99 km2"),
     (["--areal-reduction", "50", "--duration", "96", "--pattern", "atlas14", "--temporal", "t",
       "--quartile", "all"], r"TP-40 are for 1 to 24 hours, and the storm lasts 96 h"),
 ])

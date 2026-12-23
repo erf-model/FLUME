@@ -19,16 +19,16 @@ import math
 from .grid import PrepError
 
 KM2_PER_SQ_MI = 1.609344 ** 2
-SQ_MI = (0, 5, 10, 20, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 350, 400)
+SQ_MI = (0, 5, 10, 15, 20, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 350, 400)
 # hours -> percent of the point depth at SQ_MI, as far as the curve is drawn
 PERCENT = {
-    1: (100.0, 97.0, 94.2, 89.4, 85.7, 82.5, 80.0, 77.8, 75.2, 72.1, 70.0, 68.6, 66.8, 65.9,
-        65.3),
-    3: (100.0, 98.7, 97.4, 95.0, 93.0, 91.2, 89.8, 88.5, 86.9, 84.6, 82.8, 81.4, 79.8, 79.0,
+    1: (100.0, 97.0, 94.2, 91.5, 89.4, 85.7, 82.5, 80.0, 77.8, 75.2, 72.1, 70.0, 68.6, 66.8,
+        65.9, 65.3),
+    3: (100.0, 98.7, 97.4, 96.1, 95.0, 93.0, 91.2, 89.8, 88.5, 86.9, 84.6, 82.8, 81.4, 79.8, 79.0,
         78.5, 78.2),
-    6: (100.0, 99.0, 98.0, 96.3, 94.8, 93.6, 92.6, 91.8, 90.6, 89.1, 87.9, 86.8, 85.2, 84.2,
+    6: (100.0, 99.0, 98.0, 97.1, 96.3, 94.8, 93.6, 92.6, 91.8, 90.6, 89.1, 87.9, 86.8, 85.2, 84.2,
         83.7, 83.3, 83.1),
-    24: (100.0, 99.2, 98.5, 97.2, 96.3, 95.5, 95.1, 94.6, 94.0, 93.3, 92.8, 92.3, 91.8, 91.5,
+    24: (100.0, 99.2, 98.5, 97.8, 97.2, 96.3, 95.5, 95.1, 94.6, 94.0, 93.3, 92.8, 92.3, 91.8, 91.5,
          91.2, 91.1, 91.0),
 }
 
@@ -67,7 +67,8 @@ def factor(hours, km2, option):
                         f"lasts {hours:g} h")
     top = largest_sq_mi(hours)
     if not 0.0 < km2 <= top * KM2_PER_SQ_MI:                     # NaN fails too
-        raise PrepError(f"{option} {km2!r}: above 0 and at most {top * KM2_PER_SQ_MI:.8g} km2, "
+        shown = math.floor(100.0 * top * KM2_PER_SQ_MI) / 100.0     # not past the end
+        raise PrepError(f"{option} {km2!r}: above 0 and at most {shown:.2f} km2, "
                         f"where the curves of TP-40 for a storm of {hours:g} h end")
     sq_mi = km2 / KM2_PER_SQ_MI
     r = [_reduction(h, sq_mi) for h in curves_of(hours)]

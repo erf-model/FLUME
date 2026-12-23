@@ -6,7 +6,7 @@
 Runs Tests/Rain/check_rain.py PREFIX --hyetograph HYETOGRAPH --uniform:
 every cell of every plotfile holds the rain of the hyetograph fallen by its
 time, and the discharges are 0. Then the last plotfile, at or after the end
-of the storm, must hold DEPTH_MM (the Atlas 14 depth, given by the test) in
+of the storm, must hold DEPTH_MM (that of the storm, given by the test) in
 every cell within 1e-6 of it in double precision and 1e-3 in single.
 """
 import math

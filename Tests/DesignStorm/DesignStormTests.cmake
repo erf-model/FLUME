@@ -4,10 +4,11 @@
 # numpy imports.
 #
 # design_storm_prep runs the tool on the NOAA Atlas 14 files of the folder
-# (Rock Valley, IA) and checks that each hyetograph holds the Atlas 14 depth.
-# design_storm_nrcs and design_storm_atlas14 run FLUME with the rain.inputs
+# (Rock Valley, IA) and checks that each hyetograph holds the Atlas 14 depth
+# (times 0.798 for the storm with --areal-reduction).
+# design_storm_nrcs, design_storm_atlas14 and design_storm_areal run FLUME with the rain.inputs
 # it writes on a closed, flat domain and check the depth in every cell of
-# every plotfile, and the Atlas 14 depth after the storm.
+# every plotfile, and the depth of the storm at its end.
 # design_storm_sites: the --sites option (below).
 # ---------------------------------------------------------------------------
 set(dst_dir ${CMAKE_CURRENT_SOURCE_DIR}/DesignStorm)
