@@ -22,7 +22,7 @@ maps as GeoTIFF) and `Docs/sphinx_doc/Preprocessing.rst`.
 | File | What it is |
 | --- | --- |
 | `inputs` | 40 x 30 cells of 25 m in EPSG:26918 (UTM zone 18N, NAD83) from (594400, 4523600) m, boxes of 16 cells, closed. The bed is 9 m at the lower corner and rises 0.001 in x and 0.002 in y; the water starts still and level at 10 m. `flume.flood_maps = 1` with `flume.flood_maps.arrival_depth = 0.05`; to 60 s, a plotfile at the start and the end. |
-| `check_flood_map_geotiff.py` | Runs `export_flood_maps.py` on the last plotfile with `--crs EPSG:26918` and with `--rasters` (a `rasters.txt` it writes for the grid), and once with neither, and checks the files (below). |
+| `check_flood_map_geotiff.py` | Runs `export_flood_maps.py` on the last plotfile with `--crs EPSG:26918` and with `--rasters` (a `rasters.txt` it writes for the grid), once with neither, once with `--buildings` and once with `--channel-depth`, and checks the files (below). |
 | `FloodMapGeoTIFFTests.cmake` | The CTest definition, included from the tools block of `Tests/CMakeLists.txt`. |
 
 The closed form: the lake stays at rest at $S = 10$ m. The bed of cell
@@ -51,6 +51,13 @@ The checks:
 4. `flood_maps.txt`: 400 wet cells, 361 arrived, the time 60 s.
 5. Without `--crs` or `--rasters` the tool stops with its message and
    writes no directory.
+6. With `--buildings`, a grid the check writes with one wet building cell,
+   (5, 3), and one dry one, (39, 29): both no-data in all five files, every
+   other cell as without the option, and one wet cell fewer in
+   `flood_maps.txt`. The FLUME run itself has no buildings.
+7. `--channel-depth` stops with its message, since the run has no channel.
+   The values of `channel_depth.tif` are checked by
+   `tools/tests/test_export_flood_maps.py`.
 
 ## Data and acknowledgements
 

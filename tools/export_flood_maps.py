@@ -3,6 +3,7 @@
 
 usage: export_flood_maps.py PLOTFILE (--crs EPSG:26915 | --rasters rasters.txt)
                             --out DIR [--wet-depth H]
+                            [--buildings buildings.asc] [--channel-depth]
 
 PLOTFILE is a plotfile of a run with flume.flood_maps = 1; the maps hold
 what the run reached up to its time, so the last plotfile holds the whole
@@ -31,6 +32,15 @@ and flood_maps.txt, a record of the plotfile, the grid and a summary
 too).
 --wet-depth (m, default 1e-6, the default of flume.dry_depth; give the
 run's flume.dry_depth) sets which cells have a water level.
+
+--buildings, the run's flume.buildings.file on the plotfile's grid, makes
+every building cell (a value above 0) no-data in every file and leaves it
+out of the summary: there the maps hold the water on the roof.
+--channel-depth adds channel_depth.tif, the water depth over the channel bed
+in the cells of a sub-grid channel, m, at the time of the plotfile (FLUME
+keeps no largest value of it); no-data where it is not above --wet-depth.
+It needs the plot field channel_depth (a run with flume.channels.*). Without
+--channel-depth a channel_depth.tif already in DIR is removed.
 """
 import argparse
 import datetime as dt
@@ -52,6 +62,8 @@ def parse(argv):
     p.add_argument("--rasters", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--wet-depth", type=float, default=1e-6)
+    p.add_argument("--buildings", type=Path)
+    p.add_argument("--channel-depth", action="store_true")
     return p.parse_args(argv)
 
 
@@ -68,13 +80,18 @@ def run(a, log=print):
     missing = [v for v in fm.NEEDED if v not in fields]
     if missing:
         raise PrepError(f"{a.plotfile}: no {', '.join(missing)} (run with flume.flood_maps = 1)")
+    if a.channel_depth and fm.CHANNEL not in fields:
+        raise PrepError(f"--channel-depth: {a.plotfile} has no {fm.CHANNEL} (a run with "
+                        f"flume.channels.names writes it)")
     grid = fm.plotfile_grid(a.plotfile, head, crs)
     if ref is not None and not fm.same_grid(grid, fm.MapGrid.of(ref), head["real_size"]):
         raise PrepError(f"{a.plotfile}: {grid.nx} x {grid.ny} cells of {grid.dx!r} by "
                         f"{grid.dy!r} m from ({grid.x0!r}, {grid.y0!r}), not the grid of "
                         f"--rasters {a.rasters}")
+    roof = (fm.read_buildings(a.buildings, grid, head["real_size"])
+            if a.buildings is not None else None)
     try:
-        arrays, wet = fm.maps(fields, a.wet_depth)
+        arrays, wet = fm.maps(fields, a.wet_depth, roof, a.channel_depth)
     except PrepError as e:
         raise PrepError(f"{a.plotfile}: {e}")
     if a.out.exists() and not a.out.is_dir():
@@ -93,10 +110,12 @@ def run(a, log=print):
            f"dx {grid.dx!r}", f"dy {grid.dy!r}",
            *([f"bed_vertical_datum {datum}"] if datum is not None else []),
            f"wet_depth_m {a.wet_depth!r}", f"nodata {fm.NODATA!r}",
+           *([f"buildings {a.buildings.resolve()}", f"building_cells {int(roof.sum())}"]
+             if roof is not None else []),
            *fm.summary(arrays, wet, grid),
-           "maps " + " ".join(f"{n}.tif" for n in fm.MAPS)]
+           "maps " + " ".join(f"{n}.tif" for n in arrays)]
     fm.write(a.out, grid, arrays, tag, "\n".join(rec) + "\n")
-    log(f"export_flood_maps.py: {len(fm.MAPS)} maps of {a.plotfile} at {head['time']:g} s, "
+    log(f"export_flood_maps.py: {len(arrays)} maps of {a.plotfile} at {head['time']:g} s, "
         f"{int(wet.sum())} wet cells: {a.out}")
     return arrays
 

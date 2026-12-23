@@ -121,6 +121,33 @@ def main():
          f"wet_cells {int(wet.sum())}\n" in rec and f"arrived_cells {int(arrived.sum())}\n" in rec
          and "time_s 60.0\n" in rec and "last_arrival_s 0.0\n" in rec)
 
+    # building cells, one wet and one dry, are no-data in every map; the rest is unchanged
+    roof = np.zeros((NY, NX), dtype=int)               # north first, as in the file
+    for i, j in ((5, 3), (39, 29)):
+        roof[NY - 1 - j, i] = 1
+    Path("buildings.asc").write_text(
+        f"ncols {NX}\nnrows {NY}\nxllcorner {X0!r}\nyllcorner {Y0!r}\ncellsize {CELL!r}\n"
+        + "".join(" ".join(map(str, row)) + "\n" for row in roof))
+    r = export(tools, plt, "maps_buildings", "--crs", CRS, "--buildings", "buildings.asc")
+    print(r.stdout, end="")
+    need("--buildings: the export runs", r.returncode == 0)
+    if r.returncode == 0:
+        for name in ("max_depth", "max_surface_elevation", "max_speed", "max_depth_speed",
+                     "arrival_time"):
+            a = read(Path("maps_crs") / f"{name}.tif")[0]
+            b = read(Path("maps_buildings") / f"{name}.tif")[0]
+            need(f"{name}: --buildings makes the 2 building cells no-data and no other",
+                 np.array_equal(b, np.where(roof > 0, np.float32(NODATA), a)))
+        rec = (Path("maps_buildings") / "flood_maps.txt").read_text()
+        need("flood_maps.txt: 2 building cells, one wet cell fewer",
+             "building_cells 2\n" in rec and f"wet_cells {int(wet.sum()) - 1}\n" in rec)
+
+    # this run has no channel
+    r = export(tools, plt, "maps_channel", "--crs", CRS, "--channel-depth")
+    need("--channel-depth without a channel stops with a message",
+         r.returncode != 0 and "has no channel_depth" in r.stdout
+         and not Path("maps_channel").exists())
+
     if failures:
         sys.exit(f"check_flood_map_geotiff.py: {len(failures)} check(s) failed")
     print("check_flood_map_geotiff.py: all checks passed")
