@@ -1050,6 +1050,10 @@ inundation map in GIS. The last plotfile holds the whole run.
    * - ``arrival_time.tif``
      - s
      - ``arrival_time``; water never arrived (-1 in the plotfile).
+   * - ``channel_depth.tif``, with ``--channel-depth``
+     - m
+     - ``channel_depth`` at the time of the plotfile, over the bed of the
+       sub-grid channel; 0 in the plotfile (no channel, or no water in it).
 
 Each file is single band, float32, north up, with the plotfile, its time
 and its map as tags; ``flood_maps.txt`` records the plotfile, the grid and
@@ -1060,6 +1064,12 @@ corner for a single-precision run). Without either the script stops.
 ``--wet-depth`` (m, default :math:`10^{-6}`) is the depth a cell must
 exceed to have a water level; give the run's ``flume.dry_depth``.
 
+``--buildings`` takes the run's ``flume.buildings.file``, on the grid of the
+plotfile, and makes every building cell (a value above 0) no-data in every
+file; the counts and largest values of ``flood_maps.txt`` leave these cells
+out. ``--channel-depth`` adds ``channel_depth.tif``; it stops when the
+plotfile has no ``channel_depth``. Both are off by default.
+
 **Why:** published inundation maps are mostly rasters in a projected
 system; GeoTIFF is the form GIS reads with its georeference. **What:** the
 values of FLUME's cells as they are, with no resampling; the highest water
@@ -1068,12 +1078,15 @@ change the bed :math:`z_b` during a run.
 
 Limits stated in ``tools/README.md``: the maps follow the state at step
 ends, so an arrival time is up to one step late and a peak inside a step
-is missed; a building cell's bed is its roof, so a wet roof has a level;
-a sub-grid channel within its banks has no depth in the flood maps; a map
+is missed; a building cell's bed is its roof, so without ``--buildings`` a
+wet roof has a level; a sub-grid channel within its banks has no depth in
+the flood maps, and ``channel_depth.tif`` holds the depth at the time of the
+plotfile, not the largest of the run; a map
 on another grid or vertical datum is resampled in GIS. The CTest
 ``flood_map_geotiff`` (``Tests/FloodMapGeoTIFF``) runs FLUME on a lake at
 rest on a sloped bed and checks every cell of the five files, the grid and
-the coordinate system against the closed form.
+the coordinate system against the closed form, then two building cells
+left out with ``--buildings``.
 
 .. _sec:BurnPrep:
 

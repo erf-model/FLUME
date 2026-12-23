@@ -291,3 +291,137 @@ def test_maps_unit():
     out, wet = fm.maps(f, 1e-6)
     assert set(out) == set(fm.MAPS) and wet.sum() == 20
     assert out["max_surface_elevation"][0, 0] == fm.NODATA
+
+
+def buildings_asc(path, cells=((4, 2, 6.5), (0, 0, 0.01)), x0=X0, y0=Y0, nx=NX, ny=NY, cell=DX):
+    """An ESRI ASCII grid as write_asc writes it: heights at cells (i, j), 0 elsewhere."""
+    a = np.zeros((ny, nx))
+    for i, j, h in cells:
+        a[ny - 1 - j, i] = h                          # north first
+    path.write_text(f"ncols {nx}\nnrows {ny}\nxllcorner {x0!r}\nyllcorner {y0!r}\n"
+                    f"cellsize {cell!r}\n" + "\n".join(" ".join(map(str, r)) for r in a) + "\n")
+    return path
+
+
+def test_buildings_are_nodata_in_every_map(tmp_path):
+    f = fields()
+    f["max_depth"][2, 4] = 50.0                       # the largest depth is on the roof
+    f["max_speed"][2, 4] = 60.0
+    f["arrival_time"][2, 4] = 3000.0
+    plt = plot(tmp_path / "p", f)
+    run([str(plt), "--crs", CRS, "--out", str(tmp_path / "all")])
+    run([str(plt), "--crs", CRS, "--out", str(tmp_path / "m"),
+         "--buildings", str(buildings_asc(tmp_path / "b.asc"))])
+    roof = np.zeros((NY, NX), dtype=bool)
+    roof[NY - 1 - 2, 4] = roof[NY - 1, 0] = True      # (4, 2) and (0, 0), north first
+    for name in fm.MAPS:
+        a, _ = read(tmp_path / "all" / f"{name}.tif")
+        b, _ = read(tmp_path / "m" / f"{name}.tif")
+        assert (b[roof] == -9999.0).all(), name
+        assert (b[~roof] == a[~roof]).all(), name
+    rec = (tmp_path / "m" / "flood_maps.txt").read_text()
+    left = np.where(np.flipud(roof), 0.0, f["max_depth"])
+    assert "building_cells 2\n" in rec and f"buildings {(tmp_path / 'b.asc').resolve()}\n" in rec
+    assert "wet_cells 19\n" in rec and "wet_area_m2 304.0\n" in rec and "arrived_cells 19\n" in rec
+    assert f"max_depth_m {float(left.max())!r}\n" in rec and "last_arrival_s 184.0\n" in rec
+    assert "max_speed_mps 1.14" in rec
+    assert "\nbuilding" not in (tmp_path / "all" / "flood_maps.txt").read_text()
+
+
+def test_buildings_of_prepare_rasters(tmp_path):
+    """The buildings.asc that prepare_rasters.py writes from a footprint."""
+    import json
+    import prepare_rasters
+    x, y = X0 + 3 * DX, Y0 + 1 * DX                   # cells (3..4, 1)
+    ring = [[x, y], [x + 2 * DX, y], [x + 2 * DX, y + DX], [x, y + DX], [x, y]]
+    foot = tmp_path / "f.geojson"
+    foot.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::26914"}},
+        "features": [{"type": "Feature", "properties": {},
+                      "geometry": {"type": "Polygon", "coordinates": [ring]}}]}))
+    prepare_rasters.run(prepare_rasters.parse(
+        ["--crs", CRS, "--lower", repr(X0), repr(Y0), "--cells", str(NX), str(NY), "--cell", repr(DX),
+         "--buildings", str(foot), "--out", str(tmp_path / "r")]), log=lambda m: None)
+    run([str(plot(tmp_path / "p")), "--rasters", str(tmp_path / "r" / "rasters.txt"),
+         "--buildings", str(tmp_path / "r" / "buildings.asc"), "--out", str(tmp_path / "m")])
+    got = np.flipud(read(tmp_path / "m" / "max_depth.tif")[0])
+    assert [tuple(c) for c in np.argwhere(got == -9999.0)] == [(1, 3), (1, 4)]
+
+
+def test_buildings_checks(tmp_path):
+    plt = plot(tmp_path / "p")
+    b = tmp_path / "b.asc"
+
+    def go():
+        run([str(plt), "--crs", CRS, "--out", str(tmp_path / "m"), "--buildings", str(b)])
+    for kw in ({"nx": NX + 1}, {"x0": X0 + 1.0}, {"y0": Y0 - DX}, {"cell": 2.0}):
+        buildings_asc(b, **kw)
+        with pytest.raises(PrepError, match=r"--buildings .*b.asc: .*not the plotfile's 7 x 5"):
+            go()
+    for h, msg in ((-1.0, r"-1.0 in cell \(4, 2\); every value"),
+                   (np.nan, r"nan in cell \(4, 2\); every value")):
+        buildings_asc(b, cells=((4, 2, h),))
+        with pytest.raises(PrepError, match=msg):
+            go()
+    buildings_asc(b, cells=[(i, j, 1.0) for i in range(NX) for j in range(NY)])
+    with pytest.raises(PrepError, match="every cell is a building cell"):
+        go()
+    t = buildings_asc(b).read_text()
+    for bad in (t.replace("cellsize 4.0\n", "cellsize 4.0\nNODATA_value -9999\n"), "x\n", "",
+                t.replace("xllcorner", "xllcenter")):
+        b.write_text(bad)
+        with pytest.raises(PrepError, match="b.asc: not an ESRI ASCII grid"):
+            go()
+    b.unlink()
+    with pytest.raises(PrepError, match="--buildings .*b.asc"):
+        go()
+    assert not (tmp_path / "m").exists()
+    buildings_asc(b, cells=())                        # no building on the grid: nothing masked
+    go()
+    assert "building_cells 0\n" in (tmp_path / "m" / "flood_maps.txt").read_text()
+
+
+def test_buildings_single_precision_corner(tmp_path):
+    y0 = float(np.float32(4787000.2))
+    b = buildings_asc(tmp_path / "b.asc", y0=4787000.2)
+    run([str(plot(tmp_path / "p4", lo=(X0, y0), size=4)), "--crs", CRS, "--buildings", str(b),
+         "--out", str(tmp_path / "m")])
+    with pytest.raises(PrepError, match="not the plotfile's"):
+        run([str(plot(tmp_path / "p8", lo=(X0, y0))), "--crs", CRS, "--buildings", str(b),
+             "--out", str(tmp_path / "m")])
+
+
+def test_channel_depth(tmp_path):
+    f = fields()
+    c = np.zeros((NY, NX))
+    c[1, :3] = 0.5, 0.75, 1.25                        # within its banks: max_depth 0
+    c[1, 4] = 2.0
+    f["channel_depth"] = c
+    plt = plot(tmp_path / "p", f)
+    out = tmp_path / "m"
+    _, lines = run([str(plt), "--crs", CRS, "--out", str(out), "--channel-depth"])
+    got, r = read(out / "channel_depth.tif")
+    assert (got == np.flipud(np.where(c > 0, c, -9999.0)).astype(np.float32)).all()
+    assert r.nodata == -9999.0 and r.tags()["map"] == "channel_depth"
+    assert r.tags()["note"] == "at time_s, not the largest of the run"
+    assert "note" not in read(out / "max_depth.tif")[1].tags()
+    rec = (out / "flood_maps.txt").read_text()
+    assert "channel_cells_with_water 4\n" in rec and "channel_depth_at_time_max_m 2.0\n" in rec
+    assert "arrival_time.tif channel_depth.tif\n" in rec and "6 maps of" in lines[0]
+    # an export without it leaves no channel_depth.tif of an earlier plotfile
+    run([str(plt), "--crs", CRS, "--out", str(out)])
+    assert sorted(q.name for q in out.iterdir()) == sorted(
+        ["flood_maps.txt"] + [f"{n}.tif" for n in fm.MAPS])
+    assert "\nchannel" not in (out / "flood_maps.txt").read_text()
+    # a channel cell cannot be a building cell in FLUME: another run's buildings
+    with pytest.raises(PrepError, match=r"p: cell \(4, 1\) holds a channel and a building"):
+        run([str(plt), "--crs", CRS, "--out", str(out), "--channel-depth",
+             "--buildings", str(buildings_asc(tmp_path / "b.asc", cells=((4, 1, 3.0),)))])
+    c[3, 3] = np.nan
+    plot(tmp_path / "nan", f)
+    with pytest.raises(PrepError, match=r"channel_depth is not finite in cell \(3, 3\)"):
+        run([str(tmp_path / "nan"), "--crs", CRS, "--out", str(out), "--channel-depth"])
+    run([str(tmp_path / "nan"), "--crs", CRS, "--out", str(out)])   # not read without it
+    with pytest.raises(PrepError, match="--channel-depth: .*has no channel_depth"):
+        run([str(plot(tmp_path / "none")), "--crs", CRS, "--out", str(out), "--channel-depth"])

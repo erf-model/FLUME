@@ -2490,7 +2490,9 @@ Water balance, flood maps and gauges
        level and arrival maps against the closed form of the lake (400
        wet cells, 361 above the arrival depth of 0.05 m), the speeds at
        rest, the coordinate system, the transform and a point read at
-       its cell; without a coordinate system the tool stops. Labels
+       its cell; without a coordinate system the tool stops; two building
+       cells left out with ``--buildings``; ``--channel-depth`` stops on
+       a run without a channel. Labels
        ``regression`` and ``tools``; registered when the packages of
        ``tools/`` import.
    * - ``burn_prep_mtbs_prep``, ``burn_prep_mtbs``, ``burn_prep_dnbr_prep``, ``burn_prep_dnbr``, ``burn_prep_flare_prep``, ``burn_prep_flare``

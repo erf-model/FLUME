@@ -88,7 +88,8 @@ assets.
 `export_flood_maps.py` writes the flood maps of a plotfile (a run with
 `flume.flood_maps = 1`) as GeoTIFF files on the run's grid, for GIS: the
 largest depth, the highest water level, the largest speed and depth times
-speed, and the arrival time.
+speed, and the arrival time. It can leave the building cells out and add
+the depth in the sub-grid channels.
 
 `prepare_site.py` lays out a run around a site, such as a substation: the
 domain, the rivers that enter it as inflows of their GEOGLOWS reach, and
@@ -178,7 +179,7 @@ the user's three thresholds. It reads local files only.
 | `tests/test_site_gauges.py` | 54 tests of the rule on a synthetic network with known areas, each condition alone, the distance along the river by hand, the faulty rows left out with notes, the refetch of a stale record, the lag of `--gauge-celerity` for a gauge upstream and one downstream, the downloads with a stand-in for the USGS API and a folder laid out as the GEOGLOWS bucket, and the options. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
-| `tests/test_export_flood_maps.py` | 11 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
+| `tests/test_export_flood_maps.py` | 16 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
 | `prepare_burn.py` | The burn severity command. Its options are in the table below. |
 | `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds, the fraction consumed of a FLARE run, and the classes on the grid. |
 | `tests/test_prepare_burn_flare.py` | 32 tests of `--source flare` on hand-made FLARE fire plotfiles, each grid cell's class written out by hand: the fraction of each cell, a fraction on each threshold, cells with no fuel, the centre rule and the class of the largest area, cells longer in y than in x, strips longer than a grid cell in one direction (the class of the largest area), only `fire_fuel_load` kept in memory, another VisMF header version, `--offset`, a fire grid away from its origin, boxes in 4-byte reals, and every check that must stop (a load that grew, negative or not finite, no `fire_fuel_load`, two fire grids, plotfiles out of order, the options). No network. |
@@ -1798,17 +1799,24 @@ in x than in y, as FLUME allows), with no-data -9999:
 | `max_speed.tif` | m/s | `max_speed` | never (0 where dry) |
 | `max_depth_speed.tif` | m^2/s | `max_depth_speed` | never (0 where dry) |
 | `arrival_time.tif` | s, on the run's clock (that of the plotfile time) | `arrival_time` | water never arrived (-1 in the plotfile) |
+| `channel_depth.tif` (only with `--channel-depth`) | m, over the channel bed | `channel_depth` at the time of the plotfile, not the largest of the run | `channel_depth` is 0: no channel in the cell, or no water in it |
+
+With `--buildings` the building cells are no-data in every file as well.
 
 and `flood_maps.txt`: the plotfile and its time, the grid, `--wet-depth`,
 the counts of wet and arrived cells, the wet area, the largest depth and
 speed and the last arrival. Each GeoTIFF carries the plotfile, its time and
-its map as tags. With `--rasters`, the `bed_vertical_datum` line of
-`rasters.txt` goes into the tags and `flood_maps.txt` too. All six files
+its map as tags. With `--buildings`, `flood_maps.txt` names the file and
+counts its building cells, which the other counts, the area and the largest
+values leave out. With `--rasters`, the `bed_vertical_datum` line of
+`rasters.txt` goes into the tags and `flood_maps.txt` too. All files
 are written as `.part` files first. The old `flood_maps.txt` is removed and
 the parts renamed only once all are written, so a failure while writing
 leaves the files in `--out` as they were, and a failure while renaming
 (a file held open by GIS, for example) stops with the names of the files
 it replaced and no `flood_maps.txt`. No `.part` file is left either way.
+A `channel_depth.tif` in `--out` is removed by an export without
+`--channel-depth`, so that the files are of one plotfile.
 
 A plotfile carries no coordinate system. Give it with `--crs`, or with
 `--rasters`, the `rasters.txt` that `prepare_rasters.py` wrote for the run;
@@ -1823,12 +1831,16 @@ Things to know before use:
   does not change the bed during a run, so this is the largest surface
   of the cell.
 - **Buildings.** With `flume.buildings.*` the bed of a building cell is its
-  roof, so a roof wet with rain has a water level at roof height. Mask
-  the building cells (`buildings.asc`) in GIS before comparing levels.
+  roof, so a roof wet with rain has a water level at roof height. Give the
+  run's `flume.buildings.file` (the `buildings.asc` of `prepare_rasters.py`)
+  as `--buildings` to leave these cells out; without it the maps hold them
+  as they are, since a plotfile does not name its building cells.
 - **Sub-grid channels.** The flood maps hold the water above the bank. A
   channel that stays within its banks has `max_depth` 0 and no water
-  level or arrival time, though it carries water; its depth is the plot
-  field `channel_depth` (Running.rst). Above the bank the level is
+  level or arrival time, though it carries water. `--channel-depth` writes
+  the plot field `channel_depth` (Running.rst) for it. FLUME keeps no
+  largest value of that field, so the file holds the depth at the time of
+  the plotfile; for the flood peak, export a plotfile near the peak. Above the bank the level is
   that of the channel and floodplain together.
 - **Step ends.** The maps follow the state at the end of each step, so an
   arrival time is up to one step late and a largest depth or speed may
@@ -1850,6 +1862,8 @@ Things to know before use:
 | `--rasters FILE` | none | The `rasters.txt` of `prepare_rasters.py` for the run: its `crs` gives the system, its `x0`, `y0`, `nx`, `ny` and `cell` must be the plotfile's grid, and its `bed_vertical_datum`, if any, is copied. |
 | `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
 | `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
+| `--buildings FILE` | none | The run's `flume.buildings.file`: an ESRI ASCII grid with the five header lines that `prepare_rasters.py` writes (no `NODATA_value` line), on the plotfile's grid, so square cells; every value finite and 0 or more, not all above 0. Cells above 0 are no-data in every file. |
+| `--channel-depth` | off | Also write `channel_depth.tif`. Needs the plot field `channel_depth` (a run with `flume.channels.names`), every value finite and within the float32 range. With `--buildings`, a channel cell with water that is a building cell stops the script, since FLUME allows none. |
 
 ### Burn severity from an observed map or a FLARE run
 
