@@ -120,7 +120,8 @@ Three workflows run on every pull request to ``development``.
      - GCC and Clang with MPI, and GCC Debug with AMReX's testing mode:
        build with warnings as errors, then every test. The Release rows
        run the tests in parallel; the Debug tests run one at a time, split
-       in two halves on two runners (``ctest -I 1,,2`` and ``-I 2,,2``),
+       in three parts on three runners (``ctest -I 1,,3``, ``-I 2,,3`` and
+       ``-I 3,,3``),
        with every test's time limit multiplied by 3
        (``FLUME_TEST_TIMEOUT_SCALE=3``).
        The GCC rows also build EPA SWMM and run its test
