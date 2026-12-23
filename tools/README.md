@@ -15,8 +15,8 @@ script to its 3 decimals and the buildings agree cell for cell (Expected
 Results; the buildings with `--gap-close-at-edge`). The Gowanus and
 Brooklyn cases keep their own scripts for now.
 
-No Manning or soil table is built in. You give your own table as a CSV, so
-that every number in a run comes from a source you chose. Tables taken from
+No Manning, canopy or soil table is built in. You give your own table as
+a CSV, so that every number in a run comes from a source you chose. Tables taken from
 published papers are planned for a later PR.
 
 `prepare_rain.py` writes the gridded rain of a run from NOAA MRMS radar
@@ -127,7 +127,7 @@ the user's three thresholds. It reads local files only.
 | `flume_prep/hrrr.py` | HRRR forecast rain: the intervals and leads of a cycle, the file addresses, the byte range of the rain message from the `.idx` file, the download of that message alone, and the checks of each message (element, unit, cycle, interval, 3 km cells). |
 | `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
 | `flume_prep/ncsurge.py` | Wind and pressure from a CF NetCDF file: the variables, their units and times, the bilinear sampling and the turn of the wind. |
-| `tests/test_flume_prep.py` | 59 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
+| `tests/test_flume_prep.py` | 60 tests of the rasters on synthetic data, and of downloads that stop part way. No network. |
 | `tests/test_netcdf.py` | 35 tests of NetCDF beds and classes against the same GeoTIFFs. No network; skipped without netCDF4. |
 | `tests/test_prepare_rain.py` | 35 tests of the rain on synthetic MRMS GRIB2 files. No network. |
 | `flume_prep/aorc.py` | AORC hourly rain: the hours of a period, the store of each year, the download of its metadata and of the chunks that hold the grid, and the checks and read of each hour through GDAL's Zarr driver. |
@@ -205,7 +205,7 @@ with `--basin-crs`.
 | `--buildings FILE` | `buildings.asc` | A building when its centre is inside a footprint or on its edge, and not inside a hole. With `--height-field`, the height (m) above the ground of the tallest footprint there; without it, a mask of 0 and 1 for `flume.buildings.height`. In mask mode `rasters.inputs` sets that key to `SET_BUILDING_HEIGHT`, which FLUME cannot read as a number, so the run stops until you set it. |
 | `--landcover nlcd` or `--landcover FILE` | `landcover.asc` (class) | The class of the raster cell that holds its centre, when the grid is finer than the raster; a centre on a raster edge takes the cell east or north of it, as FLUME does. Otherwise the class that covers the largest part of the cell (each class's area fraction from GDAL's average of a 0/1 mask; a tie goes to the lowest class). A cell that covers any no-data, or reaches past the raster's edge, stops the script; across coordinate systems the no-data is first widened by one raster cell, since GDAL's footprint of a cell is approximate there. Whether the grid is finer is measured on the raster's cells where the grid lies. |
 | `--manning-table CSV` | `manning.asc` (s/m^(1/3)) | The `manning` value of its class. |
-| `--canopy-table CSV` | `canopy.asc` (mm) | The `capacity` value of its class; with `--buildings`, 0 in the building cells, whose roofs have no canopy (`rasters.txt` counts the cells this changes). `rasters.inputs` names it as `flume.interception.capacity_file`, which needs rain. |
+| `--canopy-table CSV` | `canopy.asc` (mm) | The `capacity` value of its class; with `--buildings`, 0 in the building cells, whose roofs have no canopy (`rasters.txt` counts the cells this changes), so the value of a developed class is that of its ground between the buildings. `rasters.inputs` names it as `flume.interception.capacity_file`, which needs rain. |
 | `--stream-area KM2` | `streams.asc` (0 or 1) | 1 where at least `KM2` of the grid drains through the cell. The drainage is that of the bed as `bed.asc` holds it (4 decimals), through the four faces of a cell, as FLUME moves water: a priority flood from the edge of the grid (Barnes, Lehman and Mulla 2014) raises each hollow to its spill level, and a cell drains to the steepest of the face neighbours the flood reached before it. Inside a filled hollow the flood takes the lowest bed first, so the stream crosses a hollow along its low cells; row and column decide only between cells of the same bed level. Only cells of the grid count towards the area. On 1000 x 540 cells the drainage takes about 8 s and 170 MB, twice the time with `--breach-streams`; the time and the memory grow with the number of cells (about 8 GB at 5000 x 5000, an estimate). |
 | `--breach-streams` | `bed.asc` | Going down every stream, a stream cell higher than the stream cell that drains to it is lowered to that cell's level (where streams join, to the lowest of them). This is a running minimum: one low cell sets the level of the stream after it until the bed falls below it, so a hollow of 5 m on a slope of 0.02 leaves a level reach of about 250 m. Only stream cells change, only downward, and each takes a level the bed already had. `rasters.txt` gives the number of cells lowered, the deepest cut, the volume cut, and the volume between the bed and its spill levels before (whole grid, and on the stream cells) and after. |
 | `--stream-manning N` | `manning.asc` | `N` on the stream cells, in place of the value of their land cover. |
@@ -2534,7 +2534,10 @@ Limits:
   (NAVD88 for 3DEP). Tide, boundary and sewer invert levels must use the
   same datum.
 - On a grid coarser than the land cover, a cell takes the class of the
-  largest area, so smaller classes do not count in its Manning's n. Until
+  largest area, so smaller classes do not count in its Manning's n or its
+  canopy capacity. The capacity of a cell is then not the area mean: with a
+  forest of 2.5 mm on ground of 0 mm, a cell that is 20 % forest gets 0,
+  not 0.5 mm, and one that is 80 % forest 2.5, not 2 mm. Until
   PF-02 it took GDAL's mode, which counts every raster cell a grid cell
   touches once, however small the overlap: a cell moved 0.1 m off the
   raster could take a class that covers 0.7 % of it.

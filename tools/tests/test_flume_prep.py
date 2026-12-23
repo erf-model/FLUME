@@ -370,6 +370,21 @@ def test_classes_mode_on_a_coarse_grid(tmp_path):
     assert (cls == np.array([[11, 21], [41, 82]])).all()
 
 
+def test_classes_tie_goes_to_the_lowest(tmp_path):
+    """Cells of 100 m on classes of 30 m: areas counted on cells of 10 m, whole
+    numbers, so a tie is exact; GDAL's fractions of a tie differ by round-off."""
+    kinds = np.array([11, 41, 81])
+    k = np.random.default_rng(3).choice(kinds, size=(120, 120)).astype(np.uint8)
+    src = geotiff(tmp_path / "lc.tif", k, 0.0, 3600.0, 30.0)
+    cls, how = landcover.classes_on_grid(Grid(CRS, 0.0, 0.0, 36, 36, 100.0), src)
+    assert how == "class of the largest area"
+    fine = np.kron(k, np.ones((3, 3), int)).reshape(36, 10, 36, 10)
+    area = np.stack([(fine == q).sum(axis=(1, 3)) for q in kinds])
+    top = np.sort(area, axis=0)
+    assert (top[-1] == top[-2]).sum() >= 10
+    assert (cls == kinds[np.argmax(area, axis=0)]).all()
+
+
 def test_classes_largest_area_on_a_grid_moved_off_the_raster(tmp_path):
     # 2 x 2 cells of 30 m moved 0.1 m north-west over a 2 x 2 block of
     # class 42 in class 11: each grid cell is 99.3 % (or more) class 42.

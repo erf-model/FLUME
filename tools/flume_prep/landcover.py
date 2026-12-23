@@ -14,6 +14,8 @@ from .grid import PrepError, apply_table, check_metric_crs, read_table
 CLASS_TYPES = ("int8", "uint8", "int16", "uint16", "int32", "uint32")
 #: The class of a raster cell with no data, and of a grid cell outside the raster.
 MISSING = -1
+#: Area fractions of a grid cell closer than this are a tie.
+TIE = 1e-6
 
 
 def _snap_floor(q):
@@ -158,7 +160,9 @@ def classes_on_grid(grid, path, var=None, what="land cover", opt="--landcover-va
         out = np.full(grid.shape, MISSING, dtype=np.int64)
         if kinds.size:
             frac = np.stack([area(src == k) for k in kinds])
-            out = kinds[np.argmax(frac, axis=0)]          # the first of a tie: lowest
+            # the first (lowest) class of a tie; GDAL rounds the fractions, so equal
+            # areas can differ in the last digits
+            out = kinds[np.argmax(frac >= frac.max(axis=0) - TIE, axis=0)]
         # a cell that no raster cell reaches (beyond the padded window)
         out[area(np.ones(src.shape, bool)) <= 0.0] = MISSING
         # a cell that covers any no-data or refused raster cell takes its

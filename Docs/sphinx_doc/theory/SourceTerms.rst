@@ -265,8 +265,9 @@ touched.
 
 * One storm: the store does not drain to the ground and does not
   evaporate, so it does not empty between two bursts of rain.
-* The capacity is an input. It is not computed from a leaf area index or a
-  land-cover class.
+* The capacity is an input. FLUME does not compute it from a leaf area index
+  or a land-cover class; ``tools/prepare_rasters.py --canopy-table`` writes it
+  from land cover and the user's table.
 * Water that runs onto a cell from its neighbours is not intercepted.
 * Rain from ERF's microphysics can be corrected below 0 in a step. The
   correction does not empty the store: it is taken from the later rain that

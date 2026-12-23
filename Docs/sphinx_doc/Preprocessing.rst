@@ -45,7 +45,10 @@ own cell centre.
      - The same classes, and the user's table (``--canopy-table``,
        ``class,capacity``) of the storage capacity of the canopy for each
        class, mm of water over the whole cell. With ``--buildings`` the
-       building cells get 0. FLUME needs rain with this key.
+       building cells get 0, so the value of a developed class is that of
+       its ground between the buildings. On a coarser grid a cell takes the
+       capacity of its largest class, not the area mean. FLUME needs rain
+       with this key.
    * - ``conductivity.asc``
      - ``flume.infiltration.green_ampt.conductivity_file``
      - SSURGO map units through Soil Data Access, or polygons with a key,
