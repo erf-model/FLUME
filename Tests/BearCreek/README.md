@@ -140,7 +140,9 @@ volume there).
 (default 1; a `--data` folder of its own). With the values of
 `lateral_ksat` that run gives 0.31 of the recorded volume and an
 efficiency of -0.115 (0.72 and 0.773 at 30 m): the fit holds on the 30 m
-grid only. The table and the two checks of the inputs
+grid only. With `flume.soil_water.valley_width=10` the two grids give 0.98
+and 1.10 of the recorded volume (60 and 30 m), with efficiencies of 0.832
+and 0.733. The tables and the two checks of the inputs
 (`check_rain_gauges.py`, `check_long_record.py`) are in
 `Tests/NorthClearCreek/README.md`.
 
@@ -648,8 +650,8 @@ values themselves.
   33 mm/h, which the Sugarloaf gauge had for 10 minutes (40 mm/h), would
   beat the conductivity on 32 % of the basin and is not in the run. The
   volume is 0.72 of the record's.
-- One grid. The storm runs were made on 30 m cells only, with no check at
-  another cell size. Soil water travels about 10 cells in 100 hours here,
+- One grid. The values were fitted on 30 m cells; on 60 m cells they give
+  0.31 of the recorded volume (above). Soil water travels about 10 cells in 100 hours here,
   and the donor-cell scheme of `lateral` spreads a front by about 3 cells
   over that distance; the width of a seepage face is one cell; the water
   moves to the four neighbours only.

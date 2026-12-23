@@ -904,7 +904,8 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   (:ref:`sec:Sediment`) the slopes follow it.
 * The limitations of :ref:`sec:SoilWater` hold: no field capacity, no
   evaporation from the soil, one layer.
-* Not yet compared with a gauge. The values of :math:`T` for a basin are a
+* Compared with two gauges in one storm (:ref:`sec:BearCreek`,
+  :ref:`sec:NorthClearCreek`). The values of :math:`T` for a basin are a
   calibration, as :math:`P` and :math:`k` are.
 
 .. _sec:SoilValley:
@@ -983,7 +984,11 @@ down a valley that falls along its axis.
   further down, which offsets a return that is still 22 % lower at 60 m.
   Where the soil returns little (a low :math:`T` or a high :math:`P`), the
   runoff is too high on coarse cells.
-* Totals agree between grids better than places do.
+* It reduces the effect of the grid and does not remove it. In full runs
+  with :math:`w` = 10 m the volume at the gauge at 30 m is 1.12 and 1.27
+  times that at 60 m on two basins (2.3 and 2.5 without the key;
+  :ref:`sec:NorthClearCreek`). Totals agree between grids better than
+  places do.
 * Any cell below both neighbours is a valley cell, also a dip of a rough
   bed. FLUME prints the number of valley cells and the storage they lose at
   the start; compare it with the valleys of the site.

@@ -259,7 +259,11 @@ See :doc:`theory/SourceTerms`.
   volume of closed hollows; the return of the lower store changes
   little. No grid finer than 30 m was run; the same reasoning points to
   more returned water on a finer grid. Fitted soil-water values hold for
-  the grid they were fitted on, and a per-basin fit waits for this.
+  the grid they were fitted on. ``flume.soil_water.valley_width``
+  (:ref:`sec:SoilValley`, off by default) reduces this: with 10 m the
+  water at the gauge at 30 m is 1.12 (Bear Creek) and 1.27 (North Clear
+  Creek) times that at 60 m. It does not remove it, its width is one more
+  value to choose, and the values above were not fitted again with it.
   With a deep fraction of 0 the stores return all their water in time,
   while the two gauges passed 49 and 13 % of the rain in 53 days: the
   values fitted on 180 h do not hold for the weeks after.

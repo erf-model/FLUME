@@ -274,10 +274,12 @@ either grid the two basins look alike to the model.
 Two things change with the grid. The water returned where a soil layer
 is full halves, from the same share of the basin (12.5 and 11.4 % of the
 cells on Bear Creek, 14.2 and 14.0 % here); stream cells give 13 to 25 %
-of it and hollows and valley floors on the slopes the rest. A likely
+of it and hollows and valley floors on the slopes the rest. The main
 reason: a layer fills along the lines where the bed gathers the slopes'
 water, which are one cell wide on either grid, so a wider cell has twice
-the room and twice the percolation for the same inflow. And the 60 m bed
+the room and twice the percolation for the same inflow
+(:ref:`sec:SoilValley`; the runs with a valley width below bear it out).
+And the 60 m bed
 has more closed hollows (8.79 against 3.51 million m\ :sup:`3` on the
 prepared grid here, 3.56 against 1.12 million on Bear Creek); the water
 left on the ground rises by a third and a quarter of the fall at the
@@ -286,6 +288,79 @@ gauge. The return of the lower store changes little.
 No grid finer than 30 m was run. The same reasoning points to more
 returned water on a finer grid; how much is not known
 (:doc:`Limitations`).
+
+The same runs with a valley width of 10 m
+-----------------------------------------
+
+``flume.soil_water.valley_width = 10`` (:ref:`sec:SoilValley`) gives the
+soil layer of a valley cell a width of 10 m on either grid. The 10 m is an
+assumed width: it was not measured, and not fitted to either gauge. All
+other values are those of the table above.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 17 17 17 17
+
+   * - 180 h, valley width 10 m
+     - Bear Creek 30 m
+     - Bear Creek 60 m
+     - North Clear Creek 30 m
+     - North Clear Creek 60 m
+   * - Volume at the gauge, mm (share of the rain)
+     - 39.2 (0.209)
+     - 35.0 (0.187)
+     - 46.8 (0.247)
+     - 36.7 (0.194)
+   * - Record, mm (share)
+     - 35.6 (0.190)
+     - 35.6 (0.190)
+     - 7.56 (0.040)
+     - 7.56 (0.040)
+   * - Highest flow, m\ :sup:`3`/s
+     - 55.9
+     - 49.0
+     - 55.3
+     - 43.6
+   * - NSE of the event flow
+     - 0.733
+     - 0.832
+     - -71.22
+     - -42.45
+   * - Returned by the lower store, mm
+     - 29.1
+     - 28.9
+     - 25.8
+     - 25.4
+   * - Returned where a soil layer is full, mm
+     - 52.6
+     - 42.5
+     - 56.2
+     - 47.7
+   * - On the ground at the end, mm
+     - 5.7
+     - 11.2
+     - 9.5
+     - 23.2
+
+The two grids are closer: the volume at the gauge at 30 m is 1.12 times
+that at 60 m on Bear Creek (2.3 without the width) and 1.27 times on North
+Clear Creek (2.5 without). What is left goes with the water that stands on
+the 60 m bed: the volume at the gauge and the water on the ground added up
+are 3 % (Bear Creek) and 6 % (North Clear Creek) higher at 60 m than at
+30 m.
+
+What the width does not do:
+
+* **It does not make the values fit better.** On Bear Creek at 30 m the
+  efficiency goes from 0.773 to 0.733 and the volume from 0.72 to 1.10 of
+  the record; the highest flow, 55.9 m\ :sup:`3`/s, is further above the
+  record's 38.2 than the 42.6 without the width. The other values were
+  fitted at 30 m without it, and would need a new fit with it.
+* **The 0.832 at 60 m is not a reason to use 60 m.** Part of the agreement
+  of the 60 m grid comes from errors that cancel (:ref:`sec:SoilValley`).
+* **North Clear Creek moves away from its record**, to 6.2 times its
+  volume at 30 m and 4.9 times at 60 m. The width changes how the result
+  depends on the grid, not why the two basins look alike to the model.
 
 The rain against rain gauges
 ----------------------------
