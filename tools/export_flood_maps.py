@@ -38,8 +38,9 @@ every building cell (a value above 0) no-data in every file and leaves it
 out of the summary: there the maps hold the water on the roof.
 --channel-depth adds channel_depth.tif, the water depth over the channel bed
 in the cells of a sub-grid channel, m, at the time of the plotfile (FLUME
-keeps no largest value of it); no-data where it is 0. It needs the plot
-field channel_depth (a run with flume.channels.*).
+keeps no largest value of it); no-data where it is not above --wet-depth.
+It needs the plot field channel_depth (a run with flume.channels.*). Without
+--channel-depth a channel_depth.tif already in DIR is removed.
 """
 import argparse
 import datetime as dt

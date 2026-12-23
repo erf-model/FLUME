@@ -1053,7 +1053,8 @@ inundation map in GIS. The last plotfile holds the whole run.
    * - ``channel_depth.tif``, with ``--channel-depth``
      - m
      - ``channel_depth`` at the time of the plotfile, over the bed of the
-       sub-grid channel; 0 in the plotfile (no channel, or no water in it).
+       sub-grid channel; not above ``--wet-depth`` (no channel, or no water
+       in it).
 
 Each file is single band, float32, north up, with the plotfile, its time
 and its map as tags; ``flood_maps.txt`` records the plotfile, the grid and
@@ -1068,7 +1069,8 @@ exceed to have a water level; give the run's ``flume.dry_depth``.
 plotfile, and makes every building cell (a value above 0) no-data in every
 file; the counts and largest values of ``flood_maps.txt`` leave these cells
 out. ``--channel-depth`` adds ``channel_depth.tif``; it stops when the
-plotfile has no ``channel_depth``. Both are off by default.
+plotfile has no ``channel_depth``, and without it a ``channel_depth.tif``
+already in ``--out`` is removed. Both are off by default.
 
 **Why:** published inundation maps are mostly rasters in a projected
 system; GeoTIFF is the form GIS reads with its georeference. **What:** the

@@ -368,11 +368,23 @@ def test_buildings_checks(tmp_path):
     with pytest.raises(PrepError, match="every cell is a building cell"):
         go()
     t = buildings_asc(b).read_text()
-    for bad in (t.replace("cellsize 4.0\n", "cellsize 4.0\nNODATA_value -9999\n"), "x\n", "",
-                t.replace("xllcorner", "xllcenter")):
-        b.write_text(bad)
-        with pytest.raises(PrepError, match="b.asc: not an ESRI ASCII grid"):
+    for old, new, msg in ((t, "", "needs one ncols, one nrows, one xllcorner"), (t, "x\n", "needs"),
+                          ("ncols 7", "ncols inf", "finite"), ("ncols 7", "ncols 7.5", "7.5 x 5 cells"),
+                          ("nrows 5", "nrows 4", "35 values for a header of 7 x 4"),
+                          ("cellsize 4.0", "cellsize inf", "finite"),
+                          ("cellsize 4.0", "cellsize 0", "cells of 0.0"),
+                          ("cellsize 4.0", "dx 4.0", "needs one cellsize"),
+                          ("cellsize 4.0", "cellsize 4.0\ndx 4 dy 4", "needs one cellsize"),
+                          ("nrows 5", "nrows 5\nnrows 5", "once"),
+                          ("yllcorner", "yllcenter 1\nyllcorner", "needs one yllcorner"),
+                          ("6.5", "roof", "could not convert")):
+        assert old in t
+        b.write_text(t.replace(old, new))
+        with pytest.raises(PrepError, match="--buildings .*b.asc: not an ESRI ASCII grid.*" + msg):
             go()
+    b.write_text(t.replace("cellsize 4.0", "cellsize 4.0\nNODATA_value 6.5"))
+    with pytest.raises(PrepError, match=r"6.5 in cell \(4, 2\); .*not NODATA_value"):
+        go()
     b.unlink()
     with pytest.raises(PrepError, match="--buildings .*b.asc"):
         go()
@@ -409,6 +421,12 @@ def test_channel_depth(tmp_path):
     rec = (out / "flood_maps.txt").read_text()
     assert "channel_cells_with_water 4\n" in rec and "channel_depth_at_time_max_m 2.0\n" in rec
     assert "arrival_time.tif channel_depth.tif\n" in rec and "6 maps of" in lines[0]
+    c[1, 5] = 5e-7                                    # a film at most --wet-depth
+    plot(tmp_path / "film", f)
+    run([str(tmp_path / "film"), "--crs", CRS, "--out", str(out), "--channel-depth"])
+    assert (read(out / "channel_depth.tif")[0] == got).all()
+    assert "channel_cells_with_water 4\n" in (out / "flood_maps.txt").read_text()
+    c[1, 5] = 0.0
     # an export without it leaves no channel_depth.tif of an earlier plotfile
     run([str(plt), "--crs", CRS, "--out", str(out)])
     assert sorted(q.name for q in out.iterdir()) == sorted(
@@ -425,3 +443,25 @@ def test_channel_depth(tmp_path):
     run([str(tmp_path / "nan"), "--crs", CRS, "--out", str(out)])   # not read without it
     with pytest.raises(PrepError, match="--channel-depth: .*has no channel_depth"):
         run([str(plot(tmp_path / "none")), "--crs", CRS, "--out", str(out), "--channel-depth"])
+
+
+def test_buildings_headers_that_flume_reads(tmp_path):
+    """NODATA_value with no such cell, cell centres, dx and dy, any case."""
+    plt = plot(tmp_path / "p")
+    t = buildings_asc(tmp_path / "b.asc").read_text()
+    want = None
+    for old, new in (("", ""), ("cellsize 4.0", "cellsize 4.0\nNODATA_value -9999"),
+                     (f"xllcorner {X0!r}", f"XLLCENTER {X0 + 2!r}"),
+                     (f"yllcorner {Y0!r}", f"yllcenter {Y0 + 2!r}"), ("cellsize 4.0", "dx 4\ndy 4")):
+        (tmp_path / "b.asc").write_text(t.replace(old, new) if old else t)
+        run([str(plt), "--crs", CRS, "--out", str(tmp_path / "m"),
+             "--buildings", str(tmp_path / "b.asc")])
+        got = read(tmp_path / "m" / "max_depth.tif")[0]
+        want = got if want is None else want
+        assert (got == want).all() and (got == -9999.0).sum() == 2
+    # cells of 4 m by 6 m, as test_rectangular_cells
+    h = plt / "Header"
+    h.write_text(h.read_text().replace(repr(Y0 + NY * DX), repr(Y0 + NY * 6.0)))
+    (tmp_path / "b.asc").write_text(t.replace("cellsize 4.0", "dx 4\ndy 6"))
+    run([str(plt), "--crs", CRS, "--out", str(tmp_path / "m"), "--buildings", str(tmp_path / "b.asc")])
+    assert (read(tmp_path / "m" / "max_depth.tif")[0] == want).all()

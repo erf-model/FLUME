@@ -179,7 +179,7 @@ the user's three thresholds. It reads local files only.
 | `tests/test_site_gauges.py` | 54 tests of the rule on a synthetic network with known areas, each condition alone, the distance along the river by hand, the faulty rows left out with notes, the refetch of a stale record, the lag of `--gauge-celerity` for a gauge upstream and one downstream, the downloads with a stand-in for the USGS API and a folder laid out as the GEOGLOWS bucket, and the options. No network. |
 | `export_flood_maps.py` | The GeoTIFF command. Its options are in the table below. |
 | `flume_prep/flood_maps.py` | The rasters.txt record, the plotfile grid (`MapGrid`) and its check, the maps with their no-data, and the GeoTIFF files written together. |
-| `tests/test_export_flood_maps.py` | 16 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
+| `tests/test_export_flood_maps.py` | 17 tests of the maps on hand-made plotfiles, each cell its own value. No network. |
 | `prepare_burn.py` | The burn severity command. Its options are in the table below. |
 | `flume_prep/burn.py` | The MTBS codes, the class map, the dNBR thresholds, the fraction consumed of a FLARE run, and the classes on the grid. |
 | `tests/test_prepare_burn_flare.py` | 32 tests of `--source flare` on hand-made FLARE fire plotfiles, each grid cell's class written out by hand: the fraction of each cell, a fraction on each threshold, cells with no fuel, the centre rule and the class of the largest area, cells longer in y than in x, strips longer than a grid cell in one direction (the class of the largest area), only `fire_fuel_load` kept in memory, another VisMF header version, `--offset`, a fire grid away from its origin, boxes in 4-byte reals, and every check that must stop (a load that grew, negative or not finite, no `fire_fuel_load`, two fire grids, plotfiles out of order, the options). No network. |
@@ -1799,14 +1799,13 @@ in x than in y, as FLUME allows), with no-data -9999:
 | `max_speed.tif` | m/s | `max_speed` | never (0 where dry) |
 | `max_depth_speed.tif` | m^2/s | `max_depth_speed` | never (0 where dry) |
 | `arrival_time.tif` | s, on the run's clock (that of the plotfile time) | `arrival_time` | water never arrived (-1 in the plotfile) |
-| `channel_depth.tif` (only with `--channel-depth`) | m, over the channel bed | `channel_depth` at the time of the plotfile, not the largest of the run | `channel_depth` is 0: no channel in the cell, or no water in it |
-
-With `--buildings` the building cells are no-data in every file as well.
+| `channel_depth.tif` (only with `--channel-depth`) | m, over the channel bed | `channel_depth` at the time of the plotfile, not the largest of the run | `channel_depth` is not above `--wet-depth`: no channel in the cell, or no water in it |
 
 and `flood_maps.txt`: the plotfile and its time, the grid, `--wet-depth`,
 the counts of wet and arrived cells, the wet area, the largest depth and
 speed and the last arrival. Each GeoTIFF carries the plotfile, its time and
-its map as tags. With `--buildings`, `flood_maps.txt` names the file and
+its map as tags. With `--buildings` the building cells are no-data in every
+file as well; `flood_maps.txt` names the file and
 counts its building cells, which the other counts, the area and the largest
 values leave out. With `--rasters`, the `bed_vertical_datum` line of
 `rasters.txt` goes into the tags and `flood_maps.txt` too. All files
@@ -1840,7 +1839,9 @@ Things to know before use:
   level or arrival time, though it carries water. `--channel-depth` writes
   the plot field `channel_depth` (Running.rst) for it. FLUME keeps no
   largest value of that field, so the file holds the depth at the time of
-  the plotfile; for the flood peak, export a plotfile near the peak. Above the bank the level is
+  the plotfile; for the flood peak, export a plotfile near the peak. A drained channel
+  keeps a thin film (1.7e-6 to 4.6e-5 m in one run) that counts as water
+  above `--wet-depth`. Above the bank the level is
   that of the channel and floodplain together.
 - **Step ends.** The maps follow the state at the end of each step, so an
   arrival time is up to one step late and a largest depth or speed may
@@ -1861,9 +1862,9 @@ Things to know before use:
 | `--crs` | none | The run's coordinate system, a projected system in metres. Exactly one of `--crs` and `--rasters`. |
 | `--rasters FILE` | none | The `rasters.txt` of `prepare_rasters.py` for the run: its `crs` gives the system, its `x0`, `y0`, `nx`, `ny` and `cell` must be the plotfile's grid, and its `bed_vertical_datum`, if any, is copied. |
 | `--out DIR` | required | The directory of the files; made if missing. Not an existing file. Files of the same names are replaced. |
-| `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it. Give the run's `flume.dry_depth` (default 1e-6). |
-| `--buildings FILE` | none | The run's `flume.buildings.file`: an ESRI ASCII grid with the five header lines that `prepare_rasters.py` writes (no `NODATA_value` line), on the plotfile's grid, so square cells; every value finite and 0 or more, not all above 0. Cells above 0 are no-data in every file. |
-| `--channel-depth` | off | Also write `channel_depth.tif`. Needs the plot field `channel_depth` (a run with `flume.channels.names`), every value finite and within the float32 range. With `--buildings`, a channel cell with water that is a building cell stops the script, since FLUME allows none. |
+| `--wet-depth H` | `1e-6` | m, finite, 0 or more: the highest water level is written where `max_depth` is above it, and `channel_depth.tif` where `channel_depth` is. Give the run's `flume.dry_depth` (default 1e-6). |
+| `--buildings FILE` | none | The run's `flume.buildings.file`: an ESRI ASCII grid with a header FLUME reads (such as the `buildings.asc` of `prepare_rasters.py`), on the plotfile's grid (cell counts and corners); every value finite, 0 or more and not `NODATA_value`, not all above 0. FLUME itself also takes a raster on another grid; put it on the run's grid first. Cells above 0 are no-data in every file. |
+| `--channel-depth` | off | Also write `channel_depth.tif`; without it a file of that name in `--out` is removed. Needs the plot field `channel_depth` (a run with `flume.channels.names`), every value finite and within the float32 range. With `--buildings`, a channel cell with water that is a building cell stops the script, since FLUME allows none. |
 
 ### Burn severity from an observed map or a FLARE run
 
