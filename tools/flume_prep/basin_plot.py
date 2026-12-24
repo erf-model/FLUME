@@ -55,6 +55,8 @@ def main(prog, stem, argv=None):
     a = p.parse_args(argv)
     kv = cmp.read_kv(Path(a.case) / "case.txt")
     if a.out is None:
+        if kv.get("window") == "dates":
+            p.error("--out is needed for a case of --start and --end")
         name = f"{stem}_storm.png" if kv.get("window") == "storm" else f"{stem}.png"
         a.out = str(FIGURES / name)
     side, _ = cmp.outlet_of(kv)
