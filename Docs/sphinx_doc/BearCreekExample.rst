@@ -500,7 +500,10 @@ give 0.31 of the recorded volume and an efficiency of -0.115, because
 the water returned where a soil layer is full halves (15.3 mm against
 34.0 mm). With ``flume.soil_water.valley_width = 10`` the two grids give
 1.10 (30 m) and 0.98 (60 m) of the recorded volume and efficiencies of
-0.733 and 0.832, with the other values not fitted again. That page has the
+0.733 and 0.832, with the other values not fitted again. A new fit with
+the width, made at 60 m, gave 0.824 at 60 m and 0.645 at 30 m and,
+like the present values, about half of the recorded volume from 180 to
+300 h, so the values stay. That page has the
 figure and the tables. No grid finer than 30 m was run.
 
 The limits of this run: one conductivity stands for the whole column

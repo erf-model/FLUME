@@ -86,11 +86,16 @@ def read_inputs(path):
 
 def read_log(path):
     cols, rows = None, []
-    for line in Path(path).read_text().splitlines():
+    for n, line in enumerate(Path(path).read_text().splitlines(), 1):
         if line.startswith("# step"):
             cols = line[2:].split()
         elif line and not line.startswith("#"):
-            rows.append([float(v) for v in line.split()])
+            try:
+                rows.append([float(v) for v in line.split()])
+            except ValueError:
+                rows.append([])
+            if cols is not None and len(rows[-1]) != len(cols):
+                fail(f"{path}: line {n} is not complete (is the run still going?)")
     if cols is None or len(rows) < 2:
         fail(f"{path}: no header or lines")
     a = np.array(rows)

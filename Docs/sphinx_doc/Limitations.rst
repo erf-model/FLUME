@@ -262,11 +262,16 @@ See :doc:`theory/SourceTerms`.
   the grid they were fitted on. ``flume.soil_water.valley_width``
   (:ref:`sec:SoilValley`, off by default) reduces this: with 10 m the
   water at the gauge at 30 m is 1.12 (Bear Creek) and 1.27 (North Clear
-  Creek) times that at 60 m. It does not remove it, its width is one more
-  value to choose, and the values above were not fitted again with it.
+  Creek) times that at 60 m. It does not remove it, and its width is one
+  more value to choose. Four values fitted to North Clear Creek's own record
+  with the width give 1.27 times its volume and an efficiency of -0.14 at
+  30 m (0.44 at 60 m, where they were fitted); a new fit on Bear Creek
+  lowered its efficiency. Such values are a calibration for one basin and one
+  storm, quite different sets can score alike, and a basin without a
+  gauge has no values to take.
   With a deep fraction of 0 the stores return all their water in time,
   while the two gauges passed 49 and 13 % of the rain in 53 days: the
-  values fitted on 180 h do not hold for the weeks after.
+  Bear Creek values, fitted on 180 h, do not hold for the weeks after.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
