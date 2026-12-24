@@ -18,6 +18,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import compare_storms as T  # noqa: E402
 import find_storms as F  # noqa: E402
 import prepare_bear_creek  # noqa: E402
 from flume_prep import basin_plot  # noqa: E402
@@ -342,6 +343,17 @@ def test_find_storms():
           "each cell weighs as the basin points in it")
 
 
+def test_storm_row():
+    # 2 km2: 4000 m3 is 2 mm; a run 25 % over it 2.5 mm; no ratio at 1 mm or below
+    kv = dict(start="2006-07-05T00:00Z", cell="60.0", basin_area_km2="2.0")
+    s = dict(rain_mm=50.0, obs_event_volume_m3=4000.0, volume_bias=0.25, obs_event_peak=4.0,
+             q_peak=6.0, obs_t_peak_h=108.0, t_peak_h=107.0, nse_event=0.5)
+    check(T.row(kv, s) == ("2006-07-05", "60", "50.0", "2.00", "2.50", "1.25", "4.00", "6.00",
+                           "1.50", "108.00", "107.00", "0.50"), "a storm's row, volumes in mm")
+    got = T.row(kv, dict(s, obs_event_volume_m3=-2000.0, volume_bias=-3.0))
+    check(got[3:6] == ("-1.00", "2.00", "-"), "a falling creek: 2 mm of run on -1 mm, no ratio")
+
+
 def test_stream_options():
     # the stream options: off by default, each needs --stream-area, ranges stop
     base = ["--data", "d", "--out", "o"]
@@ -522,7 +534,8 @@ def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
               test_soil_layer, test_soil_options, test_stream_options,
-              test_soil_kept, test_dates, test_record_steps, test_find_storms):
+              test_soil_kept, test_dates, test_record_steps, test_find_storms,
+              test_storm_row):
         f()
     print("test_bear_creek.py: all passed")
 
