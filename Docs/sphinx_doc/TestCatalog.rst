@@ -1036,7 +1036,8 @@ and by ``Tests/compare_plotfiles.py`` for the runs to the bit.
      - ``flume.soil_water.valley_width``: the water a V-shaped valley
        returns per metre, on cells of 15, 5 and 3 m, against the closed form
        of :ref:`sec:SoilValley` within 0.3 %; and a valley across y on
-       cells of 5 m by 15 m.
+       cells of 5 m by 15 m, where the lower store starts with 10 mm in
+       every cell, the valley cells too (``lower_initial``).
    * - ``soil_lateral_valley_fall``, ``_level``
      - A valley that falls along its axis: the water its upper end returns,
        against the closed form with the flux of the strip. And level rows

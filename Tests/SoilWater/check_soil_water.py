@@ -73,7 +73,8 @@ def drained(s0, g0, ka, kb, d, t):
     if kb == ka:
         gl = ka * s0 * t * math.exp(-ka * t)
     else:
-        gl = ka * s0 * math.exp(-ka * t) * -math.expm1(-(kb - ka) * t) / (kb - ka)
+        # With the slower rate in front, no exponent is positive.
+        gl = ka * s0 * math.exp(-min(ka, kb) * t) * -math.expm1(-abs(kb - ka) * t) / abs(kb - ka)
     gl += g0 * math.exp(-kb * t)
     out = s0 + g0 - s - gl
     return {"soil_storage": s, "lower_storage": gl, "soil_returned_depth": (1.0 - d) * out,
@@ -124,7 +125,7 @@ def main():
         scale = cap + rate * 7200.0
     elif a.drain:
         cap, s0 = a.drain[0] * MM, a.drain[1] * MM
-        ka = a.drain[2] * MM / 3600.0 / cap
+        ka = a.drain[2] * MM / 3600.0 / cap if cap > 0.0 else 0.0
         kb = 1.0 / (a.drain[3] * 3600.0)
         d = a.drain[4]
         scale = s0 + g0
@@ -167,7 +168,8 @@ def main():
                     grid[(hd["ny"] - 1 - int((y - hd["y0"]) // hd["dy"])) * hd["nx"]
                          + int((x - hd["x0"]) // hd["dx"])] for hd, grid in grids] + [0.0] * (6 - len(grids))
                 cap, s0, g0 = cap * MM, s0 * MM, g0 * MM
-                expect = drained(s0, g0, perc * MM / 3600.0 / cap, 1.0 / (ret * 3600.0), d, t)
+                ka = perc * MM / 3600.0 / cap if cap > 0.0 else 0.0
+                expect = drained(s0, g0, ka, 1.0 / (ret * 3600.0), d, t)
                 scale = s0 + g0
             if a.ledger is not None:
                 in_building = False

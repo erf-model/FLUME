@@ -107,10 +107,11 @@ flume_add_regtest(soil_water_drain_lower_alone NPROCS 2
          flume.soil_water.percolation=36 flume.soil_water.return_time=0.5
          flume.soil_water.deep_fraction=0.25 flume.soil_water.lower_initial=20
          amrex.fpe_trap_zero=1 amrex.fpe_trap_invalid=1
-    CHECK ${check_sw} swd --drain 100 0 36 0.5 0.25 --lower 20 --n-plotfiles 6)
+    CHECK ${check_sw} swd --drain 0 0 36 0.5 0.25 --lower 20 --n-plotfiles 6)
 
-# The starting water of the lower store from a file too (10 and 30 mm).
-flume_add_regtest(soil_water_drain_lower_file NPROCS 2
+# The starting water of the lower store from a file too (10 and 30 mm). On
+# 1 rank, so builds without MPI run it too.
+flume_add_regtest(soil_water_drain_lower_file NPROCS 1
     INPUTS ${sw_dir}/inputs_drain_files
     ARGS ${sw_zone} flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_initial.asc
     OUTPUT "lower store at the start from 10 to 30 \\([^)]*zone_lower_initial\\.asc\\) mm"

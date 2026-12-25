@@ -15,13 +15,18 @@ mean of out_east (out_south) over WINDOW s centred on each observation. The run 
 with dry channels and no groundwater, while the creek already carried
 observed_start_m3s at time 0 from the rain of the days before. The
 modelled discharge is therefore scored against the observed discharge less
-that starting flow (the event flow, below), and the table gives both.
+that starting flow (the event flow, below), and the table gives both. A
+run given water in its lower store to supply that starting flow
+(flume.soil_water.lower_initial) should be read against the observed
+discharge itself: the event flow has the starting flow taken out.
 
 For each run: the rain on the basin ((rain - intercepted) / basin area:
 the canopy store holds all the rain outside the basin and none inside),
 the depth infiltrated, the depth the soil kept (infiltrated less
 soil_return, the water the soil layer gave back to the surface; with no
-soil layer it equals the depth infiltrated), the volume through the gauge and its ratio to the
+soil layer it equals the depth infiltrated; water the stores held at the
+start, flume.soil_water.initial and lower_initial, returns without having
+infiltrated, so it lowers this number, below 0 if enough returns), the volume through the gauge and its ratio to the
 rain, the peak discharge and its time against the observed peak and the
 observed event peak, the Nash-Sutcliffe efficiency and the volume bias
 against the event flow, the deepest water and fastest speed at the gauge
