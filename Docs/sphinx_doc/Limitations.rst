@@ -218,7 +218,9 @@ See :doc:`theory/SourceTerms`.
   capacity and returns water from a lower store, but to the cell above it:
   water does not flow through the soil down the slope. All the water of
   that layer drains (no field capacity), so its inputs should be the
-  drainable water only. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
+  drainable water only. The lower store starts empty unless
+  ``flume.soil_water.lower_initial`` gives its water, so without it the
+  channels start dry. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
   the soil layer down the slope of the bed and returns water where a layer
   is full. It follows the bed, not the water table (no flow on flat
   ground, no backwater in the soil), is of first order and spreads a front

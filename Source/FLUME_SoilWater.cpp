@@ -79,6 +79,19 @@ convert_soil_inputs (amrex::MultiFab& c, amrex::MultiFab& s, amrex::MultiFab& p,
     return {n[0], n[1]};
 }
 
+//! Convert a depth in place, mm to m, in double as convert_soil_inputs does.
+void
+mm_to_m (amrex::MultiFab& depth)
+{
+    const auto& g = depth.arrays();
+    amrex::ParallelFor(depth, [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+        {
+            g[box_no](i, j, k) = static_cast<amrex::Real>(
+                static_cast<double>(g[box_no](i, j, k)) * 1.0e-3);
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
 //! The largest (1 - d)(a S + b G) over the cells of all ranks, 1/s times m
 //! (SoilReturn::start_step). A free function: the kernels of a source
 //! capture no `this` (FLUME_Source.H).
@@ -165,14 +178,15 @@ move_soil_water (SoilWater& w, amrex::Real dt)
     amrex::Gpu::streamSynchronize();
 }
 
-//! Empty the soil and stop its percolation in the cells where `buildings`
-//! (may be null) is above 0. Returns the number of such cells over all ranks.
+//! Empty both stores and stop the percolation in the cells where
+//! `buildings` (may be null) is above 0. Returns the number of such cells over all ranks.
 amrex::Long
-no_soil_in_buildings (amrex::MultiFab& soil, amrex::MultiFab& perc,
+no_soil_in_buildings (amrex::MultiFab& soil, amrex::MultiFab& lower, amrex::MultiFab& perc,
                       const amrex::MultiFab* buildings)
 {
     if (buildings == nullptr) { return 0; }
     const auto& ss = soil.arrays();
+    const auto& gg = lower.arrays();
     const auto& pp = perc.arrays();
     const auto& b = buildings->const_arrays();
     amrex::Long n = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpSum>{},
@@ -182,6 +196,7 @@ no_soil_in_buildings (amrex::MultiFab& soil, amrex::MultiFab& perc,
         {
             if (b[box_no](i, j, k) > amrex::Real(0.0)) {
                 ss[box_no](i, j, k) = amrex::Real(0.0);
+                gg[box_no](i, j, k) = amrex::Real(0.0);
                 pp[box_no](i, j, k) = amrex::Real(0.0);
                 return {amrex::Long(1)};
             }
@@ -207,6 +222,9 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
                                               geom, zero, true, inf, false, ">= 0 (mm)");
     const std::string s = fill_cell_parameter(soil, in.sw_initial, "soil_water.initial", geom,
                                               zero, true, inf, false, ">= 0 (mm)");
+    const std::string g = fill_cell_parameter(lower, in.sw_lower_initial,
+                                              "soil_water.lower_initial", geom, zero, true,
+                                              inf, false, ">= 0 (mm)");
     const std::string p = fill_cell_parameter(percolation, in.sw_percolation,
                                               "soil_water.percolation", geom, zero, true, inf,
                                               false, ">= 0 (mm/h)");
@@ -216,10 +234,11 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
     const std::string d = fill_cell_parameter(deep_fraction, in.sw_deep_fraction,
                                               "soil_water.deep_fraction", geom, zero, true,
                                               amrex::Real(1.0), true, ">= 0 and <= 1");
-    // Buildings first: their soil is emptied whatever `initial` gives them,
-    // so a capacity of 0 under them does not stop the run.
-    const amrex::Long n_building = no_soil_in_buildings(soil, percolation, buildings);
+    // Buildings first: their stores are emptied whatever `initial` and
+    // `lower_initial` give them, so a capacity of 0 under them does not stop the run.
+    const amrex::Long n_building = no_soil_in_buildings(soil, lower, percolation, buildings);
     const auto [over, too_fast] = convert_soil_inputs(capacity, soil, percolation, outflow_rate);
+    mm_to_m(lower);
     if (over > 0) {
         amrex::Abort("flume.soil_water.initial: " + std::to_string(over)
                      + " cell(s) start with more water than flume.soil_water.capacity");
@@ -229,8 +248,8 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
                      + std::to_string(too_fast) + " cell(s) give a rate above 1e30 1/s "
                      "(a capacity or return time near 0)");
     }
-    for (amrex::MultiFab* mf : {&soil_carry, &lower, &lower_carry, &returned, &returned_carry,
-                                &deep, &deep_carry, &add_carry, &step_return}) {
+    for (amrex::MultiFab* mf : {&soil_carry, &lower_carry, &returned, &returned_carry, &deep,
+                                &deep_carry, &add_carry, &step_return}) {
         mf->setVal(zero);
     }
     // With lateral flow, SoilLateral prints the key of that flow.
@@ -239,6 +258,10 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
                    << "): capacity " << c << " mm, initial " << s
                    << " mm, percolation " << p << " mm/h, return time " << k
                    << " h, deep fraction " << d;
+    // Only where the inputs give it: the store starts empty by default.
+    if (in.sw_lower_initial.value > zero || !in.sw_lower_initial.file.empty()) {
+        amrex::Print() << ", lower store at the start " << g << " mm";
+    }
     if (n_building > 0) { amrex::Print() << "; " << n_building << " building cell(s) hold none"; }
     amrex::Print() << "\n";
 }

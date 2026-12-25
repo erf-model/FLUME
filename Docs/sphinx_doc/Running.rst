@@ -583,8 +583,9 @@ place of a ``file``, or the reverse, stops the restart), inflows inside the doma
 ends, soil water (``flume.soil_water.*``) with another capacity, percolation
 rate, return time or deep fraction in any cell, or a
 ``flume.soil_water.valley_width`` that gives another capacity in any cell
-(``initial`` may change,
-within its range: the stores continue from the checkpoint), soil water of
+(``initial`` and
+``lower_initial`` may change, within their ranges: the stores continue
+from the checkpoint), soil water of
 type ``lateral`` from a checkpoint of type ``column`` or the reverse, or
 with another transmissivity over capacity in any cell,
 the Green-Ampt recovery (``flume.infiltration.green_ampt.recovery``) on one

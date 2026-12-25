@@ -662,6 +662,15 @@ no ``_file``. Building cells
      - required with ``column`` or ``lateral``
      - Water in the soil layer at the start :math:`S_0`, mm. Finite, at
        least 0 and at most the capacity of the cell.
+   * - ``flume.soil_water.lower_initial``,
+       ``flume.soil_water.lower_initial_file``
+     - real or string
+     - 0: empty
+     - Water in the lower store at the start :math:`G_0`, mm over the cell.
+       Finite, at least 0; the store has no capacity. It returns to the
+       surface from the first step at :math:`(1 - d)\,G_0/k`
+       (:ref:`sec:SoilWater`). Building cells start with none. Only with
+       ``column`` or ``lateral``.
    * - ``flume.soil_water.percolation``,
        ``flume.soil_water.percolation_file``
      - real or string

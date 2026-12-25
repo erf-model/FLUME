@@ -39,8 +39,9 @@ namespace flume {
  *     rounding of the water depth; such a cell takes no more water.
  *   - S drains to the lower store at the rate P S / C (P the percolation
  *     rate of a saturated layer, m/s).
- *   - The lower store holds G, m, and drains at the rate G / k (k the
- *     return time, s). A fraction d of that outflow leaves to deep
+ *   - The lower store holds G, m (empty at the start unless
+ *     flume.soil_water.lower_initial gives its water), and drains at the
+ *     rate G / k (k the return time, s). A fraction d of that outflow leaves to deep
  *     groundwater; the rest returns to the surface water of the same cell
  *     (subsurface stormflow).
  *
@@ -67,10 +68,10 @@ namespace flume {
 class SoilWater
 {
 public:
-    //! Fill C, S_0, P, k and d from flume.soil_water.*; aborts, naming the
-    //! keys, where a cell starts with more water than its capacity. In the
-    //! cells where `buildings` (may be null) is above 0 the soil starts
-    //! empty and does not percolate: a building neither takes nor returns
+    //! Fill C, S_0, G_0, P, k and d from flume.soil_water.*; aborts, naming
+    //! the keys, where a cell starts with more water than its capacity. In
+    //! the cells where `buildings` (may be null) is above 0 both stores start
+    //! empty and the soil does not percolate: a building neither takes nor returns
     //! water. Collective.
     SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArray& ba,
                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings);

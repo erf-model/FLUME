@@ -936,6 +936,11 @@ of the solver's own fields, and by
      - Every parameter from a file with two halves: each cell's stores
        against the exact solution of its own values; in one half
        :math:`P/C` is above :math:`1/k`.
+   * - ``soil_water_drain_lower``, ``_lateral``, ``_alone``, ``_file``
+     - The lower store starts with water: beside a draining layer (types
+       ``column`` and ``lateral`` on a flat bed), alone in cells with no
+       soil layer, where its return sets the first step on the dry domain,
+       and from a file with two halves; each against the exact solution.
    * - ``soil_water_drain_small_steps``
      - Steps far below the store times: in single precision the stores keep
        their rounding, so each cell's ledger closes.
@@ -948,8 +953,15 @@ of the solver's own fields, and by
        cell's infiltrated water equal to what its stores gained and lost,
        and buildings holding none; on other boxes and tiles, the same to
        the bit.
+   * - ``soil_water_balance_lower``
+     - The same domain with 3 mm in the lower store at the start: the water
+       balance, each cell's ledger, and buildings holding none.
    * - ``soil_water_restart_np3_np3``, ``_np2_np4``
      - Restarts while water runs: the plotfiles to the bit.
+   * - ``soil_water_restart_lower``
+     - A restart whose inputs give another ``lower_initial``: the store
+       comes from the checkpoint, and the run is that without a restart, to
+       the bit.
    * - ``abort_soil_water_*``
      - Keys out of range, missing, given twice or without the type, files
        with a cell out of range, a start above the capacity, a rate above

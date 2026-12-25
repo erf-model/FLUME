@@ -1962,10 +1962,10 @@ read_inputs (const amrex::Geometry* host_grid)
         }
     }
 
-    // soil_water.type: none, column or lateral. Its five parameters are each
-    // one value or one file (not both), all required with column and with
-    // lateral and read only with them; lateral also needs the
-    // transmissivity, read only with it. The range of each value is checked
+    // soil_water.type: none, column or lateral. Its parameters are each
+    // one value or one file (not both), read only with column and with
+    // lateral and all required with them but lower_initial (default 0);
+    // lateral also needs the transmissivity, read only with it. The range of each value is checked
     // here, that of each file's values when the file is read
     // (FLUME_SoilWater.cpp, FLUME_SoilLateral.cpp). The soil layer takes its
     // water from Green-Ampt or SMA infiltration, and SMA infiltration needs
@@ -1988,11 +1988,11 @@ read_inputs (const amrex::Geometry* host_grid)
         const bool lateral = in.soil_water_type == SoilWaterType::lateral;
         const std::string type_name = lateral ? "lateral" : "column";
         // `used`: whether the type of the inputs reads the key; `only`: the
-        // types that read it, for the message.
+        // types that read it, for the message; `required`: whether they need it.
         const auto param = [&] (const std::string& name, SoilParameter& p, amrex::Real lo,
                                 bool lo_in, amrex::Real hi, bool hi_in,
                                 const std::string& range, bool used,
-                                const std::string& only) {
+                                const std::string& only, bool required = true) {
             const std::string key = "soil_water." + name;
             const bool value = query_finite(pp, key, p.value);
             const bool file = query_file(pp, key + "_file", p.file);
@@ -2008,7 +2008,7 @@ read_inputs (const amrex::Geometry* host_grid)
                 defer("flume." + key + "_file cannot be used with flume." + key
                       + ": the file gives the value of every cell");
             }
-            if (used && !value && !file) {
+            if (used && required && !value && !file) {
                 defer("flume.soil_water.type = " + type_name + " needs flume." + key
                       + " or flume." + key + "_file");
             }
@@ -2023,6 +2023,8 @@ read_inputs (const amrex::Geometry* host_grid)
         const std::string both = "column or lateral";
         param("capacity", in.sw_capacity, zero, true, inf, false, ">= 0 (mm)", used, both);
         param("initial", in.sw_initial, zero, true, inf, false, ">= 0 (mm)", used, both);
+        param("lower_initial", in.sw_lower_initial, zero, true, inf, false, ">= 0 (mm)", used,
+              both, false);
         param("percolation", in.sw_percolation, zero, true, inf, false, ">= 0 (mm/h)", used,
               both);
         param("return_time", in.sw_return_time, zero, false, inf, false, "> 0 (h)", used, both);

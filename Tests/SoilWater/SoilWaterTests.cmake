@@ -82,6 +82,43 @@ flume_add_regtest(soil_water_drain_files NPROCS 2
           ${sw_dir}/zone_percolation.asc ${sw_dir}/zone_return_time.asc
           ${sw_dir}/zone_deep_fraction.asc --n-plotfiles 6)
 
+# The lower store starts with water (flume.soil_water.lower_initial):
+# 20 mm of its own beside what the layer hands it, against the exact
+# solution; and the same with type = lateral, whose layers do not move on a
+# flat bed.
+flume_add_regtest(soil_water_drain_lower NPROCS 3
+    INPUTS ${sw_dir}/inputs_drain
+    ARGS flume.soil_water.lower_initial=20
+    OUTPUT "deep fraction 0\\.25, lower store at the start 20 mm"
+    CHECK ${check_sw} swd --drain 100 50 36 0.5 0.25 --lower 20 --n-plotfiles 6)
+flume_add_regtest(soil_water_drain_lower_lateral NPROCS 2
+    INPUTS ${sw_dir}/inputs_drain
+    ARGS flume.soil_water.lower_initial=20 flume.soil_water.type=lateral
+         flume.soil_water.transmissivity=1
+    OUTPUT "deep fraction 0\\.25, lower store at the start 20 mm"
+    CHECK ${check_sw} swd --drain 100 50 36 0.5 0.25 --lower 20 --n-plotfiles 6)
+
+# The lower store alone, in cells with no soil layer (capacity 0): 20 mm
+# that drain as G0 e^(-b t). The deck sets no flume.max_dt, so on the dry
+# domain the return of the lower store alone sets the first step.
+flume_add_regtest(soil_water_drain_lower_alone NPROCS 2
+    INPUTS ${sw_dir}/inputs_drain_files
+    ARGS flume.soil_water.capacity=0 flume.soil_water.initial=0
+         flume.soil_water.percolation=36 flume.soil_water.return_time=0.5
+         flume.soil_water.deep_fraction=0.25 flume.soil_water.lower_initial=20
+         amrex.fpe_trap_zero=1 amrex.fpe_trap_invalid=1
+    CHECK ${check_sw} swd --drain 100 0 36 0.5 0.25 --lower 20 --n-plotfiles 6)
+
+# The starting water of the lower store from a file too (10 and 30 mm).
+flume_add_regtest(soil_water_drain_lower_file NPROCS 2
+    INPUTS ${sw_dir}/inputs_drain_files
+    ARGS ${sw_zone} flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_initial.asc
+    OUTPUT "lower store at the start from 10 to 30 \\([^)]*zone_lower_initial\\.asc\\) mm"
+    CHECK ${check_sw} swd --drain-files ${sw_dir}/zone_capacity.asc ${sw_dir}/zone_initial.asc
+          ${sw_dir}/zone_percolation.asc ${sw_dir}/zone_return_time.asc
+          ${sw_dir}/zone_deep_fraction.asc --lower-file ${sw_dir}/zone_lower_initial.asc
+          --n-plotfiles 6)
+
 # Small steps on slow stores: a dt = 5e-8 and b dt = 1e-6 per step of 0.5 s,
 # below the relative rounding of a single-precision S. Each store keeps its
 # rounding (soil_carry, lower_carry), so in every cell the stores, the water
@@ -167,6 +204,28 @@ if(TEST soil_water_balance)
     endif()
 endif()
 
+# The same with 3 mm in the lower store at the start: the balance and the
+# ledger close with it, and the building cells hold none of it.
+flume_add_regtest(soil_water_balance_lower NPROCS 3
+    INPUTS ${sw_inf}/inputs_balance
+    ARGS ${sw_bal_args} flume.soil_water.lower_initial=3 flume.check_int=3000
+    CHECK ${check_sw} swb --ledger 2 --lower 3 --capacity 8
+          --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 5)
+if(TEST soil_water_balance_lower)
+    set_tests_properties(soil_water_balance_lower PROPERTIES
+                         FIXTURES_SETUP soil_water_balance_lower)
+endif()
+# A restart takes the store from the checkpoint, not from the key: with
+# another lower_initial the run is that without a restart, to the bit.
+flume_add_restart_test(soil_water_restart_lower REFERENCE soil_water_balance_lower
+    INPUTS ${sw_inf}/inputs_balance
+    FIRST_NPROCS 3 RESTART_NPROCS 3
+    FIRST_ARGS ${sw_bal_args} flume.soil_water.lower_initial=3 flume.check_int=3000
+               flume.max_step=3000
+    RESTART_ARGS ${sw_bal_args} flume.soil_water.lower_initial=7 flume.check_int=3000
+                 flume.restart=chk03000
+    CHECK_ARGS --prefix swb --gauges 0)
+
 # Restarts from step 3000, while water still runs: on the same ranks (the
 # plotfiles and the balance to the bit) and on others (the plotfiles to the
 # bit, the balance to round-off).
@@ -201,6 +260,7 @@ flume_add_abort_test(abort_soil_water_type_unknown
 foreach(case
         "capacity|-5|>= 0 \\(mm\\)"
         "initial|-1|>= 0 \\(mm\\)"
+        "lower_initial|-1|>= 0 \\(mm\\)"
         "percolation|-1|>= 0 \\(mm/h\\)"
         "return_time|0|> 0 \\(h\\)"
         "deep_fraction|-0.1|>= 0 and <= 1"
@@ -223,6 +283,16 @@ endforeach()
 flume_add_abort_test(abort_soil_water_return_time_inf
     EXPECT "${swk}\\.return_time must be finite"
     ARGS ${rok} ${sw} flume.soil_water.return_time=inf)
+flume_add_abort_test(abort_soil_water_lower_initial_inf
+    EXPECT "${swk}\\.lower_initial must be finite"
+    ARGS ${rok} ${sw} flume.soil_water.lower_initial=inf)
+flume_add_abort_test(abort_soil_water_lower_initial_value_and_file
+    EXPECT "${swk}\\.lower_initial_file cannot be used with ${swk}\\.lower_initial"
+    ARGS ${rok} ${sw} flume.soil_water.lower_initial=1
+         flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_initial.asc)
+flume_add_abort_test(abort_soil_water_lower_initial_without_type
+    EXPECT "${swk}\\.lower_initial is read only with ${swk}\\.type = column or lateral"
+    ARGS ${rok} flume.soil_water.lower_initial=1)
 flume_add_abort_test(abort_soil_water_value_and_file
     EXPECT "${swk}\\.capacity_file cannot be used with ${swk}\\.capacity"
     ARGS ${rok} ${sw} flume.soil_water.capacity_file=${sw_inf}/conductivity_columns.asc)
@@ -283,12 +353,12 @@ rs_abort(abort_soil_water_restart_added soil_water_checkpoint_without
 # A file cell out of range names the key and the file (Tests/Raster/bad
 # holds grids with a negative value).
 # negative.asc: one quadrant of 4 x 4 cells at -0.5, the rest 0.
-foreach(name capacity initial percolation return_time deep_fraction)
+foreach(name capacity initial lower_initial percolation return_time deep_fraction)
     set(deck ${sw})
     list(FILTER deck EXCLUDE REGEX "soil_water\\.${name}=")
     if(name STREQUAL "capacity")
         set(range ">= 0 \\(mm\\)")
-    elseif(name STREQUAL "initial")
+    elseif(name MATCHES "initial$")
         set(range ">= 0 \\(mm\\)")
     elseif(name STREQUAL "percolation")
         set(range ">= 0 \\(mm/h\\)")
