@@ -622,12 +622,14 @@ bracket the 240 h of the runs; North Clear Creek is slower by a factor of
 1.1 to 2.3, while the shares of the rain differ by 3.7 to 4.8. So the pace explains
 little: what differs is how much water ever comes back to the creek.
 
-The model has no place for water that does not come back. With a deep
+These runs have no place for water that does not come back. With a deep
 fraction of 0 and no evaporation, all the water in the two stores returns
 to the surface in time. So the Bear Creek values, fitted on 180 h, would
 also pass more than that basin's record over the 53 days. A deep
 fraction above 0 lowers the amount without changing the pace;
-evaporation over the weeks is not modelled. The pace stays the same
+evaporation over the weeks is not in these runs
+(``flume.soil_water.depletion_fraction``, :ref:`sec:SoilEvaporation`, was
+added later). The pace stays the same
 only where the returned water does not soak in again; it does so with the
 values fitted to this basin (above), which have a deep fraction of 0.0937.
 

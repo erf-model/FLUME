@@ -34,7 +34,9 @@ namespace flume {
  * and is a column of the water-balance log.
  *
  * The rate is an input: it is not computed from the weather, and the store of
- * the canopy (FLUME_Interception.H) does not evaporate.
+ * the canopy (FLUME_Interception.H) does not evaporate. With
+ * flume.soil_water.depletion_fraction the soil layer meets what the surface
+ * water leaves of the demand (unmet(), FLUME_SoilEvaporation.H).
  */
 class Evaporation : public Source
 {
@@ -64,11 +66,17 @@ public:
     void write_checkpoint (CheckpointWriter& chk) const override;
     void read_checkpoint (const CheckpointReader& chk) override;
 
+    //! The part of the demand of the last step, m, that the water on the
+    //! surface of each cell did not meet. Held only with
+    //! flume.soil_water.depletion_fraction.
+    [[nodiscard]] const amrex::MultiFab& unmet () const { return m_unmet; }
+
 private:
     TimeTable m_table;  //!< E, m/s
     amrex::MultiFab m_evaporated;
     amrex::MultiFab m_evaporated_carry;  //!< rounding carried in the sum m_evaporated
     amrex::MultiFab m_pending;  //!< demand a wet cell has not lost yet (rounding), m
+    amrex::MultiFab m_unmet;    //!< unmet(); not defined where nothing reads it
     amrex::Real m_dry_depth = amrex::Real(0.0);
     double m_cell_area = 0.0;  //!< m2
 };
@@ -79,11 +87,12 @@ private:
 //! holds; adds the depth removed to `evaporated` (rounding carried in
 //! `evaporated_carry`). `pending` keeps the demand that the subtraction from
 //! the depth rounded away (above or below 0), for the next step; a cell that
-//! is dry or left dry keeps none above 0. The ghost cells of `state` are not
-//! read.
+//! is dry or left dry keeps none above 0. `unmet` (may be null) gets the part
+//! of the demand the cell could not lose, m, >= 0. The ghost cells of `state`
+//! are not read.
 void apply_evaporation (amrex::MultiFab& state, amrex::Real depth, amrex::MultiFab& evaporated,
                         amrex::MultiFab& evaporated_carry, amrex::MultiFab& pending,
-                        amrex::Real dry_depth);
+                        amrex::Real dry_depth, amrex::MultiFab* unmet = nullptr);
 
 } // namespace flume
 

@@ -825,6 +825,15 @@ struct Inputs
     //! neighbours; a width of the cell size or more changes nothing.
     std::optional<amrex::Real> sw_valley_width;
 
+    //! Depletion fraction p of the soil layer
+    //! (flume.soil_water.depletion_fraction; default none: the soil layer
+    //! does not evaporate; finite, >= 0 and <= 1; read only with
+    //! flume.soil_water.type = column or lateral, and needs
+    //! flume.evaporation.rate or .file): the layer meets the evaporation the
+    //! surface water leaves, in full while it holds more than 1 - p of its
+    //! capacity (FLUME_SoilEvaporation.H).
+    std::optional<amrex::Real> sw_depletion_fraction;
+
     //! Whether a canopy intercepts rain: set when either key below is given.
     bool interception = false;
 
@@ -920,7 +929,8 @@ struct Inputs
     //! and flume.burn.severity_file). Class 0 keeps phi_E.
     std::optional<amrex::Array<double, 3>> sediment_burn_erosion_factors;
 
-    //! Whether the water on the surface evaporates: set when
+    //! Whether the water on the surface evaporates (and, with
+    //! sw_depletion_fraction, that of the soil layer): set when
     //! flume.evaporation.rate or .file is given.
     bool evaporation = false;
 

@@ -47,6 +47,9 @@ Modes:
     --buildings FILE the building cells (value > 0) start empty and hold,
     take and return nothing: every soil field is 0 there. With --capacity C
     every other cell holds 0 <= soil_storage <= C mm and lower_storage >= 0.
+    With --evaporates the layer also loses soil_evaporated_depth
+    (flume.soil_water.depletion_fraction), which must be above 0 in at least
+    one cell; the field is refused without the option.
 
 Every mode fails on a value that is not finite.
 """
@@ -98,6 +101,8 @@ def main():
     p.add_argument("--capacity", type=float, metavar="C",
                    help="with --ledger: every cell holds 0 <= soil_storage <= C mm and "
                         "lower_storage >= 0")
+    p.add_argument("--evaporates", action="store_true",
+                   help="with --ledger: the layer also loses soil_evaporated_depth")
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--tol-eps", type=float, default=8.0)
     a = p.parse_args()
@@ -105,6 +110,8 @@ def main():
         p.error("--lower goes with --drain or --ledger")
     if a.lower_file and not a.drain_files:
         p.error("--lower-file goes with --drain-files")
+    if a.evaporates and a.ledger is None:
+        p.error("--evaporates goes with --ledger")
     g0 = a.lower * MM
 
     found = sorted(d for d in Path(".").iterdir()
@@ -116,7 +123,11 @@ def main():
     for f in ("depth", "discharge_x", "discharge_y") + FIELDS:
         if f not in names:
             sys.exit(f"FAIL: {found[0]}: no field {f} in {names}")
+    if a.evaporates != ("soil_evaporated_depth" in names):
+        sys.exit(f"FAIL: {found[0]}: soil_evaporated_depth goes with --evaporates")
+    fields = FIELDS + (("soil_evaporated_depth",) if a.evaporates else ())
     ix = {n: names.index(n) for n in names}
+    dried = 0.0
 
     errors = []
     worst = 0.0
@@ -181,7 +192,7 @@ def main():
                     row = hd["ny"] - 1 - int((y - hd["y0"]) // hd["dy"])
                     in_building = grid[row * hd["nx"] + col] > 0
                 if in_building:
-                    for n in FIELDS:
+                    for n in fields:
                         if v[ix[n]] != 0.0 and len(errors) < 20:
                             errors.append(f"{f.name} ({i}, {j}): building cell {n} "
                                           f"{v[ix[n]]!r}, expected 0")
@@ -195,6 +206,9 @@ def main():
                                       f"lower_storage {lo!r} outside [0, {cap_m!r}] and [0, inf)")
                 gained = (v[ix["soil_storage"]] - s0) + (v[ix["lower_storage"]] - g0) \
                     + v[ix["soil_returned_depth"]] + v[ix["deep_loss_depth"]]
+                if a.evaporates:
+                    gained += v[ix["soil_evaporated_depth"]]
+                    dried = max(dried, v[ix["soil_evaporated_depth"]])
                 inf = v[ix["infiltrated_depth"]]
                 sc = max(abs(inf), abs(v[ix["soil_storage"]]), s0, g0, 1e-3)
                 # 2 eps for S0 and G0 as stored (rounded from mm), then tol_eps per step.
@@ -212,6 +226,8 @@ def main():
                 if not err <= tol and len(errors) < 20:
                     errors.append(f"{f.name} t={t:.6g} ({i}, {j}): {n} {v[ix[n]]!r}, "
                                   f"expected {x!r} (tol {tol:.3g})")
+    if a.evaporates and not dried > 0.0:
+        errors.append("no layer lost water to evaporation")
     if errors:
         for e in errors:
             print("FAIL:", e)

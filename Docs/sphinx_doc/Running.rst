@@ -117,6 +117,12 @@ last state. An existing plotfile of the same name is first renamed to
        cell since the start, out of what the layers beside it handed to it
        (:ref:`sec:SoilLateral`). Written only with
        ``flume.soil_water.type = lateral``.
+   * - ``soil_evaporated_depth``
+     - m
+     - Depth of water the soil layer of each cell has lost to evaporation
+       since the start (:ref:`sec:SoilEvaporation`). Written only with
+       ``flume.soil_water.depletion_fraction``. It is written after
+       ``evaporated_depth``, which is surface water only.
    * - ``drained_depth``
      - m
      - Depth of water each cell has lost to a storm-drain inlet since the
@@ -529,8 +535,8 @@ infiltration, :math:`f_{\max}/C`, :ref:`sec:SmaInfiltration`), the soil-water st
 and parameters (:ref:`sec:SoilWater`; with lateral flow also the exfiltrated
 depth and :math:`T/C`, :ref:`sec:SoilLateral`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
-demand still pending, the depth the rain and the inflows inside the domain
-still carry in their compensated sums, the state and totals of the pumps,
+demand still pending, the depth evaporated from the soil layer, the depth the
+rain and the inflows inside the domain still carry in their compensated sums, the state and totals of the pumps,
 culverts, weirs, bridges, sub-grid channels and sewer network, the state of
 each replay index, the flood maps with the depths they were made with, the
 cells of the gauges, the records of the asset levels (times above the
@@ -630,7 +636,8 @@ the rain (its rate, its file, or one type in place of
 another; only ``none`` changes the list of sources), the capacity of the
 canopy, the soil parameters of the infiltration model (conductivity, suction
 and deficit, or the curve number and ``flume.infiltration.cn.ia_ratio``),
-each as a value or a map, the evaporation rate or table, or the
+each as a value or a map, the evaporation rate or table, the depletion
+fraction of the soil layer, or the
 hydrograph file and interpolation of a discharge segment or of an inflow
 inside the domain, are not checked: a change there changes the result from
 the checkpoint on. A canopy capacity below the store of the checkpoint
@@ -642,7 +649,7 @@ whole storm.
 
 The restart may use another rank count and other boxes. The state, the
 infiltrated depth, the store of the canopy, the drained depth, the
-evaporated depth, the depth the rain and the inflows
+evaporated depths, the depth the rain and the inflows
 inside the domain still carry in their compensated sums, the maps, the
 plotfiles and the gauge files are then
 those of the run without a break, to the last bit. The water-balance totals

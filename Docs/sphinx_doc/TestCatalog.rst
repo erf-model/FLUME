@@ -1508,6 +1508,70 @@ each plotfile, independently of the solver.
      - A restart gives every plotfile to the last bit, on the same and on
        other ranks and boxes.
 
+Evaporation from the soil layer
+-------------------------------
+
+Decks in ``Tests/SoilEvaporation`` (and, for the balance and the restarts,
+that of ``soil_water_balance``), checked by ``check_soil_evaporation.py``,
+which computes the closed form of the layer from the keys, and by the
+ledger of ``check_soil_water.py``. The model is in
+:ref:`sec:SoilEvaporation`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``soil_evaporation_dry``
+     - A layer that dries through :math:`(1 - p)\, C`: the closed form in
+       every cell to round-off, on 3 ranks.
+   * - ``soil_evaporation_pond``
+     - 7 mm on the surface goes first; the soil layer meets only the rest.
+   * - ``soil_evaporation_table``
+     - A rate from a table, linear in time.
+   * - ``soil_evaporation_full_rate``, ``_no_soil``
+     - :math:`p = 1`: the full rate to an empty layer, then none; a capacity
+       of 0. No floating-point trap is raised.
+   * - ``soil_evaporation_thin_layer``
+     - Steps that ask for more than :math:`(1 - p)\, C` of a layer of 1 mm.
+   * - ``soil_evaporation_percolation``, ``_percolation_limit``,
+       ``_percolation_limit_10s``
+     - Evaporation and percolation together against the closed form: exact
+       for :math:`p = 0`; otherwise of first order, with the bound 9 times
+       smaller for steps 9 times shorter.
+   * - ``soil_evaporation_files``, ``_sma``, ``_valley``
+     - Capacity and starting water from files; SMA infiltration; the strip
+       of ``flume.soil_water.valley_width`` takes its part of the demand.
+   * - ``soil_evaporation_small_steps``
+     - Losses per step of about a tenth of the single-precision rounding of
+       the layer.
+   * - ``soil_evaporation_many_steps``
+     - 40 of 50 mm lost in 1200 steps: the total does not drift.
+   * - ``soil_evaporation_fao56_example``
+     - Example 37 of Allen et al. (1998): the water left on each of 10 days
+       within 1 mm of the published daily balance.
+   * - ``soil_evaporation_balance``, ``_boxes``
+     - Rain, runoff, buildings and both stores: the surface water balances,
+       each cell's ledger closes with ``soil_evaporated_depth``, and
+       building cells hold none; on other boxes and tiles, the same to the
+       bit.
+   * - ``soil_evaporation_lateral_balance``, ``_sma_balance``
+     - The same with lateral flow of the soil layer (the water of the soil
+       adds up over the cells) and with SMA infiltration (each cell's
+       ledger; more water infiltrates than without evaporation).
+   * - ``soil_evaporation_restart_other_fraction``
+     - A restart with another depletion fraction runs, and the ledgers
+       close.
+   * - ``soil_evaporation_zero_rate``
+     - A rate of 0: every value of ``soil_water_balance``, to the bit.
+   * - ``soil_evaporation_restart_np3_np3``, ``_np2_np4``
+     - Restarts while water runs: the plotfiles to the bit.
+   * - ``abort_soil_evaporation_*``
+     - The fraction out of range or not finite, without soil water or
+       without an evaporation rate, and a restart that drops or adds the key: each
+       stops the run with a message naming the key or the sources.
+
 Wind and air pressure
 ---------------------
 

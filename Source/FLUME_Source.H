@@ -196,10 +196,12 @@ public:
  * _inflow, _outflow, _storage), in that order, which change nothing: a
  * channel acts in the stages of the step (FLUME_Channels.H),
  * then evaporation (flume.evaporation.rate or .file), which takes from what
- * they left, then the wind stress when `surge` is not null and holds a wind
- * (flume.surge.*), then friction (flume.friction.manning > 0,
- * flume.friction.manning_file, or flume.friction.model = voellmy;
- * FLUME_Friction.H), which sees the depth after all of them and the
+ * they left, then that of the soil layer
+ * (flume.soil_water.depletion_fraction, FLUME_SoilEvaporation.H), which meets
+ * the rest of the demand and changes no surface water, then the wind stress
+ * when `surge` is not null and holds a wind (flume.surge.*), then
+ * friction (flume.friction.manning > 0, flume.friction.manning_file, or
+ * flume.friction.model = voellmy; FLUME_Friction.H), which sees the depth after all of them and the
  * discharge with the stress added.
  * `forcing`, `surge`, `weirs`, `bridges` and `channels` (may be null) must outlive the sources. `buildings` (may be null) is the
  * building height of each cell (flume.buildings.file): building cells

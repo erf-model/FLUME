@@ -214,7 +214,7 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
       lower_carry(ba, dm, 1, 0), percolation(ba, dm, 1, 0), outflow_rate(ba, dm, 1, 0),
       deep_fraction(ba, dm, 1, 0), returned(ba, dm, 1, 0), returned_carry(ba, dm, 1, 0),
       deep(ba, dm, 1, 0), deep_carry(ba, dm, 1, 0), add_carry(ba, dm, 1, 0),
-      step_return(ba, dm, 1, 0)
+      step_return(ba, dm, 1, 0), cover(ba, dm, 1, 0)
 {
     const amrex::Real zero = amrex::Real(0.0);
     const amrex::Real inf = std::numeric_limits<amrex::Real>::infinity();
@@ -252,6 +252,7 @@ SoilWater::SoilWater (const Inputs& in, const amrex::Geometry& geom, const amrex
                                 &deep_carry, &add_carry, &step_return}) {
         mf->setVal(zero);
     }
+    cover.setVal(amrex::Real(1.0));
     // With lateral flow, SoilLateral prints the key of that flow.
     amrex::Print() << "FLUME: soil water ("
                    << (in.soil_water_type == SoilWaterType::lateral ? "lateral" : "column")

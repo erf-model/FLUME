@@ -288,8 +288,9 @@ See :doc:`theory/SourceTerms`.
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
   factor, and not the other parts of the HEC-HMS method it comes from
-  (tension zone, evapotranspiration, surface storage, a capacity of the
-  groundwater layer). HEC-HMS steps it with the rate at the beginning of
+  (tension zone, surface storage, a capacity of the groundwater layer;
+  evaporation from the soil layer is an option with another law,
+  :ref:`sec:SoilEvaporation`). HEC-HMS steps it with the rate at the beginning of
   a time step; FLUME integrates it over the step.
   It acts before the stores of the soil in a step (first order in
   the step where both act), and has not been run against a gauge yet.
@@ -299,8 +300,11 @@ See :doc:`theory/SourceTerms`.
 - **Canopy capacity** is an input, not derived from leaf area.
   ``tools/prepare_rasters.py --canopy-table`` maps it from land cover with
   the user's own table. Water that runs on is not intercepted.
-- **Evaporation** takes a prescribed rate from surface water only; it does
-  not use radiation, wind, humidity or ERF's surface fluxes.
+- **Evaporation** takes a prescribed rate from surface water, and from the
+  soil layer with ``flume.soil_water.depletion_fraction``
+  (:ref:`sec:SoilEvaporation`); it does not use radiation, wind, humidity
+  or ERF's surface fluxes. The soil layer holds no water below field
+  capacity, so a long dry spell leaves it empty and not drier than that.
 - **Gridded rain** files must not change during the run.
 - **Burn severity** scales the Green-Ampt conductivity, the Manning coefficient
   and the canopy capacity by input factors of at most 1; FLUME holds no values

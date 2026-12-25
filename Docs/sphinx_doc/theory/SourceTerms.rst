@@ -6,7 +6,7 @@ source is a class with a name and one step of :math:`\Delta t`
 (``Source/FLUME_Source.H``). The active sources are printed at start-up and
 act once per step, after all the explicit stages, in this order: rain (less
 what the canopy intercepts), inflows inside the domain, infiltration,
-the soil water (:ref:`sec:SoilWater`), storm-drain inlets, the drainage network (:ref:`sec:Sewer`), pumps, culverts, evaporation, the wind stress (:ref:`sec:Surge`), then
+the soil water (:ref:`sec:SoilWater`), storm-drain inlets, the drainage network (:ref:`sec:Sewer`), pumps, culverts, evaporation, the evaporation of the soil layer (:ref:`sec:SoilEvaporation`), the wind stress (:ref:`sec:Surge`), then
 Manning friction. They act on a dry domain too. A weir (:ref:`sec:Weirs`)
 is listed as two sources, ``weir_<name>_lo`` and ``weir_<name>_hi``, after
 the culverts; they only hold its two columns of the water balance, and the
@@ -605,8 +605,9 @@ of HEC-HMS for a soil with no groundwater layer below (Hydrologic
 Engineering Center, 2023, section 8.11, equation 32). With a groundwater
 layer HEC-HMS multiplies it by the room left in that layer (its equation
 30); FLUME's lower store has no capacity, so that factor is not here.
-Neither are HEC-HMS's tension zone, its evapotranspiration and its second
-groundwater layer. The steps in time below are FLUME's.
+Neither are HEC-HMS's tension zone and its second groundwater layer. The
+layer can lose water to evaporation, by another law than that of HEC-HMS
+(:ref:`sec:SoilEvaporation`). The steps in time below are FLUME's.
 
 * The **soil layer** holds :math:`S` up to its capacity :math:`C`, the
   porosity times the depth to a restrictive layer (``capacity``, mm).
@@ -706,7 +707,8 @@ groundwater), in m. The water balance has the column ``soil_return``, the
 water returned to the surface; the stores are not surface water, as the
 infiltrated water was not before. So
 :math:`F = S + G + \text{returned} + \text{deep} - S_0 - G_0` in each cell,
-to round-off. ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
+to round-off; with ``depletion_fraction`` the sum also has
+``soil_evaporated_depth`` (:ref:`sec:SoilEvaporation`). ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
 are gross: returned water that infiltrates again is counted again, so they
 can exceed the rain. The net loss to the soil is ``infiltrated`` less
 ``soil_return``; with water in the stores at the start it can be negative,
@@ -736,8 +738,10 @@ does not percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
   soil is full it runs off.
 * One layer of soil, with one capacity, percolation rate and return time per
   cell. The rates are linear in the storage.
-* The soil does not dry by evaporation: the evaporation of
-  :ref:`sec:Evaporation` takes surface water only.
+* By default the soil does not dry by evaporation: the evaporation of
+  :ref:`sec:Evaporation` takes surface water only. ``depletion_fraction``
+  (:ref:`sec:SoilEvaporation`) lets the soil layer evaporate; the lower
+  store never does.
 * The starting water of the soil layer (``initial``), that of the lower
   store (``lower_initial``) and the Green-Ampt moisture deficit are
   separate inputs; FLUME does not check that they describe the same soil,
@@ -886,7 +890,8 @@ the depth each cell has had returned by a full layer since the start, m.
 ``soil_returned_depth`` stays the return of the lower store. The
 ``soil_return`` column of the water balance is the sum of the two. Summed
 over the cells, the infiltrated depth plus the starting water equals
-:math:`S + G` plus the returned, exfiltrated and deep-loss depths, to
+:math:`S + G` plus the returned, exfiltrated and deep-loss depths (and
+``soil_evaporated_depth`` with ``depletion_fraction``), to
 round-off; cell by cell it does not, since the water moves. The checkpoint
 also holds the exfiltrated depth and :math:`T/C`; a restart with another
 :math:`T/C` in any cell, or between ``lateral`` and ``column``, aborts.
@@ -944,8 +949,9 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   the bank directly.
 * The bed is that of the step: with a bed that changes
   (:ref:`sec:Sediment`) the slopes follow it.
-* The limitations of :ref:`sec:SoilWater` hold: no field capacity, no
-  evaporation from the soil, one layer.
+* The limitations of :ref:`sec:SoilWater` hold: no field capacity,
+  evaporation from the soil layer only with ``depletion_fraction``, one
+  layer.
 * Compared with two gauges in one storm (:ref:`sec:BearCreek`,
   :ref:`sec:NorthClearCreek`). The values of :math:`T` for a basin are a
   calibration, as :math:`P` and :math:`k` are.
@@ -1094,7 +1100,7 @@ The law is that of HEC-HMS; two things differ.
 **Why.** Green-Ampt lowers its rate with the depth infiltrated since the
 start of the run, whatever the soil layer holds. Here the rate follows the
 layer: it falls as the layer fills and rises again as the layer drains
-(percolation, lateral flow), so the soil recovers between storms by its own
+(percolation, lateral flow, evaporation), so the soil recovers between storms by its own
 water balance. With :math:`f_{\max}` from a field measurement and
 :math:`C` from soil data it has two parameters per cell. Woolridge (2019)
 lists maximum infiltration rates of 40 to 72 mm/h for Bear Creek.
@@ -1173,9 +1179,9 @@ and neither depends on the step. Under ponding from the start,
   soil (water that only evapotranspiration removes, and that does not
   percolate), evapotranspiration, and up to two groundwater layers, each
   with a capacity (Hydrologic Engineering Center, 2023, section 8.11).
-  FLUME has the two stores of :ref:`sec:SoilWater` and no drying of the
-  soil by evaporation. Its canopy store (:ref:`sec:Interception`) is a
-  separate option.
+  FLUME has the two stores of :ref:`sec:SoilWater`. Its evaporation from
+  the soil layer (:ref:`sec:SoilEvaporation`) and its canopy store
+  (:ref:`sec:Interception`) are separate options.
 * The burn factors (:ref:`sec:BurnSeverity`) have no factor for
   :math:`f_{\max}`: a conductivity factor other than 1 stops a run with
   ``sma``. Give burned cells their own :math:`f_{\max}` in the map.
@@ -2133,8 +2139,9 @@ below :math:`h_{\mathrm{dry}}` holds no discharge.
 * The rate is an input. It is not computed from the radiation, the wind or
   the humidity, and it does not vary in space. Evaporation from the
   surface fluxes of ERF is not part of this model.
-* Only water on the surface evaporates: not the canopy store
-  (:ref:`sec:Interception`) and not the water in the soil.
+* The canopy store (:ref:`sec:Interception`) does not evaporate. The water
+  in the soil does only with ``flume.soil_water.depletion_fraction``
+  (:ref:`sec:SoilEvaporation`).
 * Evaporation is first order in time at both orders of the scheme, like the
   other sources.
 * A cell that gets its first water inside a step loses the
@@ -2143,6 +2150,128 @@ below :math:`h_{\mathrm{dry}}` holds no discharge.
   :math:`\Delta E` more than :math:`J(t) - J(t_w)`: 5 :math:`\mu\mathrm{m}`
   for 3.6 mm/h and a step that starts 5 s before the rain. The excess is 0
   when a step ends at :math:`t_w`.
+
+.. _sec:SoilEvaporation:
+
+Evaporation from the soil layer
+-------------------------------
+
+With ``flume.soil_water.depletion_fraction`` the soil layer of
+:ref:`sec:SoilWater` loses water to evaporation. The word stands here for
+both evaporation from the ground and the water plants take up
+(evapotranspiration).
+
+**The law.** The demand is the rate :math:`E(t)` of :ref:`sec:Evaporation`.
+The water on the surface meets it first. The soil layer meets the rest, at
+the rate
+
+.. math::
+
+   \frac{dS}{dt} = -K_s\, E , \qquad
+   K_s = \min\!\left(\frac{S}{(1 - p)\, C},\; 1\right) ,
+
+with :math:`S` the water of the layer, :math:`C` its capacity and
+:math:`p` the depletion fraction, from 0 to 1. :math:`K_s` is the water
+stress coefficient of Allen et al. (1998, FAO Irrigation and Drainage
+Paper 56, chapter 8, equation 84), written with the water left :math:`S`
+in place of the depletion :math:`C - S`.
+
+**Why this form.** Plants take water from a moist soil at the full rate.
+Once a part :math:`p` of it is gone, what is left is held more tightly and
+the rate falls, to 0 for an empty layer. With :math:`p = 0` the rate falls
+from the start, and with :math:`p = 1` it is the full rate until the layer
+is empty.
+
+**The step.** With :math:`D` the part of the demand of the step,
+:math:`\Delta E`, that the surface water did not meet, and
+:math:`L = (1 - p)\, C`, the layer goes from :math:`S_0` to
+
+.. math::
+
+   S_1 = \begin{cases}
+     S_0 - D , & D \le D_L , \\
+     \min(S_0, L)\, e^{-(D - D_L)/L} , & D > D_L ,
+   \end{cases} \qquad D_L = \max(S_0 - L,\, 0) .
+
+**Why the exact solution.** :math:`K_s` depends on :math:`S` only, so with
+the demand itself as the clock, :math:`dS/dD = -K_s`, the step is exact for
+any size of step and any change of the rate within it, also in the step in
+which the layer passes :math:`L`. The layer never loses more than it holds.
+Percolation, lateral flow and infiltration act before it, one after the
+other, so the split of the water between them is of first order in the
+step. For :math:`C` = 100 mm, :math:`P` = 36 mm/h, :math:`E` = 36 mm/h and
+:math:`p` = 0.4, from 80 mm, the evaporated depth is low by up to 0.21 % of
+the starting water with steps of 90 s and by 0.023 % with 10 s, as
+percolation acts first
+(``soil_evaporation_percolation_limit``).
+
+**Properties.**
+
+* Surface and soil together lose no more than :math:`E`. What neither can
+  give is not owed later.
+* A cell without a soil layer (:math:`C = 0`) loses surface water only.
+  Building cells hold no soil water, so they lose none.
+* In a valley cell of ``flume.soil_water.valley_width`` the layer covers a
+  strip of the cell, and only the demand on that strip acts on it. The
+  strip so dries at the pace of a layer that covers its whole cell.
+* The depth each cell has lost is written to the plotfiles as
+  ``soil_evaporated_depth``. In each cell of a ``column`` run
+  :math:`F = S + G + \text{returned} + \text{deep} +
+  \text{soil evaporated} - S_0 - G_0`, to round-off. The stores are not
+  surface water, so the water-balance log has no column for it; the
+  ``evaporated`` column is surface water only.
+* With SMA infiltration (:ref:`sec:SmaInfiltration`) the infiltration
+  capacity rises as the layer dries. With Green-Ampt a dry layer has more room, but the
+  infiltration rate does not recover with it
+  (:ref:`sec:GreenAmptRecovery` is separate).
+
+**Choosing** :math:`p` **and** :math:`E`. In the paper :math:`K_s` acts on
+the water between the wilting point and field capacity, and a soil above
+field capacity evaporates at the full rate. FLUME's layer holds the
+drainable water, which is above field capacity. For a layer given that way
+:math:`p = 1` is the reading closest to the paper. The values of its
+Table 22 (:math:`p` of 0.3 to 0.7 for most plants at about 5 mm/d) fit a layer whose
+capacity is counted from the wilting point; but such a layer also drains
+all its water in FLUME, which a real soil does not. :math:`E` is the
+evapotranspiration of the vegetation with ample water, in the terms of the
+paper :math:`K_c\, ET_0`. FLUME computes neither factor.
+
+**How much it matters.** Percolation takes :math:`P S/C` at the same time.
+For :math:`C` = 118 mm, :math:`P` = 2 mm/h and :math:`E` = 3 mm/d
+(0.125 mm/h), a layer of 20 mm loses 0.34 mm/h to percolation. It loses
+0.125 mm/h to evaporation with :math:`p = 1`, and 0.042 mm/h with
+:math:`p = 0.5`. With :math:`p = 1` evaporation is the larger loss below
+7.4 mm of water.
+
+**Limitations.**
+
+* No water below field capacity: the layer cannot be drier than empty.
+  After a long dry spell a real soil first refills the water that plants
+  took below field capacity, and that water does not run off or drain.
+  FLUME does not hold it back, so the first rain on a dried soil percolates
+  too soon. Evaporation also stops early: a full layer of 118 mm with
+  :math:`P` = 2 mm/h, :math:`E` = 3 mm/d and :math:`p = 1` is empty after
+  167 h and has lost 20.9 mm to evaporation, of the 90 mm asked for in 30
+  days (11.2 mm with :math:`p = 0.5`).
+* One :math:`p` and one :math:`E(t)` for all cells: no map of vegetation.
+* :math:`p` is held at the value given. The paper lowers it in hot, dry
+  weather and raises it in cool weather (its section on :math:`p`).
+* The water the lower store returns, and what a full layer exfiltrates,
+  reaches the surface after the infiltration of the step and before the
+  evaporation. So it evaporates at the full rate before it can soak in
+  again: a cell with no other surface water loses the smaller of
+  the return rate and :math:`E`, for any size of step. While
+  :math:`(1 - d)\, G/k` is below :math:`E`, all the return of such a cell
+  evaporates where it surfaces: with :math:`k` = 240 h, :math:`d = 0` and
+  :math:`E` = 3 mm/d, while :math:`G` is below 30 mm. That takes away
+  slow flow that lasts between storms. The surface evaporation of
+  :ref:`sec:Evaporation` does this with or without this key.
+* :math:`K_s` acts on the whole rate, as in equation 81 of the paper. The
+  paper also has a form that treats the drying of bare ground apart from
+  the plants (its equation 80); that is not here.
+* The lower store itself does not evaporate.
+* The sum over the domain is not in the log; it can be formed from the
+  plotfiles.
 
 .. _sec:Friction:
 
