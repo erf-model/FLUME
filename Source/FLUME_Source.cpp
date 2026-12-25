@@ -9,6 +9,7 @@
 #include "FLUME_Pumps.H"
 #include "FLUME_Rain.H"
 #include "FLUME_SmaInfiltration.H"
+#include "FLUME_SoilEvaporation.H"
 #include "FLUME_SoilWater.H"
 #ifdef FLUME_WITH_SWMM
 #include "FLUME_Sewer.H"
@@ -47,6 +48,7 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         sources.push_back(std::make_unique<InflowSource>(spec, geom, ba, dm, buildings,
                                                          in.bulking_factor()));
     }
+    SoilWater* soil_water = nullptr;  // that of the soil water source, if any
     if (in.infiltration_type == InfiltrationType::green_ampt) {
         auto ga = std::make_unique<GreenAmpt>(in, geom, ba, dm, buildings, burn);
         // The soil water, right after the infiltration that fills it
@@ -54,7 +56,8 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         std::unique_ptr<SoilReturn> soil;
         if (in.soil_water_type != SoilWaterType::none) {
             soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings, bed);
-            ga->set_soil_water(&soil->soil_water());
+            soil_water = &soil->soil_water();
+            ga->set_soil_water(soil_water);
         }
         sources.push_back(std::move(ga));
         if (soil) { sources.push_back(std::move(soil)); }
@@ -62,8 +65,9 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         // read_inputs requires the soil water with sma: the layer it fills.
         AMREX_ALWAYS_ASSERT(in.soil_water_type != SoilWaterType::none);
         auto soil = std::make_unique<SoilReturn>(in, geom, ba, dm, buildings, bed);
+        soil_water = &soil->soil_water();
         sources.push_back(std::make_unique<SmaInfiltration>(in, geom, ba, dm, buildings,
-                                                            soil->soil_water()));
+                                                            *soil_water));
         sources.push_back(std::move(soil));
     } else if (in.infiltration_type == InfiltrationType::curve_number) {
         AMREX_ALWAYS_ASSERT(in.soil_water_type == SoilWaterType::none);
@@ -121,7 +125,16 @@ make_sources (const Inputs& in, const amrex::Geometry& geom, const amrex::BoxArr
         }
     }
     if (in.evaporation) {
-        sources.push_back(std::make_unique<Evaporation>(in, geom, ba, dm));
+        auto e = std::make_unique<Evaporation>(in, geom, ba, dm);
+        const Evaporation& evaporation = *e;
+        sources.push_back(std::move(e));
+        // The soil layer, right after the surface water that goes first
+        // (read_inputs requires the soil water and the evaporation with it).
+        if (in.sw_depletion_fraction) {
+            AMREX_ALWAYS_ASSERT(soil_water != nullptr);
+            sources.push_back(std::make_unique<SoilEvaporation>(*in.sw_depletion_fraction, ba, dm,
+                                                                evaporation, *soil_water));
+        }
     }
     if (surge != nullptr && surge->has_wind()) {
         sources.push_back(std::make_unique<WindStress>(*surge, in.dry_depth));

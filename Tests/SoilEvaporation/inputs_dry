@@ -1,0 +1,22 @@
+# A soil layer that dries by evaporation (flume.soil_water.depletion_fraction):
+# 8 x 8 cells of 10 m in 4 boxes, closed, flat and dry, no rain, a surface
+# that takes no water (K = 0). The layer holds 80 mm of its 100 mm and does
+# not percolate. At 36 mm/h with a depletion fraction of 0.4 it loses the
+# whole rate down to (1 - 0.4) 100 = 60 mm, reached at 2000 s, and from then
+# on 36 S / 60 mm/h, so S = 60 e^(-(E t - 20) / 60) mm with E t in mm. The
+# rate is far above any real one, to keep the run short. The capacity, the
+# starting water, the infiltration and the rate come from the command line
+# (Tests/SoilEvaporation/SoilEvaporationTests.cmake).
+flume.n_cell        = 8 8
+flume.prob_hi       = 80.0 80.0
+flume.max_grid_size = 4
+flume.plot_file     = sev
+flume.plot_int      = 20
+flume.stop_time     = 8000.0
+flume.max_dt        = 90.0
+
+flume.soil_water.type               = column
+flume.soil_water.percolation        = 0.0
+flume.soil_water.return_time        = 1.0
+flume.soil_water.deep_fraction      = 1.0
+flume.soil_water.depletion_fraction = 0.4

@@ -2046,6 +2046,22 @@ read_inputs (const amrex::Geometry* host_grid)
                 in.sw_valley_width = width;
             }
         }
+        {
+            // Whether an evaporation rate goes with it is checked with the
+            // evaporation keys below.
+            amrex::Real p = zero;
+            if (query_finite(pp, "soil_water.depletion_fraction", p)) {
+                if (!(p >= zero && p <= amrex::Real(1.0))) {
+                    amrex::Abort("flume.soil_water.depletion_fraction must be >= 0 and <= 1; it is "
+                                 + all_digits(p));
+                }
+                if (!used) {
+                    defer("flume.soil_water.depletion_fraction is read only with"
+                          " flume.soil_water.type = " + both);
+                }
+                in.sw_depletion_fraction = p;
+            }
+        }
         if (used && in.infiltration_type != InfiltrationType::green_ampt
             && in.infiltration_type != InfiltrationType::sma) {
             defer("flume.soil_water.type = " + type_name
@@ -2159,6 +2175,10 @@ read_inputs (const amrex::Geometry* host_grid)
                   " gives the rate at every time");
         }
         in.evaporation = rate || file;
+        if (in.sw_depletion_fraction && !in.evaporation) {
+            defer("flume.soil_water.depletion_fraction needs flume.evaporation.rate or"
+                  " flume.evaporation.file: the rate at which the soil layer evaporates");
+        }
         if (pp.contains("evaporation.interpolation")) {
             read_interpolation(pp, "evaporation.interpolation", in.evaporation_interpolation);
             if (!file) {

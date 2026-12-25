@@ -299,8 +299,11 @@ See :doc:`theory/SourceTerms`.
 - **Canopy capacity** is an input, not derived from leaf area.
   ``tools/prepare_rasters.py --canopy-table`` maps it from land cover with
   the user's own table. Water that runs on is not intercepted.
-- **Evaporation** takes a prescribed rate from surface water only; it does
-  not use radiation, wind, humidity or ERF's surface fluxes.
+- **Evaporation** takes a prescribed rate from surface water, and from the
+  soil layer with ``flume.soil_water.depletion_fraction``
+  (:ref:`sec:SoilEvaporation`); it does not use radiation, wind, humidity
+  or ERF's surface fluxes. The soil layer holds no water below field
+  capacity, so a long dry spell leaves it empty and not drier than that.
 - **Gridded rain** files must not change during the run.
 - **Burn severity** scales the Green-Ampt conductivity, the Manning coefficient
   and the canopy capacity by input factors of at most 1; FLUME holds no values

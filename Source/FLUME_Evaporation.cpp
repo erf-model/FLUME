@@ -55,6 +55,10 @@ Evaporation::Evaporation (const Inputs& in, const amrex::Geometry& geom,
     m_evaporated.setVal(amrex::Real(0.0));
     m_evaporated_carry.setVal(amrex::Real(0.0));
     m_pending.setVal(amrex::Real(0.0));
+    if (in.sw_depletion_fraction) {
+        m_unmet.define(ba, dm, 1, 0);
+        m_unmet.setVal(amrex::Real(0.0));
+    }
 }
 
 void
@@ -63,7 +67,7 @@ Evaporation::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Rea
     // The ends of the step in double precision, as the rain (Rain::apply).
     const double depth = m_table.integral(ctx.time_end) - m_table.integral(ctx.time);
     apply_evaporation(state, static_cast<amrex::Real>(depth), m_evaporated, m_evaporated_carry,
-                      m_pending, m_dry_depth);
+                      m_pending, m_dry_depth, m_unmet.ok() ? &m_unmet : nullptr);
 }
 
 double
@@ -92,12 +96,16 @@ Evaporation::read_checkpoint (const CheckpointReader& chk)
 void
 apply_evaporation (amrex::MultiFab& state, amrex::Real depth, amrex::MultiFab& evaporated,
                    amrex::MultiFab& evaporated_carry, amrex::MultiFab& pending,
-                   amrex::Real dry_depth)
+                   amrex::Real dry_depth, amrex::MultiFab* unmet)
 {
     const auto& s = state.arrays();
     const auto& ee = evaporated.arrays();
     const auto& ec = evaporated_carry.arrays();
     const auto& pp = pending.arrays();
+    // Without `unmet` this points at `pending` and is not written: the
+    // arrays of a kernel must exist.
+    const bool keep = unmet != nullptr;
+    const auto& uu = keep ? unmet->arrays() : pending.arrays();
     // Each cell reads and writes only itself.
     amrex::ParallelFor(state,
         [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
@@ -105,10 +113,13 @@ apply_evaporation (amrex::MultiFab& state, amrex::Real depth, amrex::MultiFab& e
             const auto& a = s[box_no];
             const amrex::Real h = a(i, j, k, State::h);
             const amrex::Real p = pp[box_no](i, j, k);
+            // A wet cell that stays wet meets the whole demand.
+            if (keep) { uu[box_no](i, j, k) = amrex::Real(0.0); }
             // No water, or a depth that is not finite (left for the check of
             // the state): the demand of the step is not kept. A pending
             // amount below 0 (a loss rounded up) waits.
             if (!(h > amrex::Real(0.0))) {
+                if (keep) { uu[box_no](i, j, k) = amrex::max(depth, amrex::Real(0.0)); }
                 if (p > amrex::Real(0.0)) { pp[box_no](i, j, k) = amrex::Real(0.0); }
                 return;
             }
@@ -127,6 +138,7 @@ apply_evaporation (amrex::MultiFab& state, amrex::Real depth, amrex::MultiFab& e
                 pp[box_no](i, j, k) = want - (h - a(i, j, k, State::h));
             } else {
                 // The cell dries: it loses what it holds, and no more.
+                if (keep) { uu[box_no](i, j, k) = want - h; }
                 remove_water(a, ee[box_no](i, j, k), ec[box_no](i, j, k), i, j, k, h, h,
                              dry_depth);
                 pp[box_no](i, j, k) = amrex::Real(0.0);

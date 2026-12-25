@@ -63,7 +63,8 @@ namespace flume {
  * SmaInfiltration fills S and the SoilReturn source (below) moves the water after it, in the same
  * step. With flume.soil_water.type = lateral the soil layers also hand
  * water to their lower neighbours (FLUME_SoilLateral.H), after the step of
- * the two stores.
+ * the two stores. With flume.soil_water.depletion_fraction the soil layer
+ * also evaporates (SoilEvaporation, FLUME_SoilEvaporation.H).
  */
 class SoilWater
 {
@@ -90,6 +91,9 @@ public:
     amrex::MultiFab deep_carry;    //!< rounding carried in `deep`
     amrex::MultiFab add_carry;     //!< returned water not yet added to the state (add_rain_depth)
     amrex::MultiFab step_return;   //!< the depth returned by the last step, m
+    //! The part of the cell the soil layer covers: 1, or less in the valley
+    //! cells of flume.soil_water.valley_width (SoilLateral::narrow_valleys).
+    amrex::MultiFab cover;
 };
 
 /**

@@ -630,8 +630,8 @@ range), not both. ``capacity``, ``initial``, ``percolation``,
 ``return_time`` and ``deep_fraction`` are required with ``column`` and with
 ``lateral`` and allowed only with them; ``lower_initial`` is optional and
 allowed only with them; ``transmissivity`` is required with
-``lateral`` and allowed only with it. ``valley_width`` is optional and has
-no ``_file``. Building cells
+``lateral`` and allowed only with it. ``valley_width`` and
+``depletion_fraction`` are optional and have no ``_file``. Building cells
 (``flume.buildings.file``) hold no soil water.
 
 .. list-table::
@@ -713,6 +713,17 @@ no ``_file``. Building cells
        depends less on the size of the cells. Finite, above 0; the cell
        size or more changes nothing. One value, no ``_file``. Only with
        ``lateral``.
+   * - ``flume.soil_water.depletion_fraction``
+     - real
+     - none: the soil layer does not evaporate
+     - Depletion fraction :math:`p` (:ref:`sec:SoilEvaporation`): the soil
+       layer meets the evaporation that the surface water leaves, in full
+       while it holds more than :math:`(1 - p)\, C` and in proportion to
+       its water below that. Finite, from 0 to 1; 1 is the full rate until
+       the layer is empty. One value, no ``_file``. Only with ``column`` or
+       ``lateral``, and needs ``flume.evaporation.rate`` or
+       ``flume.evaporation.file``. A restart may change the value, not add
+       or remove the key.
 
 Canopy interception
 -------------------
@@ -953,7 +964,9 @@ the ``evaporated_depth`` field, and its checkpoints restart only inputs that
 have a key (otherwise the restart stops on the list of sources). Water on
 building cells (``flume.buildings.file``) evaporates by the same rule as on
 any other cell; a roof drains, so it has little left to lose once the rain
-has stopped.
+has stopped. The rate acts on surface water only, unless
+``flume.soil_water.depletion_fraction`` lets the soil layer meet the rest
+of it (:ref:`sec:SoilEvaporation`).
 
 .. list-table::
    :header-rows: 1
@@ -967,7 +980,7 @@ has stopped.
      - real
      - none
      - Evaporation rate :math:`E`, mm/h, the same at all times. Finite, at
-       least 0.
+       least 0. A rate of 3 mm per day is 0.125.
    * - ``flume.evaporation.file``
      - string
      - none

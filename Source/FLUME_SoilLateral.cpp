@@ -264,8 +264,8 @@ part_at (double width, double dx, double dy, const amrex::Array4<const amrex::Re
                        static_cast<double>(o(i, j - 1, k)), static_cast<double>(o(i, j + 1, k)));
 }
 
-//! Multiply the capacity and the water of the soil layers of `w` by
-//! valley_part. Returns the numbers of cells with a soil layer, over all
+//! Multiply the capacity, the water and the cover of the soil layers of `w`
+//! by valley_part. Returns the numbers of cells with a soil layer, over all
 //! ranks, that are valleys and whose layer is narrower than the cell, and
 //! the capacity taken away, m3.
 amrex::GpuTuple<amrex::Long, amrex::Long, double>
@@ -274,6 +274,7 @@ narrow_valley_layers (SoilWater& w, const amrex::MultiFab& open, const amrex::Mu
 {
     const auto& cc = w.capacity.arrays();
     const auto& ss = w.soil.arrays();
+    const auto& vv = w.cover.arrays();
     const auto& oo = open.const_arrays();
     const auto& zz = bed.const_arrays();
     const double dx = static_cast<double>(geom.CellSize(0));
@@ -296,6 +297,7 @@ narrow_valley_layers (SoilWater& w, const amrex::MultiFab& open, const amrex::Mu
                 cc[box_no](i, j, k) = static_cast<amrex::Real>(cap * part);
                 ss[box_no](i, j, k) = static_cast<amrex::Real>(
                     static_cast<double>(ss[box_no](i, j, k)) * part);
+                vv[box_no](i, j, k) = static_cast<amrex::Real>(part);
             }
             // A strip of 0 width marks every valley cell.
             const bool valley = soil
