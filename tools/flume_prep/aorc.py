@@ -31,7 +31,6 @@ import datetime as dt
 import json
 
 import numpy as np
-from affine import Affine
 
 from .files import write_whole
 from .grid import PrepError
@@ -211,6 +210,7 @@ class Store:
         self.dlat, self.dlon = dlat, dlon
         self.shape = (ny, nx)
         # north up for the weights: row 0 is the northern row of cells
+        from affine import Affine      # here: the rest of the module needs numpy only
         self.transform = Affine(dlon, 0.0, lon0 - dlon / 2.0,
                                 0.0, -dlat, lat0 + (ny - 0.5) * dlat)
 

@@ -162,6 +162,12 @@ def load(path, site, parameter, start, end):
     return rec
 
 
+def without_removed(rec):
+    """The record without the values the USGS has taken out (ice, equipment:
+    null, with a qualifier in place of the number)."""
+    return dict(rec, values=[v for v in rec["values"] if v[1] is not None])
+
+
 def series(rec, path, start):
     """Times (s after `start`) and values in SI units (m^3/s or m) of a record.
 

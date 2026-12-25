@@ -308,7 +308,8 @@ def test_record_steps():
                             ([0.0, 900.0, 900.0], 900.0, "at times that rise"),
                             ([3700.0, 4600.0, 5000.0], 5000.0, "starts at 3700 s"),
                             ([0.0, 900.0, 4600.0], 4600.0, "no value from 900 to 4600 s"),
-                            ([0.0, 3600.0, 4500.0], 8200.0, "ends at 4500 s")):
+                            ([0.0, 3600.0, 4500.0], 8200.0, "ends at 4500 s"),
+                            ([0.0, 900.0, 1800.0], 9000.0, "ends at 1800 s")):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             stopped = fails(C.check_record, np.array(bad), stop)
@@ -338,6 +339,15 @@ def test_find_storms():
     # 2 m3/s above the first flow at the middle of 2 h: 7200 m3 on 7.2 km2 is 1 mm
     check(abs(F.volume_mm(np.array([-h, 0.0, h, 2 * h]), np.array([9.0, 1.0, 3.0, 1.0]), 0.0,
                           2 * h, 7.2) - 1.0) < 1e-12, "event volume above the first flow, mm")
+    day = dt.timedelta(days=1)
+    lo, hi = F.SNOW_FIRST, F.moisture.RETRO_LAST
+    check(F.left_out(lo, hi, 1.0) is None
+          and F.left_out(lo - day, hi, 1.0) == "before_the_moisture_archive"
+          and F.left_out(lo, hi + day, 1.0) == "past_the_moisture_archive"
+          and F.left_out(lo, hi, 1.25) == "gap_of_1.25_h", "windows left out, with the reason")
+    rec = {"values": [["t0", None, "ft^3/s", "Approved", "Ice"], ["t1", "2", "", "", ""]], "k": 1}
+    check(F.usgs.without_removed(rec) == {"values": [rec["values"][1]], "k": 1},
+          "a value taken out of the record is left out, not read as a number")
     rc, w = F.cells_of(np.array([4.2, 4.9, 5.0, 4.0]), np.array([7.0, 7.9, 7.5, 8.0]))
     check(rc.tolist() == [[7, 4], [7, 5], [8, 4]] and w.tolist() == [0.5, 0.25, 0.25],
           "each cell weighs as the basin points in it")
@@ -346,12 +356,87 @@ def test_find_storms():
 def test_storm_row():
     # 2 km2: 4000 m3 is 2 mm; a run 25 % over it 2.5 mm; no ratio at 1 mm or below
     kv = dict(start="2006-07-05T00:00Z", cell="60.0", basin_area_km2="2.0")
-    s = dict(rain_mm=50.0, obs_event_volume_m3=4000.0, volume_bias=0.25, obs_event_peak=4.0,
+    s = dict(run="r", rain_mm=50.0, obs_event_volume_m3=4000.0, run_event_volume_m3=5000.0, obs_event_peak=4.0,
              q_peak=6.0, obs_t_peak_h=108.0, t_peak_h=107.0, nse_event=0.5)
-    check(T.row(kv, s) == ("2006-07-05", "60", "50.0", "2.00", "2.50", "1.25", "4.00", "6.00",
+    check(T.row(kv, s) == ("r", "2006-07-05", "60", "50.0", "2.00", "2.50", "1.25", "4.00", "6.00",
                            "1.50", "108.00", "107.00", "0.50"), "a storm's row, volumes in mm")
-    got = T.row(kv, dict(s, obs_event_volume_m3=-2000.0, volume_bias=-3.0))
-    check(got[3:6] == ("-1.00", "2.00", "-"), "a falling creek: 2 mm of run on -1 mm, no ratio")
+    got = T.row(kv, dict(s, obs_event_volume_m3=-2000.0,
+                         run_event_volume_m3=4000.0, t_peak_h=np.nan))
+    check(got[4:7] == ("-1.00", "2.00", "-"), "a falling creek: 2 mm of run on -1 mm, no ratio")
+    check(got[-2] == "-", "a run with no flow has no time of peak")
+
+
+def test_find_main():
+    # the whole rule on a made-up hourly record: six peaks, two storms asked for
+    utc, h = dt.timezone.utc, 3600.0
+    first = dt.datetime(2022, 1, 1, tzinfo=utc).timestamp()
+    t, q = first + h * np.arange(24 * 420), np.ones(24 * 420)
+    for day, rise in (("2023-02-10", 10.0), ("2022-03-20", 9.0), ("2022-05-20", 8.0),
+                      ("2022-07-20", 7.0), ("2022-09-20", 6.0), ("2022-11-20", 5.0)):
+        at = dt.datetime.fromisoformat(day).replace(hour=6, tzinfo=utc).timestamp()
+        q[t == at] += rise
+    gap = dt.datetime(2022, 5, 18, 3, tzinfo=utc).timestamp()
+    snowy = dt.datetime(2022, 3, 23, 12, tzinfo=utc)              # the end of its window
+    fakes = dict(basin_points=lambda c: ({"gauge": "USGS-1 0 0"}, (0, 0, 0, 0), 7.2),
+                 record=lambda *a: (t[t != gap], q[t != gap]),
+                 rain=lambda *a: np.full(180, 0.5),
+                 snow_mm=lambda f, x, y, when, *a: 1.01 if when == snowy else 1.0)
+    kept = {k: getattr(F, k) for k in fakes}
+    with tempfile.TemporaryDirectory() as d:
+        def table(count):
+            out, err, path = io.StringIO(), io.StringIO(), Path(d) / "t.txt"
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                F.main(["--case", "c", "--data", "d", "--count", str(count), "--table", str(path)])
+            check(out.getvalue() == path.read_text(), "find_storms: the table is what is printed")
+            return [x.split() for x in path.read_text().splitlines()[1:]], err.getvalue()
+        try:
+            for k, v in fakes.items():
+                setattr(F, k, v)
+            two, quiet = table(2)
+            nine, short = table(9)
+        finally:
+            for k, v in kept.items():
+                setattr(F, k, v)
+    check([(x[0][:10], x[-1]) for x in two]
+          == [("2023-02-10", "no:past_the_moisture_archive"), ("2022-03-20", "no:snow"),
+              ("2022-05-20", "no:gap_of_2.00_h"), ("2022-07-20", "1"), ("2022-09-20", "2")]
+          and not quiet, "the rule: each reason to leave a peak out, 1 mm of snow kept, two storms")
+    # 7 m3/s for one hourly value: 25200 m3 on 7.2 km2 is 3.5 mm, of 90 mm of rain
+    check(two[3][1:7] == ["8.0", "7.0", "1.0", "3.50", "90.0", "0.039"], "a storm's line")
+    check(len(nine) == 6 and "3 storms found, not 9" in short, "too few storms is said")
+
+
+def test_hourly_score():
+    # an hourly record through score() and main(): 2 m3/s over the 7200 s kept
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "case.inputs").write_text("flume.stop_time = 14400.0\n")
+        (d / "case.txt").write_text("gauge USGS-1 0 0\nbasin_area_km2 0.1\n")
+        cols = "step time rain intercepted out_south out_north out_west out_east residual"
+        (d / "water_balance.txt").write_text(
+            f"# {cols}\n0 0 0 0 0 0 0 0 0\n1 14400 50000 0 0 0 0 14400 0\n")
+        (d / "gauge_evergreen.txt").write_text("0 0 0.1 0 0.2 0\n")
+        t = 3600.0 * np.arange(5)
+        r = C.score(d, d, C.read_kv(d / "case.txt"), t, np.array([1.0, 3.0, 3.0, 3.5, 3.0]))
+        check(abs(r["obs_event_volume_m3"] - (14400.0 + 0.5 * 1800.0)) < 1e-9
+              and abs(r["run_event_volume_m3"] - 7200.0) < 1e-6,
+              "volumes of an hourly record stand for the time between its values")
+        check(r["t_peak_h"] == 1.0, "a steady flow peaks at the first value kept")
+        log = d / "water_balance.txt"
+        log.write_text(log.read_text().replace(" 14400 0\n", " 0 0\n"))
+        r = C.score(d, d, C.read_kv(d / "case.txt"), t, np.array([1.0, 3.0, 3.0, 3.5, 3.0]))
+        check(r["q_peak"] == 0.0 and np.isnan(r["t_peak_h"]), "no flow: no time of peak")
+        out = io.StringIO()
+        np.savetxt(d / "observed.txt", np.c_[t[[0, 1, 4]], [1.0, 3.0, 3.0]])
+        with contextlib.redirect_stdout(out):
+            stopped = fails(C.main, "compare.py", ["--case", str(d), "--runs", str(d)])
+        check(stopped and "no value from 3600 to 14400 s" in out.getvalue(),
+              "the compare script stops on a gap in the record")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        stopped = fails(T.main, ["--cases", "a", "b", "--runs", "a"])
+    check(stopped and "2 --cases and 1 --runs" in out.getvalue(),
+          "compare_storms: one run for each case")
 
 
 def test_stream_options():
@@ -398,6 +483,13 @@ def test_soil_kept():
         with np.errstate(divide="ignore"):       # one window: the NSE has no variance
             r = C.score(d, d, {"basin_area_km2": "0.001"}, np.array([0.0, 900.0, 1800.0]),
                         np.array([0.0, 0.2, 0.3]))
+        check(r["volume_bias"] == (r["run_event_volume_m3"] - 180.0) / 180.0,
+              "volume bias on an event volume above 1 mm")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            low = C.score(d, d, {"basin_area_km2": "0.001"}, np.array([0.0, 900.0, 1800.0]),
+                          np.array([0.2, 0.0, 0.0]))
+        check(np.isnan(low["volume_bias"]) and C.number(low["volume_bias"], "+.3f") == "-",
+              "no volume bias on an event volume below 0")
         check(abs(r["infiltrated_mm"] - 700.0) < 1e-9 and abs(r["kept_mm"] - 550.0) < 1e-9,
               "soil kept = infiltrated - soil_return (700 and 550 mm)")
         (d / "water_balance.txt").write_text(
@@ -535,6 +627,7 @@ def main():
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
               test_soil_layer, test_soil_options, test_stream_options,
               test_soil_kept, test_dates, test_record_steps, test_find_storms,
+              test_find_main, test_hourly_score,
               test_storm_row):
         f()
     print("test_bear_creek.py: all passed")

@@ -19,9 +19,9 @@ National Water Model file; --window storm takes the model's file of its
 own start, 178 MB more). Without it every file must already be there.
 --start and --end (UTC, as 2006-07-05T00:00; whole hours, the start on 00,
 03, ... 21) take another storm in place of --window: the rain, the record
-of the gauge and the starting moisture are those of its dates, within the
-National Water Model retrospective (February 1979 to 1 February 2023); the
-land cover stays that of 2013. Each start takes a model file of its own. The
+of the gauge and the starting moisture are those of its dates, with the
+start within the National Water Model retrospective (February 1979 to 1
+February 2023); the land cover stays that of 2013. Each start takes a model file of its own. The
 options in the inner brackets need --soil-water; --ssurgo-tables needs
 --soil-water or --conductivity ssurgo. --coarsen N (1, 2 or 3; default 1)
 writes the case on cells N times the site's, over the same area, for a
@@ -439,7 +439,7 @@ def gauge_record(data, download):
             fail(f"{path} is missing: run with --download")
         folder.mkdir(parents=True, exist_ok=True)
         usgs.download(SITE, usgs.DISCHARGE, START, END, path)
-    rec = usgs.load(path, SITE, usgs.DISCHARGE, START, END)
+    rec = usgs.without_removed(usgs.load(path, SITE, usgs.DISCHARGE, START, END))
     t, q, provisional, qualified = usgs.series(rec, path, START)
     return rec, t, q, provisional, qualified
 
@@ -467,7 +467,8 @@ def soil_layer(mukey, keys, cap_unit, basin, factor, saturation):
 
 
 def period(window, start, end):
-    """(start, end) of the run: of --window, or the dates --start and --end."""
+    """(start, end) of the run: of --window, or the dates --start and --end.
+    Only --start is held to the moisture archive, which is read there alone."""
     if start is None and end is None:
         return WINDOWS[window or "peak"]
     if start is None or end is None:

@@ -276,7 +276,8 @@ See :doc:`theory/SourceTerms`.
   smaller storms chosen by a rule, they give an efficiency of 0.83 in one
   and 0.15 or less in the others, with peaks too low in those seven. The
   layer starts empty unless the user gives its water, and a layer half
-  full at the start gives too much water in the three storms tried.
+  full at the start gives more than the event volume in the three storms
+  tried (0.16, 1.16 and 1.44 of the whole flow, starting flow included).
   FLUME has no way yet to work out that water from the weather before.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law

@@ -534,7 +534,13 @@ Other storms, values unchanged
 3. A window is left out past the end of the National Water Model archive
    (1 February 2023), with a gap in the record above 1 hour, or with a
    basin-mean snow water equivalent above 1 mm at its start or end.
-4. The first eight after September 2013 are the storms.
+4. The next eight in rank below September 2013 are the storms.
+
+Two peaks above them in rank are past the end of the archive: 25 June
+2026 (a rise of 35.7 m\ :sup:`3`/s, above the 30.4 of September 2013; the gauge's
+record marks it estimated and affected by regulation or diversion) and
+22 June 2023 (6.9 m\ :sup:`3`/s). Eight more are left out for snow. The plan also
+has the first three storms on cells of 30 m.
 
 The rule and the settings were written down before any of these runs, and
 the scores to report before any result was read.
@@ -657,22 +663,30 @@ June 1987 has close to the record's volume, 30 hours late and with 0.24
 of its peak. The run of July 2006 is highest at the first of two near
 equal peaks of the record, so its 14 hours early is less than it looks.
 
-- The soil layer starts empty in every run (117.8 mm of room in the
-  mean), more than the rain of any of these storms. That this is why the
-  runs are low is likely, not shown; the check below bears on it.
-- The record rises and falls within hours in several storms. The flow of
-  the run comes later and lasts longer, because it passes through the
-  soil layer.
-- June 2015 is not a fair test. The record rises and falls once a day
-  from a high flow (9.6 m\ :sup:`3`/s at the start), as snowmelt does; the basin
-  mean of the snow was 0.4 mm, below the 1 mm of the rule. FLUME has no
-  snow. The storm stays in the table because the rule was fixed first.
+- The soil layer starts empty in every run. Its room is 101.4 mm in the
+  mean (117.8 before ``valley_width`` narrows it in the 13.9 % of cells
+  that are valleys), more than the rain of any of these storms. The
+  valley cells have 23.6 mm in the mean and fill sooner. That the empty
+  start is why the runs are low is likely, not shown; the check below
+  bears on it.
+- The records of June 1987, July 1990 and August 1990 are hourly, the
+  others every 15 minutes. The land cover is that of 2013 in every storm.
+- In the five low storms with flow in the run, its peak is 22 to 53 hours
+  after the record's. The likely reason is the time to fill the soil
+  layer and to pass through it: a half-full start cuts 32 hours to 9 in
+  July 1998.
+- In June 2015 a daily cycle of 1 to 3 m\ :sup:`3`/s, as of snowmelt, lies under a
+  high flow (9.6 m\ :sup:`3`/s at the start), though the basin mean of the snow was
+  0.4 mm, below the 1 mm of the rule. FLUME has no snow, so the volume is
+  not a fair test. The highest peak follows 9 mm of rain in 6 hours, and
+  the run has no flow for it.
 - In August 1997 the creek was falling from earlier rain, so the record's
   volume above its starting flow is negative.
 
 The starting water of the soil layer matters. This is a check outside the scored set,
 asked for after the first five results: the layer half full at the start
-(58.9 mm in the mean, ``flume.soil_water.initial_file``), all else
+(50.7 mm in the mean, 58.9 before the valley width;
+``prepare_bear_creek.py --initial-saturation 0.5``), all else
 unchanged.
 
 .. list-table::
@@ -712,13 +726,18 @@ unchanged.
      - 0.83
      - -0.07
 
-Half full is too wet for all three. The volumes of June 2015 and July
-1998 lie between the two starts and that of September 2013 at the empty
-one, so no one starting value serves the three. The flow at the start
-(1.4 m\ :sup:`3`/s in July 1998, 1.1 in September 2013) does not tell them apart.
-In July 1998 the half-full run stays at 4 to 5 m\ :sup:`3`/s for about two days
-while the record falls below 1: a wetter start raises the volume and does
-not give the short rises of the record.
+Against the event flow, half full gives too much volume in all three. A
+half-full layer also drains slowly, and so stands in for part of the flow
+the creek already carried, which the event flow leaves out. Against the
+whole flow of the record the ratios are 0.16 (June 2015), 1.16 (July
+1998) and 1.44 (September 2013): June 2015 is below the whole flow, and
+the other two are above it on both measures. The values were fitted to
+September 2013 with an empty start. July 1998 needs a
+wetter start than September 2013, and the flow at the start (1.4 and 1.1
+m\ :sup:`3`/s) hardly tells the two apart. In July 1998 the half-full run stays
+at 4 to 5 m\ :sup:`3`/s for about two days while the record's flow above its start
+falls below 1: a wetter start raises the volume and does not give the
+short rises of the record.
 
 We thank the U.S. Geological Survey for the record and the NOAA Office of
 Water Prediction for AORC and the National Water Model.

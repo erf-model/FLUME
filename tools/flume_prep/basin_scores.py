@@ -51,6 +51,7 @@ import numpy as np
 REL_RESIDUAL = 1e-9
 REL_OTHER_SIDES = 1e-3        # of the rain on the basin
 WINDOW = 900.0                     # s, the step of the USGS record
+LEAST_MM = 1.0      # mm over the basin: no volume bias on a smaller event volume
 GAP = 3600.0                       # s, the longest step of a record that is scored
 
 
@@ -135,8 +136,6 @@ def check_record(t, stop):
     for one with a value every WINDOW from time 0."""
     if len(t) < 2 or np.any(np.diff(t) <= 0.0):
         fail("observed.txt: at least two values, at times that rise")
-    if t[0] == 0.0 and np.all(np.diff(t) == WINDOW):
-        return True
     if t[0] < 0.0 or t[0] > GAP:
         fail(f"observed.txt starts at {t[0]:g} s, not within {GAP:g} s after time 0")
     if np.diff(t).max() > GAP:
@@ -144,10 +143,16 @@ def check_record(t, stop):
         fail(f"observed.txt has no value from {t[k]:g} to {t[k + 1]:g} s, longer than {GAP:g} s")
     if t[-1] < stop - GAP:
         fail(f"observed.txt ends at {t[-1]:g} s, more than {GAP:g} s before the run ({stop:g} s)")
-    return False
+    return bool(t[0] == 0.0 and np.all(np.diff(t) == WINDOW))
+
+
+def number(v, form):
+    """v in the format, or - where it has no value (nan)."""
+    return "-" if np.isnan(v) else format(v, form)
 
 
 def nse(sim, obs):
+    """Nash-Sutcliffe efficiency; each value of the record counts once, whatever its step."""
     return 1.0 - np.sum((sim - obs) ** 2) / np.sum((obs - obs.mean()) ** 2)
 
 
@@ -179,15 +184,18 @@ def score(case, run, kv, obs_t, obs_q):
     a = np.loadtxt(Path(run) / f"gauge_{gauge}.txt", comments="#", ndmin=2)
     vol = float(log["out_" + side][-1])
     w = widths(t)
-    obs_event_vol = float(np.sum(event * w))
+    obs_event_vol, run_event_vol = float(np.sum(event * w)), float(np.sum(q * w))
+    # no bias on a volume near 0 or below it (a creek falling from earlier rain)
+    biased = 1000.0 * obs_event_vol / area > LEAST_MM
     return dict(
         run=Path(run).name, rain_mm=1000.0 * basin_rain / area,
         infiltrated_mm=1000.0 * infiltrated / area,
         kept_mm=1000.0 * (infiltrated - returned) / area, volume_m3=vol,
-        runoff_ratio=vol / basin_rain, q_peak=q[k], t_peak_h=t[k] / 3600.0,
+        runoff_ratio=vol / basin_rain, q_peak=q[k],
+        t_peak_h=t[k] / 3600.0 if q[k] > 0.0 else np.nan,
         obs_peak=obs_q[ko], obs_t_peak_h=obs_t[ko] / 3600.0, obs_event_peak=obs_q[ko] - q0,
-        obs_event_volume_m3=obs_event_vol, nse_event=nse(q, event),
-        volume_bias=(np.sum(q * w) - obs_event_vol) / obs_event_vol,
+        obs_event_volume_m3=obs_event_vol, run_event_volume_m3=run_event_vol, nse_event=nse(q, event),
+        volume_bias=(run_event_vol - obs_event_vol) / obs_event_vol if biased else np.nan,
         h_max=a[:, 2].max(), speed_max=np.hypot(a[:, 4], a[:, 5]).max(),
         other_rel=other / basin_rain,
         residual=rel)
@@ -221,7 +229,8 @@ def main(prog, argv=None):
     for r in rows:
         lines.append(f"{r['run']}  {r['rain_mm']:.2f}  {r['infiltrated_mm']:.2f}  "
                      f"{r['kept_mm']:.2f}  {r['volume_m3']:.0f}  {r['runoff_ratio']:.4f}  "
-                     f"{r['q_peak']:.3f}  {r['t_peak_h']:.2f}  {r['nse_event']:.3f}  {r['volume_bias']:+.3f}  "
+                     f"{r['q_peak']:.3f}  {number(r['t_peak_h'], '.2f')}  {r['nse_event']:.3f}  "
+                     f"{number(r['volume_bias'], '+.3f')}  "
                      f"{r['h_max']:.3f}  {r['speed_max']:.3f}  {r['other_rel']:.1e}  "
                      f"{r['residual']:.1e}")
     text = "\n".join(lines) + "\n"

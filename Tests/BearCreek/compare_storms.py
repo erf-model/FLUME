@@ -5,7 +5,7 @@
                       [--table FILE] [--figure FILE]
 
 --cases are cases of prepare_bear_creek.py and --runs their runs, in the
-same order; the scores and the checks of each run are those of
+same order (the table names each run beside its case's start); the scores and the checks of each run are those of
 compare_bear_creek.py. Volumes are depths over the basin: the record's is
 that of its event flow (the flow less the flow at the start), which can be
 near 0 or below it when the creek was falling from earlier rain. The volume
@@ -23,8 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from flume_prep import basin_scores as cmp  # noqa: E402
 
 PROG = "compare_storms.py"
-LEAST_MM = 1.0
-COLUMNS = ("start", "cell_m", "rain_mm", "record_mm", "run_mm", "volume_ratio",
+COLUMNS = ("run", "start", "cell_m", "rain_mm", "record_mm", "run_mm", "volume_ratio",
            "record_peak_m3_s", "run_peak_m3_s", "peak_ratio", "record_peak_h", "run_peak_h",
            "NSE_event")
 
@@ -33,17 +32,18 @@ def row(kv, s):
     """The table's values of a storm from case.txt and basin_scores.score."""
     mm = 1.0e-3 / float(kv["basin_area_km2"])                   # m3 to mm over the basin
     record = s["obs_event_volume_m3"] * mm
-    run = record + s["volume_bias"] * record                    # at the record's times
-    return (kv["start"][:10], f"{float(kv['cell']):g}", f"{s['rain_mm']:.1f}", f"{record:.2f}",
-            f"{run:.2f}", f"{run / record:.2f}" if record > LEAST_MM else "-",
+    run = s["run_event_volume_m3"] * mm                         # at the record's times
+    return (s["run"], kv["start"][:10], f"{float(kv['cell']):g}", f"{s['rain_mm']:.1f}", f"{record:.2f}",
+            f"{run:.2f}", f"{run / record:.2f}" if record > cmp.LEAST_MM else "-",
             f"{s['obs_event_peak']:.2f}", f"{s['q_peak']:.2f}",
             f"{s['q_peak'] / s['obs_event_peak']:.2f}", f"{s['obs_t_peak_h']:.2f}",
-            f"{s['t_peak_h']:.2f}", f"{s['nse_event']:.2f}")
+            cmp.number(s["t_peak_h"], ".2f"), f"{s['nse_event']:.2f}")
 
 
 def figure(path, storms):
     """The event flow of the record and the flow of the run, a panel a storm."""
-    from flume_prep.basin_plot import COLOURS, INK, INK2, plt, style
+    from flume_prep.basin_plot import COLOURS, INK, INK2, pyplot, style
+    plt = pyplot()
     n = -(-len(storms) // 3)
     fig, axes = plt.subplots(n, 3, figsize=(9.0, 2.2 * n), sharex=True, squeeze=False)
     for ax in axes.flat[len(storms):]:

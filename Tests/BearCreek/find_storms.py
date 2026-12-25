@@ -8,7 +8,8 @@
 give the gauge and the basin). --data holds the discharge of each year (USGS
 Water Data APIs), the AORC rain and the snow water equivalent of the
 National Water Model retrospective v3.0; --download fetches what is missing
-(about 20 MB a storm looked at).
+(about 20 MB a storm looked at). The discharge of a year is fetched once:
+delete the file of the present year to bring it up to date.
 
 The rule:
 
@@ -17,9 +18,9 @@ The rule:
     every peak taken before it.
  2. The window of a peak is the 180 h from 00:00 UTC four days before its
     day (UTC): that of the storm of September 2013 in the case.
- 3. A peak is left out, with the reason, if its window goes past the end of
-    the model's archive (1 February 2023: no starting moisture for the
-    case), if the record has a step above 1 h in the window, or if the
+ 3. A peak is left out, with the reason, if its window goes past an end of
+    the model's archive (February 1979 to 1 February 2023: no starting
+    moisture for the case), if the record has a step above 1 h in the window, or if the
     basin mean of the snow water equivalent is above 1 mm at the start or
     the end of the window (snowmelt, which FLUME does not model).
  4. The first N that are left are the storms.
@@ -102,6 +103,15 @@ def largest_step(t, lo, hi):
     return float(np.diff(np.concatenate([[lo], w, [hi]])).max()) / HOUR
 
 
+def left_out(start, end, step):
+    """Why a window cannot be a case, before its rain and snow are read, or None."""
+    if start < SNOW_FIRST:
+        return "before_the_moisture_archive"
+    if end > moisture.RETRO_LAST:
+        return "past_the_moisture_archive"
+    return f"gap_of_{step:.2f}_h" if step > GAP_H else None
+
+
 def volume_mm(t, q, lo, hi, km2):
     """Volume above the first flow in [lo, hi], straight lines between values."""
     k = (t >= lo) & (t <= hi)
@@ -122,9 +132,7 @@ def record(data, site, first, last, download, log=print):
                 raise PrepError(f"{path} is missing: run with --download")
             folder.mkdir(parents=True, exist_ok=True)
             usgs.download(site, usgs.DISCHARGE, a, b, path, log)
-        rec = usgs.load(path, site, usgs.DISCHARGE, a, b)
-        # a value taken out (ice, equipment) has a qualifier in its place
-        rec["values"] = [v for v in rec["values"] if v[1] is not None]
+        rec = usgs.without_removed(usgs.load(path, site, usgs.DISCHARGE, a, b))
         t, q, _, _ = usgs.series(rec, path, epoch)
         ts += t
         qs += q
@@ -247,7 +255,8 @@ def main(argv=None):
     p.add_argument("--data", required=True, type=Path)
     p.add_argument("--download", action="store_true")
     p.add_argument("--count", type=int, default=9, help="storms to find (default 9)")
-    p.add_argument("--first-year", type=int, default=1986)
+    p.add_argument("--first-year", type=int, default=1986,
+                   help="a year with values of the gauge (default 1986)")
     p.add_argument("--last-year", type=int, default=2026)
     p.add_argument("--table", type=Path, help="also write the table to this file")
     a = p.parse_args(argv)
@@ -263,6 +272,7 @@ def main(argv=None):
         rise = rises(t, q)
         lines = ["peak_utc peak_m3_s rise_m3_s start_m3_s event_mm rain_mm ratio "
                  "wettest_hour_mm snow_start_mm snow_end_mm storm"]
+        print(lines[0])
         found = 0
         for i in peaks(t, rise):
             when = dt.datetime.fromtimestamp(t[i], UTC)
@@ -270,11 +280,10 @@ def main(argv=None):
             lo, hi = start.timestamp(), end.timestamp()
             step = largest_step(t, lo, hi)
             head = f"{when:%Y-%m-%dT%H:%M} {q[i]:.1f} {rise[i]:.1f}"
-            if end > moisture.RETRO_LAST:
-                lines.append(f"{head} - - - - - - - no:past_the_moisture_archive")
-                continue
-            if step > GAP_H:
-                lines.append(f"{head} - - - - - - - no:gap_of_{step:.2f}_h")
+            why = left_out(start, end, step)
+            if why:
+                lines.append(f"{head} - - - - - - - no:{why}")
+                print(lines[-1], flush=True)
                 continue
             r = rain(a.data / "aorc", lon, lat, start, end, a.download, quiet)
             snow = [snow_mm(a.data / "nwm", x, y, w, a.download, quiet) for w in (start, end)]
@@ -290,7 +299,8 @@ def main(argv=None):
                 break
     except PrepError as e:
         fail(str(e))
-    print("\n".join(lines))
+    if found < a.count:
+        print(f"{PROG}: {found} storms found, not {a.count}: no peak is left", file=sys.stderr)
     if a.table:
         a.table.write_text("\n".join(lines) + "\n")
 
