@@ -192,9 +192,11 @@ flume_add_regtest(soil_water_balance NPROCS 3
           --n-plotfiles 5)
 # The same on 2 ranks in boxes of 8 cells, tiles of 4: every value of every
 # cell is that of the run on 9 boxes.
+# The key at 0, given, is the default: an empty store.
 flume_add_regtest(soil_water_balance_boxes NPROCS 2
     INPUTS ${sw_inf}/inputs_balance
     ARGS ${sw_bal_args} flume.max_grid_size=8 fabarray.mfiter_tile_size=4\ 4\ 1024
+         flume.soil_water.lower_initial=0
     CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py swb
           ${FLUME_TEST_RUN_DIR}/soil_water_balance --cells)
 if(TEST soil_water_balance)

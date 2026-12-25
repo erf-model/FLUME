@@ -88,7 +88,7 @@ python3 <repo>/Tests/SoilWater/check_soil_water.py swb --ledger 2 --capacity 8 \
 | `soil_water_never_full` | every value of every cell, and every step, of `infiltration_green_ampt_rain` |
 | `soil_water_balance` | 11.94 m3 infiltrated and 5.69 m3 returned of 28.8 m3 of rain; balance residual 8.0e-15 m3; every cell's ledger within 3.6e-3 of the tolerance; building cells hold nothing |
 | `soil_water_balance_lower` | with 3 mm in the lower store at the start, 12.27 m3 infiltrated and 9.18 m3 returned; balance residual 3.6e-15 m3; ledgers within 5.1e-3 of the tolerance; building cells hold nothing |
-| `soil_water_balance_boxes` | the run of `soil_water_balance` in boxes of 8 and tiles of 4 on 2 ranks: every value of every cell identical |
+| `soil_water_balance_boxes` | the run of `soil_water_balance` in boxes of 8 and tiles of 4 on 2 ranks, with `lower_initial = 0` given: every value of every cell identical |
 | `soil_water_restart_np3_np3`, `_np2_np4` | restart from step 3000: the plotfiles to the bit; the balance to the bit on the same ranks and to 1e-13 on others |
 | `soil_water_restart_lower` | restart with another `lower_initial`: the store comes from the checkpoint, and the plotfiles and the balance are those without a restart, to the bit |
 | `soil_water_checkpoint_without` | 20 steps with no soil water, for the checkpoint of `abort_soil_water_restart_added` |
