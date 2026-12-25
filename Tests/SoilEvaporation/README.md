@@ -68,6 +68,7 @@ Double precision; the bounds are in `SoilEvaporationTests.cmake`.
 | `soil_evaporation_pond` | 7 mm on the surface evaporate by 700 s, and the layer then follows the rest of the demand; 3.7e-3 of the tolerance |
 | `soil_evaporation_table` | 9 mm of demand in 4 h, linear in time, on a layer of 12 mm holding 10; 3.2e-3 of the tolerance |
 | `soil_evaporation_full_rate`, `_no_soil` | with p = 1, 50 mm are gone at 5000 s; a capacity of 0 loses nothing; no floating-point trap |
+| `soil_evaporation_thin_layer` | each step asks for more than (1 - p) C of a 1 mm layer; the closed form |
 | `soil_evaporation_percolation` | p = 0: the water left is exact; the split between the two losses is off by up to 0.18 % of the start |
 | `soil_evaporation_percolation_limit`, `_10s` | off by up to 0.21 % of the start with steps of 90 s, 0.023 % with 10 s |
 | `soil_evaporation_files`, `_sma`, `_valley` | each cell follows its own closed form; at most 0.019 of the tolerance |

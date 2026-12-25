@@ -1533,6 +1533,8 @@ ledger of ``check_soil_water.py``. The model is in
    * - ``soil_evaporation_full_rate``, ``_no_soil``
      - :math:`p = 1`: the full rate to an empty layer, then none; a capacity
        of 0. No floating-point trap is raised.
+   * - ``soil_evaporation_thin_layer``
+     - Steps that ask for more than :math:`(1 - p)\, C` of a layer of 1 mm.
    * - ``soil_evaporation_percolation``, ``_percolation_limit``,
        ``_percolation_limit_10s``
      - Evaporation and percolation together against the closed form: exact

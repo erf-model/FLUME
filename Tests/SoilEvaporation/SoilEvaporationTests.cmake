@@ -53,6 +53,14 @@ flume_add_regtest(soil_evaporation_full_rate NPROCS 2
          flume.soil_water.depletion_fraction=1 flume.soil_water.initial=50
          amrex.fpe_trap_zero=1 amrex.fpe_trap_invalid=1
     CHECK ${check_sev} sev --capacity 100 --initial 50 --depletion 1 --rate 36 --n-plotfiles 5)
+# A layer of 1 mm under steps that ask for 0.9 mm: each step asks for more
+# than (1 - p) C = 0.5 mm, and the layer still follows the closed form.
+flume_add_regtest(soil_evaporation_thin_layer NPROCS 1
+    INPUTS ${sev_dir}/inputs_dry
+    ARGS ${sev_k0} ${sev_soil} ${sev_rate}
+         flume.soil_water.depletion_fraction=0.5
+         flume.soil_water.capacity=1 flume.soil_water.initial=1
+    CHECK ${check_sev} sev --capacity 1 --initial 1 --depletion 0.5 --rate 36 --n-plotfiles 5)
 # No soil layer (capacity 0): nothing to lose, with the same traps.
 flume_add_regtest(soil_evaporation_no_soil NPROCS 1
     INPUTS ${sev_dir}/inputs_dry
