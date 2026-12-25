@@ -3,7 +3,8 @@
 North Clear Creek above mouth near Black Hawk, Colorado, under the storm
 of September 2013 (README.md).
 
-    prepare_north_clear_creek.py --data DIR --out DIR [--download] [--window peak|storm]
+    prepare_north_clear_creek.py --data DIR --out DIR [--download]
+                                 [--window peak|storm | --start TIME --end TIME]
                                  [--soil-water [--capacity drainable|porosity]
                                   [--capacity-factor F] [--initial-saturation S]
                                   [--percolation P] [--return-time K] [--deep-fraction D]]

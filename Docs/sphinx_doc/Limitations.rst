@@ -272,6 +272,12 @@ See :doc:`theory/SourceTerms`.
   With a deep fraction of 0 the stores return all their water in time,
   while the two gauges passed 49 and 13 % of the rain in 53 days: the
   Bear Creek values, fitted on 180 h, do not hold for the weeks after.
+  Nor do they hold for most other storms there: unchanged, on eight
+  smaller storms chosen by a rule, they give an efficiency of 0.83 in one
+  and 0.15 or less in the others, with peaks too low in those seven. The
+  layer starts empty unless the user gives its water, and a layer half
+  full at the start gives too much water in the three storms tried.
+  FLUME has no way yet to work out that water from the weather before.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

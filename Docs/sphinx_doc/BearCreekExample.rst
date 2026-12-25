@@ -520,6 +520,209 @@ We thank B. A. Ebel, F. K. Rengers, G. E. Tucker, J. A. Moody, D. A.
 Martin and the U.S. Geological Survey for the measurements and the data
 release, and the USDA NRCS for SSURGO.
 
+Other storms, values unchanged
+------------------------------
+
+``--start`` and ``--end`` (UTC) take any dates in place of
+``--window``. The rule of ``find_storms.py`` chose the storms:
+
+1. The rise at a time is the discharge less the lowest of the 48 hours
+   before. Peaks are taken from the highest rise down, more than 7 days
+   apart, over the record from October 1986.
+2. The window is the 180 hours from 00:00 UTC four days before the day of
+   the peak, that of September 2013.
+3. A window is left out past the end of the National Water Model archive
+   (1 February 2023), with a gap in the record above 1 hour, or with a
+   basin-mean snow water equivalent above 1 mm at its start or end.
+4. The first eight after September 2013 are the storms.
+
+The rule and the settings were written down before any of these runs, and
+the scores to report before any result was read.
+
+The runs take the values of ``lateral_ksat`` with
+``valley_width`` 10 m, on cells of 60 m, on the eight storms of the rule.
+Nothing was changed after a run. Volumes are depths over the basin above
+the flow at the start; the ratio is given where the record's is above
+1 mm. Peaks are above the starting flow.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 8 9 9 10 10 10 9 9 8
+
+   * - Window from
+     - Rain, mm
+     - Record, mm
+     - FLUME, mm
+     - Ratio
+     - Record peak, m\ :sup:`3`/s
+     - FLUME peak, m\ :sup:`3`/s
+     - Record, h
+     - FLUME, h
+     - NSE
+   * - 12 June 2015
+     - 29.3
+     - 3.05
+     - 0.00
+     - 0.00
+     - 5.24
+     - 0.00
+     - 104.00
+     - none
+     - -1.26
+   * - 1 August 1999
+     - 50.4
+     - 3.11
+     - 1.17
+     - 0.38
+     - 4.50
+     - 2.06
+     - 108.25
+     - 147.50
+     - 0.15
+   * - 26 June 1987
+     - 39.2
+     - 0.83
+     - 0.78
+     - not given
+     - 4.50
+     - 1.06
+     - 97.00
+     - 127.00
+     - 0.12
+   * - 7 August 1997
+     - 20.7
+     - -1.14
+     - 0.00
+     - not given
+     - 3.71
+     - 0.00
+     - 118.25
+     - none
+     - -1.12
+   * - 22 July 1998
+     - 54.8
+     - 3.30
+     - 0.33
+     - 0.10
+     - 5.07
+     - 0.76
+     - 103.25
+     - 135.25
+     - -1.65
+   * - 5 July 1990
+     - 51.5
+     - 2.35
+     - 1.04
+     - 0.44
+     - 4.79
+     - 1.78
+     - 104.00
+     - 126.00
+     - -0.39
+   * - 12 August 1990
+     - 47.5
+     - 1.40
+     - 0.02
+     - 0.02
+     - 4.36
+     - 0.07
+     - 96.00
+     - 149.00
+     - -0.64
+   * - 5 July 2006
+     - 69.3
+     - 3.74
+     - 3.74
+     - 1.00
+     - 4.67
+     - 5.45
+     - 125.50
+     - 111.50
+     - 0.83
+
+.. figure:: figures/bear_creek_storms.png
+   :alt: Eight panels of discharge over 180 hours, the record less its
+         starting flow and the run. The two agree in July 2006. In the
+         other storms the run is lower and later than the record, and
+         near zero in June 2015, August 1997 and August 1990.
+   :width: 100%
+
+   The event flow of the record and the flow of the run, cells of 60 m.
+
+With the same settings September 2013 has 187.3 mm of rain, a ratio of
+0.98 and an efficiency of 0.83. The values carry over to one storm of the
+eight, July 2006, which had the most rain of them. The run is too low in
+the others: the peak in all seven, the volume in every one with a ratio.
+June 1987 has close to the record's volume, 30 hours late and with 0.24
+of its peak. The run of July 2006 is highest at the first of two near
+equal peaks of the record, so its 14 hours early is less than it looks.
+
+- The soil layer starts empty in every run (117.8 mm of room in the
+  mean), more than the rain of any of these storms. That this is why the
+  runs are low is likely, not shown; the check below bears on it.
+- The record rises and falls within hours in several storms. The flow of
+  the run comes later and lasts longer, because it passes through the
+  soil layer.
+- June 2015 is not a fair test. The record rises and falls once a day
+  from a high flow (9.6 m\ :sup:`3`/s at the start), as snowmelt does; the basin
+  mean of the snow was 0.4 mm, below the 1 mm of the rule. FLUME has no
+  snow. The storm stays in the table because the rule was fixed first.
+- In August 1997 the creek was falling from earlier rain, so the record's
+  volume above its starting flow is negative.
+
+The starting water of the soil layer matters. This is a check outside the scored set,
+asked for after the first five results: the layer half full at the start
+(58.9 mm in the mean, ``flume.soil_water.initial_file``), all else
+unchanged.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 10 10 12 12 12 12 12
+
+   * - Window from
+     - Ratio, empty
+     - Ratio, half full
+     - Peak, empty, m\ :sup:`3`/s
+     - Peak, half full, m\ :sup:`3`/s
+     - Record peak, m\ :sup:`3`/s
+     - NSE, empty
+     - NSE, half full
+   * - 12 June 2015
+     - 0.00
+     - 1.39
+     - 0.00
+     - 3.55
+     - 5.24
+     - -1.26
+     - -0.76
+   * - 22 July 1998
+     - 0.10
+     - 2.39
+     - 0.76
+     - 6.81
+     - 5.07
+     - -1.65
+     - -5.39
+   * - 9 September 2013
+     - 0.98
+     - 1.55
+     - 49.0
+     - 76.8
+     - 37.1
+     - 0.83
+     - -0.07
+
+Half full is too wet for all three. The volumes of June 2015 and July
+1998 lie between the two starts and that of September 2013 at the empty
+one, so no one starting value serves the three. The flow at the start
+(1.4 m\ :sup:`3`/s in July 1998, 1.1 in September 2013) does not tell them apart.
+In July 1998 the half-full run stays at 4 to 5 m\ :sup:`3`/s for about two days
+while the record falls below 1: a wetter start raises the volume and does
+not give the short rises of the record.
+
+We thank the U.S. Geological Survey for the record and the NOAA Office of
+Water Prediction for AORC and the National Water Model.
+
 Run it
 ------
 

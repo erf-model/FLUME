@@ -2273,7 +2273,10 @@ needs downloads and is not a test.
        the two stores of ``screen_soil_water.py`` by hand; the
        depth the soil kept from a water-balance log; the stream options
        off by default, each without ``--stream-area`` and out of its
-       range. Needs numpy; not
+       range; a case of given dates and its refusals; the scores of a
+       record with steps up to 1 h; the rule of ``find_storms.py`` on
+       made-up records; the row of a storm in ``compare_storms.py``.
+       Needs numpy; not
        registered without it.
 
 The same workflow on a second basin
