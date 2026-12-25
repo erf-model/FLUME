@@ -707,7 +707,8 @@ groundwater), in m. The water balance has the column ``soil_return``, the
 water returned to the surface; the stores are not surface water, as the
 infiltrated water was not before. So
 :math:`F = S + G + \text{returned} + \text{deep} - S_0 - G_0` in each cell,
-to round-off. ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
+to round-off; with ``depletion_fraction`` the sum also has
+``soil_evaporated_depth`` (:ref:`sec:SoilEvaporation`). ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
 are gross: returned water that infiltrates again is counted again, so they
 can exceed the rain. The net loss to the soil is ``infiltrated`` less
 ``soil_return``; with water in the stores at the start it can be negative,
@@ -889,7 +890,8 @@ the depth each cell has had returned by a full layer since the start, m.
 ``soil_returned_depth`` stays the return of the lower store. The
 ``soil_return`` column of the water balance is the sum of the two. Summed
 over the cells, the infiltrated depth plus the starting water equals
-:math:`S + G` plus the returned, exfiltrated and deep-loss depths, to
+:math:`S + G` plus the returned, exfiltrated and deep-loss depths (and
+``soil_evaporated_depth`` with ``depletion_fraction``), to
 round-off; cell by cell it does not, since the water moves. The checkpoint
 also holds the exfiltrated depth and :math:`T/C`; a restart with another
 :math:`T/C` in any cell, or between ``lateral`` and ``column``, aborts.
@@ -947,8 +949,9 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   the bank directly.
 * The bed is that of the step: with a bed that changes
   (:ref:`sec:Sediment`) the slopes follow it.
-* The limitations of :ref:`sec:SoilWater` hold: no field capacity, no
-  evaporation from the soil, one layer.
+* The limitations of :ref:`sec:SoilWater` hold: no field capacity,
+  evaporation from the soil layer only with ``depletion_fraction``, one
+  layer.
 * Compared with two gauges in one storm (:ref:`sec:BearCreek`,
   :ref:`sec:NorthClearCreek`). The values of :math:`T` for a basin are a
   calibration, as :math:`P` and :math:`k` are.
@@ -1097,7 +1100,7 @@ The law is that of HEC-HMS; two things differ.
 **Why.** Green-Ampt lowers its rate with the depth infiltrated since the
 start of the run, whatever the soil layer holds. Here the rate follows the
 layer: it falls as the layer fills and rises again as the layer drains
-(percolation, lateral flow), so the soil recovers between storms by its own
+(percolation, lateral flow, evaporation), so the soil recovers between storms by its own
 water balance. With :math:`f_{\max}` from a field measurement and
 :math:`C` from soil data it has two parameters per cell. Woolridge (2019)
 lists maximum infiltration rates of 40 to 72 mm/h for Bear Creek.
@@ -2197,8 +2200,9 @@ which the layer passes :math:`L`. The layer never loses more than it holds.
 Percolation, lateral flow and infiltration act before it, one after the
 other, so the split of the water between them is of first order in the
 step. For :math:`C` = 100 mm, :math:`P` = 36 mm/h, :math:`E` = 36 mm/h and
-:math:`p` = 0.4, from 80 mm, steps of 90 s put up to 0.21 % of the starting
-water in the wrong one of the two losses, and steps of 10 s 0.023 %
+:math:`p` = 0.4, from 80 mm, the evaporated depth is low by up to 0.21 % of
+the starting water with steps of 90 s and by 0.023 % with 10 s, as
+percolation acts first
 (``soil_evaporation_percolation_limit``).
 
 **Properties.**
@@ -2216,8 +2220,8 @@ water in the wrong one of the two losses, and steps of 10 s 0.023 %
   \text{soil evaporated} - S_0 - G_0`, to round-off. The stores are not
   surface water, so the water-balance log has no column for it; the
   ``evaporated`` column is surface water only.
-* With SMA infiltration (:ref:`sec:SmaInfiltration`) the capacity rises as
-  the layer dries. With Green-Ampt a dry layer has more room, but the
+* With SMA infiltration (:ref:`sec:SmaInfiltration`) the infiltration
+  capacity rises as the layer dries. With Green-Ampt a dry layer has more room, but the
   infiltration rate does not recover with it
   (:ref:`sec:GreenAmptRecovery` is separate).
 
@@ -2245,13 +2249,26 @@ For :math:`C` = 118 mm, :math:`P` = 2 mm/h and :math:`E` = 3 mm/d
   After a long dry spell a real soil first refills the water that plants
   took below field capacity, and that water does not run off or drain.
   FLUME does not hold it back, so the first rain on a dried soil percolates
-  too soon.
+  too soon. Evaporation also stops early: a full layer of 118 mm with
+  :math:`P` = 2 mm/h, :math:`E` = 3 mm/d and :math:`p = 1` is empty after
+  167 h and has lost 20.9 mm to evaporation, of the 90 mm asked for in 30
+  days (11.2 mm with :math:`p = 0.5`).
 * One :math:`p` and one :math:`E(t)` for all cells: no map of vegetation.
 * :math:`p` is held at the value given. The paper lowers it in hot, dry
   weather and raises it in cool weather (its section on :math:`p`).
-* The water the lower store returns lies on the surface at the end of the
-  step in which it returns, so it evaporates at the full rate before it can
-  soak in again, and leaves less of the demand for the soil layer.
+* The water the lower store returns, and what a full layer exfiltrates,
+  reaches the surface after the infiltration of the step and before the
+  evaporation. So it evaporates at the full rate before it can soak in
+  again: a cell with no other surface water loses the smaller of
+  the return rate and :math:`E`, for any size of step. While
+  :math:`(1 - d)\, G/k` is below :math:`E`, all the return of such a cell
+  evaporates where it surfaces: with :math:`k` = 240 h, :math:`d = 0` and
+  :math:`E` = 3 mm/d, while :math:`G` is below 30 mm. That takes away
+  slow flow that lasts between storms. The surface evaporation of
+  :ref:`sec:Evaporation` does this with or without this key.
+* :math:`K_s` acts on the whole rate, as in equation 81 of the paper. The
+  paper also has a form that treats the drying of bare ground apart from
+  the plants (its equation 80); that is not here.
 * The lower store itself does not evaporate.
 * The sum over the domain is not in the log; it can be formed from the
   plotfiles.

@@ -288,8 +288,9 @@ See :doc:`theory/SourceTerms`.
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn
   factor, and not the other parts of the HEC-HMS method it comes from
-  (tension zone, evapotranspiration, surface storage, a capacity of the
-  groundwater layer). HEC-HMS steps it with the rate at the beginning of
+  (tension zone, surface storage, a capacity of the groundwater layer;
+  evaporation from the soil layer is an option with another law,
+  :ref:`sec:SoilEvaporation`). HEC-HMS steps it with the rate at the beginning of
   a time step; FLUME integrates it over the step.
   It acts before the stores of the soil in a step (first order in
   the step where both act), and has not been run against a gauge yet.

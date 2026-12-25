@@ -96,7 +96,9 @@ Modes:
     of the initial water and every soil field is 0 there. Every cell holds
     soil_storage >= 0 and at most C (1 + K eps), and in the last plotfile
     at least one cell has soil_exfiltrated_depth above 0 (the soil water
-    moved). With --no-exfiltration
+    moved). With --evaporates, soil_evaporated_depth
+    (flume.soil_water.depletion_fraction) is part of the sum. With
+    --no-exfiltration
     soil_exfiltrated_depth is exactly 0 in every cell (a flat bed: nothing
     moves, so nothing is returned, also where Green-Ampt left a layer above
     C by the rounding of the water depth), and none is required.
@@ -193,6 +195,7 @@ def main():
     p.add_argument("--max-growth", type=int, metavar="G")
     p.add_argument("--buildings")
     p.add_argument("--no-exfiltration", action="store_true")
+    p.add_argument("--evaporates", action="store_true")
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--tol-eps", type=float, default=8.0)
     a = p.parse_args()
@@ -203,7 +206,8 @@ def main():
         sys.exit(f"FAIL: {len(found)} plotfile(s) {a.prefix}NNNNN, expected at least "
                  f"{a.n_plotfiles}")
     names = cp.read_header(found[0] / "Header")["vars"]
-    for f in ("depth", "discharge_x", "discharge_y") + SOIL:
+    soil = SOIL + (("soil_evaporated_depth",) if a.evaporates else ())
+    for f in ("depth", "discharge_x", "discharge_y") + soil:
         if f not in names:
             sys.exit(f"FAIL: {found[0]}: no field {f} in {names}")
     ix = {n: names.index(n) for n in names}
@@ -457,7 +461,7 @@ def main():
             for (i, j), v in cells.items():
                 x, y = centre(i, j)
                 if bld is not None and raster_value(bld, x, y) > 0:
-                    for name in SOIL:
+                    for name in soil:
                         if v[ix[name]] != 0.0:
                             err(f"{f.name} ({i}, {j}): building cell {name} "
                                 f"{v[ix[name]]!r}, expected 0")
@@ -471,7 +475,7 @@ def main():
                         f"{v[ix['soil_exfiltrated_depth']]!r}, expected 0")
                 if v[ix["lower_storage"]] < 0.0 or v[ix["soil_exfiltrated_depth"]] < 0.0:
                     err(f"{f.name} ({i}, {j}): a store or a total below 0")
-                now.append(math.fsum(v[ix[name]] for name in SOIL[1:]))
+                now.append(math.fsum(v[ix[name]] for name in soil[1:]))
                 inf.append(v[ix["infiltrated_depth"]])
             if f is files[-1][0] and not a.no_exfiltration:
                 n_ex = sum(1 for v in cells.values() if v[ix["soil_exfiltrated_depth"]] > 0.0)

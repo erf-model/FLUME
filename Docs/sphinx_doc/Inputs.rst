@@ -720,7 +720,9 @@ allowed only with them; ``transmissivity`` is required with
        layer meets the evaporation that the surface water leaves, in full
        while it holds more than :math:`(1 - p)\, C` and in proportion to
        its water below that. Finite, from 0 to 1; 1 is the full rate until
-       the layer is empty. One value, no ``_file``. Only with ``column`` or
+       the layer is empty. With a capacity of drainable water, 1 is closest
+       to the source of the law; the values of its Table 22 are for a
+       capacity counted from the wilting point. One value, no ``_file``. Only with ``column`` or
        ``lateral``, and needs ``flume.evaporation.rate`` or
        ``flume.evaporation.file``. A restart may change the value, not add
        or remove the key.

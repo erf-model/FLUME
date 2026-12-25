@@ -1542,7 +1542,8 @@ ledger of ``check_soil_water.py``. The model is in
      - Capacity and starting water from files; SMA infiltration; the strip
        of ``flume.soil_water.valley_width`` takes its part of the demand.
    * - ``soil_evaporation_small_steps``
-     - Losses per step below the single-precision rounding of the layer.
+     - Losses per step of about a tenth of the single-precision rounding of
+       the layer.
    * - ``soil_evaporation_fao56_example``
      - Example 37 of Allen et al. (1998): the water left on each of 10 days
        within 1 mm of the published daily balance.
@@ -1551,13 +1552,20 @@ ledger of ``check_soil_water.py``. The model is in
        each cell's ledger closes with ``soil_evaporated_depth``, and
        building cells hold none; on other boxes and tiles, the same to the
        bit.
+   * - ``soil_evaporation_lateral_balance``, ``_sma_balance``
+     - The same with lateral flow of the soil layer (the water of the soil
+       adds up over the cells) and with SMA infiltration (each cell's
+       ledger; more water infiltrates than without evaporation).
+   * - ``soil_evaporation_restart_other_fraction``
+     - A restart with another depletion fraction runs, and the ledgers
+       close.
    * - ``soil_evaporation_zero_rate``
      - A rate of 0: every value of ``soil_water_balance``, to the bit.
    * - ``soil_evaporation_restart_np3_np3``, ``_np2_np4``
      - Restarts while water runs: the plotfiles to the bit.
    * - ``abort_soil_evaporation_*``
      - The fraction out of range or not finite, without soil water or
-       without an evaporation rate, and a restart that drops the key: each
+       without an evaporation rate, and a restart that drops or adds the key: each
        stops the run with a message naming the key or the sources.
 
 Wind and air pressure

@@ -113,19 +113,19 @@ flume_add_regtest(soil_evaporation_valley NPROCS 2
     OUTPUT "valley width 2 m: 4 valley cell\\(s\\), 4 with a soil layer narrower"
     CHECK ${check_sev} sev --capacity 100 --initial 80 --depletion 0.4 --rate 36
           --strip 10 0.13333333333333333 --n-plotfiles 5)
-# Steps that take 5e-12 m from a layer of 50 mm, below the rounding of a
+# Steps that take 4e-10 m from a layer of 50 mm, a tenth of the rounding of a
 # single-precision S: the layer keeps its rounding, so it follows the closed
 # form. In double precision each step rounds S once.
 set(sev_tol 1)
 if(FLUME_PRECISION STREQUAL "SINGLE")
-    set(sev_tol 0.05)
+    set(sev_tol 0.01)
 endif()
 flume_add_regtest(soil_evaporation_small_steps NPROCS 2
     INPUTS ${sev_dir}/inputs_dry
     ARGS ${sev_k0} ${sev_soil} ${sev_rate}
-         flume.evaporation.rate=0.036 flume.soil_water.initial=50 flume.max_dt=0.5
+         flume.evaporation.rate=0.0036 flume.soil_water.initial=50 flume.max_dt=0.5
          flume.stop_time=600 flume.plot_int=400
-    CHECK ${check_sev} sev --capacity 100 --initial 50 --depletion 0.4 --rate 0.036
+    CHECK ${check_sev} sev --capacity 100 --initial 50 --depletion 0.4 --rate 0.0036
           --tol-eps ${sev_tol} --n-plotfiles 4)
 # Example 37 of FAO Irrigation and Drainage Paper 56 (Allen et al. 1998): 160
 # mm of available water, a depletion of 55 mm at the start, p = 0.40, 6 mm/d.
@@ -166,6 +166,40 @@ if(TEST soil_evaporation_balance AND TEST soil_evaporation_balance_boxes)
     set_tests_properties(soil_evaporation_balance_boxes PROPERTIES
                          FIXTURES_REQUIRED soil_evaporation_balance)
 endif()
+# With lateral flow of the soil layer (the deck of soil_lateral_balance): the
+# water of the soil adds up over the cells, the evaporation included.
+flume_add_regtest(soil_evaporation_lateral_balance NPROCS 3
+    INPUTS ${sw_inf}/inputs_balance
+    ARGS ${sev_bal} flume.plot_file=slb flume.soil_water.type=lateral
+         flume.soil_water.transmissivity=1.44 flume.buildings.height=0.005
+    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/SoilLateral/check_soil_lateral.py slb
+          --capacity 8 --transmissivity 1.44 --slope 0.02 0.01 --ledger 2 --evaporates
+          --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 5)
+# With SMA infiltration (the deck of sma_balance), whose rate rises as the
+# layer dries: each cell's ledger closes, and the volume infiltrated is
+# pinned: 3.70 m3, against 3.55 m3 at the same rate without the key.
+flume_add_regtest(soil_evaporation_sma_balance NPROCS 3
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/SmaInfiltration/inputs_balance
+    ARGS flume.rain.file=${CMAKE_CURRENT_SOURCE_DIR}/Rain/hyetograph_steps.txt
+         flume.infiltration.sma.max_rate_file=${sw_inf}/conductivity_columns.asc
+         flume.buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc
+         flume.soil_water.type=column flume.soil_water.depletion_fraction=1
+         flume.evaporation.rate=20
+    OUTPUT "infiltrated 3\\.69[78]"
+    CHECK ${check_sw} smb --ledger 2 --capacity 8 --evaporates
+          --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 5)
+# A restart may change the fraction: the run goes on, and the ledgers close.
+flume_add_regtest(soil_evaporation_restart_other_fraction NPROCS 3
+    INPUTS ${sw_inf}/inputs_balance
+    ARGS ${sev_bal} flume.soil_water.depletion_fraction=1
+         flume.restart=${FLUME_TEST_RUN_DIR}/soil_evaporation_balance/chk03000
+    OUTPUT "depletion fraction 1"
+    CHECK ${check_sw} swb --ledger 2 --capacity 8 --evaporates
+          --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 2)
+if(TEST soil_evaporation_balance AND TEST soil_evaporation_restart_other_fraction)
+    set_tests_properties(soil_evaporation_restart_other_fraction PROPERTIES
+                         FIXTURES_REQUIRED soil_evaporation_balance)
+endif()
 # A rate of 0 takes nothing: every value of soil_water_balance, to the bit.
 flume_add_regtest(soil_evaporation_zero_rate NPROCS 3
     INPUTS ${sw_inf}/inputs_balance
@@ -196,6 +230,11 @@ rs_abort(abort_soil_evaporation_restart_without soil_evaporation_balance
     EXPECT "its sources \\(rain green_ampt_infiltration soil_water evaporation soil_evaporation manning_friction\\) differ from those of the inputs \\(rain green_ampt_infiltration soil_water evaporation manning_friction\\)"
     ARGS ${sw_inf}/inputs_balance ${sw_bal_args} flume.evaporation.rate=20
          flume.restart=${FLUME_TEST_RUN_DIR}/soil_evaporation_balance/chk03000)
+# The reverse: a checkpoint without it and inputs with it.
+rs_abort(abort_soil_evaporation_restart_added soil_water_balance
+    EXPECT "its sources \\(rain green_ampt_infiltration soil_water manning_friction\\) differ from those of the inputs \\(rain green_ampt_infiltration soil_water evaporation soil_evaporation manning_friction\\)"
+    ARGS ${sw_inf}/inputs_balance ${sev_bal}
+         flume.restart=${FLUME_TEST_RUN_DIR}/soil_water_balance/chk03000)
 
 # --- Inputs that stop the run -------------------------------------------------
 foreach(value -0.1 1.5)

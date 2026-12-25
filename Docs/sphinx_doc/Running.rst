@@ -535,8 +535,8 @@ infiltration, :math:`f_{\max}/C`, :ref:`sec:SmaInfiltration`), the soil-water st
 and parameters (:ref:`sec:SoilWater`; with lateral flow also the exfiltrated
 depth and :math:`T/C`, :ref:`sec:SoilLateral`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
-demand still pending, the depth evaporated from the soil layer, the depth the rain and the inflows inside the domain
-still carry in their compensated sums, the state and totals of the pumps,
+demand still pending, the depth evaporated from the soil layer, the depth the
+rain and the inflows inside the domain still carry in their compensated sums, the state and totals of the pumps,
 culverts, weirs, bridges, sub-grid channels and sewer network, the state of
 each replay index, the flood maps with the depths they were made with, the
 cells of the gauges, the records of the asset levels (times above the

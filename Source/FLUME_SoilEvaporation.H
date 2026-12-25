@@ -85,15 +85,17 @@ AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
 soil_evaporation_step (double s, double limit, double demand) noexcept
 {
     if (!(s > 0.0) || !(demand > 0.0)) { return 0.0; }
-    const double free = amrex::max(s - limit, 0.0);  // met in full
-    const double rest = demand - free;
+    const double full = amrex::max(s - limit, 0.0);  // met in full
+    const double rest = demand - full;
     if (!(rest > 0.0)) { return demand; }
     // The divisor is at least rest / 700, so the quotient is at most 700
     // (e^(-700) is 0 next to 1), and is never 0: a layer with no limit
-    // (p = 1, or a capacity of 0) loses all it holds.
+    // (p = 1, or a capacity of 0) loses all it holds, as does any layer
+    // under a demand beyond the largest Real.
+    if (rest > std::numeric_limits<double>::max()) { return s; }
     const double y = rest / amrex::max(amrex::max(limit, rest / 700.0),
                                        std::numeric_limits<double>::min());
-    return amrex::min(free + amrex::min(s, limit) * -std::expm1(-y), s);
+    return amrex::min(full + amrex::min(s, limit) * -std::expm1(-y), s);
 }
 
 } // namespace flume
