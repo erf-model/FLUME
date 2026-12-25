@@ -273,8 +273,9 @@ See :doc:`theory/SourceTerms`.
   while the two gauges passed 49 and 13 % of the rain in 53 days: the
   Bear Creek values, fitted on 180 h, do not hold for the weeks after.
   Nor do they hold for most other storms there: unchanged, on eight
-  smaller storms chosen by a rule, they give an efficiency of 0.83 in one
-  and 0.15 or less in the others, with peaks too low in those seven. The
+  smaller storms chosen by a rule, on cells of 60 m, they give an
+  efficiency of 0.83 in one and 0.15 or less in the others, with peaks too
+  low in those seven (three of the seven also at 30 m: 0.29 or less). The
   layer starts empty unless the user gives its water, and a layer half
   full at the start gives more than the event volume in the three storms
   tried (0.16, 1.16 and 1.44 of the whole flow, starting flow included).
