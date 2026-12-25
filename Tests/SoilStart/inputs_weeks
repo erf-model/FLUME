@@ -1,0 +1,27 @@
+# Rain before a storm on 8 x 8 closed, flat cells of 10 m: the gridded rain
+# and the soil parameters written by run_soil_start_prep.py, and the start of
+# the stores, from the command line.
+# The ground takes water faster than it rains and no soil layer fills, so
+# FLUME's stores must be those of tools/prepare_soil_start.py --returned
+# soaks, stepped with the same 60 s. 2 days.
+flume.n_cell        = 8 8
+flume.prob_lo       = 500000.0 4400000.0
+flume.prob_hi       = 500080.0 4400080.0
+flume.max_grid_size = 4
+flume.plot_file     = sst
+flume.plot_int      = 1440
+flume.stop_time     = 172800.0
+flume.max_dt        = 60.0
+
+flume.rain.type = gridded
+
+flume.infiltration.type                    = green_ampt
+flume.infiltration.green_ampt.conductivity = 100000.0
+flume.infiltration.green_ampt.suction      = 109.982
+flume.infiltration.green_ampt.deficit      = 0.3
+
+flume.soil_water.type               = column
+flume.soil_water.percolation        = 2.0
+flume.soil_water.deep_fraction      = 0.25
+flume.soil_water.depletion_fraction = 0.5
+flume.evaporation.rate              = 0.5

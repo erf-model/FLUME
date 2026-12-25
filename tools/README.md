@@ -189,6 +189,9 @@ the user's three thresholds. It reads local files only.
 | `prepare_moisture.py` | The starting-moisture command. Its options are in the table below. |
 | `flume_prep/moisture.py` | NWM land files: the archive URLs and times, the download, the layer weights, `SOIL_M` at the cell centres, the porosity and the deficit. |
 | `tests/test_prepare_moisture.py` | 18 tests on synthetic NWM land files in the layout of the real ones, the deficit of every cell worked out from the file's GeoTransform with pyproj: the layer weights, the archive URLs and times, depths of 0.1 to 2.0 m on a UTM grid, a grid on the NWM cells, float32 coordinates across 2^21 m, a uniform file, the porosity as a value, a grid and a table, cells wetter than their porosity, no-data in a layer below and above `--depth`, the units, the layers and the times of the file, the options, a file reused from `--data` and its valid time, moisture outside 0 to 1 (a lost `scale_factor` or `_FillValue`), each mistake that must stop before a download (the porosity, a grid outside CONUS, a time in the future), a download cut short by a local server, and a failure while writing. No network; skipped without netCDF4. |
+| `prepare_soil_start.py` | The command for the starting water of the soil stores. Its options are in the table below. |
+| `flume_prep/soilstart.py` | The two soil stores stepped over the rain grids, the reader of a rain index, and the raster cell under each run cell. |
+| `tests/test_prepare_soil_start.py` | 46 tests against closed forms and hand-worked days: rain and draining, a full layer, no layer, the infiltration limit, evaporation in each of its three branches, the deep loss, the raster cell under each run cell, the written capacity, a rain that is too short, and every option, index line and grid that must stop. No network. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
@@ -2178,6 +2181,74 @@ the NWM output page gives the top two layers as 0.4 m, which agrees.
 | `--soil DIR` | none | With `--porosity-table`: the `--out` of `prepare_rasters.py --soil`, holding `soil.asc` on the run's grid and `soil_keys.txt`. |
 | `--depth D` | 0.1 | m, above 0 and at most 2.0: the soil whose mean moisture is taken. |
 | `--wet-as-saturated` | off | A cell wetter than its porosity starts saturated (deficit 0) instead of stopping the run. |
+
+### Starting soil water from the rain before a storm
+
+With `flume.soil_water` a run starts with the water you give its two stores,
+and both are empty by default. `prepare_soil_start.py` works that water out
+from the rain of the weeks before, by the same rule for every storm:
+
+```bash
+python3 tools/prepare_rain.py --crs EPSG:26913 --lower 443000 4377000 \
+    --cells 500 270 --cell 60 --aorc --data aorc --download --rain-cell 960 \
+    --start 2015-03-14T00:00 --end 2015-06-12T00:00 --out rain_before
+python3 tools/prepare_soil_start.py --crs EPSG:26913 --lower 443000 4377000 \
+    --cells 500 270 --cell 60 --rain rain_before/rain/index.txt \
+    --capacity soil_capacity.asc --percolation 2 --return-time 240 \
+    --deep-fraction 0 --step 3600 --out soil_start
+```
+
+`--out` gets `soil_initial.asc` and `soil_lower_initial.asc` (mm),
+`soil_start.inputs` (the two `flume.soil_water` lines that name them) and
+`soil_start.txt` (the options, the rain, the runoff, evaporation and loss,
+both starting levels, the error of the water balance and how much of the
+unknown start is left). They are written as temporary files and renamed at
+the end, `soil_start.txt` last.
+
+Each cell is stepped on its own by the equations of `flume.soil_water.type =
+column`: rain soaks in where the layer has room, the rest runs off; the
+layer drains to the lower store and that one drains in the return time; the
+soil dries by evaporation if you give a rate and a depletion fraction. Give
+the capacity, percolation, return time and deep fraction of the storm run.
+
+The water at the start of the weeks is not known. The tool steps an empty
+and a full soil layer side by side and writes the empty one. Where they
+still differ by more than `--tolerance` it stops: start the rain earlier.
+With a return time of 240 h, 60 days leave up to 4.5 mm on the Bear Creek
+grid (capacity up to 412 mm), so take about 90 days. A layer with no
+percolation and no evaporation never forgets its start. The lower store
+starts empty in both; `lower_store_memory_max` is the part of any earlier
+water still in it.
+
+What it does not do. No water moves between cells, over the ground or
+through the soil, so a `lateral` run starts without the wetter valley soils
+that flow downslope would give. `--returned leaves` takes returned water off
+the ground at once, while a `column` run lets it soak in again where the
+soil has room. The rain is taken as rain: there is no snow. The stores hold
+water above field capacity only, so soil drier than that starts as empty. No
+storm has been rerun with these levels yet.
+
+### Options of prepare_soil_start.py
+
+| Option | Default | Allowed values and effect |
+| --- | --- | --- |
+| `--crs` | required | The run's coordinate system, a projected system in metres. |
+| `--lower X0 Y0` | required | m: the lower left corner of the grid, `flume.prob_lo`. |
+| `--cells NX NY` | required | The cells of the grid, `flume.n_cell`; each at least 1. |
+| `--cell DX` | required | m, above 0: the cell size. |
+| `--rain INDEX` | required | A rain index of FLUME (`rain/index.txt` of `prepare_rain.py`): times (s) from 0, rising, and grids in mm/h, none below 0, that cover the grid. Each cell takes the rain cell that holds its centre. |
+| `--stop-time S` | last time of the index | s, above 0: the end of the rain, the start of the storm run. The last grid holds until then. Needed when the index has one time. |
+| `--out DIR` | required | The directory of the four files; made if missing. Not an existing file, and no double quote in its path. |
+| `--capacity V` | required | mm, at least 0: a value or an ESRI ASCII grid that covers the grid. 0 is a cell with no soil layer. |
+| `--percolation V` | required | mm/h, at least 0: a value or a grid. |
+| `--return-time V` | required | h, above 0: a value or a grid. |
+| `--deep-fraction V` | required | 0 to 1: a value or a grid. |
+| `--returned` | `leaves` | `leaves`: water the lower store returns goes to the creek. `soaks`: it stays on its cell, evaporates or soaks in again. |
+| `--evaporation E` | 0 | mm/h, at least 0. With `leaves` it needs `--depletion-fraction`. |
+| `--depletion-fraction P` | none | 0 to 1, with `--evaporation` above 0: the soil layer dries, as `flume.soil_water.depletion_fraction`. |
+| `--max-infiltration V` | none | mm/h, at least 0: the most water the ground takes; a value or a grid. Without it only a full layer sheds rain. |
+| `--step S` | 900 | s, above 0: the longest step. |
+| `--tolerance MM` | 1 | mm, at least 0: the largest difference between the runs from an empty and a full layer. |
 
 ### A site: domain and river boundaries
 
