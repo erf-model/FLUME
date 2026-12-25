@@ -401,7 +401,8 @@ Two peaks above them in rank are past the end of the archive: 25 June
 2026 (a rise of 35.7 m3/s, above the 30.4 of September 2013; the gauge's
 record marks it estimated and affected by regulation or diversion) and
 22 June 2023 (6.9 m3/s). Eight more are left out for snow. The plan also
-has the first three storms on cells of 30 m.
+has the first three storms on cells of 30 m: June 2015 is done, and August
+1999 and June 1987 had not finished when this was written.
 
 The rule and the settings were written down before any of these runs, and
 the scores to report before any result was read.
@@ -662,6 +663,11 @@ the flow at the start; the ratio is given where the record's is above
 | 5 July 1990 | 51.5 | 2.35 | 1.04 | 0.44 | 4.79 | 1.78 | 104.00 | 126.00 | -0.39 |
 | 12 August 1990 | 47.5 | 1.40 | 0.02 | 0.02 | 4.36 | 0.07 | 96.00 | 149.00 | -0.64 |
 | 5 July 2006 | 69.3 | 3.74 | 3.74 | 1.00 | 4.67 | 5.45 | 125.50 | 111.50 | 0.83 |
+
+On cells of 30 m June 2015 gives the same: no volume (0.00 mm), a peak of
+0.01 m3/s and an efficiency of -1.26. August 1999 and June 1987, the
+other two of the plan at 30 m, are not in yet, so how much the storms with
+flow depend on the cell size is not known.
 
 With the same settings September 2013 has 187.3 mm of rain, a ratio of
 0.98 and an efficiency of 0.83. The values carry over to one storm of the
