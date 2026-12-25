@@ -1,9 +1,10 @@
-"""Write the case of a gauged basin under the storm of September 2013 in
-the Colorado Front Range: the workflow shared by Tests/BearCreek and
+"""Write the case of a gauged basin under a storm, by default that of
+September 2013 in the Colorado Front Range: the workflow shared by Tests/BearCreek and
 Tests/NorthClearCreek. A case script gives its site to configure() and
 calls main(); the options are the same for every site:
 
-    prepare_<case>.py --data DIR --out DIR [--download] [--window peak|storm]
+    prepare_<case>.py --data DIR --out DIR [--download]
+                          [--window peak|storm | --start TIME --end TIME]
                           [--soil-water [--capacity drainable|porosity]
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
@@ -15,7 +16,12 @@ calls main(); the options are the same for every site:
 --data holds the downloads; with --download the script fetches what is
 missing there (open US public data, about 230 MB, 190 MB of it the
 National Water Model file; --window storm takes the model's file of its
-own start, 178 MB more). Without it every file must already be there. The
+own start, 178 MB more). Without it every file must already be there.
+--start and --end (UTC, as 2006-07-05T00:00; whole hours, the start on 00,
+03, ... 21) take another storm in place of --window: the rain, the record
+of the gauge and the starting moisture are those of its dates, with the
+start within the National Water Model retrospective (February 1979 to 1
+February 2023); the land cover stays that of 2013. Each start takes a model file of its own. The
 options in the inner brackets need --soil-water; --ssurgo-tables needs
 --soil-water or --conductivity ssurgo. --coarsen N (1, 2 or 3; default 1)
 writes the case on cells N times the site's, over the same area, for a
@@ -114,13 +120,13 @@ import urllib.request
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
-from . import usgs  # noqa: E402
+from . import moisture, usgs  # noqa: E402
 from .basin import priority_flood_basin  # noqa: E402
 from .greenampt import (component_ksat, map_unit_capacity,  # noqa: E402
                         map_unit_porosity, map_unit_soil, sda_components,
                         sda_depths, sda_ksat, ssurgo_table_depths,
                         ssurgo_table_ksat, texture_class, usable_ksat)
-from .grid import PrepError  # noqa: E402
+from .grid import PrepError, iso_time  # noqa: E402
 
 # The site, set by configure(): the script's name, the grid, the gauge.
 PROG = "gauged_basin"
@@ -433,7 +439,7 @@ def gauge_record(data, download):
             fail(f"{path} is missing: run with --download")
         folder.mkdir(parents=True, exist_ok=True)
         usgs.download(SITE, usgs.DISCHARGE, START, END, path)
-    rec = usgs.load(path, SITE, usgs.DISCHARGE, START, END)
+    rec = usgs.without_removed(usgs.load(path, SITE, usgs.DISCHARGE, START, END))
     t, q, provisional, qualified = usgs.series(rec, path, START)
     return rec, t, q, provisional, qualified
 
@@ -460,13 +466,46 @@ def soil_layer(mukey, keys, cap_unit, basin, factor, saturation):
     return cap, np.where(basin, saturation * cap, 0.0)
 
 
+def period(window, start, end):
+    """(start, end) of the run: of --window, or the dates --start and --end.
+    Only --start is held to the moisture archive, which is read there alone."""
+    if start is None and end is None:
+        return WINDOWS[window or "peak"]
+    if start is None or end is None:
+        fail("--start and --end go together")
+    if window is not None:
+        fail("--window is not used with --start and --end")
+    times = []
+    for name, text in (("--start", start), ("--end", end)):
+        try:
+            t = iso_time(text)
+        except (ValueError, TypeError, AttributeError):
+            fail(f"{name} {text!r}: not an ISO 8601 time (as 2006-07-05T00:00)")
+        t = t.replace(tzinfo=UTC) if t.tzinfo is None else t.astimezone(UTC)
+        if (t.minute, t.second, t.microsecond) != (0, 0, 0):
+            fail(f"{name} {text}: must be on a whole hour")
+        times.append(t)
+    if times[1] <= times[0]:
+        fail(f"--end {end}: must be after --start {start}")
+    try:
+        moisture.url_of("retrospective", times[0])       # its range and its 3-hour steps
+    except PrepError as e:
+        fail(str(e).replace("--time", "--start", 1))
+    return tuple(times)
+
+
 def options(argv=None):
     """The command line, with every range checked."""
     p = argparse.ArgumentParser(prog=PROG, description=f"Write the case of {SITE}.")
     p.add_argument("--data", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--download", action="store_true")
-    p.add_argument("--window", choices=sorted(WINDOWS), default="peak")
+    p.add_argument("--window", choices=sorted(WINDOWS),
+                   help="a window of the storm of September 2013 (default peak)")
+    p.add_argument("--start", metavar="TIME",
+                   help="start of the run and its rain, UTC (as 2006-07-05T00:00), in place "
+                        "of --window; needs --end")
+    p.add_argument("--end", metavar="TIME", help="end of the run and its rain, UTC")
     p.add_argument("--soil-water", action="store_true",
                    help="also write soil_water.inputs (flume.soil_water.type = column)")
     p.add_argument("--ssurgo-tables", type=Path,
@@ -491,6 +530,8 @@ def options(argv=None):
     p.add_argument("--coarsen", type=int, default=1, metavar="N",
                    help="cells N times the site's over the same area (1, 2 or 3)")
     a = p.parse_args(argv)
+    a.period = period(a.window, a.start, a.end)
+    a.window = "dates" if a.start is not None else a.window or "peak"
     if not 1 <= a.coarsen <= COARSEN_MAX:
         fail(f"--coarsen {a.coarsen}: must be from 1 to {COARSEN_MAX}")
     if NX % a.coarsen or NY % a.coarsen:
@@ -566,7 +607,7 @@ def main(argv=None):
     from shapely.geometry import shape
     from shapely.ops import transform as shp_transform
     global START, END
-    START, END = WINDOWS[a.window]
+    START, END = a.period
     data, out = a.data.resolve(), a.out.resolve()
     if any(ch.isspace() for ch in str(out)):
         fail(f"--out {out}: the input files name it unquoted, so it must hold no spaces")

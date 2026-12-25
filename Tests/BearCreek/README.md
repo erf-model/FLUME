@@ -121,12 +121,14 @@ that starting flow (the event flow) as well.
 
 | File | What it is |
 | --- | --- |
-| `prepare_bear_creek.py` | The site (grid, gauge, outlet side) and a call of `tools/flume_prep/gauged_basin.py`, the workflow shared with `Tests/NorthClearCreek`. Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
+| `prepare_bear_creek.py` | The site (grid, gauge, outlet side) and a call of `tools/flume_prep/gauged_basin.py`, the workflow shared with `Tests/NorthClearCreek`. Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--start` and `--end` it is any other dates; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
 | `inputs_bear_creek` | The run deck. Give `FILE=<case>/case.inputs FILE=<case>/soil.inputs` for Green-Ampt, `FILE=<case>/case.inputs` alone for no infiltration, or the first two and `FILE=<case>/soil_water.inputs` for the storm runs with soil water. |
 | `manning_nlcd.csv` | Manning n per NLCD class, from Table 3-5 of the SWMM manual (forest 0.40, grass 0.13, developed 0.019; water 0.032 and pasture 0.055 as given there for Yen's gravel soil and pasture). |
 | `compare_bear_creek.py` | Calls `tools/flume_prep/basin_scores.py`. Scores each run against the record: rain, infiltration, the water the soil kept (infiltrated less returned), volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
 | `screen_soil_water.py` | Steps the two stores of `column` on every basin cell with the case's rain, without a FLUME run, and scores values of the percolation, the return time and the deep fraction against the record, best first. A screen to choose what to run, not a result: its scores do not carry over to FLUME (Expected Results). |
-| `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository. |
+| `find_storms.py` | Finds other rain floods in the gauge's record by the rule under How to run, with their rain and snow. |
+| `compare_storms.py` | One row of scores per storm and a figure with a panel per storm, with the scores of `compare_bear_creek.py`. |
+| `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository; a case of `--start` and `--end` needs `--out`. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
 | `BearCreekTests.cmake` | The CTest definition. |
 
@@ -159,9 +161,9 @@ the papers, which are read for context and cited.
 | 3DEP 10 m DEM | U.S. Geological Survey, 3D Elevation Program, https://www.usgs.gov/3d-elevation-program (ImageServer at elevation.nationalmap.gov) | bed | public domain |
 | NLCD 2013 | J. Dewitz (2023), National Land Cover Database 2021 Products (ver. 2.0), USGS data release, https://doi.org/10.5066/P9JZ7AO3, served by the Multi-Resolution Land Characteristics Consortium, https://www.mrlc.gov | Manning n | public domain |
 | SSURGO | Soil Survey Staff, USDA Natural Resources Conservation Service, Soil Data Access, https://sdmdataaccess.sc.egov.usda.gov (and, with `--ssurgo-tables`, Web Soil Survey, https://websoilsurvey.nrcs.usda.gov) | soil, and the capacity of the soil layer | public domain |
-| Discharge of gauge 06710385 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | observed discharge | public domain |
+| Discharge of gauge 06710385 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | observed discharge, and the record since 1986 for `find_storms.py` | public domain |
 | AORC v1.1 | NOAA Office of Water Prediction, Analysis of Record for Calibration, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/noaa-nws-aorc/ | rain | open to the public; NOAA asks for attribution |
-| National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture | open to the public; NOAA asks for attribution |
+| National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture, and the snow water equivalent that `find_storms.py` reads | open to the public; NOAA asks for attribution |
 | U.S. Climate Reference Network, Boulder 14 W, hourly | NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/ | the check of AORC's time labels (`tools/README.md`) | public domain |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: the fires up to 2013 cover 0.08 km2 of the basin | public domain |
 | Field-saturated conductivity at Sugarloaf, Colorado | B. A. Ebel, F. K. Rengers and G. E. Tucker (2016), Data release for observed and simulated hydrologic response for a first-order catchment during extreme rainfall 3 years after wildfire disturbance, U.S. Geological Survey data release, https://doi.org/10.5066/F7F769NK | read once, not by the script: 11 measurements on unburned soil, 81.9 to 487 mm/h, set beside the conductivity of the case (Expected Results) | public domain |
@@ -381,6 +383,42 @@ download covers less than the grid). The run is the same command as
 51 min (571910 steps) with the Python tests running beside it for about
 an hour. The figure is
 `Docs/sphinx_doc/figures/bear_creek_storm_ksat.png`.
+
+**Other storms.** `--start` and `--end` (UTC) take any dates in place of
+`--window`. The rule of `find_storms.py` chose the storms:
+
+1. The rise at a time is the discharge less the lowest of the 48 hours
+   before. Peaks are taken from the highest rise down, more than 7 days
+   apart, over the record from October 1986.
+2. The window is the 180 hours from 00:00 UTC four days before the day of
+   the peak, that of September 2013.
+3. A window is left out past the end of the National Water Model archive
+   (1 February 2023), with a gap in the record above 1 hour, or with a
+   basin-mean snow water equivalent above 1 mm at its start or end.
+4. The next eight in rank below September 2013 are the storms.
+
+Two peaks above them in rank are past the end of the archive: 25 June
+2026 (a rise of 35.7 m3/s, above the 30.4 of September 2013; the gauge's
+record marks it estimated and affected by regulation or diversion) and
+22 June 2023 (6.9 m3/s). Eight more are left out for snow. The plan also
+has the first three storms on cells of 30 m.
+
+The rule and the settings were written down before any of these runs, and
+the scores to report before any result was read.
+
+```bash
+python3 <repo>/Tests/BearCreek/find_storms.py --case storm --data data --download --table storms.txt
+python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data60 --out s2006jul --download --coarsen 2 --start 2006-07-05T00:00 --end 2006-07-12T12:00 --soil-water --percolation 2 --return-time 240 --stream-area 5 --breach-streams --stream-manning 0.08 --conductivity ssurgo
+mkdir -p runs_storms/s2006jul && cd runs_storms/s2006jul && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../s2006jul/case.inputs FILE=../../s2006jul/soil.inputs FILE=../../s2006jul/soil_water.inputs flume.soil_water.type=lateral flume.soil_water.transmissivity=1 flume.soil_water.valley_width=10 && cd ../..
+python3 <repo>/Tests/BearCreek/compare_storms.py --cases s2006jul --runs runs_storms/s2006jul --table storms_table.txt --figure storms.png
+```
+
+The other storms take the same commands with the dates of the table in
+Expected Results. `data60` is a folder of its own for the 60 m grid (the
+30 m `data` stops the script); each storm adds a file of about 178 MB of
+the National Water Model. A run takes 6 to 17 minutes on cells of 60 m
+with 4 processes, 22 to 38 with the soil layer half full, and about 3
+hours on cells of 30 m.
 
 ## Expected Results
 
@@ -609,6 +647,89 @@ values themselves.
   run too little before the main rise. One storm does not rank the two
   models.
 
+**Other storms, values unchanged.** The values of `lateral_ksat` with
+`valley_width` 10 m, on cells of 60 m, on the eight storms of the rule.
+Nothing was changed after a run. Volumes are depths over the basin above
+the flow at the start; the ratio is given where the record's is above
+1 mm. Peaks are above the starting flow.
+
+| Window from | Rain, mm | Record, mm | FLUME, mm | Ratio | Record peak, m3/s | FLUME peak, m3/s | Record, h | FLUME, h | NSE |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 June 2015 | 29.3 | 3.05 | 0.00 | 0.00 | 5.24 | 0.00 | 104.00 | none | -1.26 |
+| 1 August 1999 | 50.4 | 3.11 | 1.17 | 0.38 | 4.50 | 2.06 | 108.25 | 147.50 | 0.15 |
+| 26 June 1987 | 39.2 | 0.83 | 0.78 | not given | 4.50 | 1.06 | 97.00 | 127.00 | 0.12 |
+| 7 August 1997 | 20.7 | -1.14 | 0.00 | not given | 3.71 | 0.00 | 118.25 | none | -1.12 |
+| 22 July 1998 | 54.8 | 3.30 | 0.33 | 0.10 | 5.07 | 0.76 | 103.25 | 135.25 | -1.65 |
+| 5 July 1990 | 51.5 | 2.35 | 1.04 | 0.44 | 4.79 | 1.78 | 104.00 | 126.00 | -0.39 |
+| 12 August 1990 | 47.5 | 1.40 | 0.02 | 0.02 | 4.36 | 0.07 | 96.00 | 149.00 | -0.64 |
+| 5 July 2006 | 69.3 | 3.74 | 3.74 | 1.00 | 4.67 | 5.45 | 125.50 | 111.50 | 0.83 |
+
+The first three storms on cells of 30 m, beside those of 60 m:
+
+| Window from | FLUME, mm, 60 m | 30 m | Peak, m3/s, 60 m | 30 m | Record peak, m3/s | Peak at, h, 60 m | 30 m | NSE, 60 m | 30 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 June 2015 | 0.00 | 0.00 | 0.00 | 0.01 | 5.24 | none | 1.00 | -1.26 | -1.26 |
+| 1 August 1999 | 1.17 | 1.44 | 2.06 | 2.22 | 4.50 | 147.50 | 142.75 | 0.15 | 0.29 |
+| 26 June 1987 | 0.78 | 0.96 | 1.06 | 1.39 | 4.50 | 127.00 | 119.00 | 0.12 | 0.08 |
+
+The finer cells give 1.23 times the water of the coarser ones in the two
+storms with flow, and peaks 5 to 8 hours earlier. That does not change the
+result: the peaks stay at 0.49 and 0.31 of the record's and come 22 and
+more hours after it. The other five storms were not run at 30 m.
+
+With the same settings September 2013 has 187.3 mm of rain, a ratio of
+0.98 and an efficiency of 0.83. The values carry over to one storm of the
+eight, July 2006, which had the most rain of them. The run is too low in
+the others: the peak in all seven, the volume in every one with a ratio.
+June 1987 has close to the record's volume, 30 hours late and with 0.24
+of its peak. The run of July 2006 is highest at the first of two near
+equal peaks of the record, so its 14 hours early is less than it looks.
+
+- The soil layer starts empty in every run. Its room is 101.4 mm in the
+  mean (117.8 before `valley_width` narrows it in the 13.9 % of cells
+  that are valleys), more than the rain of any of these storms. The
+  valley cells have 23.6 mm in the mean and fill sooner. That the empty
+  start is why the runs are low is likely, not shown; the check below
+  bears on it.
+- The records of June 1987, July 1990 and August 1990 are hourly, the
+  others every 15 minutes. The land cover is that of 2013 in every storm.
+- In the five low storms with flow in the run, its peak is 22 to 53 hours
+  after the record's. The likely reason is the time to fill the soil
+  layer and to pass through it: a half-full start cuts 32 hours to 9 in
+  July 1998.
+- In June 2015 a daily cycle of 1 to 3 m3/s, as of snowmelt, lies under a
+  high flow (9.6 m3/s at the start), though the basin mean of the snow was
+  0.4 mm, below the 1 mm of the rule. FLUME has no snow, so the volume is
+  not a fair test. The highest peak follows 9 mm of rain in 6 hours, and
+  the run has no flow for it.
+- In August 1997 the creek was falling from earlier rain, so the record's
+  volume above its starting flow is negative.
+
+**The starting water of the soil layer.** A check outside the scored set,
+asked for after the first five results: the layer half full at the start
+(50.7 mm in the mean, 58.9 before the valley width;
+`prepare_bear_creek.py --initial-saturation 0.5`), all else
+unchanged.
+
+| Window from | Ratio, empty | Ratio, half full | Peak, empty, m3/s | Peak, half full, m3/s | Record peak, m3/s | NSE, empty | NSE, half full |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 June 2015 | 0.00 | 1.39 | 0.00 | 3.55 | 5.24 | -1.26 | -0.76 |
+| 22 July 1998 | 0.10 | 2.39 | 0.76 | 6.81 | 5.07 | -1.65 | -5.39 |
+| 9 September 2013 | 0.98 | 1.55 | 49.0 | 76.8 | 37.1 | 0.83 | -0.07 |
+
+Against the event flow, half full gives too much volume in all three. A
+half-full layer also drains slowly, and so stands in for part of the flow
+the creek already carried, which the event flow leaves out. Against the
+whole flow of the record the ratios are 0.16 (June 2015), 1.16 (July
+1998) and 1.44 (September 2013): June 2015 is below the whole flow, and
+the other two are above it on both measures. The values were fitted to
+September 2013 with an empty start. July 1998 needs a
+wetter start than September 2013, and the flow at the start (1.4 and 1.1
+m3/s) hardly tells the two apart. In July 1998 the half-full run stays
+at 4 to 5 m3/s for about two days while the record's flow above its start
+falls below 1: a wetter start raises the volume and does not give the
+short rises of the record.
+
 **Limits.**
 
 - The storm runs are a fit, as stated above; the transmissivity has no
@@ -688,7 +809,7 @@ values themselves.
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), and the depth the soil kept from a water-balance log; needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`; needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a

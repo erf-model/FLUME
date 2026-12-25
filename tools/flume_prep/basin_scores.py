@@ -33,7 +33,14 @@ exceeds 1e-9 of the rain, or more than 1e-3 of the rain on the basin left
 through another side. Rain falls only on the D8 basin, but on the ground
 water can cross its divide where the 2-D flow and the D8 directions
 differ; on Bear Creek with no infiltration 7.3e-4 of it leaves through
-the other three sides. Needs numpy.
+the other three sides.
+
+A record with a value every 15 minutes from time 0 sums each value times
+15 minutes. One with other steps (older records are hourly) or with lost
+values is taken too, if it starts within GAP of time 0, ends within GAP
+of the end of the run and has no step above GAP: its volumes, and those of
+the run at the same times, are areas under straight lines between the
+values, and a line of the output says so. Needs numpy.
 """
 import argparse
 import sys
@@ -44,6 +51,8 @@ import numpy as np
 REL_RESIDUAL = 1e-9
 REL_OTHER_SIDES = 1e-3        # of the rain on the basin
 WINDOW = 900.0                     # s, the step of the USGS record
+LEAST_MM = 1.0      # mm over the basin: no volume bias on a smaller event volume
+GAP = 3600.0                       # s, the longest step of a record that is scored
 
 
 PROG = "basin_scores"
@@ -113,7 +122,37 @@ def gauge_discharge(log, times, side):
     return tt, q, keep
 
 
+def widths(t):
+    """The time (s) each value of a record stands for: WINDOW for values
+    every WINDOW, else half the way to the value on either side."""
+    d = np.diff(t)
+    if np.all(d == WINDOW):
+        return np.full(len(t), WINDOW)
+    return 0.5 * (np.append(d, 0.0) + np.insert(d, 0, 0.0))
+
+
+def check_record(t, stop):
+    """Stop for a record too sparse to score over a run of `stop` s; True
+    for one with a value every WINDOW from time 0."""
+    if len(t) < 2 or np.any(np.diff(t) <= 0.0):
+        fail("observed.txt: at least two values, at times that rise")
+    if t[0] < 0.0 or t[0] > GAP:
+        fail(f"observed.txt starts at {t[0]:g} s, not within {GAP:g} s after time 0")
+    if np.diff(t).max() > GAP:
+        k = int(np.argmax(np.diff(t)))
+        fail(f"observed.txt has no value from {t[k]:g} to {t[k + 1]:g} s, longer than {GAP:g} s")
+    if t[-1] < stop - GAP:
+        fail(f"observed.txt ends at {t[-1]:g} s, more than {GAP:g} s before the run ({stop:g} s)")
+    return bool(t[0] == 0.0 and np.all(np.diff(t) == WINDOW))
+
+
+def number(v, form):
+    """v in the format, or - where it has no value (nan)."""
+    return "-" if np.isnan(v) else format(v, form)
+
+
 def nse(sim, obs):
+    """Nash-Sutcliffe efficiency; each value of the record counts once, whatever its step."""
     return 1.0 - np.sum((sim - obs) ** 2) / np.sum((obs - obs.mean()) ** 2)
 
 
@@ -144,15 +183,19 @@ def score(case, run, kv, obs_t, obs_q):
     k, ko = int(np.argmax(q)), int(np.argmax(obs_q))
     a = np.loadtxt(Path(run) / f"gauge_{gauge}.txt", comments="#", ndmin=2)
     vol = float(log["out_" + side][-1])
-    obs_event_vol = float(np.sum(event) * WINDOW)
+    w = widths(t)
+    obs_event_vol, run_event_vol = float(np.sum(event * w)), float(np.sum(q * w))
+    # no bias on a volume near 0 or below it (a creek falling from earlier rain)
+    biased = 1000.0 * obs_event_vol / area > LEAST_MM
     return dict(
         run=Path(run).name, rain_mm=1000.0 * basin_rain / area,
         infiltrated_mm=1000.0 * infiltrated / area,
         kept_mm=1000.0 * (infiltrated - returned) / area, volume_m3=vol,
-        runoff_ratio=vol / basin_rain, q_peak=q[k], t_peak_h=t[k] / 3600.0,
+        runoff_ratio=vol / basin_rain, q_peak=q[k],
+        t_peak_h=t[k] / 3600.0 if q[k] > 0.0 else np.nan,
         obs_peak=obs_q[ko], obs_t_peak_h=obs_t[ko] / 3600.0, obs_event_peak=obs_q[ko] - q0,
-        obs_event_volume_m3=obs_event_vol, nse_event=nse(q, event),
-        volume_bias=(np.sum(q) * WINDOW - obs_event_vol) / obs_event_vol,
+        obs_event_volume_m3=obs_event_vol, run_event_volume_m3=run_event_vol, nse_event=nse(q, event),
+        volume_bias=(run_event_vol - obs_event_vol) / obs_event_vol if biased else np.nan,
         h_max=a[:, 2].max(), speed_max=np.hypot(a[:, 4], a[:, 5]).max(),
         other_rel=other / basin_rain,
         residual=rel)
@@ -170,15 +213,15 @@ def main(prog, argv=None):
     kv = read_kv(Path(a.case) / "case.txt")
     obs = np.loadtxt(Path(a.case) / "observed.txt", comments="#", ndmin=2)
     obs_t, obs_q = obs[:, 0], obs[:, 1]
-    if obs_t[0] != 0.0:
-        fail("observed.txt does not start at time 0")
-    if not np.all(np.diff(obs_t) == WINDOW):
-        fail(f"observed.txt is not every {WINDOW:g} s: the volumes sum the values times it")
+    even = check_record(obs_t, float(read_inputs(Path(a.case) / "case.inputs")["flume.stop_time"]))
     rows = [score(a.case, r, kv, obs_t, obs_q) for r in a.runs]
     lines = [f"observed {kv['gauge'].split()[0]}: start {obs_q[0]:.3f} m3/s, peak "
              f"{obs_q.max():.3f} m3/s at {obs_t[np.argmax(obs_q)] / 3600.0:.2f} h, event "
              f"peak {obs_q.max() - obs_q[0]:.3f} m3/s, event volume "
              f"{rows[0]['obs_event_volume_m3'] if rows else 0:.0f} m3"]
+    if not even:
+        lines.append(f"record: {len(obs_t)} values, steps of {np.diff(obs_t).min():g} to "
+                     f"{np.diff(obs_t).max():g} s; volumes between the values by straight lines")
     head = ("run", "rain_mm", "infiltrated_mm", "soil_kept_mm", "V_gauge_m3", "runoff_ratio",
             "Qpeak_m3_s", "t_peak_h", "NSE_event", "volume_bias", "h_max_m", "speed_max_m_s",
             "out_other_rel", "residual_rel")
@@ -186,7 +229,8 @@ def main(prog, argv=None):
     for r in rows:
         lines.append(f"{r['run']}  {r['rain_mm']:.2f}  {r['infiltrated_mm']:.2f}  "
                      f"{r['kept_mm']:.2f}  {r['volume_m3']:.0f}  {r['runoff_ratio']:.4f}  "
-                     f"{r['q_peak']:.3f}  {r['t_peak_h']:.2f}  {r['nse_event']:.3f}  {r['volume_bias']:+.3f}  "
+                     f"{r['q_peak']:.3f}  {number(r['t_peak_h'], '.2f')}  {r['nse_event']:.3f}  "
+                     f"{number(r['volume_bias'], '+.3f')}  "
                      f"{r['h_max']:.3f}  {r['speed_max']:.3f}  {r['other_rel']:.1e}  "
                      f"{r['residual']:.1e}")
     text = "\n".join(lines) + "\n"

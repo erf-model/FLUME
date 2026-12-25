@@ -2,7 +2,8 @@
 """Write the Bear Creek case: the basin of USGS gauge 06710385, Bear Creek
 above Evergreen, Colorado, under the storm of September 2013 (README.md).
 
-    prepare_bear_creek.py --data DIR --out DIR [--download] [--window peak|storm]
+    prepare_bear_creek.py --data DIR --out DIR [--download]
+                          [--window peak|storm | --start TIME --end TIME]
                           [--soil-water [--capacity drainable|porosity]
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]

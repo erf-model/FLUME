@@ -13,18 +13,16 @@ the compare script). Time in hours from the start of the case (the
 line start of case.txt: 18:00 UTC on 12 September 2013 for the 42 hours
 around the peak, 00:00 UTC on 9 September for the whole storm). Writes
 FILE (default Docs/sphinx_doc/figures/<stem>.png, or <stem>_storm.png for
-a case of --window storm). Needs numpy and matplotlib.
+a case of --window storm; a case of --start and --end needs --out). Needs
+numpy and matplotlib.
 """
 import argparse
 import datetime as dt
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import numpy as np
 
-from . import basin_scores as cmp  # noqa: E402
+from . import basin_scores as cmp
 
 FIGURES = Path(__file__).resolve().parents[2] / "Docs" / "sphinx_doc" / "figures"
 
@@ -32,6 +30,14 @@ FIGURES = Path(__file__).resolve().parents[2] / "Docs" / "sphinx_doc" / "figures
 COLOURS = ["#257de0", "#f47230", "#2aa775", "#8f5bd1"]
 RAIN = "#8a8a8a"
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+
+
+def pyplot():
+    """matplotlib.pyplot without a screen; imported when a figure is drawn."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    return plt
 
 
 def style(ax):
@@ -51,10 +57,13 @@ def main(prog, stem, argv=None):
     p.add_argument("--case", required=True)
     p.add_argument("--runs", required=True, nargs="+")
     p.add_argument("--out", help=f"default: the figure of the docs, {stem}.png or, for a "
-                                 f"case of --window storm, {stem}_storm.png")
+                                 f"case of --window storm, {stem}_storm.png; needed for a "
+                                 "case of --start and --end")
     a = p.parse_args(argv)
     kv = cmp.read_kv(Path(a.case) / "case.txt")
     if a.out is None:
+        if kv.get("window") == "dates":
+            p.error("--out is needed for a case of --start and --end")
         name = f"{stem}_storm.png" if kv.get("window") == "storm" else f"{stem}.png"
         a.out = str(FIGURES / name)
     side, _ = cmp.outlet_of(kv)
@@ -63,6 +72,7 @@ def main(prog, stem, argv=None):
     obs = np.loadtxt(Path(a.case) / "observed.txt", comments="#", ndmin=2)
     obs_t, obs_q = obs[:, 0], obs[:, 1]
 
+    plt = pyplot()
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(7.0, 5.2), sharex=True,
                                    gridspec_kw={"height_ratios": [1, 2.4]})
     log = cmp.read_log(Path(a.runs[0]) / "water_balance.txt")
