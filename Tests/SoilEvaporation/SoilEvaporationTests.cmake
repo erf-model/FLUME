@@ -135,6 +135,15 @@ flume_add_regtest(soil_evaporation_small_steps NPROCS 2
          flume.stop_time=600 flume.plot_int=400
     CHECK ${check_sev} sev --capacity 100 --initial 50 --depletion 0.4 --rate 0.0036
           --tol-eps ${sev_tol} --n-plotfiles 4)
+# 40 of 50 mm in 1200 steps, at p = 1: the depth lost since the start keeps
+# its rounding too, so in single precision it does not drift.
+flume_add_regtest(soil_evaporation_many_steps NPROCS 1
+    INPUTS ${sev_dir}/inputs_dry
+    ARGS ${sev_k0} ${sev_soil} ${sev_rate}
+         flume.evaporation.rate=240 flume.soil_water.initial=50 flume.max_dt=0.5
+         flume.soil_water.depletion_fraction=1 flume.stop_time=600 flume.plot_int=400
+    CHECK ${check_sev} sev --capacity 100 --initial 50 --depletion 1 --rate 240
+          --tol-eps ${sev_tol} --n-plotfiles 4)
 # Example 37 of FAO Irrigation and Drainage Paper 56 (Allen et al. 1998): 160
 # mm of available water, a depletion of 55 mm at the start, p = 0.40, 6 mm/d.
 # The water left at the end of each of the 10 days within 1 mm of the

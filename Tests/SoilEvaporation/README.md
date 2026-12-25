@@ -73,6 +73,7 @@ Double precision; the bounds are in `SoilEvaporationTests.cmake`.
 | `soil_evaporation_percolation_limit`, `_10s` | off by up to 0.21 % of the start with steps of 90 s, 0.023 % with 10 s |
 | `soil_evaporation_files`, `_sma`, `_valley` | each cell follows its own closed form; at most 0.019 of the tolerance |
 | `soil_evaporation_small_steps` | losses of 4e-10 m per step from 50 mm, a tenth of the single-precision rounding: the closed form, also in single precision |
+| `soil_evaporation_many_steps` | 40 of 50 mm in 1200 steps: the total lost does not drift, also in single precision |
 | `soil_evaporation_fao56_example` | 56.4 mm left after 10 days against 55.5 mm in the paper, whose balance holds the rate over each day |
 | `soil_evaporation_balance` | of 28.8 m3 of rain, 11.83 m3 evaporate from the surface; balance residual 1.8e-15 m3; ledgers within 0.013 of the tolerance |
 | `soil_evaporation_lateral_balance` | with lateral flow the water of the soil adds up over the cells |

@@ -1546,6 +1546,8 @@ ledger of ``check_soil_water.py``. The model is in
    * - ``soil_evaporation_small_steps``
      - Losses per step of about a tenth of the single-precision rounding of
        the layer.
+   * - ``soil_evaporation_many_steps``
+     - 40 of 50 mm lost in 1200 steps: the total does not drift.
    * - ``soil_evaporation_fao56_example``
      - Example 37 of Allen et al. (1998): the water left on each of 10 days
        within 1 mm of the published daily balance.
