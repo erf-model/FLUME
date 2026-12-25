@@ -106,7 +106,7 @@ water per second in x and 2.5e-4 in y.
 | `soil_lateral_balance_boxes` | the same run in boxes of 8 and tiles of 4 on 2 ranks: every value of every cell identical |
 | `soil_lateral_zero_is_column` | T = 0: every value of every cell, and every step, of `soil_water_balance` |
 | `soil_lateral_restart_np3_np3`, `_np2_np4` | restart from step 3000: the plotfiles to the bit; the balance to the bit on the same ranks and to 1e-13 on others |
-| `soil_lateral_valley_21`, `_63`, `_105`, `_y` | the strip fills at 557.3 s; by 3000 s the valley has returned 0.3606, 0.3605 and 0.3604 m2 per metre on cells of 15, 5 and 3 m, and 0.3608 across y on cells of 5 m by 15 m (closed form 0.3611) |
+| `soil_lateral_valley_21`, `_63`, `_105`, `_y` | the strip fills at 557.3 s; by 3000 s the valley has returned 0.3606, 0.3605 and 0.3604 m2 per metre on cells of 15, 5 and 3 m, and 0.3608 across y on cells of 5 m by 15 m (closed form 0.3611), where the lower store starts with 10 mm in every cell, the valley cells too |
 | `soil_lateral_valley_fall` | a valley falling at 0.1 along its axis, on cells of 5 m: the upper end has returned 0.1259 m2 per metre by 3000 s (closed form 0.1259) |
 | `soil_lateral_valley_level` | cells of 1.36 m by 5 m: 44 valley cells, the row at the bottom, and none in the level rows whose bed differs by rounding |
 | `soil_lateral_valley_cells`, `_buildings` | a rough bed with 335 valley cells of 768 (289 with buildings, where 69 cells would be valleys if a building counted as higher): every starting layer is that of the bed; the water adds up |

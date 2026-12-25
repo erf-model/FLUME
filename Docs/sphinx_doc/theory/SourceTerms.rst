@@ -579,7 +579,10 @@ beside it, so steps far below the recovery times lose nothing.
 * With ``flume.soil_water.type = column`` or ``lateral``
   (:ref:`sec:SoilWater`) the two are not linked: the soil layer drains by its own law and the infiltration
   capacity recovers by this routine. FLUME does not check that they
-  describe the same soil.
+  describe the same soil. A cell recovers only in steps in which it holds
+  no water, and a lower store with water returns some in every step, so
+  such a cell does not recover: with ``lower_initial`` above 0, from the
+  first step on.
 * The canopy store (:ref:`sec:Interception`) and the curve number do not
   recover.
 
@@ -640,7 +643,39 @@ and the outflow of the lower store over the step is
 :math:`O = (S_0 - S_1) + (G_0 - G_1)`. The cell gets :math:`(1 - d)\,O`
 as rain does (the depth added, the discharge kept), and
 :math:`d\,O` leaves. The soil starts at :math:`S_0` (``initial``, mm, at
-most :math:`C`) and the lower store empty.
+most :math:`C`) and the lower store at :math:`G_0` (``lower_initial``, mm;
+default 0: empty).
+
+**Why a starting level for the lower store.** A creek that already flows
+when a storm begins is fed by water stored before it. A lower store that
+starts empty has none of that water: its outflow builds up only as the soil
+layer drains into it, under steady percolation over a time of order
+:math:`k`. The part of the
+outflow that comes from the start alone is
+
+.. math::
+
+   q(t) = (1 - d)\, b\, G_0\, e^{-b t} ,
+
+a depth per time, so a basin of area :math:`A` with a uniform :math:`G_0`
+returns the discharge :math:`Q_0 = (1 - d)\, G_0 A / k` at the start. The
+other way round, :math:`G_0 = Q_0 k / ((1 - d) A)` gives the start that
+returns a measured flow :math:`Q_0`. For example, 1.14 m\ :sup:`3`/s from
+266 km\ :sup:`2` with :math:`k` = 240 h and :math:`d = 0` is
+:math:`G_0` = 3.7 mm.
+**What this start does not do.** :math:`Q_0` is the rate of return to the
+surface, and an upper bound on what the start gives at the gauge. The key
+puts no water in the channels: the water returns in every cell, also on the
+slopes, and has to run to the channel. The 3.7 mm of the example return at
+0.015 mm/h, far below the infiltration capacity of most soils, so in a cell
+whose soil layer has room the water soaks in again and drains once more. On
+a plane 600 m long with a slope of 0.2, layers of 100 mm that start empty
+and these 3.7 mm, none of the 49 m\ :sup:`3` returned in 48 h reaches the
+foot, with a conductivity from 0.005 to 100 mm/h; with a conductivity of 0,
+91 % does. The start reaches a channel from cells whose layer is full or
+that take no water. One value fills every cell of the domain: where the
+domain is larger than the basin, a file (``lower_initial_file``) with 0
+outside it keeps the water out of there.
 
 **Why the exact solution.** The stores are linear with constant
 coefficients, so the step is exact for any :math:`\Delta t`: the stores are
@@ -670,11 +705,12 @@ since the start) and ``deep_loss_depth`` (the depth lost to deep
 groundwater), in m. The water balance has the column ``soil_return``, the
 water returned to the surface; the stores are not surface water, as the
 infiltrated water was not before. So
-:math:`F = S + G + \text{returned} + \text{deep} - S_0` in each cell, to
-round-off. ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
+:math:`F = S + G + \text{returned} + \text{deep} - S_0 - G_0` in each cell,
+to round-off. ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
 are gross: returned water that infiltrates again is counted again, so they
 can exceed the rain. The net loss to the soil is ``infiltrated`` less
-``soil_return``. The loss of a step is taken from the depth as the depth
+``soil_return``; with water in the stores at the start it can be negative,
+as that water returns without having infiltrated during the run. The loss of a step is taken from the depth as the depth
 rounds it, so :math:`S` can end above :math:`C` by half the rounding of
 the water depth; such a cell takes no more water. The checkpoint holds the stores and the parameters; a restart
 whose inputs give other parameters aborts.
@@ -686,8 +722,8 @@ depth a cell gains in a step is at most its rain plus
 :math:`(1 - d)(a S + b G)\,\Delta t`: water that infiltrates in the step
 leaves the surface before any of it returns.
 
-Building cells hold no soil water: their soil starts empty and does not
-percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
+Building cells hold no soil water: both stores start empty and the soil
+does not percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
 ``sma``.
 
 **Limitations.**
@@ -702,9 +738,13 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
   cell. The rates are linear in the storage.
 * The soil does not dry by evaporation: the evaporation of
   :ref:`sec:Evaporation` takes surface water only.
-* The starting water of the soil layer (``initial``) and the Green-Ampt
-  moisture deficit are separate inputs; FLUME does not check that they
-  describe the same soil.
+* The starting water of the soil layer (``initial``), that of the lower
+  store (``lower_initial``) and the Green-Ampt moisture deficit are
+  separate inputs; FLUME does not check that they describe the same soil,
+  and does not work them out from the weather before the run.
+* ``valley_width`` (:ref:`sec:SoilValley`) narrows the soil layer, not the
+  lower store: :math:`G_0` is over the whole cell there too. A cell with no
+  soil layer (:math:`C = 0`) can start with water in its lower store.
 * All the water of the soil layer drains: there is no field capacity, no
   water the soil holds against gravity. ``capacity`` and ``initial`` should
   be the drainable water (above field capacity), not all the pore water;
@@ -723,9 +763,10 @@ percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
   of about :math:`P/h` per second.
 * The burn factors (:ref:`sec:BurnSeverity`) scale the Green-Ampt
   conductivity only, not the soil-water parameters.
-* All five keys are required, also where some have no effect (with a
-  percolation rate of 0 the lower store stays empty, so ``return_time``
-  and ``deep_fraction`` do nothing).
+* Five keys (``capacity``, ``initial``, ``percolation``, ``return_time``
+  and ``deep_fraction``) are required, also where some have no effect
+  (with a percolation rate of 0 and no ``lower_initial`` the lower store
+  stays empty, so ``return_time`` and ``deep_fraction`` do nothing).
 
 .. _sec:SoilLateral:
 

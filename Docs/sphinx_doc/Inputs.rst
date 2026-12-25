@@ -626,8 +626,10 @@ The model is in :ref:`sec:SoilWater` and :ref:`sec:SoilLateral`. Each
 parameter is one value for every
 cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
-range), not both. The first five are required with ``column`` and with
-``lateral`` and allowed only with them; ``transmissivity`` is required with
+range), not both. ``capacity``, ``initial``, ``percolation``,
+``return_time`` and ``deep_fraction`` are required with ``column`` and with
+``lateral`` and allowed only with them; ``lower_initial`` is optional and
+allowed only with them; ``transmissivity`` is required with
 ``lateral`` and allowed only with it. ``valley_width`` is optional and has
 no ``_file``. Building cells
 (``flume.buildings.file``) hold no soil water.
@@ -661,7 +663,19 @@ no ``_file``. Building cells
      - real or string
      - required with ``column`` or ``lateral``
      - Water in the soil layer at the start :math:`S_0`, mm. Finite, at
-       least 0 and at most the capacity of the cell.
+       least 0 and at most the capacity of the cell. A restart takes the
+       water from the checkpoint, not from this key.
+   * - ``flume.soil_water.lower_initial``,
+       ``flume.soil_water.lower_initial_file``
+     - real or string
+     - 0: empty
+     - Water in the lower store at the start :math:`G_0`, mm over the cell.
+       Finite, at least 0; the store has no capacity. It returns to the
+       surface from the first step at :math:`(1 - d)\,G_0/k`
+       (:ref:`sec:SoilWater`), and soaks in again where the soil has room.
+       One value fills every cell, also those outside the basin. Building
+       cells start with none. A restart takes the water from the
+       checkpoint, not from this key. Only with ``column`` or ``lateral``.
    * - ``flume.soil_water.percolation``,
        ``flume.soil_water.percolation_file``
      - real or string

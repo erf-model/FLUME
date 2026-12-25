@@ -23,7 +23,8 @@ both its y neighbours the soil layer covers a strip of that width.
     The check, in every plotfile: the returned water of each cell of the
     valley times the cell size across it is X(t) within --tol of X at the
     last time, no other cell returns any, and the strip starts with
-    S0 W / d of the cell, every other cell with S0. --tol covers the first-order step.
+    S0 W / d of the cell, every other cell with S0, and the lower store of
+    every cell, the strip's too, with --lower G0 (mm; default 0). --tol covers the first-order step.
 
     With --fall F the valley falls at the slope F towards y- (towards x-
     with y), and so do its sides. The row of cells at the upper end takes
@@ -73,10 +74,13 @@ def main():
     g.add_argument("--vee", nargs=4, metavar=("P", "T", "S", "AXIS"))
     g.add_argument("--cells", action="store_true")
     p.add_argument("--fall", type=float, default=0.0)
+    p.add_argument("--lower", type=float, default=0.0, metavar="G0")
     p.add_argument("--buildings")
     p.add_argument("--tol", type=float, default=0.0)
     p.add_argument("--n-plotfiles", type=int, default=2)
     a = p.parse_args()
+    if a.lower and not a.vee:
+        p.error("--lower goes with --vee")
     found = sorted(d for d in Path(".").iterdir()
                    if d.is_dir() and re.fullmatch(re.escape(a.prefix) + r"\d{5,}", d.name))
     if len(found) < a.n_plotfiles:
@@ -134,6 +138,10 @@ def main():
             after += t > t_f
             for (i, j), v in cells.items():
                 across = i if across_x else j
+                g0 = a.lower * MM
+                if t == 0.0 and not abs(v[ix["lower_storage"]] - g0) <= 4.0 * eps * g0:
+                    errors.append(f"{f.name} ({i}, {j}): the lower store starts with"
+                                  f" {v[ix['lower_storage']]!r}, expected {g0!r}")
                 if across != mid:
                     if t == 0.0 and not abs(v[soil] - s0) <= 4.0 * eps * s0:
                         errors.append(f"{f.name} ({i}, {j}): starts with {v[soil]!r}, expected {s0!r}")

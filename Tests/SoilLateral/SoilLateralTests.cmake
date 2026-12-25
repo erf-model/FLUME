@@ -166,12 +166,15 @@ foreach(n 21 63 105)
         CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 x --tol 0.003 --n-plotfiles 7)
 endforeach()
 # The valley across y, on cells of 5 m by 15 m: the strip is 2 / 15 of the
-# cell, not 2 / 5.
+# cell, not 2 / 5. The lower store starts with 10 mm (lower_initial) over
+# the whole cell, in the valley too: the strip narrows the soil layer only.
 flume_add_regtest(soil_lateral_valley_y NPROCS 1
     INPUTS ${sl_dir}/inputs_valley
     ARGS flume.bed.file=${sl_dir}/valley_y.asc flume.n_cell=12\ 21 flume.prob_hi=60\ 315
+         flume.soil_water.lower_initial=10
     OUTPUT "valley width 2 m: 12 valley cell\\(s\\), 12 with a soil layer narrower"
-    CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 y --tol 0.003 --n-plotfiles 7)
+    CHECK ${check_sv} slv ${sv_keys} --vee 36 3.6 0.2 y --lower 10 --tol 0.003
+          --n-plotfiles 7)
 # A valley that falls along its axis at 0.1: the strip hands on the flux of
 # a strip, not that of a whole cell.
 flume_add_regtest(soil_lateral_valley_fall NPROCS 2

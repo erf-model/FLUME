@@ -778,9 +778,9 @@ struct Inputs
 
     //! The water of the soil below each cell (flume.soil_water.type;
     //! default none; none, column or lateral; column and lateral need
-    //! flume.infiltration.type = green_ampt or sma). The five parameters below are
-    //! each one value or one file (_file), all required with column and with
-    //! lateral and read only with them. lateral is column with flow of the
+    //! flume.infiltration.type = green_ampt or sma). The parameters below are
+    //! each one value or one file (_file), read only with column and with
+    //! lateral; all but lower_initial are required with them. lateral is column with flow of the
     //! soil layer between cells (FLUME_SoilLateral.H).
     SoilWaterType soil_water_type = SoilWaterType::none;
 
@@ -792,6 +792,11 @@ struct Inputs
     //! Water in the soil layer at the start, mm (flume.soil_water.initial;
     //! finite, >= 0; at most the capacity of each cell).
     SoilParameter sw_initial;
+
+    //! Water in the lower store at the start, mm
+    //! (flume.soil_water.lower_initial; default 0: empty; finite, >= 0; the
+    //! store has no capacity).
+    SoilParameter sw_lower_initial;
 
     //! Percolation rate of the full soil layer to the lower store, mm/h
     //! (flume.soil_water.percolation; finite, >= 0); the rate is this times

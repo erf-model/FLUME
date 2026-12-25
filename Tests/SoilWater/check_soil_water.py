@@ -26,7 +26,9 @@ Modes:
     drains in K hours, the fraction D of it deep. With a = P / C, b = 1 / K:
     S = S0 e^(-a t), G = a S0 (e^(-a t) - e^(-b t)) / (b - a) (a S0 t e^(-a t)
     when a = b; through expm1 otherwise), outflow O = S0 - S - G; the depth is (1 - D) O and
-    soil_returned_depth too, deep_loss_depth D O; no discharge.
+    soil_returned_depth too, deep_loss_depth D O; no discharge. With
+    --lower G0 the lower store starts with G0: G gains G0 e^(-b t) and
+    O = S0 + G0 - S - G.
 
 --drain-files CAPACITY INITIAL PERCOLATION RETURN_TIME DEEP_FRACTION
     As --drain with the five parameters of each cell from ESRI ASCII grids
@@ -34,11 +36,14 @@ Modes:
     soil_returned_depth and deep_loss_depth follow the closed form of its
     own parameters, and infiltrated_depth is 0. The depth and the discharge
     are not checked: the returned water differs from cell to cell and flows.
+    With --lower-file FILE the lower store of each cell starts with the
+    file's G0.
 
 --ledger S0
     Any run: in every cell infiltrated_depth equals the water the stores
     gained plus what left them, (soil_storage - S0) + lower_storage +
     soil_returned_depth + deep_loss_depth, within the tolerance. With
+    --lower G0 the lower store starts with G0 (lower_storage - G0). With
     --buildings FILE the building cells (value > 0) start empty and hold,
     take and return nothing: every soil field is 0 there. With --capacity C
     every other cell holds 0 <= soil_storage <= C mm and lower_storage >= 0.
@@ -60,16 +65,18 @@ FIELDS = ("infiltrated_depth", "soil_storage", "lower_storage", "soil_returned_d
           "deep_loss_depth")
 
 
-def drained(s0, ka, kb, d, t):
-    """The stores of one cell that drains from S0 with no inflow, at time t."""
+def drained(s0, g0, ka, kb, d, t):
+    """The stores of one cell that drains from S0 and G0 with no inflow, at time t."""
     s = s0 * math.exp(-ka * t)
     # (e^(-a t) - e^(-b t)) / (b - a) = e^(-a t) (1 - e^(-(b - a) t)) / (b - a),
     # through expm1, so rates that differ by a little lose nothing.
     if kb == ka:
         gl = ka * s0 * t * math.exp(-ka * t)
     else:
-        gl = ka * s0 * math.exp(-ka * t) * -math.expm1(-(kb - ka) * t) / (kb - ka)
-    out = s0 - s - gl
+        # With the slower rate in front, no exponent is positive.
+        gl = ka * s0 * math.exp(-min(ka, kb) * t) * -math.expm1(-abs(kb - ka) * t) / abs(kb - ka)
+    gl += g0 * math.exp(-kb * t)
+    out = s0 + g0 - s - gl
     return {"soil_storage": s, "lower_storage": gl, "soil_returned_depth": (1.0 - d) * out,
             "deep_loss_depth": d * out, "infiltrated_depth": 0.0}
 
@@ -84,6 +91,9 @@ def main():
     g.add_argument("--drain-files", nargs=5,
                    metavar=("CAPACITY", "INITIAL", "PERCOLATION", "RETURN_TIME", "DEEP_FRACTION"))
     g.add_argument("--ledger", type=float, metavar="S0")
+    p.add_argument("--lower", type=float, default=0.0, metavar="G0",
+                   help="with --drain and --ledger: the lower store at the start, mm")
+    p.add_argument("--lower-file", metavar="FILE", help="with --drain-files: the same, a grid")
     p.add_argument("--buildings")
     p.add_argument("--capacity", type=float, metavar="C",
                    help="with --ledger: every cell holds 0 <= soil_storage <= C mm and "
@@ -91,6 +101,11 @@ def main():
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--tol-eps", type=float, default=8.0)
     a = p.parse_args()
+    if a.lower and not (a.drain or a.ledger is not None):
+        p.error("--lower goes with --drain or --ledger")
+    if a.lower_file and not a.drain_files:
+        p.error("--lower-file goes with --drain-files")
+    g0 = a.lower * MM
 
     found = sorted(d for d in Path(".").iterdir()
                    if d.is_dir() and re.fullmatch(re.escape(a.prefix) + r"\d{5,}", d.name))
@@ -110,12 +125,14 @@ def main():
         scale = cap + rate * 7200.0
     elif a.drain:
         cap, s0 = a.drain[0] * MM, a.drain[1] * MM
-        ka = a.drain[2] * MM / 3600.0 / cap
+        ka = a.drain[2] * MM / 3600.0 / cap if cap > 0.0 else 0.0
         kb = 1.0 / (a.drain[3] * 3600.0)
         d = a.drain[4]
-        scale = s0
+        scale = s0 + g0
     elif a.drain_files:
         grids = [read_asc(f) for f in a.drain_files]
+        if a.lower_file:
+            grids.append(read_asc(a.lower_file))
     else:
         s0 = a.ledger * MM
         scale = None
@@ -135,7 +152,7 @@ def main():
                       "soil_returned_depth": 0.0, "deep_loss_depth": 0.0,
                       "discharge_x": 0.0, "discharge_y": 0.0}
         elif a.drain:
-            expect = drained(s0, ka, kb, d, t)
+            expect = drained(s0, g0, ka, kb, d, t)
             expect.update({"depth": expect["soil_returned_depth"], "discharge_x": 0.0,
                            "discharge_y": 0.0})
         for (i, j), v in cells.items():
@@ -147,12 +164,13 @@ def main():
             if a.drain_files:
                 x = (i + 0.5) * head["dx"][0] + head["prob_lo"][0]
                 y = (j + 0.5) * head["dx"][1] + head["prob_lo"][1]
-                cap, s0, perc, ret, d = (
+                cap, s0, perc, ret, d, g0 = [
                     grid[(hd["ny"] - 1 - int((y - hd["y0"]) // hd["dy"])) * hd["nx"]
-                         + int((x - hd["x0"]) // hd["dx"])] for hd, grid in grids)
-                cap, s0 = cap * MM, s0 * MM
-                expect = drained(s0, perc * MM / 3600.0 / cap, 1.0 / (ret * 3600.0), d, t)
-                scale = s0
+                         + int((x - hd["x0"]) // hd["dx"])] for hd, grid in grids] + [0.0] * (6 - len(grids))
+                cap, s0, g0 = cap * MM, s0 * MM, g0 * MM
+                ka = perc * MM / 3600.0 / cap if cap > 0.0 else 0.0
+                expect = drained(s0, g0, ka, 1.0 / (ret * 3600.0), d, t)
+                scale = s0 + g0
             if a.ledger is not None:
                 in_building = False
                 if bld is not None:
@@ -175,11 +193,11 @@ def main():
                             and len(errors) < 20:
                         errors.append(f"{f.name} ({i}, {j}): soil_storage {st!r}, "
                                       f"lower_storage {lo!r} outside [0, {cap_m!r}] and [0, inf)")
-                gained = (v[ix["soil_storage"]] - s0) + v[ix["lower_storage"]] \
+                gained = (v[ix["soil_storage"]] - s0) + (v[ix["lower_storage"]] - g0) \
                     + v[ix["soil_returned_depth"]] + v[ix["deep_loss_depth"]]
                 inf = v[ix["infiltrated_depth"]]
-                sc = max(abs(inf), abs(v[ix["soil_storage"]]), s0, 1e-3)
-                # 2 eps for S0 as stored (rounded from mm), then tol_eps per step.
+                sc = max(abs(inf), abs(v[ix["soil_storage"]]), s0, g0, 1e-3)
+                # 2 eps for S0 and G0 as stored (rounded from mm), then tol_eps per step.
                 tol = eps * sc * (2.0 + a.tol_eps * grow)
                 err = abs(gained - inf)
                 worst = max(worst, err / tol)
