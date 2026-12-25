@@ -189,9 +189,10 @@ flume_add_regtest(soil_evaporation_sma_balance NPROCS 3
     CHECK ${check_sw} smb --ledger 2 --capacity 8 --evaporates
           --buildings ${CMAKE_CURRENT_SOURCE_DIR}/Raster/streets_heights.asc --n-plotfiles 5)
 # A restart may change the fraction: the run goes on, and the ledgers close.
+# Without a water-balance log, which run_case.py reads from step 0.
 flume_add_regtest(soil_evaporation_restart_other_fraction NPROCS 3
     INPUTS ${sw_inf}/inputs_balance
-    ARGS ${sev_bal} flume.soil_water.depletion_fraction=1
+    ARGS ${sev_bal} flume.soil_water.depletion_fraction=1 flume.log_int=0
          flume.restart=${FLUME_TEST_RUN_DIR}/soil_evaporation_balance/chk03000
     OUTPUT "depletion fraction 1"
     CHECK ${check_sw} swb --ledger 2 --capacity 8 --evaporates
