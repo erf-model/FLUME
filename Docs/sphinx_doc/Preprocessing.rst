@@ -1352,7 +1352,9 @@ With ``flume.soil_water`` (:ref:`sec:SoilWater`) a run starts from the water
 in the soil layer and in the lower store, both empty unless the user gives
 them. ``tools/prepare_soil_start.py`` works them out from the rain of the
 weeks before, by one rule for every storm, and writes
-``flume.soil_water.initial_file`` and ``flume.soil_water.lower_initial_file``:
+``flume.soil_water.initial_file`` and ``flume.soil_water.lower_initial_file``.
+Give the ``soil_start.inputs`` it writes to FLUME after the deck's own soil
+keys:
 
 .. code-block:: bash
 
@@ -1363,29 +1365,37 @@ weeks before, by one rule for every storm, and writes
        --deep-fraction 0 --step 3600 --out soil_start
 
 The rain is the index that ``tools/prepare_rain.py`` writes, with its end at
-the start of the storm run. Every cell is stepped on its own by the
+the start of the storm run, averaged over each run cell as FLUME does. Every cell is stepped on its own by the
 equations of ``type = column``. Rain that finds no room in the layer runs
 off. Water that the lower store returns leaves the cell (``--returned
 leaves``, the default) or stays on it (``soaks``). With ``--evaporation``
 and ``--depletion-fraction`` the soil dries between rains.
 
-The water at the start of those weeks is unknown, so the tool steps an empty
-and a full soil layer and stops where they still differ by more than
-``--tolerance`` (1 mm) at the end: the rain must then start earlier.
+The water at the start of those weeks is unknown, so the tool steps empty
+and full stores (the lower one at the largest capacity of the grid) and
+stops where they still differ by more than ``--tolerance`` (1 mm) at the
+end: the rain must then start earlier.
 
 On Bear Creek (:ref:`sec:BearCreek`), with 60 days of AORC rain before each
 of nine storms, no evaporation and ``--tolerance 10``, the mean soil layer
 starts with 1 to 36 mm and the lower store with 6 to 47 mm. The lower store
-then returns 1.4 to 6.5 times the flow the gauge had at the start in eight
-storms, and 0.82 times in June 2015. With an assumed evaporation of 3 mm a
-day the factor is 0.28 to 2.4. No storm has been rerun from these levels.
+then returns to the surface 1.4 to 6.5 times the flow the gauge had at the
+start in eight storms, and 0.82 times in June 2015. That is an upper bound
+on the flow it gives the creek, since returned water soaks in again where
+the soil has room (:ref:`sec:SoilWater`). With an assumed evaporation of
+3 mm a day and a depletion fraction of 1, the strongest drying, the factor
+is 0.28 to 2.4; with a depletion fraction of 0.5 it is
+5.7 instead of 2.1 for September 2013. No storm has been rerun from these levels.
 
 Limits: no water moves between cells, so the valley soils do not start
 wetter than the slopes; there is no snow; the stores hold water above field
 capacity only; and a ``column`` run lets returned water soak in again, which
-``leaves`` does not. The CTests ``soil_start_prep``, ``soil_start_weeks``
-and ``soil_start_used`` (``Tests/SoilStart``) compare the tool with FLUME
-under the same two days of rain: both stores agree within 2e-6 mm. The
+``leaves`` does not (before September 2013 the stores start with 3 and
+25 mm with ``leaves``, 35 and 139 mm with ``soaks``).
+The steps are first order; keep ``--step`` well below capacity / percolation.
+The CTests ``soil_start_quarters``, ``soil_start_film`` and
+``soil_start_used`` (``Tests/SoilStart``) compare the tool with FLUME under
+the same two days of rain: both stores agree within 2e-6 mm. The
 options are in ``tools/README.md``.
 
 .. _sec:SiteBuilder:

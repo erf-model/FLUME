@@ -18,10 +18,10 @@ FLUME's type column in FLUME's order: in each step
 No water moves between cells: not over the surface, and not through the soil
 (the lateral flow of type lateral is left out).
 
-The stores are stepped twice, from empty and from full (S = C, and G = 0 in
-both). Water in the soil layer never makes a later S smaller, so every start
-between the two ends between them: their difference at the end says how much
-of the unknown start is left.
+The stores are stepped twice, from empty and from full: S = C, and G = the
+largest C of the grid. More water at the start never makes a later S or G
+smaller, so every start between the two ends between them: their difference
+at the end says how much of the unknown start is left.
 """
 import math
 
@@ -31,73 +31,128 @@ from .grid import PrepError
 
 MM = 1.0e-3
 HOUR = 3600.0
+EPS = float(np.finfo(float).eps)
 #: The sub-steps of a rain interval may be this much longer than --step (rounding).
 STEP_SLACK = 1.0e-9
-#: The header lines of a grid read here.
-HEADER = ("ncols", "nrows", "xllcorner", "yllcorner", "cellsize", "nodata_value")
+#: The header keywords of an ESRI ASCII grid, as Source/FLUME_Raster.cpp takes them.
+HEADER = ("ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize",
+          "dx", "dy", "nodata_value")
+#: FLUME stops on a rate of a store above this, 1/s.
+RATE_MAX = 1.0e30
+
+
+class Raster:
+    """An ESRI ASCII grid, read by the rules of Source/FLUME_Raster.cpp: the
+    south-west corner (x0, y0), the cell sizes dx and dy, and the values and
+    the no-data flags, south first."""
+
+    def __init__(self, path, what):
+        self.name = f"{what} {path}"
+        try:
+            words = path.read_text(errors="replace").split()
+        except OSError as e:
+            raise PrepError(f"{self.name}: {e.strerror}")
+        head, n = {}, 0
+        while n < len(words) and words[n].lower() in HEADER:
+            k = words[n].lower()
+            v = self.number(words[n + 1]) if n + 1 < len(words) else math.nan
+            if k in head or not math.isfinite(v):
+                raise PrepError(f"{self.name}: header keyword {words[n]} is given twice or has "
+                                "no finite number")
+            head[k] = v
+            n += 2
+        size = [head.get(k, 0.0) for k in ("ncols", "nrows")]
+        both = [("xllcorner" in head) != ("xllcenter" in head),
+                ("yllcorner" in head) != ("yllcenter" in head),
+                "cellsize" in head or ("dx" in head and "dy" in head),
+                not ("cellsize" in head and ("dx" in head or "dy" in head))]
+        self.dx = head.get("cellsize", head.get("dx", 0.0))
+        self.dy = head.get("cellsize", head.get("dy", 0.0))
+        if not (all(both) and self.dx > 0.0 and self.dy > 0.0
+                and all(v >= 1.0 and v == math.floor(v) for v in size)):
+            raise PrepError(f"{self.name}: not an ESRI ASCII grid: the header needs ncols, nrows "
+                            "(whole numbers from 1), xllcorner or xllcenter, yllcorner or "
+                            "yllcenter, and cellsize (or dx and dy) above 0")
+        nx, ny = (int(v) for v in size)
+        if len(words) - n != nx * ny:
+            raise PrepError(f"{self.name}: {len(words) - n} values for a header of {ny} rows of "
+                            f"{nx}")
+        try:
+            v = np.array(words[n:], dtype=float)
+        except ValueError as e:
+            raise PrepError(f"{self.name}: not an ESRI ASCII grid ({e})")
+        if not np.isfinite(v).all():
+            raise PrepError(f"{self.name}: a value is not a finite number")
+        self.value = v.reshape(ny, nx)[::-1]
+        self.nodata = self.value == head.get("nodata_value", math.nan)
+        self.x0 = head["xllcorner"] if "xllcorner" in head else head["xllcenter"] - 0.5 * self.dx
+        self.y0 = head["yllcorner"] if "yllcorner" in head else head["yllcenter"] - 0.5 * self.dy
+        self.place = (self.x0, self.y0, self.dx, self.dy, nx, ny)
+
+    @staticmethod
+    def number(word):
+        try:
+            return float(word)
+        except ValueError:
+            return math.nan
+
+    def positions(self, grid, at):
+        """The points at (cell index + `at`) of the run's columns and rows, in
+        raster cells from the raster's edge; one within round-off of a raster
+        edge is put on it. Stops when the raster does not hold the grid."""
+        out = []
+        for lo, n, r0, d, m in ((grid.x0, grid.nx, self.x0, self.dx, self.value.shape[1]),
+                                (grid.y0, grid.ny, self.y0, self.dy, self.value.shape[0])):
+            hi, r1 = lo + n * grid.cell, r0 + m * d
+            tol = 1.0e-6 * d + 4.0 * EPS * max(abs(lo), abs(hi), abs(r0), abs(r1))
+            if not (lo >= r0 - tol and hi <= r1 + tol):
+                raise PrepError(f"{self.name}: does not cover every cell of the grid")
+            out.append(snap(((lo - r0) + (np.arange(n + (at == 0.0)) + at) * grid.cell) / d))
+        return out
+
+    def held(self, grid):
+        """The value of the raster cell that holds each cell centre of the
+        run, north first; a centre on a raster edge takes the cell above it."""
+        i, j = (np.clip(np.floor(q).astype(np.int64), 0, n - 1)
+                for q, n in zip(self.positions(grid, 0.5), self.value.shape[::-1]))
+        if self.nodata[np.ix_(j, i)].any():
+            raise PrepError(f"{self.name}: a cell of the grid has no value")
+        return self.value[np.ix_(j, i)][::-1]
+
+    def mean_weights(self, grid):
+        """The parts of each run column (row) that lie in each raster column
+        (row), as FLUME shares gridded rain: (rows, columns)."""
+        out = []
+        for q, n in zip(self.positions(grid, 0.0), self.value.shape[::-1]):
+            c = np.arange(n)
+            lo = np.maximum(q[:-1, None], np.where(c == 0, -math.inf, c))
+            hi = np.minimum(q[1:, None], np.where(c == n - 1, math.inf, c + 1.0))
+            w = np.maximum(hi - lo, 0.0)
+            out.append(w / w.sum(axis=1, keepdims=True))
+        return out[1], out[0]
+
+    def mean(self, weights):
+        """The area mean of the raster over each run cell, north first, from
+        mean_weights."""
+        wy, wx = weights
+        if self.nodata.any() and ((wy > 0.0) @ self.nodata.astype(float)
+                                  @ (wx > 0.0).T.astype(float) > 0.0).any():
+            raise PrepError(f"{self.name}: a cell of the grid has no value")
+        return (wy @ self.value @ wx.T)[::-1]
 
 
 def snap(q):
-    """`q` with values within 1e-6 of a whole number set to it: a point on an
-    edge up to rounding is on it."""
+    """`q`, or the whole number nearest to it when within 16 epsilons of it
+    (snap_whole of Source/FLUME_Raster.cpp)."""
     near = np.round(q)
-    return np.where(np.abs(q - near) <= 1.0e-6, near, q)
-
-
-def raster_on(head, a, x, y, what):
-    """The value of the raster cell that holds each point, as FLUME takes it.
-
-    A point on the edge between two raster cells goes to the upper one, a
-    point on the last edge to the last cell. A point outside stops.
-    """
-    dx = head["cellsize"]
-    ny, nx = a.shape
-    fi = snap((x - head["xllcorner"]) / dx)
-    fj = snap((y - head["yllcorner"]) / dx)
-    if fi.min() < 0.0 or fj.min() < 0.0 or fi.max() > nx or fj.max() > ny:
-        raise PrepError(f"{what}: does not cover every cell of the grid")
-    i = np.minimum(fi.astype(np.int64), nx - 1)
-    j = np.minimum(fj.astype(np.int64), ny - 1)
-    v = a[ny - 1 - j, i]
-    nodata = head.get("nodata_value")
-    if not np.isfinite(v).all() or (nodata is not None and (v == nodata).any()):
-        raise PrepError(f"{what}: a cell of the grid has no value")
-    return v
-
-
-def read_raster(path, what):
-    """Header (lower-case keys) and values, north first, of an ESRI ASCII grid
-    with xllcorner and yllcorner, with or without NODATA_value."""
-    head, n = {}, 0
-    try:
-        with open(path) as f:
-            for line in f:
-                w = line.split()
-                if len(w) != 2 or w[0].lower() not in HEADER:
-                    break
-                head[w[0].lower()] = float(w[1])
-                n += 1
-        a = np.loadtxt(path, skiprows=n, ndmin=2)
-    except OSError as e:
-        raise PrepError(f"{what} {path}: {e.strerror}")
-    except ValueError as e:
-        raise PrepError(f"{what} {path}: not an ESRI ASCII grid ({e})")
-    for k in HEADER[:5]:
-        if k not in head:
-            raise PrepError(f"{what} {path}: no {k} in the header")
-    if a.shape != (int(head["nrows"]), int(head["ncols"])):
-        raise PrepError(f"{what} {path}: {a.shape} values for a header of "
-                        f"{head['nrows']:g} x {head['ncols']:g}")
-    if not head["cellsize"] > 0.0:
-        raise PrepError(f"{what} {path}: cellsize must be above 0")
-    return head, a
+    return np.where(np.abs(q - near) <= 16.0 * EPS * np.maximum(np.abs(q), 1.0), near, q)
 
 
 def read_index(path):
     """[(time s, grid path)] of a FLUME rain index: time 0 first, times rising."""
     out = []
     try:
-        lines = path.read_text().splitlines()
+        lines = path.read_text(errors="replace").splitlines()
     except OSError as e:
         raise PrepError(f"--rain {path}: {e.strerror}")
     for n, line in enumerate(lines, start=1):
@@ -144,12 +199,11 @@ def evaporation_step(s, limit, demand):
 class Stores:
     """The stores of every cell, m, and the sums over time that close them."""
 
-    def __init__(self, soil, start):
+    def __init__(self, soil, layer, lower):
         self.soil = soil
-        self.start = np.array(start, dtype=float)
-        self.s = self.start.copy()
-        zero = np.zeros_like(self.s)
-        self.g, self.film = zero.copy(), zero.copy()
+        zero = np.zeros_like(soil["capacity"])
+        self.s, self.g, self.film = zero + layer, zero + lower, zero.copy()
+        self.start = self.s + self.g
         self.rain, self.runoff, self.deep = zero.copy(), zero.copy(), zero.copy()
         self.evaporated, self.left = zero.copy(), zero.copy()
 
@@ -190,8 +244,14 @@ def parameters(capacity, percolation, return_time, deep_fraction, evaporation, d
     mm/h, h): a value of None is an option that was not given."""
     c = np.asarray(capacity, dtype=float) * MM
     has = c > 0.0
-    drain = np.where(has, percolation * MM / HOUR / np.where(has, c, 1.0), 0.0)
-    return {"capacity": c, "drain": drain, "outflow": 1.0 / (np.asarray(return_time) * HOUR),
+    with np.errstate(over="ignore"):
+        drain = np.where(has, percolation * MM / HOUR / np.where(has, c, 1.0), 0.0)
+    with np.errstate(over="ignore"):
+        outflow = 1.0 / (np.asarray(return_time) * HOUR)
+    if max(drain.max(), outflow.max()) > RATE_MAX:
+        raise PrepError(f"--percolation over --capacity, or 1 over --return-time, is above "
+                        f"{RATE_MAX:g} 1/s in a cell, which FLUME refuses")
+    return {"capacity": c, "drain": drain, "outflow": outflow,
             "deep": np.asarray(deep_fraction, dtype=float),
             "evaporation": evaporation * MM / HOUR,
             "limit": None if depletion is None else (1.0 - depletion) * c,
@@ -204,7 +264,7 @@ def spin(soil, index, stop, step, rain_of):
     `index`, each held until the next, in steps of at most `step` s; rain_of
     gives the rate of a grid file on the cells, m/s. Returns the stores
     started empty and started full."""
-    runs = [Stores(soil, np.zeros_like(soil["capacity"])), Stores(soil, soil["capacity"])]
+    runs = [Stores(soil, 0.0, 0.0), Stores(soil, soil["capacity"], soil["capacity"].max())]
     times = [t for t, _ in index] + [math.inf]
     for n, (t0, path) in enumerate(index):
         t1 = min(times[n + 1], stop)

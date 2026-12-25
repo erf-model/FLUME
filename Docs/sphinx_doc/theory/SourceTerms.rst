@@ -745,7 +745,9 @@ does not percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
 * The starting water of the soil layer (``initial``), that of the lower
   store (``lower_initial``) and the Green-Ampt moisture deficit are
   separate inputs; FLUME does not check that they describe the same soil,
-  and does not work them out from the weather before the run.
+  and does not work them out from the weather before the run
+  (``tools/prepare_soil_start.py`` does, for the two stores:
+  :ref:`sec:SoilStartPrep`).
 * ``valley_width`` (:ref:`sec:SoilValley`) narrows the soil layer, not the
   lower store: :math:`G_0` is over the whole cell there too. A cell with no
   soil layer (:math:`C = 0`) can start with water in its lower store.

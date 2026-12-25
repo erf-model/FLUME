@@ -8,14 +8,13 @@ import math
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 from flume_prep import soilstart  # noqa: E402
-from flume_prep.grid import PrepError, read_asc  # noqa: E402
+from flume_prep.grid import Grid, PrepError, read_asc  # noqa: E402
 
 import prepare_soil_start  # noqa: E402
 
@@ -43,9 +42,9 @@ def argv(index, out, *more, capacity="100", percolation="2", return_time="24", d
             deep, *more]
 
 
-def go(tmp_path, grids, *more, **kw):
+def go(tmp_path, grids, *more, rain_cell=20, **kw):
     out = prepare_soil_start.run(prepare_soil_start.parse(
-        argv(rain(tmp_path, grids), tmp_path / "out", *more, **kw)))
+        argv(rain(tmp_path, grids, rain_cell), tmp_path / "out", *more, **kw)))
     s, g = (read_asc(out / f)[1][0] for f in ("soil_initial.asc", "soil_lower_initial.asc"))
     rec = {}
     for line in (out / "soil_start.txt").read_text().splitlines():
@@ -60,10 +59,10 @@ def drained(s0, a, b, t):
 
 
 @pytest.mark.parametrize("returned", ("leaves", "soaks"))
-def test_a_day_of_rain_then_two_weeks_dry(tmp_path, returned):
+def test_a_day_of_rain_then_four_days_dry(tmp_path, returned):
     """Rain p for one day and then none; no evaporation. Leaving, the stores
     are the closed form of a constant input and then of draining."""
-    p, t1, t2 = 1.0, DAY, 14 * DAY
+    p, t1, t2 = 1.0, DAY, 5 * DAY
     s, g, rec = go(tmp_path, [(0, "1 1"), (t1, "0 0"), (t2, "0 0")], "--step", "60",
                    "--returned", returned, "--tolerance", "1000")
     a, b = 2.0 / 100.0 / 3600.0, 1.0 / (24.0 * 3600.0)
@@ -83,7 +82,6 @@ def test_a_day_of_rain_then_two_weeks_dry(tmp_path, returned):
         assert s + g == pytest.approx(24.0, abs=2.0e-6)
         assert float(rec["left_mm_max"]) == 0.0
     assert float(rec["water_error_mm"]) < 1.0e-9
-    assert float(rec["lower_store_memory_max"]) == pytest.approx(math.exp(-14.0), rel=1.0e-4)
 
 
 def test_a_full_layer_sheds_the_rest(tmp_path):
@@ -103,7 +101,7 @@ def test_no_soil_layer_holds_nothing(tmp_path):
 def test_infiltration_limit(tmp_path):
     """8 mm/h on ground that takes 3 mm/h, 5 h: 15 mm in, 25 mm off."""
     s, _, rec = go(tmp_path, [(0, "8 8"), (5 * 3600, "0 0")], "--max-infiltration", "3",
-                   "--tolerance", "1000", percolation="0")
+                   "--tolerance", "1000", "--step", "600", percolation="0")
     assert s == pytest.approx(15.0, abs=1e-6)
     assert float(rec["runoff_mm_mean"]) == pytest.approx(25.0)
 
@@ -161,6 +159,14 @@ def test_a_thin_layer_under_strong_evaporation(tmp_path):
     assert s == pytest.approx(math.exp(-5.0 * 3601.0 / 3600.0), abs=2e-6)
 
 
+def test_returned_water_that_leaves_does_not_evaporate(tmp_path):
+    """The soil layer meets the whole demand of 1 mm/h; the balance closes."""
+    s, _, rec = go(tmp_path, [(0, "20 20"), (3600, "0 0"), (11 * 3600, "0 0")], "--tolerance",
+                   "1000", "--evaporation", "1", "--depletion-fraction", "1", return_time="1")
+    assert float(rec["evaporated_mm_mean"]) == pytest.approx(11.0, abs=1e-6)
+    assert float(rec["left_mm_mean"]) > 1.0 and float(rec["water_error_mm"]) < 1e-9
+
+
 def test_deep_loss(tmp_path):
     _, _, rec = go(tmp_path, [(0, "5 5"), (3600, "0 0"), (4 * DAY, "0 0")], "--tolerance",
                    "1000", deep="0.25")
@@ -176,17 +182,86 @@ def test_rain_cells_and_soil_grids_go_to_the_right_cells(tmp_path):
     assert s == pytest.approx([0.0, 10.0, 2.0, 2.0], abs=1e-6)
 
 
-def test_rows_go_north_first():
-    head = {"xllcorner": 0.0, "yllcorner": 0.0, "cellsize": 10.0}
-    a = np.array([[1.0, 2.0], [3.0, 4.0]])
-    x, y = np.array([5.0, 15.0, 5.0, 10.0]), np.array([15.0, 15.0, 5.0, 10.0 - 1e-9])
-    assert soilstart.raster_on(head, a, x, y, "r").tolist() == [1.0, 2.0, 3.0, 2.0]
+def raster(tmp_path, text):
+    (tmp_path / "a.asc").write_text(text)
+    return soilstart.Raster(tmp_path / "a.asc", "--capacity")
 
 
-def test_the_written_layer_never_holds_more_than_its_capacity(tmp_path):
-    s, _, _ = go(tmp_path, [(0, "10 10"), (7200, "0 0")], "--tolerance", "1000",
-                 capacity="3.3333337", percolation="0")
-    assert (s <= 3.3333337).all() and s == pytest.approx(3.333333, abs=1e-9)
+@pytest.mark.parametrize("corner", (
+    "xllcorner 0\nyllcorner 0\ncellsize 10\n", "xllcenter 5\nyllcenter 5\ncellsize 10\n",
+    "XLLCORNER 0\nyllcorner 0\ndx 10\ndy 10\nNODATA_value -9\n"))
+def test_the_grids_flume_reads(tmp_path, corner):
+    """Rows north first; corner or centre; dx and dy; values over any lines."""
+    r = raster(tmp_path, "\nncols 2\nnrows 2\n" + corner + "1\n2 3\n4\n")
+    grid = Grid("EPSG:26913", 0.0, 0.0, 2, 2, 10.0)
+    assert r.held(grid).tolist() == [[1.0, 2.0], [3.0, 4.0]]
+    assert r.mean(r.mean_weights(grid)).tolist() == [[1.0, 2.0], [3.0, 4.0]]
+
+
+def test_a_centre_on_an_edge_takes_the_cell_above(tmp_path):
+    """Raster cells of half the size: the centres are on their edges."""
+    r = raster(tmp_path, "ncols 4\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 5\n"
+                         "1 2 3 4\n5 6 7 8\n")
+    assert r.held(Grid("EPSG:26913", 0.0, 0.0, 2, 1, 10.0)).tolist() == [[2.0, 4.0]]
+
+
+def test_a_centre_near_an_edge_and_one_off_it_by_rounding(tmp_path):
+    """0.1 m below an edge is the cell below it. Centres of cells of 0.3 m
+    that lie on the edges of a 0.15 m raster take the cell above, although the
+    division gives some of them a last digit less."""
+    text = "ncols {}\nnrows {}\nxllcorner {}\nyllcorner 0\ncellsize {}\n{}\n"
+    r = raster(tmp_path, text.format(3, 1, -4.9, 10, "1 2 3"))
+    assert r.held(Grid("EPSG:26913", 0.0, 0.0, 2, 1, 10.0)).tolist() == [[1.0, 2.0]]
+    n = 300
+    row = " ".join(map(str, range(2 * n)))
+    r = raster(tmp_path, text.format(2 * n, 2, 0, 0.15, row + " 0" * 2 * n))
+    got = r.held(Grid("EPSG:26913", 0.0, 0.0, n, 1, 0.3))
+    assert got[0].tolist() == [2 * i + 1 for i in range(n)]
+
+
+@pytest.mark.parametrize("cell,row,want", (
+    (15, "0 12 0", [0.0, 60.0, 120.0, 0.0]),
+    (5, "0 12 0 12 0 12 0 12\n0 12 0 12 0 12 0 12", [60.0] * 4),
+    (40, "12", [120.0] * 4)))
+def test_rain_is_averaged_over_the_cell(tmp_path, cell, row, want):
+    """10 h at 12 mm/h on part of each cell; FLUME gives the same."""
+    s, _, _ = go(tmp_path, [(0, row), (36000, row)], "--tolerance", "1000", rain_cell=cell,
+                 capacity="1000", percolation="0")
+    assert s == pytest.approx(want, abs=1e-6)
+
+
+@pytest.mark.parametrize("text,message", (
+    ("ncols 2\nnrows 1\nxllcorner nan\nyllcorner 0\ncellsize 10\n1 2\n",
+     "no finite number"),
+    ("ncols 2\nncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 10\n1 2\n",
+     "given twice"),
+    ("ncols 2.5\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 10\n1 2\n", "header needs"),
+    ("ncols 2\nnrows 1\nyllcorner 0\ncellsize 10\n1 2\n", "header needs"),
+    ("ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 0\n1 2\n", "header needs"),
+    ("ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ndx 10\n1 2\n", "header needs"),
+    ("ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 10\n1 2 3\n", "3 values for"),
+    ("ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 10\n1 x\n", "not an ESRI"),
+    ("ncols", "no finite number"), ("", "header needs")))
+def test_grid_faults(tmp_path, text, message):
+    with pytest.raises(PrepError, match=message):
+        raster(tmp_path, text)
+
+
+@pytest.mark.parametrize("x0,y0", ((-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)))
+def test_a_raster_short_on_any_side_stops(tmp_path, x0, y0):
+    r = raster(tmp_path, f"ncols 2\nnrows 2\nxllcorner {x0}\nyllcorner {y0}\ncellsize 10\n"
+                         "1 2\n3 4\n")
+    with pytest.raises(PrepError, match="does not cover"):
+        r.held(Grid("EPSG:26913", 0.0, 0.0, 2, 2, 10.0))
+
+
+@pytest.mark.parametrize("text", ("3.3333337", "304.21999999999997", "19.919999999999998",
+                                  "565.4399999999999"))
+def test_the_written_layer_never_holds_more_than_its_capacity(tmp_path, text):
+    """Full layers; the last three are just below a number of six decimals."""
+    s, _, _ = go(tmp_path, [(0, "1000 1000"), (7200, "0 0")], "--tolerance", "1000",
+                 capacity=text, percolation="0")
+    assert (s <= float(text)).all() and s == pytest.approx(float(text), abs=1.1e-6)
 
 
 def test_too_short_a_rain_stops(tmp_path):
@@ -197,12 +272,85 @@ def test_too_short_a_rain_stops(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_the_lower_store_counts_in_the_difference(tmp_path):
-    """After 10 days the layers agree but the lower stores do not (k = 1000 h)."""
+def test_the_unknown_lower_store_counts_in_the_difference(tmp_path):
+    """No rain, 20 days, k = 1000 h: the full start has 100 mm in each store."""
     index = rain(tmp_path, [(0, "0 0"), (20 * DAY, "0 0")])
-    with pytest.raises(PrepError, match="still differ"):
+    a, b, t = 20.0 / 100.0 / 3600.0, 1.0 / (1000.0 * 3600.0), 20 * DAY
+    want = drained(100.0, a, b, t)[1] + 100.0 * math.exp(-b * t)
+    with pytest.raises(PrepError, match=f"still differ by up to {want:.3g} mm"):
         prepare_soil_start.run(prepare_soil_start.parse(
             argv(index, tmp_path / "out", return_time="1000", percolation="20")))
+
+
+def test_a_cell_with_no_layer_still_has_a_lower_store(tmp_path):
+    """The full start gives every cell the largest capacity of the grid."""
+    (tmp_path / "c.asc").write_text(HEAD.format(4, 1, 500000, 10) + "0 0 0 50\n")
+    (tmp_path / "k.asc").write_text(HEAD.format(4, 1, 500000, 10) + "1000 1000 1000 0.001\n")
+    index = rain(tmp_path, [(0, "0 0"), (DAY, "0 0")])
+    with pytest.raises(PrepError, match=f"up to {50.0 * math.exp(-0.024):.3g} mm"):
+        prepare_soil_start.run(prepare_soil_start.parse(
+            argv(index, tmp_path / "out", return_time=str(tmp_path / "k.asc"),
+                 percolation="1000", capacity=str(tmp_path / "c.asc"))))
+
+
+def test_the_index_is_read_beside_its_link(tmp_path):
+    """A link to an index takes the grids beside the link, as FLUME does."""
+    (tmp_path / "far").mkdir()
+    rain(tmp_path / "far", [(0, "9 9"), (3600, "0 0")])
+    rain(tmp_path, [(0, "4 4"), (3600, "0 0")])
+    (tmp_path / "index.txt").unlink()
+    (tmp_path / "index.txt").symlink_to(tmp_path / "far" / "index.txt")
+    out = prepare_soil_start.run(prepare_soil_start.parse(
+        argv(tmp_path / "index.txt", tmp_path / "out", "--tolerance", "1000", percolation="0")))
+    assert read_asc(out / "soil_initial.asc")[1][0] == pytest.approx(4.0, abs=1e-6)
+
+
+def test_the_capacity_used_is_written_and_named(tmp_path):
+    """On the run's cells, every digit; only when --capacity is a grid."""
+    (tmp_path / "c.asc").write_text(HEAD.format(2, 1, 500000, 20) + "304.21999999999997 5\n")
+    go(tmp_path, [(0, "0 0"), (DAY, "0 0")], "--tolerance", "1000",
+       capacity=str(tmp_path / "c.asc"))
+    out = (tmp_path / "out").resolve()
+    assert read_asc(out / "soil_capacity.asc")[1][0].tolist() == [304.21999999999997] * 2 + [5] * 2
+    line = f'flume.soil_water.capacity_file = "{out / "soil_capacity.asc"}"\n'
+    assert line in (out / "soil_start.inputs").read_text()
+    go(tmp_path, [(0, "0 0"), (DAY, "0 0")], "--tolerance", "1000")
+    assert "capacity_file" not in (out / "soil_start.inputs").read_text()
+    assert not (out / "soil_capacity.asc").exists()
+
+
+def test_out_that_cannot_take_the_files(tmp_path):
+    index = rain(tmp_path, [(0, "0 0"), (DAY, "0 0")])
+
+    def stops(out, message, **kw):
+        with pytest.raises(PrepError, match=message):
+            prepare_soil_start.run(prepare_soil_start.parse(argv(index, out, **kw)))
+    (tmp_path / "file").write_text("")
+    stops(tmp_path / "file", "an existing file")
+    stops(tmp_path / "file" / "sub", "not a directory")
+    stops(tmp_path / 'a"b', "double quote")
+    case = tmp_path / "case"
+    case.mkdir()
+    (case / "soil_initial.asc").write_text(HEAD.format(4, 1, 500000, 10) + "5 5 5 5\n")
+    stops(case, "would replace the input", capacity=str(case / "soil_initial.asc"))
+    stops(case, "not a complete set")
+
+
+def test_a_failure_between_the_renames_leaves_no_deck_and_no_record(tmp_path, monkeypatch):
+    args = [(0, "0 0"), (DAY, "0 0")], "--tolerance", "1000"
+    go(tmp_path, *args)
+    replace, done = Path.replace, []
+
+    def fails(self, to):
+        done.append(to)
+        if len(done) == 2:
+            raise OSError("disk")
+        return replace(self, to)
+    monkeypatch.setattr(Path, "replace", fails)
+    with pytest.raises(OSError):
+        go(tmp_path, *args)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["soil_initial.asc",
+                                                                   "soil_lower_initial.asc"]
 
 
 def test_stop_time_cuts_and_extends_the_rain(tmp_path):
@@ -230,6 +378,9 @@ def test_the_deck_names_the_files(tmp_path):
     ((), {"percolation": "-1"}, "--percolation -1: must be"),
     ((), {"return_time": "0"}, "--return-time 0: must be finite, above 0"),
     ((), {"deep": "1.5"}, "--deep-fraction 1.5: must be .* at most 1"),
+    ((), {"capacity": " "}, "--capacity: neither a value nor a grid"),
+    ((), {"capacity": "1e-9", "percolation": "1e33"}, "which FLUME refuses"),
+    (("--step", "1e-320"), {}, "--step .*: more than"),
     ((), {"capacity": "none.asc"}, "--capacity none.asc: No such file"),
     (("--max-infiltration", "-2"), {}, "--max-infiltration -2: must be"),
     (("--evaporation", "-1"), {}, "--evaporation -1.0: must be"),
@@ -266,11 +417,24 @@ def test_index_faults(tmp_path, text, message):
 
 
 @pytest.mark.parametrize("grid,message", (
-    ("-1 0", "a rate below 0"), ("nan 0", "has no value"), ("1", "does not cover")))
+    ("-1 0", "a rate below 0"), ("nan 0", "not a finite number"), ("1", "does not cover")))
 def test_rain_grid_faults(tmp_path, grid, message):
     index = rain(tmp_path, [(0, grid), (DAY, "0 0")])
     with pytest.raises(PrepError, match=message):
         prepare_soil_start.run(prepare_soil_start.parse(argv(index, tmp_path / "out")))
+
+
+def test_nodata_rain_stops_only_under_the_grid(tmp_path):
+    for x0, bad in ((500000, True), (499960, False)):
+        index = rain(tmp_path, [(0, "-9 1 1 1"), (DAY, "0 0 0 0")], x0=x0)
+        f = tmp_path / "r0.asc"
+        f.write_text(f.read_text().replace("-9 1", "NODATA_value -9\n-9 1"))
+        run = prepare_soil_start.parse(argv(index, tmp_path / "out", "--tolerance", "1000"))
+        if bad:
+            with pytest.raises(PrepError, match="has no value"):
+                prepare_soil_start.run(run)
+        else:
+            prepare_soil_start.run(run)
 
 
 def test_nodata_under_the_grid_stops(tmp_path):

@@ -2595,15 +2595,17 @@ Water balance, flood maps and gauges
        to 3; dNBR and FLARE 16 of each). Labels ``regression`` and ``tools``;
        registered when the packages of ``tools/`` import; without MPI only
        the ``_prep`` tests run.
-   * - ``soil_start_prep``, ``soil_start_weeks``, ``soil_start_used``
+   * - ``soil_start_quarters_prep``, ``soil_start_quarters``, ``soil_start_film_prep``, ``soil_start_film``, ``soil_start_used``
      - ``tools/prepare_soil_start.py`` against FLUME (``Tests/SoilStart``,
-       :ref:`sec:SoilStartPrep`): two days of rain that differs west and
-       east on closed, flat cells whose capacity and return time differ too.
-       ``soil_start_weeks`` (2 ranks): both stores of every cell equal the
-       grids of the tool within 1e-5 mm, with the water returned in the last
-       step counted in the lower store. ``soil_start_used``: a run started
-       from the grids holds them at step 0. Labels ``regression`` and
-       ``tools``; registered when the packages of ``tools/`` import.
+       :ref:`sec:SoilStartPrep`): two days of rain on closed, flat cells;
+       both stores of every cell equal the grids of the tool within 1e-5 mm.
+       ``soil_start_quarters`` (2 ranks): rain, capacity and return time
+       differ in the four quarters. ``soil_start_film``: uniform, with
+       returned water left on the surface, counted in the lower store.
+       ``soil_start_used``: a run started through ``soil_start.inputs``
+       holds the grids at step 0. Labels ``regression`` and ``tools``, the
+       ``_prep`` tests ``tools`` only; registered when the packages of
+       ``tools/`` import.
    * - ``moisture_prep_uniform_prep``, ``moisture_prep_uniform``, ``moisture_prep_half_wet_prep``, ``moisture_prep_half_wet``, ``moisture_prep_half_wet_balance``
      - ``tools/prepare_moisture.py`` on a synthetic National Water Model
        land file (Lambert grid of 1 km on a sphere, float32 coordinates,
