@@ -67,7 +67,7 @@ python3 <repo>/Tests/SoilStream/check_soil_stream.py swd \
 | Test | Result |
 | --- | --- |
 | `soil_stream_drain` | every store on its closed form, and each stream cell with the outflow of its slope; worst error 0.06 of the tolerance |
-| `soil_stream_first_step` | the step of the root of the rain-limited step with the inflow of the stream cell |
+| `soil_stream_first_step`, `_short` | the step of the root of the rain-limited step with the inflow of the stream cell |
 | `soil_stream_balance`, `soil_stream_lateral` | the water balance closes to round-off, and the water of each slope (with `lateral`, of the domain) adds up; worst error 0.002 of the tolerance |
 | `soil_stream_valley` | the water of the domain adds up with `valley_width` as well |
 | `soil_stream_drain_boxes`, `soil_stream_balance_boxes` | every value of every cell that of the run on other boxes and ranks |
@@ -80,6 +80,7 @@ checks use.
 ## CTest
 
 `soil_stream_drain`, `soil_stream_drain_boxes`, `soil_stream_first_step`,
-`soil_stream_balance`, `soil_stream_balance_boxes`, `soil_stream_lateral`,
-`soil_stream_valley`, `soil_stream_restart_np3_np3`, `soil_stream_restart_np2_np4` and the
+`soil_stream_first_step_short`, `soil_stream_balance`,
+`soil_stream_balance_boxes`, `soil_stream_lateral`, `soil_stream_valley`,
+`soil_stream_restart_np3_np3`, `soil_stream_restart_np2_np4` and the
 `abort_soil_stream_*` tests. They run on 1 to 4 ranks.

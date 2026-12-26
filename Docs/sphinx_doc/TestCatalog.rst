@@ -1083,10 +1083,10 @@ the closed forms from the keys and the grids, and by
        and cells of none, two sets of soil values. Every store follows its
        closed form, and each stream cell receives the outflow of its slope by
        the number of its stream cells; on one box the same to the bit.
-   * - ``soil_stream_first_step``
+   * - ``soil_stream_first_step``, ``_short``
      - Two slopes, the governing one with two stream cells: the first step on
        the dry domain is the rain-limited step of what a stream cell can
-       receive.
+       receive, in a run of 4 h and in one of 10 min.
    * - ``soil_stream_balance``, ``_boxes``, ``soil_stream_lateral``
      - The domain of ``soil_water_balance`` with two slopes: the water
        balance, and over each slope the water infiltrated against the water

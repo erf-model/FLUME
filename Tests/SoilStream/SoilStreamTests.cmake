@@ -49,6 +49,15 @@ flume_add_regtest(soil_stream_first_step NPROCS 2
          flume.plot_int=1 flume.cfl=0.45 flume.dry_depth=1e-6 flume.gravity=9.81
     CHECK ${check_ss} swd --slopes ${ss_dir}/two_slopes.asc --first-step ${ss_six}
           --cfl 0.45 --dry-depth 1e-6 --span 14400 --governs 2)
+# A run of 10 min: that water has no time to pass both stores, and the bound is
+# the one that grows with the step.
+flume_add_regtest(soil_stream_first_step_short NPROCS 2
+    INPUTS ${sw_dir}/inputs_drain_files
+    ARGS ${sw_zone} flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_initial.asc
+         flume.soil_water.stream_file=${ss_dir}/two_slopes.asc flume.max_step=1 flume.stop_time=600
+         flume.plot_int=1 flume.cfl=0.45 flume.dry_depth=1e-6 flume.gravity=9.81
+    CHECK ${check_ss} swd --slopes ${ss_dir}/two_slopes.asc --first-step ${ss_six}
+          --cfl 0.45 --dry-depth 1e-6 --span 600 --governs 2)
 
 # Every store at work (Tests/Infiltration/inputs_balance with a burst of rain,
 # a conductivity map and buildings): two slopes that drain to the cells along
@@ -116,10 +125,11 @@ rs_abort(abort_soil_stream_restart_other soil_stream_balance
 
 # --- Inputs that stop the run -------------------------------------------------
 set(ssk "flume\\.soil_water\\.stream_file")
+# (No semicolon in a pattern: it would end it here.)
 foreach(case
         "not_whole|1 value\\(s\\) in or beside the domain are not whole numbers"
         "too_large|1 value\\(s\\) in or beside the domain are not whole numbers from -16777216 to 16777216"
-        "no_stream|1 slope\\(s\\) have no stream cell in the domain [^;]*; the first is 40, with no cell of -40")
+        "no_stream|1 slope\\(s\\) have no stream cell in the domain .* the first is 40, with no cell of -40")
     string(REPLACE "|" ";" c "${case}")
     list(GET c 0 name)
     list(GET c 1 what)
