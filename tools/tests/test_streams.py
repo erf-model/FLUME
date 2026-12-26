@@ -33,6 +33,9 @@ def channel():
     return z
 
 
+channel_rows = channel
+
+
 def test_drainage_of_the_channel_by_hand():
     z = channel()
     filled, order, rec, acc = drainage(z, CELL, FACES)
@@ -302,9 +305,27 @@ def test_cli_stream_slopes(tmp_path):
                "--buildings", str(foot))
     m = read_asc(town / "stream_slopes.asc")[1]
     assert m[2].tolist() == [1, 1, 1, -1, -2, 3, -3, -4, -5, -6, -7, -8]
+    # the first line of the file is the north row
+    first = (town / "stream_slopes.asc").read_text().split("\n")[5].split()
+    assert [int(v) for v in first] == m[-1].tolist()
     # again without the option: no file of the earlier run
     again = cli(tmp_path, "only", "--stream-area", "0.0016")
     assert not (again / "stream_slopes.asc").exists() and (again / "streams.asc").exists()
+
+
+def test_cli_stream_slopes_row_order(tmp_path, monkeypatch):
+    """A channel along row 1 of 5: the map is not its own mirror image."""
+    monkeypatch.setitem(globals(), "channel", lambda: np.roll(channel_rows(), -1, axis=0))
+    write_inputs(tmp_path)
+    out = cli(tmp_path, "south", "--stream-area", "0.0016", "--stream-slopes")
+    m = read_asc(out / "stream_slopes.asc")[1]
+    assert (m[1] < 0).sum() > 0 and (np.delete(m, 1, 0) >= 0).all()
+
+
+def test_cli_stream_slopes_with_no_stream_cell_left():
+    with pytest.raises(PrepError, match="--stream-slopes: no stream cell in the box"):
+        streams.check_slopes(np.array([[0, 3]]), "the box")
+    streams.check_slopes(np.array([[-3, 3]]), "the box")
 
 
 @pytest.mark.parametrize("extra, msg", [

@@ -24,29 +24,22 @@ namespace {
 
 //! The largest number of a slope: every whole number up to it is exact in a
 //! float.
-constexpr amrex::Real max_number = amrex::Real(16777216.0);
+constexpr double max_number = 16777216.0;
 
 //! The sum of the units of a slope stays below 2 to this power, one bit
 //! short of what a Long holds, so that parts rounded up fit too.
 constexpr int sum_bits = 61;
 
-//! The number of cells, over all ranks, whose number is not whole or is
-//! beyond max_number either way.
-amrex::Long
-count_not_whole (const amrex::MultiFab& number)
+//! The number of values of `r` that are not whole or are beyond max_number
+//! either way, as the file gives them (before they are rounded to a Real).
+//! The same on every rank.
+std::size_t
+count_not_whole (const Raster& r)
 {
-    const auto& a = number.const_arrays();
-    const amrex::Real big = max_number;
-    amrex::Long n = amrex::ParReduce(amrex::TypeList<amrex::ReduceOpSum>{},
-                                     amrex::TypeList<amrex::Long>{}, number, amrex::IntVect(0),
-        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
-            -> amrex::GpuTuple<amrex::Long>
-        {
-            const amrex::Real v = a[box_no](i, j, k);
-            const bool in = amrex::Math::abs(v) <= big;   // false for a nan
-            return {amrex::Long(in && amrex::Math::floor(v) == v ? 0 : 1)};
-        });
-    amrex::ParallelDescriptor::ReduceLongSum(n);
+    std::size_t n = 0;
+    for (const double v : r.value) {
+        if (!(std::abs(v) <= max_number && std::floor(v) == v)) { ++n; }
+    }
     return n;
 }
 
@@ -154,7 +147,7 @@ take_units (SoilWater& w, const amrex::iMultiFab& slope, double unit,
             if (at == 0) { return; }
             // Division by a power of 2, and the difference, are exact.
             const double r = static_cast<double>(rr[box_no](i, j, k));
-            const double n = std::floor(r / unit);
+            const double n = amrex::Math::floor(r / unit);
             const double g = static_cast<double>(gg[box_no](i, j, k))
                              + static_cast<double>(gc[box_no](i, j, k)) + (r - n * unit);
             const auto g_r = static_cast<amrex::Real>(g);
@@ -186,8 +179,9 @@ give_shares (amrex::MultiFab& ret, const amrex::iMultiFab& slope,
 /**
  * A bound on the rate, m/s, at which the lower store of a cell returns water
  * over a step of any length, from the stores S and G at its start:
- * (1 - d)(min(a, b) S + b G). The store drains at b g, and g is at most G
- * plus the water that has come from S: at most S, and at most a S t.
+ * (1 - d)(min(a, b) S + b G). The part of the store that has come from S
+ * gains at most a S and loses b of itself, so it stays below a S / b; it also
+ * stays below S. So it drains at most at min(a, b) S.
  */
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
 return_bound (double s, double g, double a, double b, double d) noexcept
@@ -195,12 +189,26 @@ return_bound (double s, double g, double a, double b, double d) noexcept
     return (1.0 - d) * (amrex::min(a, b) * s + b * g);
 }
 
-//! The largest return_bound in the cells of a slope, over all ranks; with
-//! `sum`, instead add the bounds, in units rounded up, to it.
-double
-return_bounds (const SoilWater& w, const amrex::iMultiFab& slope, double unit,
-               amrex::Gpu::DeviceVector<amrex::Long>* sum)
+/**
+ * The same for water that infiltrates at the start of a step t: at most the
+ * capacity C of the layer. Its mean rate over the step is at most
+ * (1 - d) min(a, b) C (`growth` false), and at most (1 - d) a b C t / 2, as
+ * the water passes both stores (`growth` true: that divided by t, m/s2).
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE double
+moved_bound (double c, double a, double b, double d, bool growth) noexcept
 {
+    return growth ? 0.5 * (1.0 - d) * a * b * c : return_bound(c, 0.0, a, b, d);
+}
+
+//! The largest bound in the cells of a slope, over all ranks: return_bound,
+//! or with `moved` moved_bound. With `sum`, instead add the bounds, in units
+//! rounded up, to it.
+double
+bounds (const SoilWater& w, const amrex::iMultiFab& slope, bool moved, bool growth, double unit,
+        amrex::Gpu::DeviceVector<amrex::Long>* sum)
+{
+    const auto& cc = w.capacity.const_arrays();
     const auto& ss = w.soil.const_arrays();
     const auto& sc = w.soil_carry.const_arrays();
     const auto& gg = w.lower.const_arrays();
@@ -217,16 +225,18 @@ return_bounds (const SoilWater& w, const amrex::iMultiFab& slope, double unit,
         {
             const int at = sl[box_no](i, j, k);
             if (at == 0) { return {0.0}; }
-            const double r = return_bound(static_cast<double>(ss[box_no](i, j, k))
-                                              + static_cast<double>(sc[box_no](i, j, k)),
-                                          static_cast<double>(gg[box_no](i, j, k))
-                                              + static_cast<double>(gc[box_no](i, j, k)),
-                                          static_cast<double>(aa[box_no](i, j, k)),
-                                          static_cast<double>(bb[box_no](i, j, k)),
-                                          static_cast<double>(dd[box_no](i, j, k)));
+            const auto a = static_cast<double>(aa[box_no](i, j, k));
+            const auto b = static_cast<double>(bb[box_no](i, j, k));
+            const auto d = static_cast<double>(dd[box_no](i, j, k));
+            const double r = moved
+                ? moved_bound(static_cast<double>(cc[box_no](i, j, k)), a, b, d, growth)
+                : return_bound(static_cast<double>(ss[box_no](i, j, k))
+                                   + static_cast<double>(sc[box_no](i, j, k)),
+                               static_cast<double>(gg[box_no](i, j, k))
+                                   + static_cast<double>(gc[box_no](i, j, k)), a, b, d);
             if (total != nullptr) {
                 amrex::Gpu::Atomic::Add(total + (amrex::Math::abs(at) - 1),
-                                        static_cast<amrex::Long>(std::ceil(r / unit)));
+                                        static_cast<amrex::Long>(amrex::Math::ceil(r / unit)));
             }
             return {r};
         });
@@ -247,32 +257,48 @@ set_zero (amrex::Gpu::DeviceVector<amrex::Long>& v)
 
 SoilStream::SoilStream (const std::string& file, const amrex::Geometry& geom,
                         const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
-                        const amrex::MultiFab* buildings)
+                        const amrex::MultiFab* buildings, const SoilWater& w)
     : number(ba, dm, 1, 0), slope(ba, dm, 1, 0)
 {
     const std::string key = "flume.soil_water.stream_file (" + file + "): ";
-    sample_nearest(number, 0, read_raster("soil_water.stream_file", file, geom), geom);
-    const amrex::Long odd = count_not_whole(number);
+    Raster raster = read_raster("soil_water.stream_file", file, geom);
+    const std::size_t odd = count_not_whole(raster);
     if (odd > 0) {
-        amrex::Abort(key + std::to_string(odd) + " cell(s) of the domain take a value that is not"
-                     " a whole number from -16777216 to 16777216");
+        amrex::Abort(key + std::to_string(odd) + " value(s) in or beside the domain are not whole"
+                     " numbers from -16777216 to 16777216");
     }
-    // The numbers of the file may have gaps: the slopes are counted without.
-    const auto largest = static_cast<std::size_t>(number.norm0(0, 0));
+    sample_nearest(number, 0, raster, geom);
+    // The numbers may have gaps and be large: from here on each stands for
+    // its place, from 1, among those in use.
+    std::vector<double> used;
+    for (const double v : raster.value) {
+        if (v != 0.0) { used.push_back(std::abs(v)); }
+    }
+    std::sort(used.begin(), used.end());
+    used.erase(std::unique(used.begin(), used.end()), used.end());
+    for (double& v : raster.value) {
+        if (v == 0.0) { continue; }
+        const auto at = std::lower_bound(used.begin(), used.end(), std::abs(v)) - used.begin();
+        v = std::copysign(static_cast<double>(at + 1), v);
+    }
+    amrex::MultiFab among(ba, dm, 1, 0);
+    sample_nearest(among, 0, raster, geom);
+    // Some may lie beside the domain only: the slopes are counted without.
+    const std::size_t largest = used.size();
     amrex::Gpu::DeviceVector<amrex::Long> d_all(largest + 1);
     amrex::Gpu::DeviceVector<amrex::Long> d_stream(largest + 1);
     set_zero(d_all);
     set_zero(d_stream);
-    const amrex::Long in_building = count_cells(number, buildings, d_all, d_stream);
+    const amrex::Long in_building = count_cells(among, buildings, d_all, d_stream);
     const std::vector<amrex::Long> all = sum_over_ranks(d_all);
     const std::vector<amrex::Long> stream = sum_over_ranks(d_stream);
     std::vector<int> place(largest + 1, 0);
     amrex::Long n_lost = 0, n_cells = 0, n_stream = 0;
-    std::size_t first_lost = 0;
+    amrex::Long first_lost = 0;
     for (std::size_t n = 1; n <= largest; ++n) {
         if (all[n] == 0) { continue; }
         if (stream[n] == 0) {
-            if (n_lost == 0) { first_lost = n; }
+            if (n_lost == 0) { first_lost = static_cast<amrex::Long>(used[n - 1]); }
             ++n_lost;
         }
         place[n] = static_cast<int>(m_stream_cells.size());
@@ -285,7 +311,8 @@ SoilStream::SoilStream (const std::string& file, const amrex::Geometry& geom,
         amrex::Abort(key + "every cell of the domain takes 0, so no water would go to a stream");
     }
     if (n_lost > 0) {
-        amrex::Abort(key + std::to_string(n_lost) + " slope(s) have no stream cell in the domain;"
+        amrex::Abort(key + std::to_string(n_lost) + " slope(s) have no stream cell in the domain"
+                     " (write the file for the cells of this run, or give 0 to these slopes);"
                      " the first is " + std::to_string(first_lost) + ", with no cell of -"
                      + std::to_string(first_lost));
     }
@@ -294,9 +321,11 @@ SoilStream::SoilStream (const std::string& file, const amrex::Geometry& geom,
     }
     amrex::Gpu::DeviceVector<int> d_place(place.size());
     amrex::Gpu::copy(amrex::Gpu::hostToDevice, place.begin(), place.end(), d_place.begin());
-    set_slopes(slope, number, d_place);
+    set_slopes(slope, among, d_place);
     m_sum.resize(m_stream_cells.size());
     m_share.resize(m_stream_cells.size());
+    m_moved = sum_bounds(w, Bound::moved);
+    m_moved_growth = sum_bounds(w, Bound::moved_growth);
     amrex::Print() << "FLUME: soil water: the lower stores of " << n_cells << " cell(s), "
                    << m_stream_cells.size() << " slope(s), drain to " << n_stream
                    << " stream cell(s) (" << file << ")\n";
@@ -319,20 +348,40 @@ SoilStream::route (SoilWater& w)
     give_shares(w.step_return, slope, m_share);
 }
 
+std::vector<double>
+SoilStream::sum_bounds (const SoilWater& w, Bound what)
+{
+    const bool moved = what != Bound::stores;
+    const bool growth = what == Bound::moved_growth;
+    std::vector<double> rate(m_stream_cells.size(), 0.0);
+    const double largest = bounds(w, slope, moved, growth, 1.0, nullptr);
+    if (!(largest > 0.0)) { return rate; }
+    const double unit = unit_for(largest, m_most_cells);
+    set_zero(m_sum);
+    bounds(w, slope, moved, growth, unit, &m_sum);
+    amrex::Gpu::streamSynchronize();
+    const std::vector<amrex::Long> units = sum_over_ranks(m_sum);
+    for (std::size_t n = 0; n < units.size(); ++n) {
+        rate[n] = static_cast<double>(units[n]) * unit / static_cast<double>(m_stream_cells[n]);
+    }
+    return rate;
+}
+
 double
 SoilStream::max_rate (const SoilWater& w)
 {
-    const double largest = return_bounds(w, slope, 1.0, nullptr);
-    if (!(largest > 0.0)) { return 0.0; }
-    const double unit = unit_for(largest, m_most_cells);
-    set_zero(m_sum);
-    return_bounds(w, slope, unit, &m_sum);
-    amrex::Gpu::streamSynchronize();
-    const std::vector<amrex::Long> units = sum_over_ranks(m_sum);
+    const std::vector<double> rate = sum_bounds(w, Bound::stores);
+    return *std::max_element(rate.begin(), rate.end());
+}
+
+double
+SoilStream::max_moved_rate (double span) const
+{
     double r = 0.0;
-    for (std::size_t n = 0; n < units.size(); ++n) {
-        r = std::max(r, static_cast<double>(units[n]) * unit
-                            / static_cast<double>(m_stream_cells[n]));
+    for (std::size_t n = 0; n < m_moved.size(); ++n) {
+        // Without the product where the growth is 0: the span may be infinite.
+        const double grown = m_moved_growth[n] > 0.0 ? m_moved_growth[n] * span : 0.0;
+        r = std::max(r, std::min(m_moved[n], grown));
     }
     return r;
 }

@@ -39,15 +39,16 @@ if(TEST soil_stream_drain)
                              FIXTURES_REQUIRED soil_stream_drain)
     endif()
 endif()
-# One slope of all 64 cells and one stream cell: the inflow of that cell, not
-# the return of any cell, limits the first step on the dry domain.
+# Two slopes, the larger inflow of a stream cell in the one with two of them:
+# that inflow, not the return of any cell, limits the first step on the dry
+# domain, with the water that could infiltrate during a step of up to 4 h.
 flume_add_regtest(soil_stream_first_step NPROCS 2
     INPUTS ${sw_dir}/inputs_drain_files
     ARGS ${sw_zone} flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_initial.asc
-         flume.soil_water.stream_file=${ss_dir}/one_slope.asc flume.max_step=1
+         flume.soil_water.stream_file=${ss_dir}/two_slopes.asc flume.max_step=1
          flume.plot_int=1 flume.cfl=0.45 flume.dry_depth=1e-6 flume.gravity=9.81
-    CHECK ${check_ss} swd --slopes ${ss_dir}/one_slope.asc --first-step ${ss_six}
-          --cfl 0.45 --dry-depth 1e-6)
+    CHECK ${check_ss} swd --slopes ${ss_dir}/two_slopes.asc --first-step ${ss_six}
+          --cfl 0.45 --dry-depth 1e-6 --span 14400 --governs 2)
 
 # Every store at work (Tests/Infiltration/inputs_balance with a burst of rain,
 # a conductivity map and buildings): two slopes that drain to the cells along
@@ -72,11 +73,19 @@ if(TEST soil_stream_balance)
                              FIXTURES_REQUIRED soil_stream_balance)
     endif()
 endif()
-# With lateral flow of the soil layers and a narrow layer in the valleys.
+# With lateral flow of the soil layers.
 flume_add_regtest(soil_stream_lateral NPROCS 3
     INPUTS ${sw_inf}/inputs_balance
     ARGS ${ss_bal} flume.soil_water.type=lateral flume.soil_water.transmissivity=3
     CHECK ${check_ss} swb ${ss_ledger} --lateral)
+# And with a strip of 2 m in the valley cells of a rough bed (the case of
+# soil_lateral_valley_cells); each cell starts with the water of plotfile 0.
+flume_add_regtest(soil_stream_valley NPROCS 3
+    INPUTS ${CMAKE_CURRENT_SOURCE_DIR}/SoilLateral/inputs_pulse
+    ARGS ${sv_rough} flume.soil_water.stream_file=${ss_dir}/rough_slopes.asc
+    OUTPUT "valley width 2 m: [1-9][0-9]* valley cell"
+    CHECK ${check_ss} slp --slopes ${ss_dir}/rough_slopes.asc --ledger -1 --lateral
+          --n-plotfiles 3)
 
 # Restarts from step 3000: on the same ranks and on others.
 flume_add_restart_test(soil_stream_restart_np3_np3 REFERENCE soil_stream_balance
@@ -108,9 +117,9 @@ rs_abort(abort_soil_stream_restart_other soil_stream_balance
 # --- Inputs that stop the run -------------------------------------------------
 set(ssk "flume\\.soil_water\\.stream_file")
 foreach(case
-        "not_whole|1 cell\\(s\\) of the domain take a value that is not a whole number"
-        "too_large|1 cell\\(s\\) of the domain take a value that is not a whole number from -16777216 to 16777216"
-        "no_stream|1 slope\\(s\\) have no stream cell in the domain; the first is 40, with no cell of -40")
+        "not_whole|1 value\\(s\\) in or beside the domain are not whole numbers"
+        "too_large|1 value\\(s\\) in or beside the domain are not whole numbers from -16777216 to 16777216"
+        "no_stream|1 slope\\(s\\) have no stream cell in the domain [^;]*; the first is 40, with no cell of -40")
     string(REPLACE "|" ";" c "${case}")
     list(GET c 0 name)
     list(GET c 1 what)
@@ -129,4 +138,4 @@ flume_add_abort_test(abort_soil_stream_building
          flume.soil_water.stream_file=${ss_dir}/all_stream.asc)
 flume_add_abort_test(abort_soil_stream_without_type
     EXPECT "${ssk} is read only with flume\\.soil_water\\.type = column or lateral"
-    ARGS ${rok} flume.soil_water.stream_file=${ss_dir}/one_slope.asc)
+    ARGS ${rok} flume.soil_water.stream_file=${ss_dir}/zone_slopes.asc)

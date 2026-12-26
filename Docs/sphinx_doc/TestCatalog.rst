@@ -634,7 +634,9 @@ Rasters
        at an exact cell count; the running minimum along a reach; the
        stream line across a filled hollow, the same with the rows turned;
        on random beds, only stream cells change and only downward; the
-       ranges of the options.
+       slopes of the stream cells of the channel, on a bed that is not
+       symmetric and with a building on the stream; the ranges of the
+       options.
 
 Rain
 ----
@@ -1082,13 +1084,17 @@ the closed forms from the keys and the grids, and by
        closed form, and each stream cell receives the outflow of its slope by
        the number of its stream cells; on one box the same to the bit.
    * - ``soil_stream_first_step``
-     - One slope of all cells and one stream cell: the first step on the dry
-       domain is the rain-limited step of what that cell receives.
+     - Two slopes, the governing one with two stream cells: the first step on
+       the dry domain is the rain-limited step of what a stream cell can
+       receive.
    * - ``soil_stream_balance``, ``_boxes``, ``soil_stream_lateral``
      - The domain of ``soil_water_balance`` with two slopes: the water
        balance, and over each slope the water infiltrated against the water
        of its stores; on other boxes and tiles the same to the bit; and with
        lateral flow.
+   * - ``soil_stream_valley``
+     - Slopes, lateral flow and ``valley_width`` together on a rough bed: the
+       water of the soil adds up.
    * - ``soil_stream_restart_np3_np3``, ``_np2_np4``
      - Restarts while water runs: the plotfiles to the bit.
    * - ``abort_soil_stream_*``

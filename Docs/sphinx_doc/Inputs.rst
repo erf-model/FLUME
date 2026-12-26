@@ -622,7 +622,8 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
 Soil water
 ----------
 
-The model is in :ref:`sec:SoilWater` and :ref:`sec:SoilLateral`. Each
+The model is in :ref:`sec:SoilWater`, :ref:`sec:SoilLateral` and
+:ref:`sec:SoilStream`. Each
 parameter is one value for every
 cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
@@ -675,7 +676,8 @@ optional and is a file only. Building cells
      - Water in the lower store at the start :math:`G_0`, mm over the cell.
        Finite, at least 0; the store has no capacity. It returns to the
        surface from the first step at :math:`(1 - d)\,G_0/k`
-       (:ref:`sec:SoilWater`), and soaks in again where the soil has room.
+       (:ref:`sec:SoilWater`), and soaks in again where the soil has room;
+       with ``stream_file`` it enters the stream cells.
        One value fills every cell, also those outside the basin. Building
        cells start with none. A restart takes the water from the
        checkpoint, not from this key. Only with ``column`` or ``lateral``.
@@ -727,8 +729,9 @@ optional and is a file only. Building cells
        cells, which share the water in equal depths, and 0 in a cell of no
        slope. The run stops where a slope has no stream cell in the domain,
        where a stream cell is a building cell, and where every cell is 0.
-       ``tools/prepare_rasters.py --stream-slopes`` writes it. Only with
-       ``column`` or ``lateral``.
+       ``tools/prepare_rasters.py --stream-slopes`` writes it. The file is
+       for the cells and the domain of one run: write it again for another
+       domain or cell size. Only with ``column`` or ``lateral``.
    * - ``flume.soil_water.depletion_fraction``
      - real
      - none: the soil layer does not evaporate

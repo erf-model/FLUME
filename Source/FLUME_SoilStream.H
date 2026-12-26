@@ -46,9 +46,11 @@ public:
     //! Read the numbers from `file`; aborts, naming the key, where one is
     //! not whole or is beyond 2^24, where a slope has no stream cell in the
     //! domain, and where a stream cell is a building (`buildings`, may be
-    //! null, above 0). Collective.
+    //! null, above 0). `w` gives the parameters of the stores, final (after
+    //! SoilLateral::narrow_valleys). Collective.
     SoilStream (const std::string& file, const amrex::Geometry& geom, const amrex::BoxArray& ba,
-                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings);
+                const amrex::DistributionMapping& dm, const amrex::MultiFab* buildings,
+                const SoilWater& w);
 
     //! Turn SoilWater::step_return from the outflow of each cell's own lower
     //! store into the depth that enters the surface water of each cell. The
@@ -58,6 +60,12 @@ public:
     //! A bound on the rate, m/s, at which a stream cell receives water, from
     //! the stores at the start of a step of any length. Collective.
     [[nodiscard]] double max_rate (const SoilWater& w);
+
+    //! The rate, m/s, to add to that of max_rate over a step of at most
+    //! `span` s (may be infinite) for the water that infiltrates on a slope
+    //! in the step and reaches its stream cells in the same step: a bound
+    //! that needs the capacity of the layers only.
+    [[nodiscard]] double max_moved_rate (double span) const;
 
     //! Whether the checkpoint holds the field of write_checkpoint under
     //! `prefix`.
@@ -71,9 +79,18 @@ public:
     amrex::iMultiFab slope;   //!< 1 + the slope of a cell, counted from 0; negative in stream cells; 0 for none
 
 private:
+    //! What sum_bounds adds up.
+    enum class Bound { stores, moved, moved_growth };
+
+    //! The sum of a bound over each slope, divided by its number of stream
+    //! cells (its kernel is bounds of FLUME_SoilStream.cpp). Collective.
+    std::vector<double> sum_bounds (const SoilWater& w, Bound what);
+
     //! The number of cells of the largest slope.
     amrex::Long m_most_cells = 0;
     std::vector<amrex::Long> m_stream_cells;       //!< stream cells of each slope
+    std::vector<double> m_moved;          //!< max_moved_rate of a slope at any span, m/s
+    std::vector<double> m_moved_growth;   //!< and its growth with a short span, m/s2
     amrex::Gpu::DeviceVector<amrex::Long> m_sum;   //!< units of each slope
     amrex::Gpu::DeviceVector<double> m_share;      //!< depth of each stream cell of a slope, m
 };

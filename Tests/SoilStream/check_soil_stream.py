@@ -25,11 +25,16 @@ Modes:
     dt (R + S sqrt(r dt)) = cfl (FLUME_TimeStep.H), with cfl --cfl, dry depth
     --dry-depth and gravity 9.81. r is the largest return of a cell,
     (1 - d)(a S + b G), plus the largest inflow of a stream cell, the sum of
-    (1 - d)(min(a, b) S + b G) over its slope by the number of stream cells.
+    (1 - d)(min(a, b) S + b G) over its slope by the number of stream cells,
+    plus that of the water that could infiltrate in a step of up to --span s:
+    the smaller of the sums of (1 - d) min(a, b) C and of
+    (1 - d) a b C span / 2, C the capacity. With --governs N the slope that
+    sets r must have N stream cells.
 
 --ledger S0
     Any run in which every cell starts with S0 in the soil layer and an empty
-    lower store (0 in building cells, --buildings): over the cells of each
+    lower store (0 in building cells, --buildings; S0 below 0: with the
+    soil_storage of the plotfile of step 0): over the cells of each
     slope, and in each cell of none, infiltrated_depth adds up to the water
     the stores gained, soil_returned_depth and deep_loss_depth;
     soil_returned_depth is 0 in the cells of a slope that are not stream
@@ -84,6 +89,8 @@ def main():
     p.add_argument("--lateral", action="store_true")
     p.add_argument("--cfl", type=float, default=0.45)
     p.add_argument("--dry-depth", type=float, default=1.0e-6)
+    p.add_argument("--span", type=float, default=0.0)
+    p.add_argument("--governs", type=int)
     p.add_argument("--n-plotfiles", type=int, default=2)
     p.add_argument("--tol-eps", type=float, default=8.0)
     a = p.parse_args()
@@ -126,12 +133,20 @@ def main():
             if step != 1:
                 continue
             own, into = 0.0, dict.fromkeys(members, 0.0)
+            most, grown = dict.fromkeys(members, 0.0), dict.fromkeys(members, 0.0)
             for c, n in number.items():
                 s0, g0, ka, kb, d = cell_values(grids, head, *c)
                 own = max(own, (1.0 - d) * (ka * s0 + kb * g0))
                 if n:
                     into[abs(n)] += (1.0 - d) * (min(ka, kb) * s0 + kb * g0)
-            r = own + max(q / len(streams[n]) for n, q in into.items())
+                    cap = at(grids[0], head, *c) * MM
+                    most[abs(n)] += (1.0 - d) * min(ka, kb) * cap
+                    grown[abs(n)] += (1.0 - d) * 0.5 * ka * kb * cap * a.span
+            r = (own + max(q / len(streams[n]) for n, q in into.items())
+                 + max(min(most[n], grown[n]) / len(streams[n]) for n in members))
+            sets = len(streams[max(members, key=lambda n: into[n] / len(streams[n]))])
+            if a.governs is not None and sets != a.governs:
+                errors.append(f"the slope that sets the step has {sets} stream cell(s)")
             k = math.sqrt(9.81) * (1.0 / head["dx"][0] + 1.0 / head["dx"][1])
             lo, hi = 0.0, 1.0e9
             for _ in range(200):
@@ -172,9 +187,13 @@ def main():
             continue
 
         gained, scale = {}, {}
+        if a.ledger < 0.0 and f == found[0]:
+            if step != 0:
+                sys.exit(f"FAIL: {f.name} is not the plotfile of step 0")
+            start = {c: x["soil_storage"] for c, x in v.items()}
         for c, x in v.items():
             built = buildings is not None and at(buildings, head, *c) > 0
-            s0 = 0.0 if built else a.ledger * MM
+            s0 = start[c] if a.ledger < 0.0 else 0.0 if built else a.ledger * MM
             parts = [x["soil_storage"], -s0, x["lower_storage"], x["soil_returned_depth"],
                      x["deep_loss_depth"], -x["infiltrated_depth"]]
             if a.lateral:

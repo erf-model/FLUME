@@ -80,7 +80,12 @@ Manning's n = N. ``--stream-slopes`` writes ``stream_slopes.asc`` for
 are numbered, and every other cell has the number of the first stream cell
 its water meets, or 0 where it leaves the grid without meeting one. Building
 cells of ``--buildings`` are not stream cells there, so their slopes go on to
-the next stream cell below. Without ``--stream-area`` every file is as before.
+the next stream cell below; elsewhere the slopes pass through buildings,
+which the run treats as walls. The file is for this grid: a run on another
+domain or cell size needs its own. A slope can lie across the edge of a
+basin found by other means, so set both soil stores to 0 outside the basin.
+The slopes are those of the bed before the cuts of ``--breach-streams``.
+Without ``--stream-area`` every file is as before.
 ``rasters.txt`` records the cells lowered, the deepest cut and the volume of
 the hollows before and after. :ref:`sec:BearCreek` uses the first three.
 

@@ -91,6 +91,13 @@ def slopes_inside(number, box):
     return np.where(np.isin(np.abs(number), -inside[inside < 0]), number, 0)
 
 
+def check_slopes(number, where):
+    """Stop where `number` has no stream cell: FLUME would refuse the file."""
+    if not (number < 0).any():
+        raise PrepError(f"--stream-slopes: no stream cell in {where}, so no lower store would "
+                        "drain to one")
+
+
 def depression_volume(bed, cell, filled=None, mask=None):
     """m3 between the bed and its spill levels (over `mask` when given)."""
     if filled is None:

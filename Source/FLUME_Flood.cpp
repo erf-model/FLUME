@@ -530,6 +530,11 @@ Flood::compute_dt (bool& lands, bool& dry, const std::optional<double>& target) 
         if (dry && s->depth_rate_needs_water()) { continue; }
         r_max += s->max_depth_rate(m_time, m_time + dt_max);
     }
+    // Water a source moves from the surface of some cells to others needs
+    // water: there is some on a wet domain, or where any of the above adds it.
+    if (!dry || r_max > 0.0) {
+        for (const auto& s : m_sources) { r_max += s->max_moved_rate(m_time, m_time + dt_max); }
+    }
     double dt = dt_max;
     if (r_max > 0.0) {
         dt = std::min(dt_max, rain_limited_step(static_cast<double>(rate), r_max,

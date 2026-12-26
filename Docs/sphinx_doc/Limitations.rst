@@ -224,7 +224,8 @@ See :doc:`theory/SourceTerms`.
   step, but where the soil has room it soaks in again before it reaches a
   channel. ``flume.soil_water.stream_file`` (:ref:`sec:SoilStream`, off by
   default) hands the water of the lower store to stream cells instead, on
-  the same step and one way only. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
+  the same step; the level of the stream does not act on that store, and
+  stream water can soak in again. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
   the soil layer down the slope of the bed and returns water where a layer
   is full. It follows the bed, not the water table (no flow on flat
   ground, no backwater in the soil), is of first order and spreads a front

@@ -290,7 +290,8 @@ SoilReturn::SoilReturn (const Inputs& in, const amrex::Geometry& geom, const amr
         }
     }
     if (!in.sw_stream_file.empty()) {
-        m_stream = std::make_unique<SoilStream>(in.sw_stream_file, geom, ba, dm, buildings);
+        m_stream = std::make_unique<SoilStream>(in.sw_stream_file, geom, ba, dm, buildings,
+                                                m_soil);
     }
 }
 
@@ -335,7 +336,8 @@ SoilReturn::start_step (double /*time*/, const amrex::MultiFab& /*state*/,
     // in the step leaves the depth before any of it returns, and at most
     // (1 - d) x of it returns, so the depth gained in the step is at most
     // the rain plus (1 - d)(a S + b G) dt: the bound holds without a term
-    // for x.
+    // for x. With streams x can rise in another cell than its own: that is
+    // max_moved_rate.
     m_max_rate = max_return_rate(m_soil);
     // A cell exfiltrates no more than it receives from its neighbours, and
     // a neighbour hands it at most S (1 - e^(-lam dt)) r / lam <= r S dt
@@ -353,6 +355,12 @@ double
 SoilReturn::max_depth_rate (double /*t0*/, double /*t1*/) const
 {
     return m_max_rate;
+}
+
+double
+SoilReturn::max_moved_rate (double t0, double t1) const
+{
+    return m_stream ? m_stream->max_moved_rate(t1 - t0) : 0.0;
 }
 
 void

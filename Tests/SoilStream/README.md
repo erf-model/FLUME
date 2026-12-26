@@ -19,7 +19,8 @@ to the streams) and the input in `Docs/sphinx_doc/Inputs.rst`.
 | --- | --- |
 | `check_soil_stream.py` | Reads every plotfile of a run and checks it: the closed form of stores that drain with no rain, summed over each slope (`--drain`), the first step from a dry start (`--first-step`), and the water of each slope added up (`--ledger`; with `--lateral` that of the domain). The numbers of `--drain` and `--first-step` are computed from the keys and the grids, not from the solver; `--ledger` compares the solver's own fields. |
 | `zone_slopes.asc` | 8 x 8 cells for the decks of `Tests/SoilWater`: slopes 3 (one stream cell), 7 (two) and 40 (one cell alone), and 23 cells of none. The numbers have gaps, and the slopes cross the boxes. |
-| `one_slope.asc` | The same grid with one slope of all cells and one stream cell. |
+| `two_slopes.asc` | The same grid with a slope of two stream cells, which sets the first step, and one of one. |
+| `rough_slopes.asc` | 4 x 4 cells of 40 m for the rough bed of `soil_lateral_valley_cells`: two slopes and a corner of none. |
 | `streets_slopes.asc` | 40 x 40 cells for `Tests/Infiltration/inputs_balance`: two slopes that drain to the cells along x = 0, and a corner of none. |
 | `streets_slopes_other.asc` | The same with one more stream cell, for a restart that must stop. |
 | `bad_not_whole.asc`, `bad_too_large.asc`, `bad_no_stream.asc`, `zero_slopes.asc`, `all_stream.asc` | Files that must stop the run. |
@@ -27,7 +28,8 @@ to the streams) and the input in `Docs/sphinx_doc/Inputs.rst`.
 
 The other inputs are the decks and `zone_*.asc` grids of `Tests/SoilWater` and
 the deck, the conductivity map, the buildings and the hyetograph that
-`soil_water_balance` uses (`Tests/SoilWater/README.md`).
+`soil_water_balance` uses (`Tests/SoilWater/README.md`), and
+`Tests/SoilLateral/inputs_pulse`.
 
 ## Data and acknowledgements
 
@@ -67,6 +69,7 @@ python3 <repo>/Tests/SoilStream/check_soil_stream.py swd \
 | `soil_stream_drain` | every store on its closed form, and each stream cell with the outflow of its slope; worst error 0.06 of the tolerance |
 | `soil_stream_first_step` | the step of the root of the rain-limited step with the inflow of the stream cell |
 | `soil_stream_balance`, `soil_stream_lateral` | the water balance closes to round-off, and the water of each slope (with `lateral`, of the domain) adds up; worst error 0.002 of the tolerance |
+| `soil_stream_valley` | the water of the domain adds up with `valley_width` as well |
 | `soil_stream_drain_boxes`, `soil_stream_balance_boxes` | every value of every cell that of the run on other boxes and ranks |
 | `soil_stream_restart_np3_np3`, `_np2_np4` | the plotfiles of the run without a restart, to the bit |
 | `abort_soil_stream_*` | the run stops with the message that names the key |
@@ -78,5 +81,5 @@ checks use.
 
 `soil_stream_drain`, `soil_stream_drain_boxes`, `soil_stream_first_step`,
 `soil_stream_balance`, `soil_stream_balance_boxes`, `soil_stream_lateral`,
-`soil_stream_restart_np3_np3`, `soil_stream_restart_np2_np4` and the
+`soil_stream_valley`, `soil_stream_restart_np3_np3`, `soil_stream_restart_np2_np4` and the
 `abort_soil_stream_*` tests. They run on 1 to 4 ranks.

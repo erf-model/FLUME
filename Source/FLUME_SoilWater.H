@@ -44,7 +44,7 @@ namespace flume {
  *     flume.soil_water.lower_initial gives its water), and drains at the
  *     rate G / k (k the return time, s). A fraction d of that outflow leaves to deep
  *     groundwater; the rest returns to the surface water of the same cell
- *     (subsurface stormflow).
+ *     (subsurface stormflow), or of the stream cell of its slope (SoilStream).
  *
  * S and G are each held as a value and the rounding of it (soil_carry,
  * lower_carry; 0 in double precision, where every sum is formed in double
@@ -131,6 +131,9 @@ public:
     //! exfiltrates; with streams, plus that of SoilStream::max_rate on what
     //! a stream cell receives.
     [[nodiscard]] double max_depth_rate (double t0, double t1) const override;
+    //! With streams, SoilStream::max_moved_rate: water that infiltrates on a
+    //! slope during the step and reaches a stream cell in the same step.
+    [[nodiscard]] double max_moved_rate (double t0, double t1) const override;
     std::optional<double> start_step (double time, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed) override;
 

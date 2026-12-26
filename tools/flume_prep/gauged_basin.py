@@ -57,7 +57,8 @@ times the length and N * N times the area. --out receives the case:
     basin, default 0, and 0 outside it) and soil_water.inputs
     (flume.soil_water.type = column with those grids, --percolation mm/h,
     default 82.9, the weathered-bedrock value Woolridge 2019 used in every
-    basin, --return-time h and --deep-fraction).
+    basin, --return-time h and --deep-fraction); with --stream-slopes also
+    stream_slopes.asc.
 
 Soil layer. The store of flume.soil_water has no field capacity: all its
 water drains. Its capacity is therefore the drainable water, and it starts
@@ -82,15 +83,15 @@ area smaller than the grid does not hold every component). Default:
 texture. (tools/flume_prep/greenampt.py
 calls the two choices "texture" and "ksat".)
 
-Streams. --stream-area KM2 with --breach-streams and/or --stream-manning N
-(off by default) are the stream options of tools/prepare_rasters.py: the
+Streams. --stream-area KM2 with one or more of --breach-streams,
+--stream-manning N and --stream-slopes (off by default) are the stream options of tools/prepare_rasters.py: the
 stream cells are those that at least KM2 drains through; with
 --breach-streams bed.asc has no stream cell higher than the one upstream of
 it; with --stream-manning the stream cells of manning.asc take N in place
 of the value of their land cover. streams.asc stays in <out>/rasters. With
 --stream-slopes (needs --soil-water) soil_water.inputs also gives
 flume.soil_water.stream_file: the lower store of a cell drains to the stream
-cell its slope drains to, inside the run domain. The
+cell its slope drains to, inside the basin and the run domain. The
 basin below is found on the bed as written, so on the breached bed when
 --breach-streams is given; case.txt gives its area either way.
 
@@ -497,6 +498,19 @@ def period(window, start, end):
     return tuple(times)
 
 
+def run_slopes(out, box, basin):
+    """Write <out>/stream_slopes.asc: the slopes of rasters/stream_slopes.asc
+    for the run domain (rows and columns `box`), 0 outside the basin and where
+    the stream cell of a slope is outside the box or the basin. Returns them."""
+    import numpy as np
+    from . import streams
+    number = np.where(basin, read_asc(out / "rasters" / "stream_slopes.asc").astype(int), 0)
+    number = streams.slopes_inside(number, box)
+    streams.check_slopes(number, "the basin and the run domain")
+    write_asc(out / "stream_slopes.asc", number, "%d")
+    return number
+
+
 def stream_args(a):
     """The stream options of `a` as those of tools/prepare_rasters.py."""
     return [*([] if a.stream_area is None else ["--stream-area", a.stream_area]),
@@ -800,10 +814,7 @@ def main(argv=None):
             + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
                if a.stream_slopes else ""))
         if a.stream_slopes:
-            from .streams import slopes_inside
-            slopes = slopes_inside(read_asc(out / "rasters" / "stream_slopes.asc").astype(int),
-                                   (j0, j1, i0, i1))
-            write_asc(out / "stream_slopes.asc", slopes, "%d")
+            slopes = run_slopes(out, (j0, j1, i0, i1), basin)
 
     # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,

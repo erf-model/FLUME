@@ -291,6 +291,7 @@ def _write(a, grid, out, data, put, log):
         # A building takes no water: its slope drains to the next stream cell below.
         number = streams.slopes(stream if a.buildings is None else stream & ~(height > 0.0),
                                 order, rec)
+        streams.check_slopes(number, "the grid that is no building cell")
         write_asc(put("stream_slopes.asc"), number, grid, "%d")
         deck.append("# with flume.soil_water.type = column or lateral:\n"
                     f"# flume.soil_water.stream_file = \"{out / 'stream_slopes.asc'}\"\n")

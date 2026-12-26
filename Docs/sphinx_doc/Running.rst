@@ -110,7 +110,10 @@ last state. An existing plotfile of the same name is first renamed to
    * - ``soil_returned_depth``, ``deep_loss_depth``
      - m
      - Depth of water the lower store has returned to the surface of each
-       cell since the start, and depth lost to deep groundwater.
+       cell since the start, and depth lost to deep groundwater. With
+       ``flume.soil_water.stream_file`` a stream cell holds the depth it has
+       received from its whole slope, and the other cells of the slope 0
+       (:ref:`sec:SoilStream`).
    * - ``soil_exfiltrated_depth``
      - m
      - Depth of water a full soil layer has returned to the surface of each
@@ -263,7 +266,9 @@ balance (:doc:`theory/WaterBalance`). The header names the columns:
      - Water the soil has returned to the surface (with
        ``flume.soil_water.type = column`` or ``lateral``,
        :ref:`sec:SoilWater`; with ``lateral`` it includes the exfiltrated
-       water, :ref:`sec:SoilLateral`). The water in the soil stores is not
+       water, :ref:`sec:SoilLateral`; with
+       ``flume.soil_water.stream_file`` it surfaces in the stream cells,
+       :ref:`sec:SoilStream`). The water in the soil stores is not
        counted in ``stored``.
    * - ``drained``
      - Water taken by the storm-drain inlets, as a positive number (with
@@ -533,7 +538,8 @@ curve number, the rain fallen on each cell; with the Green-Ampt recovery,
 its state and soil parameters, :ref:`sec:GreenAmptRecovery`; with SMA
 infiltration, :math:`f_{\max}/C`, :ref:`sec:SmaInfiltration`), the soil-water stores, totals
 and parameters (:ref:`sec:SoilWater`; with lateral flow also the exfiltrated
-depth and :math:`T/C`, :ref:`sec:SoilLateral`), the store of the canopy, the
+depth and :math:`T/C`, :ref:`sec:SoilLateral`; with ``stream_file`` the
+numbers of the slopes, :ref:`sec:SoilStream`), the store of the canopy, the
 drained depth with the inlets it belongs to, the evaporated depth with the
 demand still pending, the depth evaporated from the soil layer, the depth the
 rain and the inflows inside the domain still carry in their compensated sums, the state and totals of the pumps,
