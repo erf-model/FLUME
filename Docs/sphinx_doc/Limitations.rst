@@ -283,7 +283,8 @@ See :doc:`theory/SourceTerms`.
   layer starts empty unless the user gives its water, and a layer half
   full at the start gives more than the event volume in the three storms
   tried (0.16, 1.16 and 1.44 of the whole flow, starting flow included).
-  FLUME has no way yet to work out that water from the weather before.
+  ``tools/prepare_soil_start.py`` works that water out from the rain before
+  (:ref:`sec:SoilStartPrep`); no storm has been rerun from it yet.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

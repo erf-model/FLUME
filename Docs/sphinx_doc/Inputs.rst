@@ -665,6 +665,8 @@ allowed only with them; ``transmissivity`` is required with
      - Water in the soil layer at the start :math:`S_0`, mm. Finite, at
        least 0 and at most the capacity of the cell. A restart takes the
        water from the checkpoint, not from this key.
+       ``tools/prepare_soil_start.py`` writes the file from the rain before
+       the storm (:ref:`sec:SoilStartPrep`).
    * - ``flume.soil_water.lower_initial``,
        ``flume.soil_water.lower_initial_file``
      - real or string
@@ -676,6 +678,8 @@ allowed only with them; ``transmissivity`` is required with
        One value fills every cell, also those outside the basin. Building
        cells start with none. A restart takes the water from the
        checkpoint, not from this key. Only with ``column`` or ``lateral``.
+       ``tools/prepare_soil_start.py`` writes the file
+       (:ref:`sec:SoilStartPrep`).
    * - ``flume.soil_water.percolation``,
        ``flume.soil_water.percolation_file``
      - real or string
