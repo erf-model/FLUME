@@ -2245,6 +2245,12 @@ apart. The rain is taken as rain: there is no snow. The stores hold water
 above field capacity only, so soil drier than that starts as empty. No storm
 has been rerun with these levels yet.
 
+The stores are written for every cell of the grid. In a case that keeps the
+rain off the cells outside its basin (as `Tests/BearCreek` does with its
+canopy capacity), set both stores to 0 in those cells before the run. The
+water there otherwise flows out through the sides of the domain, and can
+be counted in the discharge at the gauge. The tool has no option for this.
+
 ### Options of prepare_soil_start.py
 
 | Option | Default | Allowed values and effect |

@@ -1393,6 +1393,13 @@ capacity only; and a ``column`` run lets returned water soak in again, which
 ``leaves`` does not (before September 2013 the stores start with 3 and
 25 mm with ``leaves``, 35 and 139 mm with ``soaks``).
 The steps are first order; keep ``--step`` well below capacity / percolation.
+
+The stores are written for every cell of the grid. In a case that keeps the
+rain off the cells outside its basin, as :ref:`sec:BearCreek` does, set both
+stores to 0 in those cells before the run: the water there otherwise flows
+out through the sides of the domain, and can be counted in the discharge at
+the gauge. The tool has no option for this.
+
 The CTests ``soil_start_quarters``, ``soil_start_film`` and
 ``soil_start_used`` (``Tests/SoilStart``) compare the tool with FLUME under
 the same two days of rain: both stores agree within 2e-6 mm. The
