@@ -497,6 +497,14 @@ def period(window, start, end):
     return tuple(times)
 
 
+def stream_args(a):
+    """The stream options of `a` as those of tools/prepare_rasters.py."""
+    return [*([] if a.stream_area is None else ["--stream-area", a.stream_area]),
+            *(["--breach-streams"] if a.breach_streams else []),
+            *([] if a.stream_manning is None else ["--stream-manning", a.stream_manning]),
+            *(["--stream-slopes"] if a.stream_slopes else [])]
+
+
 def options(argv=None):
     """The command line, with every range checked."""
     p = argparse.ArgumentParser(prog=PROG, description=f"Write the case of {SITE}.")
@@ -634,10 +642,7 @@ def main(argv=None):
          "--bed", "3dep", "--dem-cell", DEM_CELL,
          "--landcover", "nlcd", "--nlcd-year", NLCD_YEAR,
          "--manning-table", MANNING_TABLE,
-         *([] if a.stream_area is None else ["--stream-area", a.stream_area]),
-         *(["--breach-streams"] if a.breach_streams else []),
-         *([] if a.stream_manning is None else ["--stream-manning", a.stream_manning]),
-         *(["--stream-slopes"] if a.stream_slopes else []),
+         *stream_args(a),
          "--soil", "ssurgo", "--soil-missing-key", "none", "--out", out / "rasters"])
     bed = read_asc(out / "rasters" / "bed.asc")
     for f in ("bed.asc", "manning.asc"):

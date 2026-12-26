@@ -1,5 +1,6 @@
 """Tests of tools/flume_prep/streams.py and the stream options of
 tools/prepare_rasters.py, on beds whose answers are worked by hand."""
+import json
 import sys
 from pathlib import Path
 
@@ -289,6 +290,18 @@ def test_cli_stream_slopes(tmp_path):
     assert f'# flume.soil_water.stream_file = "{only / "stream_slopes.asc"}"' in \
         (only / "rasters.inputs").read_text()
     assert "slopes 9\nslope_cells_of_none 4\n" in (only / "rasters.txt").read_text()
+    # a building on the stream cell of column 5 (centre 55 m, 25 m) is none of them
+    foot = tmp_path / "foot.geojson"
+    ring = [[51, 21], [59, 21], [59, 29], [51, 29], [51, 21]]
+    foot.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::26913"}},
+        "features": [{"type": "Feature", "properties": {},
+                      "geometry": {"type": "Polygon", "coordinates": [ring]}}]}))
+    town = cli(tmp_path, "town", "--stream-area", "0.0016", "--stream-slopes",
+               "--buildings", str(foot))
+    m = read_asc(town / "stream_slopes.asc")[1]
+    assert m[2].tolist() == [1, 1, 1, -1, -2, 3, -3, -4, -5, -6, -7, -8]
     # again without the option: no file of the earlier run
     again = cli(tmp_path, "only", "--stream-area", "0.0016")
     assert not (again / "stream_slopes.asc").exists() and (again / "streams.asc").exists()

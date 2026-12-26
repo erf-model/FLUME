@@ -451,6 +451,8 @@ def test_stream_options():
     check(not o.stream_slopes, "options: no slopes by default")
     o = P.options(base + ["--stream-area", "5", "--soil-water", "--stream-slopes"])
     check(o.stream_slopes, "options: --stream-slopes is taken")
+    check(P.stream_args(o) == ["--stream-area", 5.0, "--stream-slopes"]
+          and P.stream_args(P.options(base)) == [], "options: passed on to prepare_rasters.py")
     for args, word in ((["--breach-streams"], "--breach-streams is used only with"),
                        (["--stream-slopes"], "--stream-slopes is used only with --stream-area"),
                        (["--stream-area", "5", "--stream-slopes"],
