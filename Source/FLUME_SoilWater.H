@@ -3,6 +3,7 @@
 
 #include "FLUME_Inputs.H"
 #include "FLUME_SoilLateral.H"
+#include "FLUME_SoilStream.H"
 #include "FLUME_Source.H"
 
 #include <AMReX_Algorithm.H>
@@ -63,7 +64,9 @@ namespace flume {
  * SmaInfiltration fills S and the SoilReturn source (below) moves the water after it, in the same
  * step. With flume.soil_water.type = lateral the soil layers also hand
  * water to their lower neighbours (FLUME_SoilLateral.H), after the step of
- * the two stores. With flume.soil_water.depletion_fraction the soil layer
+ * the two stores. With flume.soil_water.stream_file the outflow of the lower
+ * store enters the stream cell of its slope and not the cell itself
+ * (SoilStream, FLUME_SoilStream.H). With flume.soil_water.depletion_fraction the soil layer
  * also evaporates (SoilEvaporation, FLUME_SoilEvaporation.H).
  */
 class SoilWater
@@ -125,7 +128,8 @@ public:
     //! The largest (1 - d)(a S + b G) at the start of the step (start_step):
     //! a bound on the rate the stores return water over the step. With
     //! lateral flow, plus the bound of SoilLateral::max_rate on what a cell
-    //! exfiltrates.
+    //! exfiltrates; with streams, plus that of SoilStream::max_rate on what
+    //! a stream cell receives.
     [[nodiscard]] double max_depth_rate (double t0, double t1) const override;
     std::optional<double> start_step (double time, const amrex::MultiFab& state,
                                       const amrex::MultiFab& bed) override;
@@ -146,6 +150,7 @@ public:
 private:
     SoilWater m_soil;
     std::unique_ptr<SoilLateral> m_lateral;  //!< flume.soil_water.type = lateral, else null
+    std::unique_ptr<SoilStream> m_stream;    //!< flume.soil_water.stream_file, else null
     amrex::Geometry m_geom;
     double m_cell_area = 0.0;
     double m_max_rate = 0.0;  //!< the bound of max_depth_rate at the start of the step, m/s

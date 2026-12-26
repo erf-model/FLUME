@@ -2046,6 +2046,12 @@ read_inputs (const amrex::Geometry* host_grid)
                 in.sw_valley_width = width;
             }
         }
+        // The numbers of the file are checked when it is read
+        // (FLUME_SoilStream.cpp).
+        if (query_file(pp, "soil_water.stream_file", in.sw_stream_file) && !used) {
+            defer("flume.soil_water.stream_file is read only with flume.soil_water.type = "
+                  + both);
+        }
         {
             // Whether an evaporation rate goes with it is checked with the
             // evaporation keys below.

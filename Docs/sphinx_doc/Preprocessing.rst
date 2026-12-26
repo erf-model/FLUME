@@ -65,7 +65,7 @@ deficit stay one value each in the deck.
 crossed by cells higher than the bed upstream of them (a road fill, a
 bridge deck, a canyon narrower than a cell), and a run must fill the hollow
 behind before the water goes on; and a Manning value from land cover gives
-a creek the roughness of the ground beside it. Three options, off by
+a creek the roughness of the ground beside it. Four options, off by
 default, act on the stream cells. ``--stream-area KM2`` marks the cells
 that at least that area of the grid drains through, on the drainage of the
 bed through the four faces of a cell after a priority flood from the edge
@@ -75,9 +75,14 @@ of the grid (Barnes, Lehman and Mulla 2014), and writes them to
 cell upstream of it to that cell's level (where streams join, the lowest),
 so every stream runs downhill or level. It is a running minimum: one low
 cell sets the level of the stream after it until the bed falls below it. ``--stream-manning N`` gives the stream cells
-Manning's n = N. Without ``--stream-area`` every file is as before.
+Manning's n = N. ``--stream-slopes`` writes ``stream_slopes.asc`` for
+``flume.soil_water.stream_file`` (:ref:`sec:SoilStream`): the stream cells
+are numbered, and every other cell has the number of the first stream cell
+its water meets, or 0 where it leaves the grid without meeting one. Building
+cells of ``--buildings`` are not stream cells there, so their slopes go on to
+the next stream cell below. Without ``--stream-area`` every file is as before.
 ``rasters.txt`` records the cells lowered, the deepest cut and the volume of
-the hollows before and after. :ref:`sec:BearCreek` uses the three.
+the hollows before and after. :ref:`sec:BearCreek` uses the first three.
 
 ``tools/README.md`` lists every option with its default and allowed values,
 the rules in full, how to run the script on the Gowanus square of

@@ -448,7 +448,13 @@ def test_stream_options():
     o = P.options(base + ["--stream-area", "5", "--breach-streams", "--stream-manning", "0.08"])
     check(o.stream_area == 5.0 and o.breach_streams and o.stream_manning == 0.08,
           "options: the stream options are taken")
+    check(not o.stream_slopes, "options: no slopes by default")
+    o = P.options(base + ["--stream-area", "5", "--soil-water", "--stream-slopes"])
+    check(o.stream_slopes, "options: --stream-slopes is taken")
     for args, word in ((["--breach-streams"], "--breach-streams is used only with"),
+                       (["--stream-slopes"], "--stream-slopes is used only with --stream-area"),
+                       (["--stream-area", "5", "--stream-slopes"],
+                        "--stream-slopes is used only with --soil-water"),
                        (["--stream-manning", "0.08"], "--stream-manning is used only with"),
                        (["--stream-area", "5"], "--stream-area needs"),
                        (["--stream-area", "0", "--breach-streams"], "--stream-area 0: must"),

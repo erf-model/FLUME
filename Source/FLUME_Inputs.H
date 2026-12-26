@@ -825,6 +825,14 @@ struct Inputs
     //! neighbours; a width of the cell size or more changes nothing.
     std::optional<amrex::Real> sw_valley_width;
 
+    //! ESRI ASCII grid of the slopes whose lower stores drain to a stream
+    //! cell (flume.soil_water.stream_file; default none: the lower store
+    //! returns its water to its own cell; read only with
+    //! flume.soil_water.type = column or lateral). Whole numbers: L in the
+    //! cells of a slope, -L in its stream cells, 0 for no slope
+    //! (FLUME_SoilStream.H).
+    std::string sw_stream_file;
+
     //! Depletion fraction p of the soil layer
     //! (flume.soil_water.depletion_fraction; default none: the soil layer
     //! does not evaporate; finite, >= 0 and <= 1; read only with

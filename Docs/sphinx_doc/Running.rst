@@ -593,7 +593,9 @@ rate, return time or deep fraction in any cell, or a
 ``lower_initial`` may change, within their ranges: the stores continue
 from the checkpoint), soil water of
 type ``lateral`` from a checkpoint of type ``column`` or the reverse, or
-with another transmissivity over capacity in any cell,
+with another transmissivity over capacity in any cell, or with a
+``flume.soil_water.stream_file`` on one side only or with another number in
+any cell,
 the Green-Ampt recovery (``flume.infiltration.green_ampt.recovery``) on one
 side only, or with another conductivity, suction, deficit or burn factor in
 any cell, SMA infiltration (``flume.infiltration.sma.max_rate``) with

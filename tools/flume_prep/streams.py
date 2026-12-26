@@ -9,7 +9,9 @@ cell), and the water of a run must fill the hollow behind before it goes
 on. breach() lowers such cells: along every stream, going downstream, no
 cell is left higher than the one before it (a running minimum, so one low
 cell sets the level of the stream until the bed falls below it; where
-streams join, the lowest one does). numpy and the standard library.
+streams join, the lowest one does). slopes() numbers the stream cells and
+gives every other cell the number of the stream cell it drains to, for
+flume.soil_water.stream_file. numpy and the standard library.
 """
 import math
 
@@ -17,6 +19,9 @@ import numpy as np
 
 from .basin import FACES, drainage
 from .grid import PrepError
+
+
+MOST_SLOPES = 2 ** 24       # flume.soil_water.stream_file: whole numbers a float holds
 
 
 def area_in_cells(area, cell):
@@ -59,6 +64,31 @@ def breach(bed, stream, order, rec):
         if r is not None and stream[c] and out[r] > out[c]:
             out[r] = out[c]
     return out
+
+
+def slopes(stream, order, rec):
+    """The slope of every cell: -n in the nth of the `stream` cells (from 1, by
+    rows), n in the cells that drain to it before any other stream cell, 0 in
+    those that leave the grid without meeting one."""
+    out = np.zeros(stream.shape, dtype=int)
+    out[stream] = -np.arange(1, int(stream.sum()) + 1)
+    if stream.sum() > MOST_SLOPES:
+        raise PrepError(f"{int(stream.sum())} stream cells: FLUME reads at most {MOST_SLOPES} "
+                        "slopes")
+    for c in order:                     # a cell comes after its receiver here
+        r = rec.get(c)
+        if r is not None and not stream[c]:
+            out[c] = abs(out[r])
+    return out
+
+
+def slopes_inside(number, box):
+    """`number` (slopes) with 0 in the cells whose stream cell is not in the
+    rows and columns `box` (j0, j1, i0, i1; j1 and i1 exclusive): there the
+    lower store returns its water to its own cell."""
+    j0, j1, i0, i1 = box
+    inside = number[j0:j1, i0:i1]
+    return np.where(np.isin(np.abs(number), -inside[inside < 0]), number, 0)
 
 
 def depression_volume(bed, cell, filled=None, mask=None):

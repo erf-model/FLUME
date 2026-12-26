@@ -1062,6 +1062,40 @@ and by ``Tests/compare_plotfiles.py`` for the runs to the bit.
        and restarts with another transmissivity, with another valley width
        or none, or from the other type: each stops the run with a message naming the key.
 
+Groundwater to the streams
+--------------------------
+
+Decks and grids in ``Tests/SoilWater``, ``Tests/SoilStream`` and
+``Tests/Infiltration``, checked by ``check_soil_stream.py``, which computes
+the closed forms from the keys and the grids, and by
+``Tests/compare_plotfiles.py`` for the runs to the bit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Test
+     - What it checks
+   * - ``soil_stream_drain``, ``_boxes``
+     - ``flume.soil_water.stream_file``: three slopes over boxes and ranks
+       and cells of none, two sets of soil values. Every store follows its
+       closed form, and each stream cell receives the outflow of its slope by
+       the number of its stream cells; on one box the same to the bit.
+   * - ``soil_stream_first_step``
+     - One slope of all cells and one stream cell: the first step on the dry
+       domain is the rain-limited step of what that cell receives.
+   * - ``soil_stream_balance``, ``_boxes``, ``soil_stream_lateral``
+     - The domain of ``soil_water_balance`` with two slopes: the water
+       balance, and over each slope the water infiltrated against the water
+       of its stores; on other boxes and tiles the same to the bit; and with
+       lateral flow.
+   * - ``soil_stream_restart_np3_np3``, ``_np2_np4``
+     - Restarts while water runs: the plotfiles to the bit.
+   * - ``abort_soil_stream_*``
+     - A number that is not whole or too large, a slope with no stream cell,
+       a stream cell in a building, a file of zeros, the key without a type,
+       and restarts with other numbers or with the key on one side only.
+
 SMA infiltration
 ----------------
 

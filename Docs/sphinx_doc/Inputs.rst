@@ -631,7 +631,8 @@ range), not both. ``capacity``, ``initial``, ``percolation``,
 ``lateral`` and allowed only with them; ``lower_initial`` is optional and
 allowed only with them; ``transmissivity`` is required with
 ``lateral`` and allowed only with it. ``valley_width`` and
-``depletion_fraction`` are optional and have no ``_file``. Building cells
+``depletion_fraction`` are optional and have no ``_file``; ``stream_file`` is
+optional and is a file only. Building cells
 (``flume.buildings.file``) hold no soil water.
 
 .. list-table::
@@ -717,6 +718,17 @@ allowed only with them; ``transmissivity`` is required with
        depends less on the size of the cells. Finite, above 0; the cell
        size or more changes nothing. One value, no ``_file``. Only with
        ``lateral``.
+   * - ``flume.soil_water.stream_file``
+     - string
+     - none: the lower store returns its water to its own cell
+     - ESRI ASCII grid of the slopes whose lower stores drain to a stream
+       cell (:ref:`sec:SoilStream`). Whole numbers from -16777216 to
+       16777216: :math:`L` in the cells of a slope, :math:`-L` in its stream
+       cells, which share the water in equal depths, and 0 in a cell of no
+       slope. The run stops where a slope has no stream cell in the domain,
+       where a stream cell is a building cell, and where every cell is 0.
+       ``tools/prepare_rasters.py --stream-slopes`` writes it. Only with
+       ``column`` or ``lateral``.
    * - ``flume.soil_water.depletion_fraction``
      - real
      - none: the soil layer does not evaporate

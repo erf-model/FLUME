@@ -8,7 +8,7 @@ above Evergreen, Colorado, under the storm of September 2013 (README.md).
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
                           [--stream-area KM2 [--breach-streams]
-                           [--stream-manning N]]
+                           [--stream-manning N] [--stream-slopes]]
                           [--conductivity texture|ssurgo] [--ssurgo-tables DIR]
 
 The workflow, the files it writes and every option are in

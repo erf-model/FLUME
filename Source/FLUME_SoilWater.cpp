@@ -123,7 +123,7 @@ max_return_rate (const SoilWater& w)
 }
 
 //! One step of the stores of every cell (soil_column_step): the outflow of
-//! the lower store goes 1 - d to `ret` (the step's return, m) and d to `deep`.
+//! the lower store goes 1 - d to `step_return` and d to `deep`.
 void
 move_soil_water (SoilWater& w, amrex::Real dt)
 {
@@ -135,8 +135,6 @@ move_soil_water (SoilWater& w, amrex::Real dt)
     const auto& bb = w.outflow_rate.const_arrays();
     const auto& dd = w.deep_fraction.const_arrays();
     const auto& rr = w.step_return.arrays();
-    const auto& tt = w.returned.arrays();
-    const auto& tc = w.returned_carry.arrays();
     const auto& ll = w.deep.arrays();
     const auto& lc = w.deep_carry.arrays();
     // Each cell reads and writes only itself. In double precision, on the
@@ -160,20 +158,32 @@ move_soil_water (SoilWater& w, amrex::Real dt)
             sc[box_no](i, j, k) = static_cast<amrex::Real>(s - static_cast<double>(s_r));
             gg[box_no](i, j, k) = g_r;
             gc[box_no](i, j, k) = static_cast<amrex::Real>(g - static_cast<double>(g_r));
-            const auto r = static_cast<amrex::Real>(back);
-            rr[box_no](i, j, k) = r;
-            // The total returned is a compensated sum of what was handed to
-            // the state: with its carry it follows the state.
-            const amrex::Real t0 = tt[box_no](i, j, k);
-            const amrex::Real y = r + tc[box_no](i, j, k);
-            const amrex::Real t1 = t0 + y;
-            tc[box_no](i, j, k) = y - (t1 - t0);
-            tt[box_no](i, j, k) = t1;
+            rr[box_no](i, j, k) = static_cast<amrex::Real>(back);
             const amrex::Real l0 = ll[box_no](i, j, k);
             const amrex::Real yl = static_cast<amrex::Real>(out - back) + lc[box_no](i, j, k);
             const amrex::Real l1 = l0 + yl;
             lc[box_no](i, j, k) = yl - (l1 - l0);
             ll[box_no](i, j, k) = l1;
+        });
+    amrex::Gpu::streamSynchronize();
+}
+
+//! Add the return of the step to the total returned: a compensated sum of
+//! what is handed to the state, so that with its carry it follows the state.
+void
+add_to_returned (SoilWater& w)
+{
+    const auto& rr = w.step_return.const_arrays();
+    const auto& tt = w.returned.arrays();
+    const auto& tc = w.returned_carry.arrays();
+    amrex::ParallelFor(w.returned,
+        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+        {
+            const amrex::Real t0 = tt[box_no](i, j, k);
+            const amrex::Real y = rr[box_no](i, j, k) + tc[box_no](i, j, k);
+            const amrex::Real t1 = t0 + y;
+            tc[box_no](i, j, k) = y - (t1 - t0);
+            tt[box_no](i, j, k) = t1;
         });
     amrex::Gpu::streamSynchronize();
 }
@@ -279,6 +289,9 @@ SoilReturn::SoilReturn (const Inputs& in, const amrex::Geometry& geom, const amr
             m_lateral->narrow_valleys(m_soil, bed, geom, *in.sw_valley_width);
         }
     }
+    if (!in.sw_stream_file.empty()) {
+        m_stream = std::make_unique<SoilStream>(in.sw_stream_file, geom, ba, dm, buildings);
+    }
 }
 
 void
@@ -286,6 +299,8 @@ SoilReturn::apply (amrex::MultiFab& state, const SourceContext& ctx, amrex::Real
 {
     SoilWater& w = m_soil;
     move_soil_water(w, dt);
+    if (m_stream) { m_stream->route(w); }
+    add_to_returned(w);
     add_rain_depth(state, w.step_return, w.add_carry);
     if (m_lateral) {
         // After the two stores: the layers hand water down the slope, and
@@ -328,6 +343,9 @@ SoilReturn::start_step (double /*time*/, const amrex::MultiFab& /*state*/,
     // start of the step: of the water x that infiltrates during the step a
     // neighbour hands on at most lam dt x, which the bound leaves out.
     if (m_lateral) { m_max_rate += m_lateral->max_rate(m_soil, bed, m_geom); }
+    // What a stream cell receives comes on top of its own return, which
+    // SoilStream::max_rate counts again: a bound, not the largest rate.
+    if (m_stream) { m_max_rate += m_stream->max_rate(m_soil); }
     return std::nullopt;
 }
 
@@ -355,6 +373,7 @@ SoilReturn::write_checkpoint (CheckpointWriter& chk) const
     chk.put_multifab(name() + "_deep_carry", m_soil.deep_carry);
     chk.put_multifab(name() + "_add_carry", m_soil.add_carry);
     if (m_lateral) { m_lateral->write_checkpoint(chk, name()); }
+    if (m_stream) { m_stream->write_checkpoint(chk, name()); }
 }
 
 void
@@ -369,6 +388,13 @@ SoilReturn::read_checkpoint (const CheckpointReader& chk)
         chk.fail("it was written with flume.soil_water.type = column, and the inputs have"
                  " lateral");
     }
+    const bool had_stream = SoilStream::in_checkpoint(chk, name());
+    if (had_stream != static_cast<bool>(m_stream)) {
+        chk.fail(std::string("it was written ") + (had_stream ? "with" : "without")
+                 + " flume.soil_water.stream_file, and the inputs have "
+                 + (had_stream ? "none" : "one"));
+    }
+    if (m_stream) { m_stream->read_checkpoint(chk, name()); }
     // Each parameter of the checkpoint must be that of the inputs, cell by
     // cell, to the bit: with another capacity a layer could hold more than
     // it may, and with other rates the run would not be the run continued.
