@@ -622,7 +622,8 @@ only with it. Building cells (``flume.buildings.file``) infiltrate nothing.
 Soil water
 ----------
 
-The model is in :ref:`sec:SoilWater` and :ref:`sec:SoilLateral`. Each
+The model is in :ref:`sec:SoilWater`, :ref:`sec:SoilLateral` and
+:ref:`sec:SoilStream`. Each
 parameter is one value for every
 cell or an ESRI ASCII grid (``_file``; each cell takes the raster cell that
 holds its centre, and every cell of the domain must take a value in the
@@ -631,7 +632,8 @@ range), not both. ``capacity``, ``initial``, ``percolation``,
 ``lateral`` and allowed only with them; ``lower_initial`` is optional and
 allowed only with them; ``transmissivity`` is required with
 ``lateral`` and allowed only with it. ``valley_width`` and
-``depletion_fraction`` are optional and have no ``_file``. Building cells
+``depletion_fraction`` are optional and have no ``_file``; ``stream_file`` is
+optional and is a file only. Building cells
 (``flume.buildings.file``) hold no soil water.
 
 .. list-table::
@@ -674,7 +676,8 @@ allowed only with them; ``transmissivity`` is required with
      - Water in the lower store at the start :math:`G_0`, mm over the cell.
        Finite, at least 0; the store has no capacity. It returns to the
        surface from the first step at :math:`(1 - d)\,G_0/k`
-       (:ref:`sec:SoilWater`), and soaks in again where the soil has room.
+       (:ref:`sec:SoilWater`), and soaks in again where the soil has room;
+       with ``stream_file`` it enters the stream cells.
        One value fills every cell, also those outside the basin. Building
        cells start with none. A restart takes the water from the
        checkpoint, not from this key. Only with ``column`` or ``lateral``.
@@ -717,6 +720,18 @@ allowed only with them; ``transmissivity`` is required with
        depends less on the size of the cells. Finite, above 0; the cell
        size or more changes nothing. One value, no ``_file``. Only with
        ``lateral``.
+   * - ``flume.soil_water.stream_file``
+     - string
+     - none: the lower store returns its water to its own cell
+     - ESRI ASCII grid of the slopes whose lower stores drain to a stream
+       cell (:ref:`sec:SoilStream`). Whole numbers from -16777216 to
+       16777216: :math:`L` in the cells of a slope, :math:`-L` in its stream
+       cells, which share the water in equal depths, and 0 in a cell of no
+       slope. The run stops where a slope has no stream cell in the domain,
+       where a stream cell is a building cell, and where every cell is 0.
+       ``tools/prepare_rasters.py --stream-slopes`` writes it. The file is
+       for the cells and the domain of one run: write it again for another
+       domain or cell size. Only with ``column`` or ``lateral``.
    * - ``flume.soil_water.depletion_fraction``
      - real
      - none: the soil layer does not evaporate

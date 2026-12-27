@@ -582,7 +582,9 @@ beside it, so steps far below the recovery times lose nothing.
   describe the same soil. A cell recovers only in steps in which it holds
   no water, and a lower store with water returns some in every step, so
   such a cell does not recover: with ``lower_initial`` above 0, from the
-  first step on.
+  first step on. With ``flume.soil_water.stream_file``
+  (:ref:`sec:SoilStream`) the return goes to the stream cells, so the other
+  cells of a slope dry and do recover.
 * The canopy store (:ref:`sec:Interception`) and the curve number do not
   recover.
 
@@ -707,7 +709,7 @@ groundwater), in m. The water balance has the column ``soil_return``, the
 water returned to the surface; the stores are not surface water, as the
 infiltrated water was not before. So
 :math:`F = S + G + \text{returned} + \text{deep} - S_0 - G_0` in each cell,
-to round-off; with ``depletion_fraction`` the sum also has
+to round-off (with ``stream_file`` over a slope, :ref:`sec:SoilStream`); with ``depletion_fraction`` the sum also has
 ``soil_evaporated_depth`` (:ref:`sec:SoilEvaporation`). ``infiltrated_depth`` (:math:`F`) and the ``infiltrated`` column
 are gross: returned water that infiltrates again is counted again, so they
 can exceed the rain. The net loss to the soil is ``infiltrated`` less
@@ -733,7 +735,9 @@ does not percolate. Soil water needs ``flume.infiltration.type = green_ampt`` or
 * The water returns to the cell above it. It does not flow through the soil
   down the slope, so a hillslope returns its water where it fell, not at the
   foot of the slope or in the channel. ``flume.soil_water.type = lateral``
-  (:ref:`sec:SoilLateral`) adds that flow.
+  (:ref:`sec:SoilLateral`) adds that flow for the soil layer, and
+  ``flume.soil_water.stream_file`` (:ref:`sec:SoilStream`) sends the water of
+  the lower store to a stream cell.
 * Returned water can infiltrate again where the soil has room. Where the
   soil is full it runs off.
 * One layer of soil, with one capacity, percolation rate and return time per
@@ -944,7 +948,8 @@ surface: a seepage face, for example a rock outcrop or a channel bed. With
   size of the cells (:ref:`sec:SoilValley`).
 * First order, with the spreading above. The speed is that of the higher
   cell (donor cell).
-* Only the soil layer moves. The lower store returns its water to the cell
+* Only the soil layer moves. Without ``stream_file``
+  (:ref:`sec:SoilStream`) the lower store returns its water to the cell
   above it.
 * Exfiltrated water lands on the surface of its cell. With sub-grid
   channels (:ref:`sec:Channels`) it does not enter the channel below
@@ -1054,6 +1059,116 @@ down a valley that falls along its axis.
   smoother valleys and more closed hollows, which the key does not change.
 * The valley cells are those of the bed at the start, also with a bed that
   changes (:ref:`sec:Sediment`).
+
+.. _sec:SoilStream:
+
+Groundwater to the streams
+--------------------------
+
+By default the lower store of :ref:`sec:SoilWater` returns its water to the
+cell above it. ``flume.soil_water.stream_file`` sends it to the stream cell
+that the slope of the cell drains to. It works with ``column`` and with
+``lateral``.
+
+**Why.** Water that returns on a slope evaporates there, or soaks in again
+where the soil has room, and little of it reaches a creek between storms
+(:ref:`sec:SoilWater`, *What this start does not do*). Groundwater that
+feeds a creek enters it at its bed and banks.
+
+**What.** The file gives every cell a whole number. The cells with :math:`L`
+and :math:`-L` form slope :math:`L`, and those with :math:`-L` are its
+stream cells. Over a step, with :math:`O_i` the outflow of the lower store of
+cell :math:`i`, :math:`d_i` its deep fraction, and :math:`N_L` the number of
+stream cells of the slope, each stream cell gets the depth
+
+.. math::
+
+   r_L = \frac{1}{N_L} \sum_{i \in L} (1 - d_i)\, O_i ,
+
+its own outflow included, and the other cells of the slope get none. All
+cells have one area, so the volume is kept. A cell with 0 returns its water
+to itself, as without the file. The stores, the deep loss and the soil layer
+follow :ref:`sec:SoilWater` unchanged; the water that ``lateral`` returns
+where a soil layer is full still falls on its own cell.
+
+**The sum.** The cells of a slope can lie on several ranks. The depths are
+counted in a unit :math:`u` that is a power of 2, set from the largest depth
+of the step so that the largest slope stays below :math:`2^{61}` units, and
+added as whole numbers. The part of a depth below :math:`u` stays in the
+lower store of its cell. So a run gives the same values, to the bit, on any
+boxes and ranks, and the sum loses no water.
+
+**Time step.** A stream cell can receive the water of thousands of cells. A
+bound on that rate,
+
+.. math::
+
+   \max_L \frac{1}{N_L} \sum_{i \in L} (1 - d_i)
+   \left(\min(a_i, b_i)\, S_i + b_i G_i\right) ,
+
+is added to the rate of the rain-limited step (:ref:`sec:RainStep`). It
+holds for a step of any length: the part :math:`g_S` of the store that has
+come from the soil layer gains at most :math:`a S` and loses
+:math:`b g_S`, so it stays below :math:`a S/b`; it also stays below
+:math:`S`, so :math:`b g_S \le \min(a, b)\, S`.
+
+Water that infiltrates on a slope during the step can reach the stream cell
+in the same step. The layer takes at most :math:`C`, and of that the mean
+rate at the stream over a step of at most :math:`\tau` is at most
+
+.. math::
+
+   \max_L \frac{1}{N_L} \min\left(\sum_{i \in L} (1 - d_i) \min(a_i, b_i)\, C_i ,\;
+   \frac{\tau}{2} \sum_{i \in L} (1 - d_i)\, a_i b_i\, C_i\right) ,
+
+which is added too, where the domain holds water or some enters. For
+:math:`\tau` FLUME takes the step without the rain bound. With
+:math:`C` = 100 mm, :math:`P` = 2 mm/h, :math:`k` = 240 h, 1700 cells for
+one stream cell and :math:`\tau` = 10 s it is 0.02 mm/h.
+
+**What is written.** ``soil_returned_depth`` is the depth each cell receives:
+in a stream cell that of its whole slope. The column ``soil_return`` holds
+the same volume in total. The sum
+:math:`S + G + \text{returned} + \text{deep} - S_0 - G_0 = F` holds over a
+slope, not in each cell. The checkpoint holds the numbers; a restart with
+others, or with the key on one side only, stops.
+
+**What else changes.** The cells of a slope that are not stream cells get no
+water from below, so they hold no film between storms. They then recover
+their Green-Ampt capacity (:ref:`sec:GreenAmptRecovery`), and with
+``depletion_fraction`` their soil layer meets the whole evaporation. Both
+change what the next rain does.
+
+**Limits.**
+
+* Off by default: a run without the key is the same to the bit.
+* The water reaches the stream cell on the step it leaves the store. The
+  delay from the store to the stream is the return time :math:`k` alone, the
+  same for a cell beside the stream and one far from it.
+* It brings no momentum, as rain.
+* The slopes and stream cells are an input, fixed for the run. FLUME does not
+  derive them, and does not check that a slope drains to its stream cell.
+  ``tools/prepare_rasters.py --stream-slopes`` writes them from the bed. The
+  area from which a cell is a stream cell is a choice, and the first cell of
+  each stream receives the whole slope above it at one point: with 5
+  km\ :sup:`2` on a bed of Bear Creek with cells of 60 m, 26 of 2681 stream
+  cells receive a third of the area.
+* The numbers hold for the cells and the domain of the run. For another
+  domain or cell size write the file again: a slope whose stream cell is cut
+  off stops the run.
+* A stream cell is a whole cell. Its water can soak in where its soil has
+  room, and evaporates from the whole cell, also where the creek is narrower.
+* The level of the stream does not act on the lower store. Stream water
+  reaches the ground by infiltration only, and also where the layer of the
+  stream cell is full: such a layer still takes the percolation rate
+  :math:`P`, passes it to the lower store, and the water comes back after
+  another :math:`k`, less the deep fraction once more. Stream cells of area
+  :math:`A_s` can so take up to :math:`P A_s`. Where that is not small
+  beside the flow of the groundwater, :math:`\sum G A/k`, little of it
+  reaches the outlet. In a test valley with 64 of 4096 cells in the stream
+  (:math:`P` = 2 mm/h, :math:`d` = 0), 58 % of the water returned in 5 days
+  had soaked in again.
+* Every step adds sums over all ranks, with one number per slope.
 
 .. _sec:SmaInfiltration:
 
@@ -2267,7 +2382,10 @@ For :math:`C` = 118 mm, :math:`P` = 2 mm/h and :math:`E` = 3 mm/d
   evaporates where it surfaces: with :math:`k` = 240 h, :math:`d = 0` and
   :math:`E` = 3 mm/d, while :math:`G` is below 30 mm. That takes away
   slow flow that lasts between storms. The surface evaporation of
-  :ref:`sec:Evaporation` does this with or without this key.
+  :ref:`sec:Evaporation` does this with or without this key. With
+  ``flume.soil_water.stream_file`` (:ref:`sec:SoilStream`) that water
+  surfaces in the stream cells only, so the soil layers of the other cells
+  of a slope meet the evaporation it met there.
 * :math:`K_s` acts on the whole rate, as in equation 81 of the paper. The
   paper also has a form that treats the drying of bare ground apart from
   the plants (its equation 80); that is not here.

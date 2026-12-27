@@ -121,7 +121,7 @@ that starting flow (the event flow) as well.
 
 | File | What it is |
 | --- | --- |
-| `prepare_bear_creek.py` | The site (grid, gauge, outlet side) and a call of `tools/flume_prep/gauged_basin.py`, the workflow shared with `Tests/NorthClearCreek`. Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--start` and `--end` it is any other dates; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`. |
+| `prepare_bear_creek.py` | The site (grid, gauge, outlet side) and a call of `tools/flume_prep/gauged_basin.py`, the workflow shared with `Tests/NorthClearCreek`. Downloads the data (with `--download`), finds the basin and writes the case: the grids, the rain, the observed discharge, `case.inputs`, `soil.inputs` and `case.txt` (the numbers of the table above). With `--window storm` the case is the whole storm; with `--start` and `--end` it is any other dates; with `--soil-water` it also writes the soil-layer grids and `soil_water.inputs`, and with `--stream-slopes` as well `stream_slopes.asc`, the stream cell each lower store drains to. |
 | `inputs_bear_creek` | The run deck. Give `FILE=<case>/case.inputs FILE=<case>/soil.inputs` for Green-Ampt, `FILE=<case>/case.inputs` alone for no infiltration, or the first two and `FILE=<case>/soil_water.inputs` for the storm runs with soil water. |
 | `manning_nlcd.csv` | Manning n per NLCD class, from Table 3-5 of the SWMM manual (forest 0.40, grass 0.13, developed 0.019; water 0.032 and pasture 0.055 as given there for Yen's gravel soil and pasture). |
 | `compare_bear_creek.py` | Calls `tools/flume_prep/basin_scores.py`. Scores each run against the record: rain, infiltration, the water the soil kept (infiltrated less returned), volume, peak, time of peak, Nash-Sutcliffe efficiency of the event flow, volume bias, depth and speed at the gauge, the balance residual. |
@@ -729,6 +729,58 @@ m3/s) hardly tells the two apart. In July 1998 the half-full run stays
 at 4 to 5 m3/s for about two days while the record's flow above its start
 falls below 1: a wetter start raises the volume and does not give the
 short rises of the record.
+
+**Ninety days before the storm.** One storm, 1 August 1999, was also run
+with the 90 days before it (3 May to 8 August 1999, cells of 60 m, stores
+empty on 3 May), so that the model makes its own starting water. The
+evaporation is one rate, 0.184 mm/h, from surface water and the soil layer
+(`depletion_fraction = 1`), and none in the 7.5 days of the storm window. The
+run was made twice: with the water of the lower store returned to its own
+cell, and handed to the stream cells of its slope
+(`flume.soil_water.stream_file`; stream cells drain at least 5 km2).
+The rules were fixed before the runs, and no value was changed after them.
+
+| | Gauge | Returned to its own cell | Handed to the streams |
+| --- | --- | --- | --- |
+| Mean flow, 90 days, m3/s | 4.28 | 0.00 | 1.37 |
+| Water past the gauge, 90 days, mm | 125.1 | 0.01 | 40.0 |
+| Daily NSE, 90 days | | -3.58 | -1.74 |
+| Flow at the start of the window, m3/s | 3.28 | 0.32 | 9.28 |
+| Volume ratio, storm window, whole flow | | 1.06 | 3.01 |
+| Peak ratio, storm window, whole flow | | 1.59 | 2.45 |
+| Hour of the peak | 108.2 | 112.5 | 130.5 |
+| NSE, storm window, whole flow | | -0.84 | -34.55 |
+| NSE, storm window, event flow | | -5.92 | -63.14 |
+
+With the streams the creek has water from the end of May on and rises after the rain
+of late May and June. It passes 0.32 of the gauge's water in the 90 days, and
+almost none before 27 May, when the gauge has already risen from about 3 to
+12 m3/s. Without them almost no
+water reaches the gauge: of 236.6 mm of rain, 71.2 mm evaporates from surface
+water and 104.6 mm from the soil layer. With them the surface loses 13.8 mm
+and the soil layer 122.1 mm.
+
+The storm fits worse. The last five days of July have 67 mm of rain; the run
+goes from 1.5 to 7.5 m3/s, the gauge from 1.8 to 3.5. The run then has three
+times the gauge's water in the window. The volume ratio of 1.06 without the
+streams is not a better model of the creek: that run has the storm's water
+and almost none of the flow before it.
+
+- One storm and one grid, with the soil values fitted to September 2013. The
+  return time of 240 h was not fitted to a dry spell: from 19 June to 7 July
+  the run falls from 3.2 to 0.4 m3/s, the gauge from 5.6 to 3.1.
+- FLUME has no snow, and the stores were empty on 3 May. Either may be behind
+  the missing water of May; neither was tested.
+- The slopes were numbered on the bed with the streams cut in, those of
+  `prepare_bear_creek.py --stream-slopes` on the bed before the cuts: the
+  stream cells are the same, and 368 of the 73741 cells with a slope drain to
+  another one.
+- The run with the streams took 3463030 steps, about 4.3 hours on 4 processes.
+
+The daily flow is the record of USGS gauge 06710385. The evaporation rate is
+the basin mean of gridMET's daily grass reference evapotranspiration
+(Abatzoglou, 2013) over the 90 days. We thank the U.S. Geological Survey
+and John Abatzoglou for these data. Neither is in the repository.
 
 **Limits.**
 

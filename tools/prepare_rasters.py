@@ -4,7 +4,8 @@
 usage: prepare_rasters.py --crs EPSG:26918 --lower X0 Y0 --cells NX NY --cell DX
                           --out DIR [--data DIR [--download]]
                           [--bed 3dep|FILE [--dem-cell M] [--bed-z-scale S] [--bed-var V]]
-                          [--stream-area KM2 [--breach-streams] [--stream-manning N]]
+                          [--stream-area KM2 [--breach-streams] [--stream-manning N]
+                                             [--stream-slopes]]
                           [--buildings FILE [--height-field F] [--height-scale S]
                                             [--min-height M] [--gap-cells N]
                                             [--gap-close-at-edge]]
@@ -37,8 +38,12 @@ drains through (four-neighbour drainage of the bed after a priority flood
 from the edges of the grid) and writes them to streams.asc. With
 --breach-streams no stream cell of bed.asc is left higher than the stream
 cell upstream of it; with --stream-manning the stream cells of manning.asc
-take N in place of the value of their land cover. Without --stream-area
-the files are as before.
+take N in place of the value of their land cover. With --stream-slopes
+stream_slopes.asc gives every stream cell a number, as -n, and the cells that
+drain to it the same number, as n, for flume.soil_water.stream_file: the lower
+soil store of a cell then drains to that stream cell. Building cells of
+--buildings are not stream cells there. Without --stream-area the files are as
+before.
 
 --canopy-table writes canopy.asc, the storage capacity of the canopy (mm) of
 each cell by its land-cover class, 0 in the building cells of --buildings.
@@ -76,6 +81,7 @@ def parse(argv):
     p.add_argument("--stream-area", type=float, metavar="KM2")
     p.add_argument("--breach-streams", action="store_true", default=None)
     p.add_argument("--stream-manning", type=float, metavar="N")
+    p.add_argument("--stream-slopes", action="store_true", default=None)
     p.add_argument("--buildings", type=Path)
     p.add_argument("--height-field")
     p.add_argument("--height-scale", type=float)
@@ -99,7 +105,7 @@ def check(a):
     needs = (("dem_cell", "bed", "3dep"), ("bed_z_scale", "bed", None),
              ("bed_var", "bed", None), ("landcover_var", "landcover", None),
              ("stream_area", "bed", None), ("breach_streams", "stream_area", None),
-             ("stream_manning", "stream_area", None),
+             ("stream_manning", "stream_area", None), ("stream_slopes", "stream_area", None),
              ("stream_manning", "manning_table", None),
              ("height_field", "buildings", None), ("gap_close_at_edge", "gap_cells", None),
              ("height_scale", "height_field", None), ("min_height", "height_field", None),
@@ -187,6 +193,8 @@ def run(a, log=print):
         if a.bed is not None and a.stream_area is None:
             # the streams of an earlier run are not those of this bed.asc
             (out / "streams.asc").unlink(missing_ok=True)
+        if a.bed is not None and a.stream_slopes is None:
+            (out / "stream_slopes.asc").unlink(missing_ok=True)
         for name in sorted(parts, key=lambda n: n == "rasters.txt"):
             parts[name].replace(out / name)
     except BaseException:
@@ -278,6 +286,17 @@ def _write(a, grid, out, data, put, log):
                       f"building_fraction {(height > 0).mean():.4f}\ngap_cells_closed {closed}\n")
         if not mask and (height > 0).any():
             report.append(summary(height[height > 0], "building_height"))
+
+    if a.stream_slopes:
+        # A building takes no water: its slope drains to the next stream cell below.
+        number = streams.slopes(stream if a.buildings is None else stream & ~(height > 0.0),
+                                order, rec)
+        streams.check_slopes(number, "the grid that is no building cell")
+        write_asc(put("stream_slopes.asc"), number, grid, "%d")
+        deck.append("# with flume.soil_water.type = column or lateral:\n"
+                    f"# flume.soil_water.stream_file = \"{out / 'stream_slopes.asc'}\"\n")
+        report.append(f"slopes {int((number < 0).sum())}\n"
+                      f"slope_cells_of_none {int((number == 0).sum())}\n")
 
     if a.landcover is not None:
         from flume_prep import landcover

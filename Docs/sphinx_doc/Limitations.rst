@@ -222,7 +222,10 @@ See :doc:`theory/SourceTerms`.
   ``flume.soil_water.lower_initial`` gives its water. The channels start
   dry either way: with the key, water returns to every cell from the first
   step, but where the soil has room it soaks in again before it reaches a
-  channel. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
+  channel. ``flume.soil_water.stream_file`` (:ref:`sec:SoilStream`, off by
+  default) hands the water of the lower store to stream cells instead, on
+  the same step; the level of the stream does not act on that store, and
+  stream water can soak in again. ``lateral`` (:ref:`sec:SoilLateral`) adds flow of
   the soil layer down the slope of the bed and returns water where a layer
   is full. It follows the bed, not the water table (no flow on flat
   ground, no backwater in the soil), is of first order and spreads a front
@@ -284,7 +287,13 @@ See :doc:`theory/SourceTerms`.
   full at the start gives more than the event volume in the three storms
   tried (0.16, 1.16 and 1.44 of the whole flow, starting flow included).
   ``tools/prepare_soil_start.py`` works that water out from the rain before
-  (:ref:`sec:SoilStartPrep`); no storm has been rerun from it yet.
+  and nine storms rerun from it
+  change little, and the seven that fit badly still do
+  (:ref:`sec:SoilStartPrep`).
+  In one run of 90 days before a storm of 1999, ``stream_file`` gives the
+  creek 0.32 of the gauge's water, where the run without it has almost none,
+  and then three times the gauge's water in the storm: with these soil values
+  it does not make the storm fit (:ref:`sec:BearCreek`).
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

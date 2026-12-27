@@ -448,7 +448,15 @@ def test_stream_options():
     o = P.options(base + ["--stream-area", "5", "--breach-streams", "--stream-manning", "0.08"])
     check(o.stream_area == 5.0 and o.breach_streams and o.stream_manning == 0.08,
           "options: the stream options are taken")
+    check(not o.stream_slopes, "options: no slopes by default")
+    o = P.options(base + ["--stream-area", "5", "--soil-water", "--stream-slopes"])
+    check(o.stream_slopes, "options: --stream-slopes is taken")
+    check(P.stream_args(o) == ["--stream-area", 5.0, "--stream-slopes"]
+          and P.stream_args(P.options(base)) == [], "options: passed on to prepare_rasters.py")
     for args, word in ((["--breach-streams"], "--breach-streams is used only with"),
+                       (["--stream-slopes"], "--stream-slopes is used only with --stream-area"),
+                       (["--stream-area", "5", "--stream-slopes"],
+                        "--stream-slopes is used only with --soil-water"),
                        (["--stream-manning", "0.08"], "--stream-manning is used only with"),
                        (["--stream-area", "5"], "--stream-area needs"),
                        (["--stream-area", "0", "--breach-streams"], "--stream-area 0: must"),
@@ -467,6 +475,31 @@ def test_stream_options():
         check(word in msg, f"{' '.join(args)} stops: {word}")
     check(not fails(P.options, base + ["--stream-area", "0.0009", "--breach-streams"]),
           "one cell of 900 m2 is the smallest stream area")
+
+
+def test_run_slopes():
+    # 4 x 5 cells in the corner of the case grid, streams 1 (row 1, column 1) and 2 (row 2, column 4); the
+    # box leaves column 4 out, and cell (0, 0) is outside the basin
+    number = np.zeros((P.NY, P.NX), int)
+    number[:4, :5] = np.array([[1, 1, 1, 2, 2], [1, -1, 1, 2, 2], [1, 1, 2, 2, -2], [0, 1, 1, 2, 2]])
+    basin = np.ones(number.shape, bool)
+    basin[0, 0] = False
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        (out / "rasters").mkdir()
+        P.write_asc(out / "rasters" / "stream_slopes.asc", number, "%d")
+        n = P.run_slopes(out, (0, 3, 0, 4), basin)
+        want = np.where(np.abs(number) == 1, number, 0)
+        want[0, 0] = 0
+        check((n == want).all() and (P.read_asc(out / "stream_slopes.asc") == want).all(),
+              "run_slopes: only slopes with their stream cell in the box, inside the basin")
+        basin[1, 1] = False
+        try:
+            P.run_slopes(out, (0, 3, 0, 4), basin)
+            msg = ""
+        except Exception as e:
+            msg = str(e)
+        check("no stream cell in the basin and the run domain" in msg, "run_slopes: none left stops")
 
 
 def test_soil_kept():
@@ -625,7 +658,7 @@ def test_soil_capacity():
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
-              test_soil_layer, test_soil_options, test_stream_options,
+              test_soil_layer, test_soil_options, test_stream_options, test_run_slopes,
               test_soil_kept, test_dates, test_record_steps, test_find_storms,
               test_find_main, test_hourly_score,
               test_storm_row):

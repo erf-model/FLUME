@@ -1,5 +1,6 @@
 """Tests of tools/flume_prep/streams.py and the stream options of
 tools/prepare_rasters.py, on beds whose answers are worked by hand."""
+import json
 import sys
 from pathlib import Path
 
@@ -30,6 +31,9 @@ def channel():
     z[2, 0] = 130.0
     z[2, 7] = 12.0
     return z
+
+
+channel_rows = channel
 
 
 def test_drainage_of_the_channel_by_hand():
@@ -98,6 +102,39 @@ def test_breach_at_a_confluence_takes_the_lower_branch():
     assert rec[(1, 3)] == (2, 3) and rec[(3, 3)] == (2, 3)
     out = streams.breach(z, stream, order, rec)
     assert out[2, 3] == 4.0 and np.count_nonzero(out != z) == 1
+
+
+def test_slopes_of_the_channel_by_hand():
+    z = channel()
+    stream, (_, order, rec) = streams.stream_cells(z, CELL, 0.0016)
+    n = streams.slopes(stream, order, rec)
+    # stream cells: row 2 from column 3 on, numbered 1 to 9; the walls of a
+    # column drain to its channel cell, columns 1 and 2 to that of column 3;
+    # the walls of column 0 leave the grid on the west
+    assert n[2].tolist() == [1, 1, 1] + [-k for k in range(1, 10)]
+    for j in (0, 1, 3, 4):
+        assert n[j, 3:].tolist() == list(range(1, 10))
+        assert n[j, :3].tolist() == [0, 1, 1]
+    # a building on the stream cell of column 5: its slope goes to column 6
+    built = stream.copy()
+    built[2, 5] = False
+    m = streams.slopes(built, order, rec)
+    assert m[2].tolist() == [1, 1, 1, -1, -2, 3, -3, -4, -5, -6, -7, -8]
+    assert m[0, 5] == 3 and m[0, 6] == 3
+    # the box of columns 0 to 4 has the stream cells 1 and 2 only
+    inside = streams.slopes_inside(n, (0, NY, 0, 5))
+    assert (inside == np.where(np.abs(n) <= 2, n, 0)).all() and (inside == 2).any()
+
+
+def test_slopes_that_leave_the_grid_are_0():
+    # a ridge at column 2: the west side leaves the grid and has no stream
+    z = np.array([[3.0, 4.0, 5.0, 2.0, 1.0, 0.0]] * 3) + np.array([[1.0], [0.0], [1.0]])
+    _, order, rec, _ = drainage(z, 1.0, FACES)
+    stream = np.zeros(z.shape, bool)
+    stream[1, 4] = True
+    n = streams.slopes(stream, order, rec)
+    assert n[1, 4] == -1 and (n < 0).sum() == 1
+    assert (n[:, :2] == 0).all() and n[1, 5] == 0 and n[1, 3] == 1
 
 
 def test_a_cell_of_exactly_the_area_is_a_stream_cell():
@@ -247,7 +284,52 @@ def test_cli_streams_breach_and_manning(tmp_path):
         (plain / "rasters.inputs").read_bytes()
 
 
+def test_cli_stream_slopes(tmp_path):
+    z = write_inputs(tmp_path)
+    only = cli(tmp_path, "only", "--stream-area", "0.0016", "--stream-slopes")
+    _, n = read_asc(only / "stream_slopes.asc")
+    stream, (_, order, rec) = streams.stream_cells(z, CELL, 0.0016)
+    assert (n == streams.slopes(stream, order, rec)).all() and n.min() == -9
+    assert f'# flume.soil_water.stream_file = "{only / "stream_slopes.asc"}"' in \
+        (only / "rasters.inputs").read_text()
+    assert "slopes 9\nslope_cells_of_none 4\n" in (only / "rasters.txt").read_text()
+    # a building on the stream cell of column 5 (centre 55 m, 25 m) is none of them
+    foot = tmp_path / "foot.geojson"
+    ring = [[51, 21], [59, 21], [59, 29], [51, 29], [51, 21]]
+    foot.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::26913"}},
+        "features": [{"type": "Feature", "properties": {},
+                      "geometry": {"type": "Polygon", "coordinates": [ring]}}]}))
+    town = cli(tmp_path, "town", "--stream-area", "0.0016", "--stream-slopes",
+               "--buildings", str(foot))
+    m = read_asc(town / "stream_slopes.asc")[1]
+    assert m[2].tolist() == [1, 1, 1, -1, -2, 3, -3, -4, -5, -6, -7, -8]
+    # the first line of the file is the north row
+    first = (town / "stream_slopes.asc").read_text().split("\n")[5].split()
+    assert [int(v) for v in first] == m[-1].tolist()
+    # again without the option: no file of the earlier run
+    again = cli(tmp_path, "only", "--stream-area", "0.0016")
+    assert not (again / "stream_slopes.asc").exists() and (again / "streams.asc").exists()
+
+
+def test_cli_stream_slopes_row_order(tmp_path, monkeypatch):
+    """A channel along row 1 of 5: the map is not its own mirror image."""
+    monkeypatch.setitem(globals(), "channel", lambda: np.roll(channel_rows(), -1, axis=0))
+    write_inputs(tmp_path)
+    out = cli(tmp_path, "south", "--stream-area", "0.0016", "--stream-slopes")
+    m = read_asc(out / "stream_slopes.asc")[1]
+    assert (m[1] < 0).sum() > 0 and (np.delete(m, 1, 0) >= 0).all()
+
+
+def test_cli_stream_slopes_with_no_stream_cell_left():
+    with pytest.raises(PrepError, match="--stream-slopes: no stream cell in the box"):
+        streams.check_slopes(np.array([[0, 3]]), "the box")
+    streams.check_slopes(np.array([[-3, 3]]), "the box")
+
+
 @pytest.mark.parametrize("extra, msg", [
+    (["--stream-slopes"], "--stream-slopes needs --stream-area"),
     (["--breach-streams"], "--breach-streams needs --stream-area"),
     (["--stream-manning", "0.05"], "--stream-manning needs --stream-area"),
     (["--stream-area", "0"], "--stream-area 0: must be finite and at least one cell"),

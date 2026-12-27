@@ -9,7 +9,7 @@ calls main(); the options are the same for every site:
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
                           [--stream-area KM2 [--breach-streams]
-                           [--stream-manning N]]
+                           [--stream-manning N] [--stream-slopes]]
                           [--conductivity texture|ssurgo] [--ssurgo-tables DIR]
                           [--coarsen N]
 
@@ -57,7 +57,8 @@ times the length and N * N times the area. --out receives the case:
     basin, default 0, and 0 outside it) and soil_water.inputs
     (flume.soil_water.type = column with those grids, --percolation mm/h,
     default 82.9, the weathered-bedrock value Woolridge 2019 used in every
-    basin, --return-time h and --deep-fraction).
+    basin, --return-time h and --deep-fraction); with --stream-slopes also
+    stream_slopes.asc.
 
 Soil layer. The store of flume.soil_water has no field capacity: all its
 water drains. Its capacity is therefore the drainable water, and it starts
@@ -82,12 +83,15 @@ area smaller than the grid does not hold every component). Default:
 texture. (tools/flume_prep/greenampt.py
 calls the two choices "texture" and "ksat".)
 
-Streams. --stream-area KM2 with --breach-streams and/or --stream-manning N
-(off by default) are the stream options of tools/prepare_rasters.py: the
+Streams. --stream-area KM2 with one or more of --breach-streams,
+--stream-manning N and --stream-slopes (off by default) are the stream options of tools/prepare_rasters.py: the
 stream cells are those that at least KM2 drains through; with
 --breach-streams bed.asc has no stream cell higher than the one upstream of
 it; with --stream-manning the stream cells of manning.asc take N in place
-of the value of their land cover. streams.asc stays in <out>/rasters. The
+of the value of their land cover. streams.asc stays in <out>/rasters. With
+--stream-slopes (needs --soil-water) soil_water.inputs also gives
+flume.soil_water.stream_file: the lower store of a cell drains to the stream
+cell its slope drains to, inside the basin and the run domain. The
 basin below is found on the bed as written, so on the breached bed when
 --breach-streams is given; case.txt gives its area either way.
 
@@ -494,6 +498,27 @@ def period(window, start, end):
     return tuple(times)
 
 
+def run_slopes(out, box, basin):
+    """Write <out>/stream_slopes.asc: the slopes of rasters/stream_slopes.asc
+    for the run domain (rows and columns `box`), 0 outside the basin and where
+    the stream cell of a slope is outside the box or the basin. Returns them."""
+    import numpy as np
+    from . import streams
+    number = np.where(basin, read_asc(out / "rasters" / "stream_slopes.asc").astype(int), 0)
+    number = streams.slopes_inside(number, box)
+    streams.check_slopes(number, "the basin and the run domain")
+    write_asc(out / "stream_slopes.asc", number, "%d")
+    return number
+
+
+def stream_args(a):
+    """The stream options of `a` as those of tools/prepare_rasters.py."""
+    return [*([] if a.stream_area is None else ["--stream-area", a.stream_area]),
+            *(["--breach-streams"] if a.breach_streams else []),
+            *([] if a.stream_manning is None else ["--stream-manning", a.stream_manning]),
+            *(["--stream-slopes"] if a.stream_slopes else [])]
+
+
 def options(argv=None):
     """The command line, with every range checked."""
     p = argparse.ArgumentParser(prog=PROG, description=f"Write the case of {SITE}.")
@@ -527,6 +552,8 @@ def options(argv=None):
                    help="no stream cell of the bed higher than the one upstream of it")
     p.add_argument("--stream-manning", type=float, metavar="N",
                    help="Manning's n of the stream cells")
+    p.add_argument("--stream-slopes", action="store_true",
+                   help="the lower store of a cell drains to the stream cell below it")
     p.add_argument("--coarsen", type=int, default=1, metavar="N",
                    help="cells N times the site's over the same area (1, 2 or 3)")
     a = p.parse_args(argv)
@@ -542,13 +569,16 @@ def options(argv=None):
     cell = CELL * a.coarsen
     if a.stream_area is None:
         for name, given in (("--breach-streams", a.breach_streams),
-                            ("--stream-manning", a.stream_manning is not None)):
+                            ("--stream-manning", a.stream_manning is not None),
+                            ("--stream-slopes", a.stream_slopes)):
             if given:
                 fail(f"{name} is used only with --stream-area")
     else:
         from . import streams
-        if not a.breach_streams and a.stream_manning is None:
-            fail("--stream-area needs --breach-streams or --stream-manning")
+        if not a.breach_streams and a.stream_manning is None and not a.stream_slopes:
+            fail("--stream-area needs --breach-streams, --stream-manning or --stream-slopes")
+        if a.stream_slopes and not a.soil_water:
+            fail("--stream-slopes is used only with --soil-water")
         if a.stream_area * 1.0e6 > NX * NY * CELL * CELL:
             fail(f"--stream-area {a.stream_area:g}: above the area of the grid, "
                  f"{NX * NY * CELL * CELL / 1e6:g} km2")
@@ -626,9 +656,7 @@ def main(argv=None):
          "--bed", "3dep", "--dem-cell", DEM_CELL,
          "--landcover", "nlcd", "--nlcd-year", NLCD_YEAR,
          "--manning-table", MANNING_TABLE,
-         *([] if a.stream_area is None else ["--stream-area", a.stream_area]),
-         *(["--breach-streams"] if a.breach_streams else []),
-         *([] if a.stream_manning is None else ["--stream-manning", a.stream_manning]),
+         *stream_args(a),
          "--soil", "ssurgo", "--soil-missing-key", "none", "--out", out / "rasters"])
     bed = read_asc(out / "rasters" / "bed.asc")
     for f in ("bed.asc", "manning.asc"):
@@ -782,7 +810,11 @@ def main(argv=None):
             f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
             f"flume.soil_water.percolation = {a.percolation}\n"
             f"flume.soil_water.return_time = {a.return_time}\n"
-            f"flume.soil_water.deep_fraction = {a.deep_fraction}\n")
+            f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
+            + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
+               if a.stream_slopes else ""))
+        if a.stream_slopes:
+            slopes = run_slopes(out, (j0, j1, i0, i1), basin)
 
     # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,
@@ -879,6 +911,9 @@ def main(argv=None):
             f"deep_fraction {a.deep_fraction} units_without_depth {without} "
             f"soil_components_without_third_bar_water {w3_left_out[0]} of {w3_left_out[1]} "
             f"percent_of_soil_area {w3_left_out[2]:.1f}")
+    if a.stream_slopes:
+        lines.append(f"stream_slopes cells_in_basin {int((slopes[basin] != 0).sum())} of "
+                     f"{int(basin.sum())} stream_cells_in_basin {int((slopes[basin] < 0).sum())}")
     lines += case_note(a.coarsen)
     (out / "case.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))

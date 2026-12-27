@@ -1886,6 +1886,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/WaterBalance/WaterBalanceTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Restart/RestartTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoilWater/SoilWaterTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoilLateral/SoilLateralTests.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/SoilStream/SoilStreamTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/AssetLevels/AssetLevelsTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Inflow/InflowTests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Outflow/OutflowTests.cmake)
@@ -2051,7 +2052,7 @@ if(flume_numpy_import EQUAL 0)
         add_test(NAME tools_prepare_unit_hydrograph
                  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                          ${CMAKE_SOURCE_DIR}/tools/tests/test_prepare_unit_hydrograph.py)
-        # The stream cells and the breached bed of tools/flume_prep/streams.py;
+        # The stream cells, the breached bed and the slopes of tools/flume_prep/streams.py;
         # its command-line tests skip themselves without rasterio.
         add_test(NAME tools_streams
                  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider

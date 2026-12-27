@@ -128,6 +128,12 @@ public:
     //! adds no water.
     [[nodiscard]] virtual double max_depth_rate (double /*t0*/, double /*t1*/) const { return 0.0; }
 
+    //! The same for water that this source takes from the surface during the
+    //! step and gives to another cell in the same step (infiltration that
+    //! reaches a stream, FLUME_SoilStream.H). Flood::compute_dt leaves it out
+    //! where the domain is dry and nothing brings water; 0 by default.
+    [[nodiscard]] virtual double max_moved_rate (double /*t0*/, double /*t1*/) const { return 0.0; }
+
     //! Whether the rate of max_depth_rate() is water this source moves from
     //! another cell (a pump) and not water it brings into the domain (an
     //! inflow): Flood::compute_dt leaves such a rate out while no cell holds
