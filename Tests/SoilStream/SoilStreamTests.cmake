@@ -20,18 +20,26 @@ set(ss_zone ${sw_zone} flume.soil_water.lower_initial_file=${sw_dir}/zone_lower_
 # Three slopes (numbers 3, 7 and 40; one, two and one stream cells) over boxes
 # and ranks, and cells of none, on stores of two sets of values: every store
 # follows its closed form, and the stream cells get the water of their slope.
+set(ss_drain_closed ${check_ss} swd --slopes ${ss_dir}/zone_slopes.asc --drain ${ss_six}
+                    --n-plotfiles 4)
 flume_add_regtest(soil_stream_drain NPROCS 3
     INPUTS ${sw_dir}/inputs_drain_files
     ARGS ${ss_zone} amrex.fpe_trap_zero=1 amrex.fpe_trap_invalid=1
     OUTPUT "the lower stores of 41 cell\\(s\\), 3 slope\\(s\\), drain to 4 stream cell\\(s\\)"
-    CHECK ${check_ss} swd --slopes ${ss_dir}/zone_slopes.asc --drain ${ss_six} --n-plotfiles 4)
+    CHECK ${ss_drain_closed})
 # The same on 1 rank in one box, tiles of 4: every value of every cell is
-# that of the run on 4 boxes, to the bit.
+# that of the run on 4 boxes, to the bit. A build without MPI has no run on 3
+# ranks to compare with, and there this one is held to the closed forms.
+if(FLUME_MPI)
+    set(ss_boxes_check ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py swd
+                       ${FLUME_TEST_RUN_DIR}/soil_stream_drain --cells)
+else()
+    set(ss_boxes_check ${ss_drain_closed})
+endif()
 flume_add_regtest(soil_stream_drain_boxes NPROCS 1
     INPUTS ${sw_dir}/inputs_drain_files
     ARGS ${ss_zone} flume.max_grid_size=8 fabarray.mfiter_tile_size=4\ 4\ 1024
-    CHECK ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_plotfiles.py swd
-          ${FLUME_TEST_RUN_DIR}/soil_stream_drain --cells)
+    CHECK ${ss_boxes_check})
 if(TEST soil_stream_drain)
     set_tests_properties(soil_stream_drain PROPERTIES FIXTURES_SETUP soil_stream_drain)
     if(TEST soil_stream_drain_boxes)

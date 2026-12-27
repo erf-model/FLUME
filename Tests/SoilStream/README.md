@@ -70,7 +70,7 @@ python3 <repo>/Tests/SoilStream/check_soil_stream.py swd \
 | `soil_stream_first_step`, `_short` | the step of the root of the rain-limited step with the inflow of the stream cell |
 | `soil_stream_balance`, `soil_stream_lateral` | the water balance closes to round-off, and the water of each slope (with `lateral`, of the domain) adds up; worst error 0.002 of the tolerance |
 | `soil_stream_valley` | the water of the domain adds up with `valley_width` as well |
-| `soil_stream_drain_boxes`, `soil_stream_balance_boxes` | every value of every cell that of the run on other boxes and ranks |
+| `soil_stream_drain_boxes`, `soil_stream_balance_boxes` | every value of every cell that of the run on other boxes and ranks; without MPI, `soil_stream_drain_boxes` is held to the closed forms instead |
 | `soil_stream_restart_np3_np3`, `_np2_np4` | the plotfiles of the run without a restart, to the bit |
 | `abort_soil_stream_*` | the run stops with the message that names the key |
 
