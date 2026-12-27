@@ -287,7 +287,13 @@ See :doc:`theory/SourceTerms`.
   full at the start gives more than the event volume in the three storms
   tried (0.16, 1.16 and 1.44 of the whole flow, starting flow included).
   ``tools/prepare_soil_start.py`` works that water out from the rain before
-  (:ref:`sec:SoilStartPrep`); no storm has been rerun from it yet.
+  and nine storms rerun from it
+  change little, and the seven that fit badly still do
+  (:ref:`sec:SoilStartPrep`).
+  In one run of 90 days before a storm of 1999, ``stream_file`` gives the
+  creek 0.32 of the gauge's water, where the run without it has almost none,
+  and then three times the gauge's water in the storm: with these soil values
+  it does not make the storm fit (:ref:`sec:BearCreek`).
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

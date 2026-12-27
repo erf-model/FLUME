@@ -1395,7 +1395,10 @@ on the flow it gives the creek, since returned water soaks in again where
 the soil has room (:ref:`sec:SoilWater`). With an assumed evaporation of
 3 mm a day and a depletion fraction of 1, the strongest drying, the factor
 is 0.28 to 2.4; with a depletion fraction of 0.5 it is
-5.7 instead of 2.1 for September 2013. No storm has been rerun from these levels.
+5.7 instead of 2.1 for September 2013. Nine storms rerun from the levels of 90 days of rain
+with gridMET evaporation (60 m) change little: the efficiency on the whole flow
+rises in seven, is level in June 2015 and falls from 0.82 to 0.81 in September
+2013, and stays below -2 in the seven storms where it was.
 
 Limits: no water moves between cells, so the valley soils do not start
 wetter than the slopes; there is no snow; the stores hold water above field

@@ -791,6 +791,92 @@ at 4 to 5 m\ :sup:`3`/s for about two days while the record's flow above its sta
 falls below 1: a wetter start raises the volume and does not give the
 short rises of the record.
 
+**Ninety days before the storm.** One storm, 1 August 1999, was also run
+with the 90 days before it (3 May to 8 August 1999, cells of 60 m, stores
+empty on 3 May), so that the model makes its own starting water. The
+evaporation is one rate, 0.184 mm/h, from surface water and the soil layer
+(``depletion_fraction = 1``), and none in the 7.5 days of the storm window. The
+run was made twice: with the water of the lower store returned to its own
+cell, and handed to the stream cells of its slope
+(``flume.soil_water.stream_file``, :ref:`sec:SoilStream`; stream cells drain
+at least 5 km\ :sup:`2`).
+The rules were fixed before the runs, and no value was changed after them.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 14 23 23
+
+   * -
+     - Gauge
+     - Returned to its own cell
+     - Handed to the streams
+   * - Mean flow, 90 days, m\ :sup:`3`/s
+     - 4.28
+     - 0.00
+     - 1.37
+   * - Water past the gauge, 90 days, mm
+     - 125.1
+     - 0.01
+     - 40.0
+   * - Daily NSE, 90 days
+     -
+     - -3.58
+     - -1.74
+   * - Flow at the start of the window, m\ :sup:`3`/s
+     - 3.28
+     - 0.32
+     - 9.28
+   * - Volume ratio, storm window, whole flow
+     -
+     - 1.06
+     - 3.01
+   * - Peak ratio, storm window, whole flow
+     -
+     - 1.59
+     - 2.45
+   * - Hour of the peak
+     - 108.2
+     - 112.5
+     - 130.5
+   * - NSE, storm window, whole flow
+     -
+     - -0.84
+     - -34.55
+   * - NSE, storm window, event flow
+     -
+     - -5.92
+     - -63.14
+
+With the streams the creek has water from the end of May on and rises after the rain
+of late May and June. It passes 0.32 of the gauge's water in the 90 days, and
+almost none before 27 May, when the gauge has already risen from about 3 to
+12 m\ :sup:`3`/s. Without them almost no
+water reaches the gauge: of 236.6 mm of rain, 71.2 mm evaporates from surface
+water and 104.6 mm from the soil layer. With them the surface loses 13.8 mm
+and the soil layer 122.1 mm.
+
+The storm fits worse. The last five days of July have 67 mm of rain; the run
+goes from 1.5 to 7.5 m\ :sup:`3`/s, the gauge from 1.8 to 3.5. The run then has three
+times the gauge's water in the window. The volume ratio of 1.06 without the
+streams is not a better model of the creek: that run has the storm's water
+and almost none of the flow before it.
+
+- One storm and one grid, with the soil values fitted to September 2013. The
+  return time of 240 h was not fitted to a dry spell: from 19 June to 7 July
+  the run falls from 3.2 to 0.4 m\ :sup:`3`/s, the gauge from 5.6 to 3.1.
+- FLUME has no snow, and the stores were empty on 3 May. Either may be behind
+  the missing water of May; neither was tested.
+- The slopes were numbered on the bed with the streams cut in, those of
+  ``prepare_bear_creek.py --stream-slopes`` on the bed before the cuts: the
+  stream cells are the same, and 368 of the 73741 cells with a slope drain to
+  another one.
+- The run with the streams took 3463030 steps, about 4.3 hours on 4 processes.
+
+The daily flow is the record of USGS gauge 06710385. The evaporation rate is
+the basin mean of gridMET's daily grass reference evapotranspiration
+(Abatzoglou, 2013) over the 90 days. We thank the U.S. Geological Survey
+and John Abatzoglou for these data. Neither is in the repository.
+
 We thank the U.S. Geological Survey for the record and the NOAA Office of
 Water Prediction for AORC and the National Water Model.
 

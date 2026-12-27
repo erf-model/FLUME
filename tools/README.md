@@ -2244,8 +2244,10 @@ soil has room. The choice matters: before September 2013 on Bear Creek the
 two stores start with 3 and 25 mm with `leaves`, and with 35 and 139 mm with
 `soaks`, whose runs from empty and from full are then still about 400 mm
 apart. The rain is taken as rain: there is no snow. The stores hold water
-above field capacity only, so soil drier than that starts as empty. No storm
-has been rerun with these levels yet.
+above field capacity only, so soil drier than that starts as empty. Nine storms rerun from the levels of 90 days of rain
+with gridMET evaporation (60 m) change little: the efficiency on the whole flow
+rises in seven, is level in June 2015 and falls from 0.82 to 0.81 in September
+2013, and stays below -2 in the seven storms where it was.
 
 The stores are written for every cell of the grid. In a case that keeps the
 rain off the cells outside its basin (as `Tests/BearCreek` does with its
