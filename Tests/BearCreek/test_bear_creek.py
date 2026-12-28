@@ -20,6 +20,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
 import compare_storms as T  # noqa: E402
 import find_storms as F  # noqa: E402
+import fit_dry_weather as W  # noqa: E402
 import prepare_bear_creek  # noqa: E402
 from flume_prep import basin_plot  # noqa: E402
 from flume_prep import basin_scores as C  # noqa: E402
@@ -655,13 +656,206 @@ def test_soil_capacity():
             check(True, "a missing table file stops")
 
 
+def stops(f, *args):
+    """The message of the PrepError of f(*args), or an empty string."""
+    try:
+        f(*args)
+    except W.PrepError as e:
+        return str(e) or "stopped"
+    return ""
+
+
+def test_dry_spells():
+    days = [dt.date(2001, 1, 1) + dt.timedelta(n) for n in range(730)]
+    at = {d: n for n, d in enumerate(days)}
+    k = 500.0
+    q = 7.0 * np.exp(-24.0 * np.arange(730.0) / k)
+    rain = np.zeros(730)
+    rain[::20] = 10.0
+    both = W.spells(days, q, rain, [2001, 2002])
+    # rain on day 180 (30 June), dry from 181, the first 5 left out: 186 to 199
+    check(both[0] == (186, 199), "a spell starts on the sixth dry day and ends before the rain")
+    check(all(days[i] >= dt.date(days[i].year, 7, 1) and days[j] <= dt.date(days[j].year, 10, 31)
+              for i, j in both), "every spell lies between 1 July and 31 October")
+    one = W.spells(days, q, rain, [2002])
+    check(one == [s for s in both if days[s[0]].year == 2002] and len(one) < len(both),
+          "a year left out gives no spell")
+    check(abs(W.return_time([W.decay_rate(q[i:j + 1]) for i, j in both]) - k) < 1.0e-6,
+          "the return time of Q0 exp(-t / 500 h) is 500 h")
+
+    drizzle = rain.copy()
+    drizzle[190] = 1.0
+    check(W.spells(days, q, drizzle, [2001]) == W.spells(days, q, rain, [2001]),
+          "a day of 1 mm is a dry day")
+    drizzle[190] = 1.01
+    check((186, 199) not in W.spells(days, q, drizzle, [2001])
+          and all(not i <= 195 <= j for i, j in W.spells(days, q, drizzle, [2001])),
+          "a day of more than 1 mm ends a spell and starts the 5 days again")
+    gap = q.copy()
+    gap[192] = np.nan
+    check((193, 199) in W.spells(days, gap, rain, [2001])
+          and all(not i <= 192 <= j for i, j in W.spells(days, gap, rain, [2001])),
+          "a day with no measured flow ends a spell; 7 days are enough for one")
+    gap[193] = np.nan
+    check(all(j < 192 or i > 199 for i, j in W.spells(days, gap, rain, [2001])),
+          "6 days are too few for a spell")
+    dry = W.spells(days, q, np.zeros(730), [2001, 2002])
+    check(dry == [(at[dt.date(y, 7, 1)], at[dt.date(y, 10, 31)]) for y in (2001, 2002)],
+          "with no rain the spell is the whole season")
+    check(W.spells(days[:250], q[:250], np.zeros(250), [2001]) == [(181, 249)],
+          "a spell that the record cuts off counts up to its last day")
+
+    # medians, not means: one spell that rises does not turn the result
+    check(W.return_time([0.05, 0.04, -3.0]) == 24.0 / 0.04, "24 h over the median rate")
+    check(W.return_time([-0.1, 0.0, 0.1]) == float("inf"), "a median that does not fall: inf")
+    lo, hi = W.resampled([0.04] * 4, [2001, 2001, 2002, 2003])
+    check(lo == hi == 600.0, "years drawn again from equal rates give that return time")
+    lo, hi = W.resampled([0.02, 0.04, 0.08], [2001, 2002, 2003])
+    check(lo == 300.0 and hi == 1200.0, "the drawn years span the rates of the years")
+    many = [0.01 * (n + 1) for n in range(21)]
+    lo, hi = W.resampled(many, list(range(21)))
+    check(24.0 / 0.17 <= lo <= 24.0 / 0.14 and 24.0 / 0.08 <= hi <= 24.0 / 0.05,
+          "of 21 rates, the median of 95 % of the draws lies within the 5th and the 17th")
+
+
+def test_deep_fraction():
+    k, n = 500.0, 123
+    base = W.base_flow(3.0, k, n)
+    q0 = 3.0 * 24.0 / k / (1.0 - np.exp(-24.0 / k))         # the flow at the start of day 1
+    check(base[0] == 3.0
+          and abs(base.sum() - q0 * k / 24.0 * (1.0 - np.exp(-24.0 * n / k))) < 1.0e-10,
+          "the water of a store with a mean flow of 3 on its first day: Q0 k (1 - exp(-t / k))")
+    # one column that holds all the rain, no evaporation: what is not in the
+    # stores at the end has left, and the lower store follows its closed form
+    cap, w = np.array([1.0e4]), np.array([1.0])
+    rain = np.zeros(40)
+    rain[10] = 24.0
+    runoff, out = W.season_flow(rain, np.zeros(40), 10, cap, w, 2.0, k)
+    a, b, t = 2.0 / 1.0e4, 1.0 / k, 29.0 * 24.0
+    # 24 mm at 1 mm/h over 24 h, then t hours: S and G by superposition
+    u = np.linspace(0.0, 24.0, 200001)
+    left = t + 24.0 - u
+    f = np.exp(-a * left) + a * (np.exp(-a * left) - np.exp(-b * left)) / (b - a)
+    held = float(((f[1:] + f[:-1]) / 2.0 * np.diff(u)).sum())
+    exact = 24.0 - held             # 1.50137 mm
+    fine = W.season_flow(rain, np.zeros(40), 10, cap, w, 2.0, k, 96)[1]
+    check(runoff.sum() == 0.0 and 0.0 < out.sum() - exact < 2.0e-3 * exact
+          and abs((out.sum() - exact) / (fine.sum() - exact) - 4.0) < 0.05,
+          "the outflow of the two stores against their closed form: 0.1 % high in hourly "
+          "steps, a quarter of it in steps of 15 min")
+    early = np.zeros(40)
+    early[2] = 24.0
+    before = W.season_flow(early, np.zeros(40), 10, cap, w, 1.0e6, k)
+    check(before[1].sum() < 1.0e-12, "water in the lower store before 1 July is not counted")
+    two = W.season_flow(rain, np.zeros(40), 10, np.array([0.0, 1.0e4]), np.array([0.25, 0.75]),
+                        2.0, k)
+    check(abs(two[0].sum() - 6.0) < 1.0e-9 and abs(two[1].sum() - 0.75 * out.sum()) < 1.0e-9,
+          "a quarter of the basin with no soil sheds a quarter of the rain")
+    dry = W.season_flow(rain, np.full(40, 5.0), 10, cap, w, 2.0, k)
+    check(0.0 < dry[1].sum() < out.sum(), "evaporation leaves less water for the lower store")
+
+    check(abs(W.deep_fraction(10.0 + 2.0 + 0.7 * 50.0, 10.0, 2.0, 50.0) - 0.3) < 1.0e-14,
+          "the deep fraction that closes the water of the gauge: 0.3")
+    check(W.deep_fraction(80.0, 10.0, 2.0, 50.0) == 0.0, "more water at the gauge: 0")
+    check("no deep fraction" in stops(W.deep_fraction, 11.0, 10.0, 2.0, 50.0)
+          and "no water" in stops(W.deep_fraction, 11.0, 10.0, 2.0, 0.0),
+          "less water at the gauge than the runoff, or an empty store, stops")
+
+
+def test_dry_weather_files():
+    head = ("# a comment\nagency_cd\tsite_no\tdatetime\t9_00060_00003\t9_00060_00003_cd\n"
+            "5s\t15s\t20d\t14n\t10s\n")
+    days = [dt.date(2001, 7, 1) + dt.timedelta(n) for n in range(5)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "q.rdb").write_text(head + "USGS\t0671\t2001-06-30\t50\tA\n"
+                                 "USGS\t0671\t2001-07-01\t100\tA\n"
+                                 "USGS\t0671\t2001-07-02\t90\tA:e\n"
+                                 "USGS\t0671\t2001-07-03\t80\tP\n"
+                                 "USGS\t0671\t2001-07-05\t\tA:[4]\n")
+        q = W.read_flow(t / "q.rdb", "0671", days)
+        check(abs(q[0] - 2.8316846592) < 1.0e-12 and abs(q[2] - 2.26534772736) < 1.0e-12
+              and list(np.isnan(q)) == [False, True, False, True, True],
+              "daily flow in m3/s; estimated, missing and flagged days are not measured")
+        check("not of gauge" in stops(W.read_flow, t / "q.rdb", "0672", days),
+              "the daily flow of another gauge stops")
+        row = "{}T00:00:00Z,39.6,-105.4,{}\n"
+        for name, scale in (("a", 1.0), ("b", 3.0)):
+            (t / name).write_text("time,lat,lon,v\n" + "".join(
+                row.format(d, scale * n) for n, d in enumerate(days)))
+        check(np.allclose(W.read_gridmet([t / "a", t / "b"], days, 0.1), 0.2 * np.arange(5)),
+              "the mean of two points, in mm")
+        check("its days" in stops(W.read_gridmet, [t / "a"], days[1:], 0.1),
+              "a file of other days stops")
+        (t / "b").write_text((t / "b").read_text().replace(",3.0\n", ",32767\n"))
+        check("0 to 1000" in stops(W.read_gridmet, [t / "b"], days, 1.0), "a fill value stops")
+        for bad in ("0", "nan", "-2"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(W.main, ["--case", tmp, "--data", tmp, "--percolation", bad])
+            check(stopped and "--percolation" in out.getvalue(), f"--percolation {bad} stops, "
+                  "named")
+        for bad in (["--last-year", "1978"], ["--leave-out", "1986"], ["--first-year", "1978"],
+                    ["--first-year", "2000", "--last-year", "2000", "--leave-out", "2000"]):
+            check(fails(W.main, ["--case", tmp, "--data", tmp] + bad), "stops: " + " ".join(bad))
+
+
+def test_dry_weather_fit():
+    """The whole script on a made case: files as the servers write them, from
+    a store of 700 h that loses 0.4 of its water. The fit gives both back."""
+    k, d, area = 700.0, 0.4, 100.0
+    days = [dt.date(2001, 1, 1) + dt.timedelta(n) for n in range(5 * 365 + 1)]
+    n = len(days)
+    rain, pet = np.zeros(n), np.full(n, 40.0)               # tenths of mm, as packed
+    rain[[i for i, day in enumerate(days) if day.day in (10, 11)]] = 150.0
+    soil, w = np.array([50.0, 150.0]), np.array([0.5, 0.5])
+    q = np.full(n, 1.0)
+    for y in range(2001, 2006):
+        i, j, e = ((dt.date(y, *m) - days[0]).days for m in ((6, 1), (7, 1), (10, 31)))
+        runoff, out = W.season_flow(rain[i:e + 1] / 10.0, pet[i:e + 1] / 10.0, j - i, soil, w,
+                                    2.0, k)
+        q[j:e + 1] = (W.base_flow(6.0, k, e + 1 - j)
+                      + (runoff + (1.0 - d) * out) * area * 1.0e3 / 86400.0)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "case.txt").write_text(f"crs EPSG:26913\nx0 0\ny0 0\ncell 1\ngauge USGS-0671 0 0\n"
+                                    f"basin_area_km2 {area}\n")
+        head = "ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n"
+        (t / "capacity.asc").write_text(head + "0 0\n100000 100000\n")
+        (t / "soil_capacity.asc").write_text(head + "50 150\n900 900\n")
+        (t / "daily_0671_2001_2005.rdb").write_text(
+            "agency_cd\tsite_no\tdatetime\t9_00060_00003\t9_00060_00003_cd\n"
+            + "".join(f"USGS\t0671\t{day}\t{v / 0.3048 ** 3:.9f}\tA\n" for day, v in zip(days, q)))
+        for name, v in (("pr", rain), ("pet", pet)):
+            for point, scale in enumerate((0.5, 1.5)):
+                (t / f"{name}_2001_2005_{point:03d}.csv").write_text("time,lat,lon,v\n" + "".join(
+                    f"{day}T00:00:00Z,39.6,-105.4,{scale * x}\n" for day, x in zip(days, v)))
+        table = t / "out.txt"
+        with contextlib.redirect_stdout(io.StringIO()):
+            W.main(["--case", tmp, "--data", tmp, "--first-year", "2001", "--last-year", "2005",
+                    "--leave-out", "2003", "--table", str(table)])
+        rows = [line.split() for line in table.read_text().splitlines()]
+        got = {r[0]: float(r[1]) for r in rows if r[0] in ("return_time_h", "deep_fraction")
+               and r[1][0].isdigit()}
+        # Evaporation empties the layers in the 5 days left out, so the flow of
+        # a spell is that of the lower store alone.
+        check(abs(got["return_time_h"] - k) <= 1.0, "the return time of the made record: "
+              f"{got['return_time_h']:.0f} h for 700 h")
+        check(abs(got["deep_fraction"] - d) < 0.01, "the deep fraction of the made record: "
+              f"{got['deep_fraction']:.3f} for 0.4")
+        check([r[0] for r in rows if r[0].isdigit()] == ["2001", "2002", "2004", "2005"]
+              and all(abs(float(r[-2]) - 1.0) < 0.03 for r in rows if r[0].isdigit()),
+              "the year left out is not in the table; the water of the others closes")
+
+
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
               test_soil_layer, test_soil_options, test_stream_options, test_run_slopes,
               test_soil_kept, test_dates, test_record_steps, test_find_storms,
               test_find_main, test_hourly_score,
-              test_storm_row):
+              test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
+              test_dry_weather_fit):
         f()
     print("test_bear_creek.py: all passed")
 
