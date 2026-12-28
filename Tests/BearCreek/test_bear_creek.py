@@ -454,7 +454,12 @@ def test_stream_options():
     check(o.stream_slopes, "options: --stream-slopes is taken")
     check(P.stream_args(o) == ["--stream-area", 5.0, "--stream-slopes"]
           and P.stream_args(P.options(base)) == [], "options: passed on to prepare_rasters.py")
+    check(not o.seal_streams and P.options(base + ["--stream-area", "5", "--soil-water",
+          "--stream-slopes", "--seal-streams"]).seal_streams, "options: --seal-streams, off by "
+          "default")
     for args, word in ((["--breach-streams"], "--breach-streams is used only with"),
+                       (["--stream-area", "5", "--breach-streams", "--soil-water",
+                         "--seal-streams"], "--seal-streams is used only with --stream-slopes"),
                        (["--stream-slopes"], "--stream-slopes is used only with --stream-area"),
                        (["--stream-area", "5", "--stream-slopes"],
                         "--stream-slopes is used only with --soil-water"),
@@ -494,6 +499,10 @@ def test_run_slopes():
         want[0, 0] = 0
         check((n == want).all() and (P.read_asc(out / "stream_slopes.asc") == want).all(),
               "run_slopes: only slopes with their stream cell in the box, inside the basin")
+        layer = np.full(n.shape, 80.0)
+        shut = P.seal(layer, n)
+        check(shut[1, 1] == 0.0 and (shut == 0.0).sum() == 1 and (layer == 80.0).all(),
+              "seal: no soil layer in the stream cell in use, and the others unchanged")
         basin[1, 1] = False
         try:
             P.run_slopes(out, (0, 3, 0, 4), basin)
