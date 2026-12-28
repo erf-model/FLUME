@@ -1,14 +1,27 @@
 # FLUME: FLood and Urban inundation ModulE
 
-FLUME is a two-dimensional shallow-water flood solver for the
+FLUME is an open two-dimensional shallow-water flood model for city streets,
+river basins, coasts and burned hillsides. It computes the depth and speed of
+the water on fine cells, with rain, infiltration, soil water, buildings,
+storm-drain inlets, sewers, culverts, weirs and pumps, and with sediment and
+debris-flow friction after a fire. It is built on
+[AMReX](https://github.com/AMReX-Codes/amrex).
+
+FLUME runs on its own. Its Python tools prepare inputs from public data, among
+them NOAA's radar rain, HRRR forecast rain and National Water Model soil
+moisture. It is meant to add local detail to national flood guidance, not to
+replace it.
+
+FLUME began as the flood component of the
 [Energy Research and Forecasting (ERF)](https://github.com/erf-model/ERF)
-atmospheric code, built on [AMReX](https://github.com/AMReX-Codes/amrex).
-It runs stand-alone, or inside ERF as a fine 2D surface grid that shares the
-horizontal decomposition of the atmosphere and is advanced inside ERF's time
-loop, the way the fire front is in [FLARE](https://github.com/erf-model/FLARE),
-with rain from ERF's microphysics. Rainfall-driven flooding comes first. River
-inflow and a coastal surge model (wind and air pressure, uniform or from
-grids, or the wind from ERF) are available.
+atmospheric code and can still run inside it: a fine 2D surface grid that
+shares the horizontal decomposition of the atmosphere and is advanced inside
+ERF's time loop, the way the fire front is in
+[FLARE](https://github.com/erf-model/FLARE), with rain from ERF's microphysics.
+
+How close the results are to exact solutions, other codes and measurements
+differs by case. The documentation has a page on verification and validation
+and a page on limitations.
 
 Documentation of the FLUME theory and implementation is available
 [here](https://erf-model.github.io/FLUME/).

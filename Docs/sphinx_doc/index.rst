@@ -1,17 +1,21 @@
 FLUME: FLood and Urban inundation ModulE
 =========================================
 
-FLUME is a two-dimensional shallow-water flood solver for the
-`Energy Research and Forecasting (ERF) <https://github.com/erf-model/ERF>`__
-atmospheric code, built on `AMReX <https://github.com/AMReX-Codes/amrex>`__.
-It solves the full shallow-water equations over a fixed bed with a
-well-balanced finite-volume scheme, wetting and drying, Manning friction and
-prescribed rain. It runs with MPI and compiles for CUDA, HIP and SYCL.
+FLUME is an open two-dimensional shallow-water flood model for city streets,
+river basins, coasts and burned hillsides, built on
+`AMReX <https://github.com/AMReX-Codes/amrex>`__. It solves the full
+shallow-water equations with a well-balanced finite-volume scheme, wetting and
+drying, Manning friction and rain. It runs with MPI and compiles for CUDA, HIP
+and SYCL. It is meant to add local detail to national flood guidance, not to
+replace it.
 
-FLUME runs stand-alone, using only AMReX, taken from the commit ERF pins, or
-inside ERF as its flood engine (``FLUME_WITH_ERF``, :ref:`sec:InsideERF`),
-where its rain can be the surface precipitation of ERF's microphysics
-(``flume.rain.type = microphysics``). The expansion of the name is a draft.
+FLUME runs on its own, using only AMReX, taken from the commit ERF pins. It
+began as the flood component of the
+`Energy Research and Forecasting (ERF) <https://github.com/erf-model/ERF>`__
+atmospheric code and can still run inside it as its flood engine
+(``FLUME_WITH_ERF``, :ref:`sec:InsideERF`), where its rain can be the surface
+precipitation of ERF's microphysics (``flume.rain.type = microphysics``). The
+expansion of the name is a draft.
 
 .. grid:: 1 2 2 2
    :gutter: 3
