@@ -62,9 +62,9 @@ What differs:
 
 | File | What it is |
 | --- | --- |
-| `prepare_brooklyn.py` | Writes one case from the downloaded files: `bed.asc`, `buildings.asc`, `manning.asc`, `conductivity.asc`, `capacity.asc`, `rain/` (an index and one grid of rates for each depth of the gauge record), `inlets.txt`, `brooklyn.inputs` and `case.txt`. Arguments: the data directory, the case directory, the storm, the sewer and the cell size (2 or 1 m). With `--rain DIR` the rain is that of the grids `tools/prepare_rain.py` wrote into DIR, not the gauge record. `basin.asc` marks the cells of the basin. Needs numpy, scipy, rasterio, pyshp and pyproj. |
+| `prepare_brooklyn.py` | Writes one case from the downloaded files: `bed.asc`, `buildings.asc`, `manning.asc`, `conductivity.asc`, `capacity.asc`, `rain/` (an index and one grid of rates for each depth of the gauge record), `inlets.txt`, `brooklyn.inputs` and `case.txt`. Arguments: the data directory, the case directory, the storm, the sewer and the cell size (2 or 1 m). With `--rain DIR` the rain is that of the grids `tools/prepare_rain.py` wrote into DIR, not the gauge record. `--gauge-label end` puts each gauge depth in the 5 min before its time; the default, `start`, in the 5 min after, as in the authors' file. `basin.asc` marks the cells of the basin. Needs numpy, scipy, rasterio, pyshp and pyproj. |
 | `inputs_brooklyn` | The deck: first order, gridded rain, Green-Ampt, an open west side, flood maps, the log every 200 steps. |
-| `compare_brooklyn.py` | Reads the gauge files of one or more runs and the FloodNet events. Prints the metrics of Appendix B of the paper and the water balance in mm over the basin. Draws the hydrographs. Fails if a run stopped before 18 h. Needs numpy and matplotlib. |
+| `compare_brooklyn.py` | Reads the gauge files of one or more runs and the FloodNet events. Prints the metrics of Appendix B of the paper, over the 18 h and over the event alone, and the water balance in mm over the basin. Draws the hydrographs. Fails if a run stopped before 18 h. Needs numpy and matplotlib. |
 | `plot_ida.py` | Ida: the rain of one or two runs, FLASH's unit flow (the table of `tools/read_flash.py`), the depth at sensor 8 and the map of the largest depth in one figure. Prints the times and the flooded areas. Needs numpy and matplotlib. |
 | `test_brooklyn.py`, `BrooklynTests.cmake` | The checks of these scripts on made files, and their CTest `brooklyn_helpers`. |
 
@@ -122,7 +122,7 @@ reported; no run uses it. Both were read on 28 December 2026.
 | --- | --- | --- |
 | Terrain with buildings, Manning grid, inlet positions (`LISFLOOD_FP_Setup_Annis_et_al_2025.zip`, 127 MB); land cover, leaf area, building raster, basin outline and the rain record of the gauge BKNYRD (`Data_NP_VB/`, 37 MB) | G. Mascaro, *Codes and data for urban flood simulations*, HydroShare, <https://doi.org/10.4211/hs.6cf42a4b61404099a3732147689f54b6>. The record of Annis, Badas and Mascaro (2026), funded by the U.S. National Science Foundation, award 2435015 | Creative Commons Attribution 4.0 (CC BY 4.0) |
 | Depth profiles of the flood events of the two sensors | FloodNet (New York University, City University of New York and the City of New York; published by the Department of Environmental Protection), *Street Flooding Events Measured by FloodNet Sensors*, NYC Open Data, <https://data.cityofnewyork.us/d/aq7i-eu5q>; positions from *FloodNet: Sensor Deployment Metadata*, <https://data.cityofnewyork.us/d/kb2e-tjy3> | NYC Open Data terms of use. The records name no licence, so no row is committed. The data description asks users to cite the FloodNet publication it names |
-| Radar rain (`PrecipRate`) and the FLASH files over the basin, 1 and 2 September 2021 | NOAA National Severe Storms Laboratory, Multi-Radar Multi-Sensor (MRMS) and FLASH (developed with the University of Oklahoma; Flamig et al. 2020, <https://doi.org/10.5194/gmd-13-4943-2020>), from the NOAA Open Data Dissemination program, <https://noaa-mrms-pds.s3.amazonaws.com> | open data |
+| Radar rain (`PrecipRate`) and the FLASH files over the basin, 1 and 2 September 2021 | NOAA National Severe Storms Laboratory, Multi-Radar Multi-Sensor (MRMS) and FLASH (developed with the University of Oklahoma; Flamig et al. 2020, <https://doi.org/10.5194/gmd-13-4943-2020>), from the NOAA Open Data Dissemination program, <https://registry.opendata.aws/noaa-mrms-pds> | open data; NOAA asks for attribution and that no endorsement by NOAA be implied |
 | Raw sensor readings, October 2020 to October 2022 | P. Challagonda, C. Mydlarz, E. Henaff, A. Silverman, T. Brain and J. Khan (2022), *FloodSense street sign mounted flood depth sensor*, v2.0, Zenodo, <https://zenodo.org/records/7245376> | CC BY 4.0 |
 
 The authors built their files from public data, named in the paper: lidar
@@ -189,17 +189,33 @@ python3 <repo>/Tests/Brooklyn/prepare_brooklyn.py $PWD/data $PWD/ida_radar ida i
 ```
 
 ```bash
-python3 <repo>/tools/read_flash.py --box -73.98705 40.6706 -73.96864 40.68101 --start 2021-09-01T21:00 --end 2021-09-02T07:00 --data flash --download --out flash.csv --products CREST_UNITQ SAC_UNITQ HP_UNITQ ARI01H ARI03H FFG01H
+python3 <repo>/tools/read_flash.py --box -73.99 40.67 -73.97 40.68 --start 2021-09-01T21:00 --end 2021-09-02T07:00 --data flash --download --out flash.csv --products CREST_UNITQ SAC_UNITQ HP_UNITQ ARI01H ARI03H FFG01H
 ```
 
-Run `ida_radar` and `ida_gauge` (written without `--rain`) with the deck as
-above, then:
+```bash
+python3 <repo>/Tests/Brooklyn/prepare_brooklyn.py $PWD/data $PWD/ida_gauge ida inlets --gauge-label end
+```
+
+The radar files are 224 MB and those of FLASH 375 MB. The box is that of the
+two FLASH cells with 98 % of the basin.
+
+```bash
+mkdir run_ida_radar && cd run_ida_radar && mpiexec -n 4 <build>/flume <repo>/Tests/Brooklyn/inputs_brooklyn FILE=../ida_radar/brooklyn.inputs flume.max_grid_size=200 && cd ..
+```
+
+```bash
+mkdir run_ida_gauge && cd run_ida_gauge && mpiexec -n 4 <build>/flume <repo>/Tests/Brooklyn/inputs_brooklyn FILE=../ida_gauge/brooklyn.inputs flume.max_grid_size=200 && cd ..
+```
+
+```bash
+python3 <repo>/Tests/Brooklyn/compare_brooklyn.py events.csv ida.png ida_radar:run_ida_radar:"radar rain" ida_gauge:run_ida_gauge:"gauge rain"
+```
 
 ```bash
 python3 <repo>/Tests/Brooklyn/plot_ida.py events.csv flash.csv brooklyn_ida.png ida_radar:run_ida_radar:"radar rain" ida_gauge:run_ida_gauge:"gauge rain"
 ```
 
-Each run takes 549000 to 705000 steps and 70 to 105 min on 6 ranks (Apple
+Each run of the three storms takes 549000 to 705000 steps and 70 to 105 min on 6 ranks (Apple
 clang, macOS arm64, Release, with another job on four of the twelve cores).
 The time step falls from a few seconds to between 0.084 and 0.091 s and
 stays there to the end. It is set by the deepest ponds, not by the
@@ -221,8 +237,11 @@ Metrics of Appendix B of the paper, on steps of 1 min over the 18 h: the
 correlation CC, the root mean square error RMSE, the mean bias MBE, and the
 errors of the largest depth and of its time (simulated less measured).
 The zeros between the events are part of the series. Over the minutes of
-the events alone, the four rows with the inlets have CC 0.54, 0.42, 0.16
-and 0.75 and MBE from -0.18 to -0.02 m.
+the events alone (a measured depth above 0; also printed by the script), the
+four rows with the inlets have CC 0.54, 0.42, 0.12 and 0.70 and MBE from
+-0.22 to -0.04 m. The gauge depths are held from their time on, as in the
+paper (`--gauge-label start`); "Ida with radar rain" below gives Ida with
+them 5 min earlier.
 
 | Storm | Sewer | Sensor | Measured peak, m | FLUME peak, m | CC | RMSE, m | MBE, m | Peak error, m | Peak time error, min |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -255,7 +274,7 @@ Henri and Ida; the paper's net rain is 172, 140 and 164 mm. The gauge
 depth less the two losses is 172.2, 139.5 and 164.1 mm.
 
 Sensor 7 has no measurement for Henri or Ida. The deployment metadata give
-15 July 2021 as its date of installation, but FloodNet's export of raw
+15 July 2021 as its date of installation (the raw export 5 October 2020), but FloodNet's export of raw
 readings (October 2020 to October 2022, below) has none from it before
 7 October 2021, while sensor 8 reported through both storms. No event in the
 table is therefore not a dry street. The paper compares sensor 8 alone for
@@ -327,54 +346,74 @@ The rules were written before the runs: one run with the radar rain and one
 with the gauge rain on the same solver build, so that the rain is the only
 difference; the paper's `k`; no scaling of the radar rain to the gauge; no
 second radar product; no FLASH threshold chosen after the values were seen.
+Two things were changed after the first scores were seen, both from a review:
+
+- **The gauge run was made again with each depth 5 min earlier.** The first
+  one held each depth over the 5 min after its time, as the authors' rain
+  file does. The New York State Mesonet describes a 5 min value as that of
+  the 5 min before its time. At the site of the gauge the record and the
+  2 min radar rain agree better that way (correlation 0.87, against 0.67).
+  `prepare_brooklyn.py --gauge-label end` does this. Both runs are below.
+- **FLASH is read in two cells, not six.** The highest of the six cells that
+  touch the grid of the terrain came from cells with 1 % of the basin. The
+  two cells used here hold 98 % of it.
+
+The rain and the case:
 
 - **Rain.** MRMS `PrecipRate`, radar only, every 2 min, from 21:00 UTC on
   1 September to 08:20 UTC on 2 September 2021, on rain cells of 10 m. The
   bucket has no file of 08:24 and 10:24 UTC. The radar shows no rain around
-  the basin after 06:06 UTC, and the gauge none after 08:20 UTC, so the
-  files stop there. The basin lies in a few radar cells.
+  the basin after 06:06 UTC, and the last rain of the gauge is at 05:20 UTC,
+  so the files stop before the gap.
 - **Volume.** 167.6 mm on the basin before the roofs shed, 166.2 mm on the
   2 m grid. The gauge has 166.7 mm and 165.4 mm.
 - **Everything else** is the case `ida inlets` above.
 
 ![Ida: rain, FLASH, street depth and the largest depth](../../Docs/sphinx_doc/figures/brooklyn_ida.png)
 
-Depth at sensor 8, over the 18 h, runs of 28 December 2026 (measured peak
-0.90 m):
+Depth at sensor 8, runs of 28 and 29 December 2026. The measured peak is
+0.90 m. "Event" is the 104 min with a measured depth above 0:
 
-| Rain | Peak, m | CC | RMSE, m | MBE, m | Peak error, m | Peak time error, min |
-| --- | --- | --- | --- | --- | --- | --- |
-| **radar** | **0.73** | **0.97** | **0.054** | **-0.000** | **-0.17** | **+17** |
-| gauge | 0.81 | 0.94 | 0.072 | +0.001 | -0.09 | +7 |
+| Rain | Peak, m | Peak error, m | Peak time error, min | CC, 18 h | RMSE, 18 h, m | MBE, 18 h, m | CC, event | RMSE, event, m | MBE, event, m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **radar** | **0.73** | **-0.17** | **+17** | **0.97** | **0.054** | **-0.000** | **0.95** | **0.150** | **-0.039** |
+| gauge, label at the end of its 5 min | 0.81 | -0.09 | +2 | 0.97 | 0.055 | +0.001 | 0.91 | 0.146 | -0.026 |
+| gauge, label at the start, as in the paper | 0.81 | -0.09 | +7 | 0.94 | 0.072 | +0.001 | 0.70 | 0.188 | -0.043 |
 
-Over the minutes of the measured event alone:
+Sensor 7 has no measurement (above). Its largest simulated depth is 0.35 m
+with the radar rain and 0.43 m with the gauge rain.
 
-| Rain | CC | RMSE, m | MBE, m |
-| --- | --- | --- | --- |
-| radar | 0.95 | 0.150 | -0.039 |
-| gauge | 0.70 | 0.188 | -0.043 |
-
-Times at sensor 8 (EDT). The sensor reported about every 5 min; the
-measured times are read from straight lines between its readings:
+Times at sensor 8 (EDT; gauge with its label at the end). The sensor
+reported about every 5 min. The measured times are read from straight lines
+between its readings: it had 0 m at 21:27 and 0.46 m at 21:32. No reading
+came between 21:38 and 21:48, so the measured peak is known only to within
+several minutes:
 
 | | Above 0.15 m | Above 0.3 m | Above 0.5 m | Peak | Below 0.15 m |
 | --- | --- | --- | --- | --- | --- |
 | measured | 21:29 | 21:31 | 21:34 | 21:48 | 23:04 |
 | radar rain | 21:25 | 21:29 | 21:35 | 22:06 | 23:20 |
-| gauge rain | 21:32 | 21:35 | 21:39 | 21:55 | 23:27 |
+| gauge rain | 21:27 | 21:30 | 21:34 | 21:50 | 23:22 |
 
-What FLASH showed in the 3 x 2 cells that touch the basin (highest cell, at
-the valid time of the file, EDT):
+What FLASH held in the two cells with the basin (the higher of the two, at
+the valid time of the file). The unit flow is the highest from 30 min before
+the run of the model to 12 h after it (NOAA's
+[product guide](https://vlab.noaa.gov/web/wdtd/-/maximum-unit-streamflow)),
+so it is mostly what the model expects, not the flow at that time. The HP
+balance lets nothing soak in:
 
-| Time | CREST unit flow, m3/s/km2 | SAC unit flow, m3/s/km2 | Rain of 1 h over the flash flood guidance, % |
-| --- | --- | --- | --- |
-| 21:00 | 6.5 | 1.8 | 25 |
-| 21:20 | 10.5 | 2.3 | 40 |
-| 21:30 | 18.3 | 3.3 | 70 |
-| 21:40 | 28.8 | 5.0 | 100 |
-| 21:50 | 36.1 | 6.3 | 115 |
-| 22:20 | 34.6 | 6.9 | 175 |
-| 22:30 | 34.6 | 7.4 | 165 |
+| Time, EDT | CREST, m3/s/km2 | SAC, m3/s/km2 | HP, m3/s/km2 | Rain of 1 h over the flash flood guidance, % | Return period of the rain of 1 h, years | of 3 h, years |
+| --- | --- | --- | --- | --- | --- | --- |
+| 19:30 | 2.9 | 1.0 | 3.8 | 35 | 0 | 0 |
+| 21:00 | 2.5 | 1.0 | 3.3 | 20 | 0 | 1 |
+| 21:20 | 3.3 | 1.2 | 4.3 | 35 | 0 | 2 |
+| 21:30 | 6.9 | 1.7 | 8.6 | 70 | 3 | 8 |
+| 21:40 | 11.9 | 2.4 | 14.6 | 100 | 17 | 23 |
+| 21:50 | 15.1 | 3.0 | 18.3 | 115 | 31 | 31 |
+| 22:20 | 14.3 | 3.0 | 16.9 | 175 | 166 | 157 |
+
+The highest values of CREST, SAC and HP are those of 21:50. The return period
+of the rain of 3 h goes on to 200 years, where the files stop.
 
 Open ground of the basin (51.3 ha) under water at any time of the run:
 
@@ -383,35 +422,54 @@ Open ground of the basin (51.3 ha) under water at any time of the run:
 | radar | 8.26 ha | 3.63 ha | 2.56 ha | 1.12 ha |
 | gauge | 9.95 ha | 3.82 ha | 2.62 ha | 1.13 ha |
 
+Water over the basin at 18 h, in mm. Every run closes its balance to less
+than 2e-9 m3, about 1e-14 of the rain:
+
+| Rain | Rain | Intercepted | Infiltrated | Inlets | Out west | On the surface |
+| --- | --- | --- | --- | --- | --- | --- |
+| radar | 166.2 | 0.1 | 2.5 | 110.8 | 4.5 | 48.3 |
+| gauge | 165.4 | 0.1 | 2.5 | 107.5 | 6.6 | 48.8 |
+
 What it shows:
 
 - **With radar rain alone the depth in the street follows the
-  measurement**: closer than with the gauge over the event as a whole,
-  lower at the peak. The gauge is 3 km from the basin.
-- **The peak with radar rain has a flat top.** It reaches 0.731 m at 21:49,
-  one minute after the measured peak, and 0.735 m at 22:06. The +17 min of
-  the table is the time of the second, 4 mm higher.
-- **The two rains have the same total and a different shape.** The radar
-  has its rain earlier (73 mm by 21:30, the gauge 56 mm) and less in the
-  hardest 30 min (47 mm, the gauge 58 mm). This fits the earlier rise and
-  the lower peak.
-- **Both runs drain 16 to 23 min later than measured**, at 0.15 m.
-- **FLASH and the street rose together.** The unit flow of CREST goes from
-  10.5 to 28.8 m3/s/km2 between the files of 21:20 and 21:40; the street
-  passed 0.15 m at about 21:29. The rain of 1 h reached the guidance in the
-  file of 21:40, when the street already stood above 0.5 m. These are the
-  valid times of files read from an archive; when a forecaster could see
-  them is not known from it, nor are other signals a forecaster had.
-- **What the map adds** is where: the basin lies in six cells of FLASH, and
-  in the run 7 % of its open ground is deeper than 0.3 m at some time, much
-  of it in hollows between buildings.
+  measurement**, as closely over the storm as with the gauge 3 km away.
+- **The peak with radar rain is lower**: 0.17 m below the measured one, with
+  the gauge 0.09 m. The two rains have the same total, and the radar has
+  less in the hardest 30 min (47 mm, the gauge 58 mm). This fits the lower
+  peak; no run was made to test it.
+- **The peak with radar rain has a flat top.** It reaches 0.731 m at 21:49
+  and 0.735 m at 22:06. The +17 min of the table is the time of the second,
+  4 mm higher. The measured top is flat too: 0.90 m at 21:48, 0.89 m at
+  22:04.
+- **5 min in the clock of the gauge matter here.** They change the CC over
+  the event from 0.70 to 0.91. The table of the three storms above has the
+  clock of the paper, so its peak times would be about 5 min earlier with
+  the label at the end; those runs were not made again.
+- **Both runs drain 16 to 18 min later than measured**, at 0.15 m.
+- **The street flooded as the values of FLASH rose.** The CREST unit flow
+  is 2.2 to 3.3 m3/s/km2 from 19:00 to 21:20, 6.9 in the file of 21:30 and 11.9
+  in that of 21:40. The street passed 0.15 m between 21:27 and 21:32. The
+  rain of 1 h reached the guidance after 21:30 and by 21:40, when the street
+  already stood above 0.5 m. These are the valid times of files read from
+  an archive; when a forecaster could see them is not known from it, nor are
+  other signals a forecaster had.
+- **What the map adds** is where: two cells of FLASH hold 98 % of the basin,
+  and in the run 7 % of its open ground is deeper than 0.3 m at some time.
+  82 % of that area is still deeper than 0.3 m at 18 h: hollows that do
+  not drain.
 
 What it does not show. This is one storm, one basin and one sensor, run
 after the storm with the measured radar rain; it is not a forecast. The
 inlet coefficient `k` was calibrated by the authors on another storm in a
-larger basin. The largest depths of the map, between buildings, are not
-checked by any measurement. Each run took 73 to 90 min on 4 ranks for 18 h
-of storm (Apple clang, macOS arm64, Release, other jobs on the machine).
+larger basin. The depths of the map away from sensor 8 are not checked by
+any measurement.
+
+Effort. With the basin set up already, the first radar run started about
+15 min after the start of the work on its rain. The runs took 72 min
+(radar), 90 min and 121 min (gauge; the last was paused for 9 min and shared
+the machine with other jobs) on 4 ranks for 18 h of storm (Apple clang,
+macOS arm64, Release).
 
 ## CTest
 

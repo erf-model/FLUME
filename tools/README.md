@@ -479,7 +479,7 @@ every ten minutes, and takes MRMS radar rain. `read_flash.py` writes what
 its files held over a small area, as a table to set beside a FLUME run:
 
 ```bash
-python3 tools/read_flash.py --box -73.98705 40.6706 -73.96864 40.68101 \
+python3 tools/read_flash.py --box -73.99 40.67 -73.97 40.68 \
     --start 2021-09-01T21:00 --end 2021-09-02T07:00 --data flash --download \
     --out flash.csv --products CREST_UNITQ SAC_UNITQ HP_UNITQ ARI01H ARI03H FFG01H
 ```

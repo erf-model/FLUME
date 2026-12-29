@@ -114,8 +114,8 @@ What it shows
   and gives the rain gauge, 3 km from the basin, as the most plausible
   cause.
 - The metrics count the hours with no flood, where both depths are 0. Over
-  the minutes of the events alone the correlations are lower (0.16 to
-  0.75).
+  the minutes of the events alone the correlations are lower (0.12 to
+  0.70).
 - The inlets take 117.6, 92.9 and 107.5 mm of Ophelia, Henri and Ida; the
   paper gives 121, 97 and 111 mm. Most of this is taken in shallow flow,
   where the volume depends on what reaches the inlet's cell more than on
@@ -130,7 +130,10 @@ over the conterminous US on cells of about 1 km, with MRMS radar rain. It
 says where a flash flood is likely, not how deep a street is. FLUME can take
 the same radar rain onto the streets of one basin. For Ida the inlets run
 was made with the 2 min radar rain (``tools/prepare_rain.py``) and again
-with the gauge rain; only the rain differs. What FLASH showed was read with
+with the gauge rain; only the rain differs. Each gauge depth is put in the
+5 min before its time (``--gauge-label end``), as the New York State Mesonet
+describes its data; the runs above have it in the 5 min after, as in the
+authors' file. What FLASH showed was read with
 ``tools/read_flash.py`` (:ref:`sec:ReadFlash`). The two are shown beside
 each other and not scored against each other.
 
@@ -165,22 +168,25 @@ each other and not scored against each other.
      - 21:29
    * - gauge
      - 0.81
-     - 0.94
-     - 0.072
-     - +7
-     - 21:35
+     - 0.97
+     - 0.055
+     - +2
+     - 21:30
 
-- With radar rain alone the depth follows the measurement more closely than
-  with the gauge over the event as a whole, and its peak is lower. The two
-  rains have the same total; the radar has less in the hardest half hour
-  (47 mm, the gauge 58 mm).
-- The peak with radar rain has a flat top: 0.731 m at 21:49, one minute
-  after the measured peak, and 0.735 m at 22:06.
-- FLASH's unit flow (CREST) rose from 10.5 to 28.8 m3/s/km2 between its
-  files of 21:20 and 21:40, while the street passed 0.15 m at about 21:29.
-  The rain of 1 h reached the flash flood guidance in the file of 21:40.
-  These are the times in the archived files, not the times at which a
-  forecaster saw them.
+- With radar rain alone the depth follows the measurement as closely over the
+  storm as with the gauge, 3 km away. Its peak is lower. The two rains have
+  the same total; the radar has less in the hardest half hour (47 mm, the
+  gauge 58 mm).
+- The peak with radar rain has a flat top: 0.731 m at 21:49 and 0.735 m at
+  22:06. The +17 min is the time of the second. The measured peak, about
+  21:48, is known only to within several minutes.
+- In the two FLASH cells with 98 % of the basin the unit flow (CREST) is
+  3.3 m3/s/km2 in the file of 21:20, 6.9 in that of 21:30 and 11.9 in that
+  of 21:40. The street passed 0.15 m between 21:27 and 21:32. The rain of
+  1 h reached the flash flood guidance by the file of 21:40. The unit flow
+  is the highest from 30 min before the run of the model to 12 h after it,
+  so mostly what the model expects. The times are those of the archived
+  files, not the times at which a forecaster saw them.
 - This is one storm, one basin and one sensor, run after the storm with
   measured rain. It is not a forecast.
 
