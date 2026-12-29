@@ -2034,7 +2034,8 @@ if(flume_prep_import EQUAL 0)
     endif()
 else()
     message(STATUS "FLUME: tools_pytest, gauge_scores*, erad_export, flood_map_geotiff, "
-                   "burn_prep*, moisture_prep*, site_builder* and sewer_prep* not registered (one of "
+                   "burn_prep*, moisture_prep*, soil_start*, hrrr_prep*, aorc_prep*, "
+                   "site_builder* and sewer_prep* not registered (one of "
                    "pytest, numpy, "
                    "scipy, rasterio, pyproj, shapely, geopandas, pandas missing)")
 endif()
@@ -2071,6 +2072,10 @@ if(flume_numpy_import EQUAL 0)
         set_tests_properties(tools_prepare_design_storm tools_run_scenarios
                              tools_prepare_unit_hydrograph tools_streams PROPERTIES
                              LABELS tools ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    elseif(NOT flume_pytest_import EQUAL 0)
+        message(STATUS "FLUME: tools_prepare_design_storm, tools_run_scenarios, "
+                       "tools_prepare_unit_hydrograph and tools_streams not registered "
+                       "(pytest missing)")
     endif()
 else()
     message(STATUS "FLUME: design_storm_*, scenario_runs_*, unit_hydrograph_*, "

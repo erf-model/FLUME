@@ -165,7 +165,7 @@ def _axis(a, what, root):
     """First value and spacing of an evenly spaced axis, checked."""
     step = (a[-1] - a[0]) / (a.size - 1)
     if abs(step - CELL_DEG) > SPACING_TOL:
-        raise PrepError(f"{root}: {what} spacing {step!r}, not {CELL_DEG} degree")
+        raise PrepError(f"{root}: {what} spacing {float(step)!r}, not {CELL_DEG} degree")
     off = np.abs(a - (a[0] + step * np.arange(a.size))).max()
     if off > SPACING_TOL:
         raise PrepError(f"{root}: {what} not evenly spaced ({off:.3g} degree off)")

@@ -24,7 +24,8 @@ set(sm_check ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Infiltration/chec
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import netCDF4"
                 RESULT_VARIABLE sm_netcdf OUTPUT_QUIET ERROR_QUIET)
 if(NOT sm_netcdf EQUAL 0)
-    message(STATUS "FLUME: moisture_prep* not registered (netCDF4 missing)")
+    message(STATUS "FLUME: moisture_prep* not registered, and tools_pytest skips its "
+                   "NetCDF tests (netCDF4 missing)")
     return()
 endif()
 foreach(sm_mode uniform half_wet)

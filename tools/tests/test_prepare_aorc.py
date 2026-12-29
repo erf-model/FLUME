@@ -276,7 +276,7 @@ def test_reads_stop(tmp_path):
 @pytest.mark.parametrize("kw, msg", [
     (dict(units="mm"), "units 'mm', not 'kg/m\\^2'"),
     (dict(dims=("time", "longitude", "latitude")), "axes"),
-    (dict(dlat=0.01), "latitude spacing"),
+    (dict(dlat=0.01), "latitude spacing 0\\.0[01][0-9]*, not"),
 ])
 def test_store_checks(tmp_path, kw, msg):
     write_store(tmp_path / "data" / "aorc" / "2013.zarr", utc(2013, 9, 12, 1), fields(2), **kw)

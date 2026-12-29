@@ -167,13 +167,13 @@ def main():
             (name,) = p["assets"]
             if p["water_elevation_m"] != gs[name][1][k]:
                 fail(f"{name} at {s} s: {p['water_elevation_m']!r} m, gauge file "
-                     f"{gs[name][1][k]!r} m")
+                     f"{gs[name][1][k]:.17g} m")
             worst = max(worst, abs(p["water_elevation_m"] - surface(rain_file, s)))
             i, j = GAUGES[name][2]
             bed = BED[0] + BED[1] * DX * (i + 0.5) + BED[2] * DX * (j + 0.5)
             if p["depth_m"] != gs[name][2][k] or not abs(p["bed_m"] - bed) <= tol_level:
                 fail(f"{name} at {s} s: depth {p['depth_m']!r} m, bed {p['bed_m']!r} m; gauge "
-                     f"depth {gs[name][2][k]!r} m, closed-form bed {bed!r} m")
+                     f"depth {gs[name][2][k]:.17g} m, closed-form bed {bed!r} m")
             if not abs(p["water_velocity_mps"]) <= tol_speed:
                 fail(f"{name} at {s} s: speed {p['water_velocity_mps']!r} m/s in still water")
             if k == 0:
@@ -192,7 +192,7 @@ def main():
         tg, zg, _, _ = gs[name]
         if p["water_elevation_m"] != zg.max() or p["time_of_max_surface_s"] != tg[zg.argmax()]:
             fail(f"{name}: peak {p['water_elevation_m']!r} m at {p['time_of_max_surface_s']} s, "
-                 f"gauge file {zg.max()!r} m at {tg[zg.argmax()]} s")
+                 f"gauge file {zg.max():.17g} m at {tg[zg.argmax()]} s")
         top = max(surface(rain_file, s) for s in tg)
         if not (abs(p["time_of_max_surface_s"] - 3600.0) <= gap
                 and abs(p["water_elevation_m"] - top) <= tol_level):
@@ -230,11 +230,11 @@ def main():
                     == real(fields["surface_elevation"][j, i])
                     and real(q["depth_m"]) == real(fields["depth"][j, i])):
                 fail(f"{p} {name}: {q['water_elevation_m']!r} m deep {q['depth_m']!r} m, gauge "
-                     f"{gs[name][1][k]!r} m, plotfile {fields['surface_elevation'][j, i]!r} m "
-                     f"deep {fields['depth'][j, i]!r} m")
+                     f"{gs[name][1][k]:.17g} m, plotfile {fields['surface_elevation'][j, i]:.17g} m "
+                     f"deep {fields['depth'][j, i]:.17g} m")
             v, vg = q["water_velocity_mps"], gs[name][3][k]
             if not abs(v - vg) <= TOL_EPS * eps * max(v, vg):
-                fail(f"{p} {name}: speed {v!r} m/s, gauge {vg!r} m/s")
+                fail(f"{p} {name}: speed {v:.17g} m/s, gauge {vg:.17g} m/s")
             check_polygon(f, name)
     print(f"plotfiles: {len(plts)} times, values those of the gauge files")
     print("PASS")

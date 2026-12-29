@@ -159,7 +159,8 @@ CMake options
      - Stop the configure step when ``numpy``, ``pytest``, ``netCDF4`` or a
        geospatial package of the ``tools`` tests does not import
        (:doc:`Testing`). When off, those tests are left out with a message.
-       The CI jobs that run tests set it.
+       It has no effect with ``FLUME_ENABLE_TESTS=OFF``. The CI jobs that
+       run tests set it.
    * - ``FLUME_WERROR``
      - ``OFF``
      - Warnings in FLUME's sources are errors. CPU builds only. With GCC,

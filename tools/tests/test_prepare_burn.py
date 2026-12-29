@@ -490,7 +490,8 @@ def test_netcdf_codes_for_mtbs_and_barc(tmp_path):
 
 @pytest.mark.parametrize("make, match", [
     (lambda t: (t / "f").write_text("x"), "--out .*: an existing file, not a directory"),
-    (lambda t: (t / 'q"x').mkdir(), "a path with a double quote cannot go in a FLUME deck"),
+    # the folder is not made: Windows takes no double quote in a name
+    (lambda t: None, "a path with a double quote cannot go in a FLUME deck"),
 ])
 def test_script_out_rules(tmp_path, make, match):
     make(tmp_path)
