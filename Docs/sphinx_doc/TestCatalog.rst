@@ -2452,7 +2452,8 @@ downloads and are not tests; this checks their scripts.
        factor of the gauge cases when it is uniform; the grids of
        ``tools/prepare_rain.py`` on the 1 m cells and each check of their
        record and index; a whole case on made files, with rain from grids of
-       two lengths and from a gauge record, and with the design storm taken;
+       two lengths and from a gauge record with either time label, and with the
+       design storm taken; nothing to run left by a case that stopped;
        the tables and the figure of ``compare_brooklyn.py`` and
        ``plot_ida.py`` on a made run and a made FLASH table. Needs numpy; the
        parts that need scipy, matplotlib, rasterio, pyshp or pyproj are left

@@ -11,6 +11,7 @@ import gzip
 import sys
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -201,12 +202,40 @@ def test_download_before_the_archive_stops(tmp_path):
     ({}, ("--every", "2"), "CREST_UNITQ is every 10 min"),
     ({"start": "2021-09-02T01:05"}, (), "--start .*every 10 min"),
     ({"end": "2021-09-02T00:50"}, (), "--end is before --start"),
+    ({"end": "2021-09-02T01:05"}, (), "--end .*not a whole number of --every 10 min"),
+    ({"end": "2021-12-28T01:00", "products": ("ARI01H", "ARI03H", "FFG01H")}, ("--every", "2"),
+     "files; at most 50000"),
 ])
 def test_options_that_stop(tmp_path, kw, extra, text):
     grib(tmp_path / "data", field(0), "CREST_UNITQ", T[0])
     kw = {"end": "2021-09-02T01:00", **kw} if "start" not in kw else kw
     with pytest.raises(PrepError, match=text):
         read_flash.run(args(tmp_path, *extra, **kw), log=lambda s: None)
+
+
+def test_an_output_that_is_a_directory_stops(tmp_path):
+    grib(tmp_path / "data", field(0), "CREST_UNITQ", T[0])
+    (tmp_path / "o" / "f.csv").mkdir(parents=True)
+    with pytest.raises(PrepError, match="is a directory"):
+        read_flash.run(args(tmp_path, end="2021-09-02T01:00"))
+
+
+@pytest.mark.parametrize("off", [0.0, 2e-10, -2e-10])
+def test_cell_edges_that_are_a_little_off_take_no_neighbour(off):
+    """The edges in NOAA's files are 1.4e-10 degree off a hundredth."""
+    w = read_flash.window_of((-73.99, 40.67, -73.97, 40.68),
+                             SimpleNamespace(c=-130.0 + off, f=55.0 + off), (3500, 7000))
+    assert (w.col0, w.ncol, w.row0, w.nrow) == (5601, 2, 1432, 1)
+
+
+def test_a_box_of_too_many_cells_stops():
+    """100 x 101 cells; the limit is 10000."""
+    tr = SimpleNamespace(c=-130.0, f=55.0)
+    box = (-100.0, 40.0, -99.0, 41.0)
+    w = read_flash.window_of(box, tr, (3500, 7000))
+    assert (w.ncol, w.nrow) == (100, 100)
+    with pytest.raises(PrepError, match="10100 cells; at most 10000"):
+        read_flash.window_of((-100.0, 40.0, -99.0, 41.01), tr, (3500, 7000))
 
 
 def test_rain_products_every_two_minutes(tmp_path):

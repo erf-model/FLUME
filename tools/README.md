@@ -125,7 +125,7 @@ the user's three thresholds. It reads local files only.
 | `prepare_rain.py` | The rain command. Its options are in the table below. |
 | `flume_prep/mrms.py` | MRMS products, file names, downloads, GRIB2 checks and the exact area weights (also used for NetCDF rain). |
 | `read_flash.py` | The FLASH command: what NOAA's FLASH showed over a small area, as a table. Its options are in the table below. |
-| `tests/test_read_flash.py` | 19 tests on synthetic FLASH GRIB2 files: the cells a box touches, with every value outside it wrong; a box on cell edges; missing values; a file of another product or time; a file not there; a stand-in for the bucket (an absent file leaves its fields empty, any other failure stops); the names in the bucket; each check of the options. No network. |
+| `tests/test_read_flash.py` | 26 tests on synthetic FLASH GRIB2 files: the cells a box touches, with every value outside it wrong; a box on cell edges, and edges as far off as in the real files; missing values; a file of another product or time; a file not there; a stand-in for the bucket (an absent file leaves its fields empty, any other failure stops); the names in the bucket; each check of the options. No network. |
 | `flume_prep/ncrain.py` | Rain from a CF NetCDF file: the variable, its time intervals and its units. |
 | `flume_prep/hrrr.py` | HRRR forecast rain: the intervals and leads of a cycle, the file addresses, the byte range of the rain message from the `.idx` file, the download of that message alone, and the checks of each message (element, unit, cycle, interval, 3 km cells). |
 | `prepare_surge.py` | The wind and pressure command. Its options are in the table below. |
@@ -493,29 +493,34 @@ units.
 
 | `--products` | Every | What it is |
 | --- | --- | --- |
-| `CREST_UNITQ`, `SAC_UNITQ`, `HP_UNITQ` | 10 min | `MAXUNITSTREAMFLOW`: the highest flow over a window of time, over the drained area, m3/s/km2, with the CREST, SAC and HP water balances. HP lets nothing soak in |
+| `CREST_UNITQ`, `SAC_UNITQ`, `HP_UNITQ` | 10 min | `MAXUNITSTREAMFLOW`: the highest flow from 30 min before the run of the model to 12 h after it, over the drained area, m3/s/km2, with the CREST, SAC and HP water balances. HP lets nothing soak in |
 | `CREST_Q`, `SAC_Q`, `HP_Q` | 10 min | `MAXSTREAMFLOW`: the same as a flow, m3/s |
 | `ARI30M`, `ARI01H`, `ARI03H`, `ARI06H`, `ARI12H`, `ARI24H` | 2 min | `QPE_ARI`: the return period of the rain of the last 30 min to 24 h, years. Values stay at 200 in the files read |
 | `FFG01H`, `FFG03H`, `FFG06H` | 2 min | `QPE_FFG`: the rain of the last 1, 3 or 6 h over the flash flood guidance. The files call the unit "non-dim"; the values (up to 175 in Brooklyn on 2 September 2021) are taken as percent |
 
-What to keep in mind. A flow is the highest over a window, not a
-hydrograph, and the file does not say when in the window it falls. The time
+What to keep in mind. A flow is the highest over a window, 30 min before the
+model runs to 12 h after (product guide of NOAA's Warning Decision Training
+Division, <https://vlab.noaa.gov/web/wdtd/-/maximum-unit-streamflow>, read
+on 28 December 2026). It is mostly what the model expects from the rain so
+far, not the flow at the time of the file, and the file does not say when in
+the window it falls. The time
 is the file's valid time; the archive does not say when a forecaster could
 see it. A cell is about 1 km, so the flow is of the model's drainage at
 that scale, not of a street. A flow over several cells is that of the cell
-with the most, often one that drains ground outside the box. The files are
+with the most, often one that drains ground outside the box: draw the box on
+the cells that hold the place, not around it. The files are
 of the whole country (0.1 to 2 MB each in the case above); they are kept in `--data` and
 not fetched twice. Reading takes about half a second a file.
 
 | Option | Default | Allowed values and effect |
 | --- | --- | --- |
 | `--box LON0 LAT0 LON1 LAT1` | required | degrees, west and south negative; `LON0 < LON1`, `LAT0 < LAT1`, inside the FLASH grid (-130 to -60, 20 to 55); at most 10000 cells. A cell that only shares an edge with the box is not read. |
-| `--start`, `--end` | required | UTC, `YYYY-MM-DDTHH:MM`, both read. `--start` on the step of every product asked for; from 14 October 2020, the start of the bucket. |
+| `--start`, `--end` | required | UTC, `YYYY-MM-DDTHH:MM`, both read. `--start` on the step of every product asked for; from 14 October 2020, the start of the bucket. `--end` a whole number of `--every` after `--start`. At most 50000 files over all products. |
 | `--every MIN` | 10 | whole minutes, 1 or more, a whole multiple of the step of every product asked for. |
 | `--products NAME ...` | `CREST_UNITQ SAC_UNITQ HP_UNITQ ARI01H FFG01H` | names of the table above, none twice. |
 | `--data DIR` | required | the files are in `DIR/<product>/` under their names in the bucket. |
 | `--download` | off | fetches the files that are not in `DIR`. Without it a file that is not there stops the script. |
-| `--out FILE` | required | the table; an earlier one is removed first, so a script that stops leaves none. |
+| `--out FILE` | required | the table; an earlier one is removed first, so a script that stops leaves none. A directory stops. |
 
 ### Forecast rain from HRRR
 

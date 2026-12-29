@@ -128,7 +128,7 @@ def test_gridded_rain():
                 ("not whole metres", {"rain_cell": "2.5"}),
                 ("starts at 2021-09-01T17:00:00Z, not 2021-09-01T21:00:00Z",
                  {"start": "2021-09-01T17:00:00Z"}),
-                ("no line 'product'", {"product": None}),
+                ("no line 'start'", {"start": None}),
                 ("no grid at time 0", {"index": "120 a.asc\n240 end.asc\n"}),
                 ("no grid at time 0, or no end", {"index": "0 a.asc\n"}),
                 ("do not increase", {"index": "0 a.asc\n240 b.asc\n240 end.asc\n"}),
@@ -137,6 +137,14 @@ def test_gridded_rain():
             check(stops(text, P.read_gridded_rain, d, START, (8, 12), X0, Y0), text)
         check(stops("rain.txt is missing", P.read_gridded_rain, t / "none", START, (8, 12), X0, Y0),
               "a folder that is not one of prepare_rain.py")
+        facts, _ = P.read_gridded_rain(rain_dir(t / "nc", product=None), START, (8, 12), X0, Y0)
+        check("product" not in facts, "rain of a NetCDF file has no product")
+        good = P.read_asc(t / "r" / "rain" / "a.asc", optional=True)[0]
+        P.check_rain_grid("a.asc", good, FACTS)
+        for k, v in (("ncols", 4.0), ("nrows", 3.0), ("xllcorner", X0 + 1), ("yllcorner", Y0 - 1),
+                     ("cellsize", 2.0)):
+            check(stops(f"{k} is", P.check_rain_grid, "a.asc", {**good, k: v}, FACTS), k)
+        P.check_rain_grid("a.asc", {**good, "ncols": 3.0}, {**FACTS, "nx": "11"})   # 11 m: 3 cells
         (t / "r" / "rain" / "index.txt").unlink()
         check(stops("index.txt is missing", P.read_gridded_rain, t / "r", START, (8, 12), X0, Y0),
               "no index")
@@ -152,6 +160,35 @@ def test_read_asc():
         for optional in (False, True):
             check(P.read_asc(p, optional)[1].tolist() == [[1, 2], [3, 4]], "six header lines")
         check(stops("is missing", P.read_asc, Path(t) / "none.asc"), "no file")
+        p.write_text(head + "nan 2\n3 4\n")
+        check(np.isnan(P.read_asc(p, optional=True)[1][0, 0]), "nan is a value, not a header")
+        for text in ("", "1 2\n3 4\n"):
+            p.write_text(text)
+            check(stops("not an ESRI ASCII grid", P.read_asc, p, True), "no header")
+
+
+def test_gauge_label():
+    """Depths 1, 2, 3 ... mm labelled 17:00, 17:05 ...: with the label at the
+    start of its 5 min the run opens with 1 mm, at the end with 2 mm."""
+    with tempfile.TemporaryDirectory() as t:
+        p = Path(t) / "g.csv"
+        rows = [f"B,{START + dt.timedelta(minutes=5 * k):%Y-%m-%d %H:%M:%S} EDT,{k + 1},0\n"
+                for k in range(217)]
+        head = "station,datetime,precip_incremental [mm],x\n"
+        p.write_text(head + "".join(rows))
+        check(P.read_rain(p, START).tolist() == list(range(1, 217)), "start is the default")
+        check(P.read_rain(p, START, "end").tolist() == list(range(2, 218)), "one record later")
+        p.write_text(head + "".join(rows[:-1]))
+        check(P.read_rain(p, START)[-1] == 216, "the last record is not needed")
+        check(stops("no record at 2021-09-02 11:00:00", P.read_rain, p, START, "end"), "it is")
+
+
+def test_split_run():
+    for text, want in (("a:b", ["a", "b"]), ("a:b:radar rain", ["a", "b", "radar rain"]),
+                       ("a:b:k: 1", ["a", "b", "k: 1"]), ("/x/a:/y/b:r", ["/x/a", "/y/b", "r"]),
+                       ("C:\\t\\a:D:\\b:r", ["C:\\t\\a", "D:\\b", "r"]),
+                       ("C:/a:b", ["C:/a", "b"]), ("a:C:/b", ["a", "C:/b"]), ("a", ["a"])):
+        check(C.split_run(text) == want, f"{text} gives {C.split_run(text)}")
 
 
 def made_case(t, *extra, storm="ida", sewer="none"):
@@ -184,7 +221,7 @@ def made_case(t, *extra, storm="ida", sewer="none"):
         x1, x2, y2 = X0 + 2, X0 + 12, Y0 + 8
         w.poly([[[x1, Y0], [x1, y2], [x2, y2], [x2, Y0], [x1, Y0]]])
         w.record(1)
-    rows = [START + dt.timedelta(minutes=5 * k) for k in range(216)]
+    rows = [START + dt.timedelta(minutes=5 * k) for k in range(217)]
     (gis / "BKNYRD.csv").write_text(
         "station,datetime,precip_incremental [mm],x\n"
         + "".join(f"BKNYRD,{r:%Y-%m-%d %H:%M:%S} EDT,{'1.5' if k == 2 else '0'},0\n"
@@ -265,13 +302,25 @@ def test_whole_case():
             want[j, i] += 4.5
         check(np.allclose(rain[2][1], want, rtol=1e-6), "the gauge rain")
         info, _ = C.read_case(case / "case.txt")
-        check(info["gauge_rain_mm"] == "1.50" and info["rain_source"] == "gauge_BKNYRD",
-              "the source of a gauge case")
+        check(info["gauge_rain_mm"] == "1.50" and info["rain_source"] == "gauge_BKNYRD"
+              and info["gauge_label"] == "start", "the source of a gauge case")
+        early = read_case_rain(made_case(t, "--gauge-label", "end"))
+        check(np.array_equal(early[1][1], rain[2][1]) and np.ndim(early[2][1]) == 0,
+              "the same grid 5 min earlier")
+        check(C.read_case(case / "case.txt")[0]["gauge_label"] == "end", "the label in case.txt")
 
         bad = rain_dir(t / "neg", index=index)
         text = (bad / "rain" / "b.asc").read_text().replace("120", "-1")
         (bad / "rain" / "b.asc").write_text(text)
         check(stops("a rate below 0", made_case, t, "--rain", str(bad)), "a missing value")
+        left = [n for n in ("brooklyn.inputs", "case.txt", "rain/index.txt") if (case / n).exists()]
+        check(not left, f"a case that stopped cannot be run: {left}")
+        off = rain_dir(t / "off", index=index, rain_cell="2.0")
+        check(stops("not the", made_case, t, "--rain", str(off)), "grids of other cells")
+        check(stops("must be start or end", made_case, t, "--gauge-label", "mid"), "a wrong label")
+        check(stops("must be start or end", made_case, t, "--gauge-label"), "no label")
+        check(stops("not for --rain", made_case, t, "--rain", str(t / "radar"), "--gauge-label",
+                    "end"), "a label with --rain")
         check(stops("--rain needs a directory", made_case, t, "--rain"), "--rain alone")
         check(stops("the case directory", made_case, t, "--rain", str(t / "case")), "the same")
         check(stops("usage", made_case, t, "--rian", "x"), "an unknown option")
@@ -339,7 +388,32 @@ def test_scores_and_figure():
         check("| ida | radar rain | 10.0 | 10.0 |" in text, "the label in the balance")
         check("| ida | inlets | sensor8 |" in said(C.main, t / "events.csv", t / "a.png",
                                                   f"{case}:{run}"), "the sewer without a label")
-        text = said(I.main, t / "events.csv", t / "flash.csv", t / "b.png", f"{case}:{run}:radar")
+        # the 20 minutes above 0: a triangle of 0.5 m measured, one of 0.4 m
+        # 10 min later simulated: the bias of minutes 1 to 19
+        text = said(C.main, t / "events.csv", t / "a.png", f"{case}:{run}")
+        check("| ida | inlets | sensor8 | 19 | -0.45 | 0.278 | -0.168 |" in text, "the event alone")
+        kept = (run / "water_balance.txt").read_text()
+        for rain, ok in (("0.2404", True), ("0.241", False)):
+            (run / "water_balance.txt").write_text(f"# step time stored rain\n9 64800 0.24 {rain}\n")
+            for f, a in ((C.main, ()), (I.main, (t / "flash.csv",))):
+                got = stops("the run is not of this case", said, f, t / "events.csv", *a,
+                            t / "c.png", f"{case}:{run}:r")
+                check(got != ok, f"{rain} m3 of rain against 10 mm")
+        (run / "water_balance.txt").write_text(kept)
+        from matplotlib.axes import Axes
+        drawn, imshow = [], Axes.imshow
+
+        def spy(self, a, *args, **kw):
+            drawn.append((np.ma.filled(a, -1.0), kw))
+            return imshow(self, a, *args, **kw)
+        Axes.imshow = spy
+        try:
+            text = said(I.main, t / "events.csv", t / "flash.csv", t / "b.png",
+                        f"{case}:{run}:radar")
+        finally:
+            Axes.imshow = imshow
+        check(drawn[-1][0].tolist() == [[0.2, 0.6, -1.0], [0.4, -1.0, -1.0]]
+              and drawn[-1][1].get("origin", "upper") == "upper", "the map is drawn north up")
         check((t / "b.png").stat().st_size > 10000, "the figure")
         for line in ("flood guidance (100 %) | 21:30 |", "highest CREST unit flow, 20.0 m3/s/km2 "
                      "| 21:30 |", "| measured | 21:28 | 21:31 | 21:35 | 0.50 m | 21:35 |",
@@ -372,12 +446,18 @@ def test_plot_helpers():
         for n in ("flood00000", "flood99999", "flood100000", "flood_old"):
             (Path(tmp) / n).mkdir()
         check(I.last_plotfile(Path(tmp)).name == "flood100000", "the last plotfile by its step")
+        p.write_text("time_utc,CREST_UNITQ_max,SAC_UNITQ_max,FFG01H_max\n"
+                     "2021-09-02T01:50:00Z,36.1,,115\n")
+        check(stops("has no value", I.read_flash, p), "a product with no value")
+        (Path(tmp) / "flood100000" / "Header").write_text("HyperCLaw-V1.1\n")
+        info = {"rows": "1", "cols": "1"}
+        check(stops("flood100000", I.largest_depth, Path(tmp), info, 1.0), "a damaged plotfile")
         check(stops("no plotfile", I.last_plotfile, Path(tmp) / "flood_old"), "no plotfile")
 
 
 def main():
-    for f in (test_roofs, test_on_terrain, test_gridded_rain, test_read_asc, test_whole_case,
-              test_scores_and_figure, test_plot_helpers):
+    for f in (test_roofs, test_on_terrain, test_gridded_rain, test_read_asc, test_gauge_label,
+              test_split_run, test_whole_case, test_scores_and_figure, test_plot_helpers):
         f()
     print("test_brooklyn.py: all passed")
 

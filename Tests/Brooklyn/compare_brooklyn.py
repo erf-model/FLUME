@@ -11,7 +11,9 @@ usage: compare_brooklyn.py <events.csv> <figure.png> <case>:<run>[:<label>] ...
 Prints, for each run and sensor, the metrics of Appendix B of Annis, Badas
 and Mascaro (2026): the correlation CC, the root mean square error RMSE and
 the mean bias MBE of the depth, and the errors of the peak depth and of its
-time. Prints the water balance in mm over the basin. Draws the hydrographs.
+time; and CC, RMSE and MBE over the minutes with a measured depth above 0
+alone. Prints the water balance in mm over the basin. Draws the hydrographs.
+The second column is the label of a run, or its sewer without one.
 Needs numpy and matplotlib.
 
 The measured depth is put on steps of 1 min over the 18 h of the run: the
@@ -23,6 +25,7 @@ same times.
 import csv
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -32,10 +35,19 @@ INCH = 0.0254
 EDT = dt.timedelta(hours=-4)   # the event times are in GMT; the storms fell in EDT
 OBS_STEP = 60.0
 SIM_STEP = 300.0
+RAIN_CLOSE = 0.02              # mm, a run against its case (which has 2 decimals)
 
 
 def fail(msg):
     sys.exit("compare_brooklyn.py: " + msg)
+
+
+def split_run(text):
+    """The parts of <case>:<run>[:<label>]. In the case and the run, one letter,
+    a colon and a slash are a Windows drive, not a part."""
+    path = r"((?:[A-Za-z]:(?=[\\/]))?[^:]*)"
+    m = re.fullmatch(path + ":" + path + "(?::(.*))?", text)
+    return [w for w in m.groups() if w is not None] if m else [text]
 
 
 def read_case(path):
@@ -109,8 +121,8 @@ def balance(run, area, stop_time, rain):
     if float(last[1]) < stop_time * (1.0 - 1e-9):
         fail(f"{run}: the run stopped at {float(last[1]):g} s, before {stop_time:g} s")
     out = {n: float(v) / area * 1000.0 for n, v in zip(names[2:], last[2:])}
-    if abs(out.get("rain", 0.0) - rain) > 0.01 * rain:
-        fail(f"{run}: {out.get('rain', 0.0):.1f} mm of rain, and its case has {rain:.1f} mm: "
+    if abs(out.get("rain", 0.0) - rain) > RAIN_CLOSE:
+        fail(f"{run}: {out.get('rain', 0.0):.2f} mm of rain, and its case has {rain:.2f} mm: "
              "the run is not of this case")
     return out
 
@@ -130,7 +142,7 @@ def main():
     figure = Path(sys.argv[2])
     runs = []
     for a in sys.argv[3:]:
-        w = a.split(":", 2)
+        w = split_run(a)
         if len(w) not in (2, 3):
             fail(f"'{a}' is not <case>:<run>[:<label>]")
         runs.append((Path(w[0]), Path(w[1]), w[2] if len(w) == 3 else None))
@@ -143,26 +155,35 @@ def main():
     print("| Storm | Sewer | Sensor | Measured peak (m) | Simulated peak (m) | CC | RMSE (m) "
           "| MBE (m) | Peak error (m) | Peak time error (min) |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-    flows, notes = [], []
+    flows, notes, alone = [], [], []
     for case, run, label in runs:
         info, gauges = read_case(case / "case.txt")
+        shown = label or info["sewer"]
         start = dt.datetime.strptime(info["start_edt"], "%Y-%m-%dT%H:%M:%S")
         stop_time = float(info["stop_time"])
         for name, ident in gauges:
             t, ho, used = observed(events, ident, start, stop_time)
             hs, raw = simulated(run, name, t, stop_time)
             if used == 0:
-                notes.append(f"{info['storm']}, {label or info['sewer']}, {name}: no event in the FloodNet "
-                             f"table in the 18 h; simulated peak {hs.max():.2f} m")
+                notes.append(f"{info['storm']}, {shown}, {name}: no event in the FloodNet table "
+                             f"in the 18 h; simulated peak {hs.max():.2f} m")
                 continue
             cc, rmse, mbe, dh, dtp, po, ps = metrics(t, hs, ho)
-            print(f"| {info['storm']} | {label or info['sewer']} | {name} | {po:.2f} | {ps:.2f} | {cc:.2f} "
+            print(f"| {info['storm']} | {shown} | {name} | {po:.2f} | {ps:.2f} | {cc:.2f} "
                   f"| {rmse:.3f} | {mbe:+.3f} | {dh:+.2f} | {dtp:+.0f} |")
+            wet = ho > 0.0
+            cc, rmse, mbe = metrics(t[wet], hs[wet], ho[wet])[:3]
+            alone.append(f"| {info['storm']} | {shown} | {name} | {wet.sum()} | {cc:.2f} "
+                         f"| {rmse:.3f} | {mbe:+.3f} |")
             panels.setdefault((info["storm"], name, start), {"obs": (t, ho), "sim": []})["sim"].append(
-                (label or info["sewer"], raw[:, 1], raw[:, 2]))
-        flows.append((info, label or info["sewer"], balance(run, float(info["basin_area_m2"]), stop_time,
-                                    float(info["basin_rain_mm"]))))
+                (shown, raw[:, 1], raw[:, 2]))
+        flows.append((info, shown, balance(run, float(info["basin_area_m2"]), stop_time,
+                                           float(info["basin_rain_mm"]))))
 
+    print("\nOver the minutes with a measured depth above 0:\n")
+    print("| Storm | Sewer | Sensor | Minutes | CC | RMSE (m) | MBE (m) |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    print("\n".join(alone))
     for n in notes:
         print("\n" + n, end="")
     print("\n" if notes else "")

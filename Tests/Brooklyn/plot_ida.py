@@ -5,14 +5,14 @@ depth in the street, in one figure and two tables.
 usage: plot_ida.py <events.csv> <flash.csv> <figure.png> <case>:<run>:<label> ...
 
   events.csv  the FloodNet events, as for compare_brooklyn.py
-  flash.csv   the table of tools/read_flash.py over the basin, with the
-              products CREST_UNITQ, SAC_UNITQ and FFG01H
+  flash.csv   the table of tools/read_flash.py over the FLASH cells that hold
+              the basin, with the products CREST_UNITQ, SAC_UNITQ and FFG01H
   case        a directory written by prepare_brooklyn.py
   run         the directory FLUME ran in for that case; its last plotfile
               gives the map of the largest depth (the first run is drawn)
 
 Left, over time (EDT): the rain of each run, the highest CREST and SAC unit
-flow of FLASH over the cells that touch the basin, and the depth at sensor 8,
+flow of FLASH in the cells of the table, and the depth at sensor 8,
 measured and simulated. Right: the largest depth of the first run.
 
 Prints the times at which FLASH's rain first exceeded the flash flood
@@ -58,6 +58,8 @@ def read_flash(path):
     need = ("time_utc", "CREST_UNITQ_max", "SAC_UNITQ_max", "FFG01H_max")
     if not rows or any(k not in rows[0] for k in need):
         fail(f"{path} has no row or lacks one of {', '.join(need)}")
+    if not all(any(r[k] for r in rows) for k in need[1:]):
+        fail(f"{path}: a column of {', '.join(need[1:])} has no value")
     t = [dt.datetime.strptime(r["time_utc"], "%Y-%m-%dT%H:%M:%SZ") + C.EDT for r in rows]
     return t, {k: np.array([float(r[k]) if r[k] else np.nan for r in rows]) for k in need[1:]}
 
@@ -78,8 +80,12 @@ def last_plotfile(run):
 def largest_depth(run, info, stop_time):
     """The largest depth of the run on its grid, north row first."""
     from flume_prep import plotfile
+    from flume_prep.grid import PrepError
     path = last_plotfile(run)
-    head, a = plotfile.read(path, only=["max_depth"])
+    try:
+        head, a = plotfile.read(path, only=["max_depth"])
+    except PrepError as e:
+        fail(f"{path}: {e}")
     if "max_depth" not in a:
         fail(f"{path} has no max_depth: was flume.flood_maps on?")
     if head["time"] < stop_time * (1.0 - 1e-9):
@@ -122,12 +128,16 @@ def main():
     flash_t, flash = read_flash(Path(sys.argv[2]))
     runs = []
     for a in sys.argv[4:]:
-        w = a.split(":", 2)
+        w = C.split_run(a)
         if len(w) != 3:
             fail(f"'{a}' is not <case>:<run>:<label>")
         info, gauges = C.read_case(Path(w[0]) / "case.txt")
         if info["storm"] != "ida":
             fail(f"{w[0]} is of the storm {info['storm']}, not ida")
+        if not (Path(w[0]) / "basin.asc").is_file():
+            fail(f"{w[0]} has no basin.asc: write the case again with prepare_brooklyn.py")
+        C.balance(Path(w[1]), float(info["basin_area_m2"]), float(info["stop_time"]),
+                  float(info["basin_rain_mm"]))     # stops for a run of another case
         runs.append((Path(w[0]), Path(w[1]), w[2], info, dict(gauges)))
     if len(runs) > len(COLORS):
         fail(f"{len(runs)} runs; at most {len(COLORS)}")
@@ -151,7 +161,7 @@ def main():
 
     def hm(t):
         return "-" if t is None else f"{t:%H:%M}"
-    print("| FLASH over the basin, valid time (EDT) | |\n| --- | --- |")
+    print("| FLASH, highest cell of the table, valid time (EDT) | |\n| --- | --- |")
     print(f"| rain of 1 h first at the flash flood guidance (100 %) | "
           f"{hm(first_time(flash_t, flash['FFG01H_max'], 100.0))} |")
     for k in ("CREST", "SAC"):
@@ -192,7 +202,7 @@ def main():
     for k, color in (("CREST", "#00b894"), ("SAC", "#6a4ce2")):
         flash_ax.plot(hours(flash_t), flash[f"{k}_UNITQ_max"], color=color, lw=2, marker="o",
                       ms=3, label=f"{k} water balance")
-    flash_ax.set_title("FLASH: highest unit flow over the basin, m³/s/km²", loc="left")
+    flash_ax.set_title("FLASH: unit flow in the 1 km cells of the basin, m³/s/km²", loc="left")
     for (label, t, h), color, lw in zip(series, (MEASURED,) + COLORS, (3.5, 1.6, 1.6)):
         depth_ax.plot(hours(t), h, color=color, lw=lw, label="FloodNet, measured"
                       if label == "measured" else f"FLUME, {label}")

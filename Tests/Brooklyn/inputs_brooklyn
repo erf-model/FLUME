@@ -12,7 +12,8 @@ flume.flood_maps.arrival_depth = 0.03
 # First order, as the FV1 solver of LISFLOOD-FP in the paper.
 flume.order = 1
 
-# Rain grids of 5 min, each held until the next.
+# Rain grids (5 min from the gauge, 2 min from the radar), each held until the
+# next.
 flume.rain.type = gridded
 
 # Green-Ampt on grass, bare soil and tree pits; the canopy fills once.

@@ -10,7 +10,7 @@ conterminous US on cells of 0.01 degree with MRMS radar rain. Its files are
 in the NOAA Open Data Dissemination bucket on AWS from 14 October 2020.
 This tool reads the cells that touch --box (degrees, west negative) in the
 files from --start to --end (UTC, both read), one every --every minutes
-(default 10), and writes one line for each time: for each product the
+(default 10; --end must fall on one of them), and writes one line for each time: for each product the
 highest and the lowest value over the cells and the number of cells with a
 missing value (below 0). It makes no forecast and no map, and it compares
 nothing with FLUME.
@@ -21,7 +21,8 @@ named on the screen. Without --download a file that is not in DIR stops.
 
 Products (--products; default: CREST_UNITQ SAC_UNITQ HP_UNITQ ARI01H FFG01H):
 
-  CREST_UNITQ SAC_UNITQ HP_UNITQ   highest flow over a window of time over the
+  CREST_UNITQ SAC_UNITQ HP_UNITQ   highest flow from 30 min before the run of
+                                   the model to 12 h after it, over the
                                    drained area, m3/s/km2, of the CREST, SAC
                                    and HP (no infiltration) water balances
   CREST_Q SAC_Q HP_Q               the same as a flow, m3/s
@@ -104,6 +105,9 @@ def times_of(start, end, every, products):
                             f"{have // 60} min from midnight")
     if end < start:
         raise PrepError("--end is before --start")
+    if int((end - start).total_seconds()) % step:
+        raise PrepError(f"--end {end:%Y-%m-%dT%H:%M}: not a whole number of --every {every} "
+                        f"min after --start")
     n = int((end - start).total_seconds()) // step + 1
     if n * len(products) > mrms.MAX_FILES:
         raise PrepError(f"{n * len(products)} files; at most {mrms.MAX_FILES}")
@@ -111,8 +115,9 @@ def times_of(start, end, every, products):
 
 
 def window_of(box, transform, shape):
-    """The window of cells that touch the box: more than an edge in common."""
-    c, f, d, eps = transform.c, transform.f, mrms.CELL_DEG, 1e-9
+    """The window of cells that touch the box: more than an edge in common.
+    The edges in the files are about 1e-10 degree off; `eps` is in cells."""
+    c, f, d, eps = transform.c, transform.f, mrms.CELL_DEG, 1e-5
     col0, col1 = math.floor((box[0] - c) / d + eps), math.ceil((box[2] - c) / d - eps)
     row0, row1 = math.floor((f - box[3]) / d + eps), math.ceil((f - box[1]) / d - eps)
     if col0 < 0 or row0 < 0 or col1 > shape[1] or row1 > shape[0]:
@@ -149,6 +154,8 @@ def run(a, log=print):
         raise PrepError("--products: a name is given twice")
     start, end = mrms.parse_time(a.start, "--start"), mrms.parse_time(a.end, "--end")
     times = times_of(start, end, a.every, a.products)
+    if a.out.is_dir():
+        raise PrepError(f"--out {a.out} is a directory")
     a.out.unlink(missing_ok=True)       # no table of an earlier run beside a stop
     data, columns, window = a.data.resolve(), {}, None
     for name in a.products:

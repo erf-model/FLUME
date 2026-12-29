@@ -2,7 +2,7 @@
 """Build the Brooklyn validation basin of Annis, Badas and Mascaro (2026).
 
 usage: prepare_brooklyn.py <data directory> <case directory> <storm> <sewer> [cell]
-                           [--rain <rain directory>]
+                           [--rain <rain directory> | --gauge-label start|end]
 
   storm   ophelia (29 Sep 2023), henri (21 Aug 2021) or ida (1 Sep 2021)
   sewer   none     no sewer (No-SW of the paper)
@@ -12,8 +12,14 @@ usage: prepare_brooklyn.py <data directory> <case directory> <storm> <sewer> [ce
   --rain  take the rain from the grids that tools/prepare_rain.py wrote into
           this directory (radar rain, for one), not from the gauge BKNYRD.
           They must be in EPSG:26918, from the lower left corner of the
-          terrain, on cells of whole metres, start with the storm (UTC) and
-          cover it.
+          terrain, on cells of whole metres, and start with the storm (UTC).
+          After their end the run is dry; a line says so when that is before
+          the 18 h.
+  --gauge-label
+          which end of its 5 min the time of a gauge depth is. start
+          (default): the depth falls in the 5 min after its time, as in the
+          authors' rain file. end: in the 5 min before it, as the New York
+          State Mesonet describes its 5 min data.
 
 The data directory holds the files of the authors' HydroShare record
 (README.md, "Data and acknowledgements"):
@@ -72,6 +78,9 @@ SENSORS = (
 )
 
 
+HEADER = ("ncols", "nrows", "xllcorner", "yllcorner", "cellsize", "dx", "dy", "nodata_value")
+
+
 def fail(msg):
     sys.exit("prepare_brooklyn.py: " + msg)
 
@@ -84,7 +93,10 @@ def read_asc(path, optional=False):
     lines = 6
     if optional:
         with open(path) as f:
-            lines = next(i for i, ln in enumerate(f) if not ln[:1].isalpha())
+            lines = next((i for i, ln in enumerate(f)
+                          if (ln.split() or [""])[0].lower() not in HEADER), 0)
+        if lines == 0:
+            fail(f"{path} is not an ESRI ASCII grid")
     head = {}
     with open(path) as f:
         for _ in range(lines):
@@ -114,9 +126,12 @@ def read_tif(path, shape, x0, y1):
     return a
 
 
-def read_rain(path, start):
-    """Rain depth in mm of each 5 min of the run, from the gauge record."""
-    want = [start + dt.timedelta(seconds=STEP * k) for k in range(int(HOURS * 3600 / STEP))]
+def read_rain(path, start, label="start"):
+    """Rain depth in mm of each 5 min of the run, from the gauge record.
+    `label`: the time of a record is the "start" or the "end" of its 5 min."""
+    first = 1 if label == "end" else 0
+    want = [start + dt.timedelta(seconds=STEP * (k + first))
+            for k in range(int(HOURS * 3600 / STEP))]
     found = {}
     lo, hi = want[0], want[-1]
     with open(path, newline="") as f:
@@ -162,7 +177,7 @@ def read_gridded_rain(folder, start, shape, x0, y0):
     terrain and start with the storm.
     """
     facts = rain_facts(folder / "rain.txt")
-    for k in ("crs", "x0", "y0", "nx", "ny", "cell", "start", "rain_cell", "product"):
+    for k in ("crs", "x0", "y0", "nx", "ny", "cell", "start", "rain_cell"):
         if k not in facts:
             fail(f"{folder / 'rain.txt'} has no line '{k}'")
     if facts["crs"].upper() != "EPSG:26918":
@@ -192,6 +207,18 @@ def read_gridded_rain(folder, start, shape, x0, y0):
     if rows[-1][0] > HOURS * 3600.0:
         fail(f"{index}: the rain ends at {rows[-1][0]:g} s, after the {HOURS} h of the run")
     return facts, [(a[0], b[0] - a[0], a[1]) for a, b in zip(rows, rows[1:])]
+
+
+def check_rain_grid(path, head, facts):
+    """Stops unless a rain grid is on the cells that rain.txt gives."""
+    d = float(facts["rain_cell"])
+    want = {"ncols": -(-float(facts["nx"]) * float(facts["cell"]) // d),
+            "nrows": -(-float(facts["ny"]) * float(facts["cell"]) // d),
+            "xllcorner": float(facts["x0"]), "yllcorner": float(facts["y0"]), "cellsize": d}
+    for k, v in want.items():
+        if abs(head.get(k, float("nan")) - v) <= 1e-3:
+            continue
+        fail(f"{path}: {k} is {head.get(k)}, not the {v:g} of rain.txt")
 
 
 def on_terrain(rain, rain_cell, shape):
@@ -242,12 +269,20 @@ def roof_factor(building):
 
 
 def main():
-    argv, rain_dir = sys.argv[1:], None
+    argv, rain_dir, label = sys.argv[1:], None, None
     if "--rain" in argv:
         k = argv.index("--rain")
         if k + 1 >= len(argv):
             fail("--rain needs a directory")
         rain_dir = Path(argv[k + 1]).resolve()
+        del argv[k:k + 2]
+    if "--gauge-label" in argv:
+        k = argv.index("--gauge-label")
+        label = argv[k + 1] if k + 1 < len(argv) else ""
+        if label not in ("start", "end"):
+            fail("--gauge-label must be start or end")
+        if rain_dir is not None:
+            fail("--gauge-label is for the gauge rain, not for --rain")
         del argv[k:k + 2]
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
@@ -272,6 +307,11 @@ def main():
     if rain_dir is not None and rain_dir == case:
         fail("--rain is the case directory: its rain would be overwritten")
     (case / "rain").mkdir(parents=True, exist_ok=True)
+    # Nothing of an earlier case stays beside a stop: without these the
+    # directory cannot be run.
+    for p in [case / "brooklyn.inputs", case / "case.txt", case / "rain" / "index.txt",
+              *(case / "rain").glob("rain_[0-9]*.asc")]:
+        p.unlink(missing_ok=True)
 
     # Terrain. The buildings of the basin are NODATA cells: walls in
     # LISFLOOD-FP, blocks of raised bed here. The bed under a block is that
@@ -344,13 +384,16 @@ def main():
     # from every cell after the roofs have shed, as the authors' script does.
     factor, buildings, lost = roof_factor(building)
     if rain_dir is None:
-        depth = read_rain(gis / "BKNYRD.csv", STORMS[storm])
+        depth = read_rain(gis / "BKNYRD.csv", STORMS[storm], label or "start")
         steps = [(k * STEP, STEP, p) for k, p in enumerate(depth)]
         rain_end = len(depth) * STEP
-        source = f"rain_source gauge_BKNYRD\ngauge_rain_mm {depth.sum():.2f}\n"
+        source = (f"rain_source gauge_BKNYRD\ngauge_rain_mm {depth.sum():.2f}\n"
+                  f"gauge_label {label or 'start'}\n")
     else:
         facts, steps = read_gridded_rain(rain_dir, STORMS[storm], dem.shape, x0, y0)
         rain_end = steps[-1][0] + steps[-1][1]
+        if rain_end < HOURS * 3600.0:
+            print(f"the rain ends at {rain_end / 3600.0:.2f} h of {HOURS} h: dry after that")
         roofs = roof_groups(building)
     gross = 0.0              # --rain: the depth over the basin before the roofs shed
     zero = case / "rain" / "zero.asc"
@@ -369,7 +412,8 @@ def main():
         if rain_dir is None:
             fallen = p * factor
         else:
-            _, rate = read_asc(p, optional=True)
+            rain_head, rate = read_asc(p, optional=True)
+            check_rain_grid(p, rain_head, facts)
             if not np.isfinite(rate).all() or (rate < 0.0).any():
                 fail(f"{p}: a rate below 0 or not finite")
             on_cells = on_terrain(rate, int(float(facts["rain_cell"])), dem.shape)
@@ -392,7 +436,7 @@ def main():
         lines.append(f"{t:g} {name}\n")
     lines.append(f"{rain_end:g} {zero.name}\n")
     if rain_dir is not None:
-        source = (f"rain_source {facts['product'].replace(' ', '_')}\n"
+        source = (f"rain_source {facts.get('product', 'gridded').replace(' ', '_')}\n"
                   f"gridded_rain_mm {gross:.2f}\nrain_end {rain_end:g}\n")
     (case / "rain" / "index.txt").write_text(
         "# time (s)  grid of the rate (mm/h), held until the next time\n" + "".join(lines))

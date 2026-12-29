@@ -254,8 +254,8 @@ the number of cells with a missing value.
      - What it is
    * - ``CREST_UNITQ``, ``SAC_UNITQ``, ``HP_UNITQ``
      - 10 min
-     - The highest flow over a window of time, over the drained area,
-       m\ :sup:`3`/s/km\ :sup:`2`, with each of three water balances.
+     - The highest flow from 30 min before the run of the model to 12 h
+       after it, over the drained area, m\ :sup:`3`/s/km\ :sup:`2`, with each of three water balances.
    * - ``CREST_Q``, ``SAC_Q``, ``HP_Q``
      - 10 min
      - The same as a flow, m\ :sup:`3`/s.
@@ -268,9 +268,11 @@ the number of cells with a missing value.
 
 The table is for setting beside a FLUME run: FLASH covers the country and
 says where flow is high on cells of 1 km, and FLUME gives depth on the
-cells of one place. It is not an input of FLUME. The flow is the highest
-over a window, not a hydrograph, and the time of a file is its valid time,
-not the time at which a forecaster could see it. :doc:`BrooklynExample` uses
+cells of one place. It is not an input of FLUME. The flow is mostly what the
+model expects in the next hours, not the flow at the time of the file (NOAA's
+`product guide <https://vlab.noaa.gov/web/wdtd/-/maximum-unit-streamflow>`_).
+The time of a file is its valid time, not the time at which a forecaster
+could see it. :doc:`BrooklynExample` uses
 it for Hurricane Ida. ``tools/README.md`` lists the options and their checks.
 FLASH is from NOAA and the University of Oklahoma, in the MRMS bucket.
 
