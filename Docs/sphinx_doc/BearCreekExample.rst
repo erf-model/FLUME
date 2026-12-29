@@ -882,7 +882,8 @@ and John Abatzoglou for these data. Neither is in the repository.
 and its deep fraction come from the flow of the gauge in dry weather
 (``fit_dry_weather.py``), with the years of the nine storms left out. No storm
 enters the fit. The rules were written down before the fit, and no value was
-changed after a run.
+changed after a run; the stream cells were
+sealed after the first storm (below).
 
 .. list-table::
    :header-rows: 1
@@ -899,24 +900,62 @@ changed after a run.
    * - ``deep_fraction``
      - 0
      - 0.9116
-     - fitted to the water of 22 years together
+     - 0.72 to 1.07 with those return times
 
 The return time is that of 36 dry spells (451 days in 21 years, July to
 October). It is 1070 h for the spells that start high and 1994 h for those
 that start low, 836 h in July and August and 1989 h in September and October:
 one linear store is a rough fit. With a deep fraction of 0 the stores
-would give 1.72 times the water of the gauge. The deep fraction takes up
+would give 1.72 times the water of the gauge.
+
+The deep fraction is not well determined: "about 0.9, and not to be told apart
+from the return time" is all the record gives. Of the 811 mm that passed the gauge in
+the 22 seasons, 667 mm is the water of the flow on 1 July and 87 mm runoff from cells
+with no soil, so the fit rests on the 57 mm left, against 637 mm that leaves
+the lower store. Other choices, each changed alone, give:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Choice
+     - Deep fraction
+   * - as fitted
+     - 0.91
+   * - start on 15 June, on 15 July, not 1 July
+     - 0.98, 0.84
+   * - percolation 0.5, 10 mm/h, not 2
+     - 0.84, 0.94
+   * - evaporation times 0.5, 1.5
+     - 0.99, 0.76
+   * - rain times 0.9, 1.1
+     - 0.87, 0.94
+   * - capacity of the soil layer times 0.5, 2
+     - 0.98, 0.80
+   * - depletion fraction 0.75, not 1 (evaporation at the full rate until the layer is empty)
+     - 0.97
+   * - years drawn again, return time fitted again (100 draws, 5 to 95 %)
+     - 0.70 to 1.13
+
+A value of 1 or more has no meaning, and the script stops on it. On made-up
+records with the real rain and evaporation the fit reads high: 1635 h and 1.01 for a
+true 1600 h and 0.9, and 1637 h and 0.35 for 1600 h and 0.3, since a
+little water still enters the lower store in the spells. Year by year the water is 0.56 to 1.99
+of the gauge's and the daily efficiency -3.20 to 0.75, below 0 in 11 of the
+22 years. Six more years (1996, 2000, 2009, 2019 to 2021) are not in the balance: the
+flow of 1 July or more than 5 % of the days was not measured. The rules
+did not foresee that. The deep fraction takes up
 all that the balance lacks (roots below the soil layer, evaporation along the
 valley, errors of the rain and of the evaporation). It is not a measured loss
 to deep ground.
 
 The lower store hands its water to the stream cells
 (``flume.soil_water.stream_file``, :ref:`sec:SoilStream`), and these have no soil layer
-(``--seal-streams``): they take no water in. This was added after the
-first two storms of a set without it. There the creek soaked in again: in the
+(``--seal-streams``): they take no water in. This was added when the
+first storm of a set without it was read, and the rule written before any run with it. There the creek soaked in again: in the
 first two days of August 1999 about 3 of the 3.9 mm handed to the streams went
 back into the ground, where 91 % of it is lost. That set was
-stopped after the two storms, with these scores on the whole flow:
+stopped after its second storm, with these scores on the whole flow:
 
 .. list-table::
    :header-rows: 1
@@ -938,11 +977,16 @@ stopped after the two storms, with these scores on the whole flow:
      - 0.77
      - 0.83
 
+The fit is made on the basin with its soil layer whole. With the stream cells
+sealed 4.4 % of the basin has no soil, not 1.9 %; their rain is then runoff, and
+the same balance has no deep fraction below 1. The run and the fit differ in this.
+
 *Nine storms.* Cells of 60 m, the other soil values as before. The soil layer
 starts with the water of 90 days of rain and evaporation, and the lower store
 with what gives the gauge's daily mean flow of the last whole day before the
 window, :math:`Q k / (1 - d)` over the basin. So the level of the flow at the start
-is taken from the gauge. "Before" is the same storm with 240 h, 0,
+is taken from the gauge. The store this needs is 94 mm (July 2006) to 2556 mm
+(June 2015): a way to set the flow, not water that is there. "Before" is the same storm with 240 h, 0,
 no streams, and both stores from the 90 days. All scores are
 on the whole flow, the starting flow included.
 
@@ -1052,19 +1096,23 @@ on the whole flow, the starting flow included.
   starts dry and fills over the first days, so that score counts the base flow
   of the run as storm water while it takes the gauge's off.
 - September 2013 is the storm the other soil values were fitted to.
+- The storms do not test the deep fraction. The starting store is divided by
+  1 - d and its outflow multiplied by it, so d acts only on the water that enters
+  during the storm. The better volumes come for a large part from the gauge's flow
+  at the start. The values, the start and the sealed streams were changed together and
+  not told apart.
 
 *Beside two simple references.* The National Water Model (NOAA,
 retrospective v3.0, reach 188199, hourly) covers the same storms. It
-is run for the whole country and does not use the gauge's flow in the
-retrospective, while the runs here start from the gauge. How it was calibrated
-in this basin was not checked. For a closer
+is run for the whole country, is not fitted to this gauge here and does not use its flow in the
+retrospective, while the runs here start from the gauge. For a closer
 comparison its flow is also moved by a constant so that it equals the gauge at
 the start (values below 0 set to 0). "Constant" is the gauge's first value held
 for the whole window. Efficiencies on the whole flow:
 
 .. list-table::
    :header-rows: 1
-   :widths: 24 10 10 10 10 10 10 10
+   :widths: 24 9 9 9 9 9 9 9 9
 
    * - Window from
      - FLUME
@@ -1074,6 +1122,7 @@ for the whole window. Efficiencies on the whole flow:
      - Volume ratio, FLUME
      - NWM
      - NWM, moved
+     - Constant
    * - 9 September 2013
      - 0.83
      - -1.07
@@ -1082,6 +1131,7 @@ for the whole window. Efficiencies on the whole flow:
      - 0.88
      - 0.18
      - 0.20
+     - 0.07
    * - 12 June 2015
      - -9.57
      - -49.08
@@ -1090,6 +1140,7 @@ for the whole window. Efficiencies on the whole flow:
      - 0.81
      - 0.28
      - 0.87
+     - 0.88
    * - 1 August 1999
      - -0.26
      - -2.31
@@ -1097,6 +1148,7 @@ for the whole window. Efficiencies on the whole flow:
      - -0.66
      - 0.87
      - 0.47
+     - 0.72
      - 0.72
    * - 26 June 1987
      - -1.95
@@ -1106,6 +1158,7 @@ for the whole window. Efficiencies on the whole flow:
      - 1.05
      - 0.60
      - 0.84
+     - 0.89
    * - 7 August 1997
      - -8.71
      - -15.25
@@ -1113,6 +1166,7 @@ for the whole window. Efficiencies on the whole flow:
      - -1.12
      - 0.75
      - 0.44
+     - 1.15
      - 1.15
    * - 22 July 1998
      - -0.55
@@ -1122,6 +1176,7 @@ for the whole window. Efficiencies on the whole flow:
      - 0.78
      - 0.64
      - 0.51
+     - 0.52
    * - 5 July 1990
      - -0.33
      - -0.95
@@ -1129,6 +1184,7 @@ for the whole window. Efficiencies on the whole flow:
      - -0.90
      - 0.98
      - 0.51
+     - 0.52
      - 0.52
    * - 12 August 1990
      - -0.20
@@ -1138,6 +1194,7 @@ for the whole window. Efficiencies on the whole flow:
      - 0.84
      - 0.50
      - 0.66
+     - 0.66
    * - 5 July 2006
      - 0.12
      - -0.84
@@ -1146,11 +1203,15 @@ for the whole window. Efficiencies on the whole flow:
      - 1.30
      - 0.35
      - 0.26
+     - 0.29
 
-Most of the difference to the national model as it is comes from the start and
-from values fitted to this basin. Against the moved flow and against the
+The runs start from the gauge and use values fitted to this basin. How much of
+the difference to the national model each explains was not tested: moving
+the start raises that model's score in seven storms and lowers it in July 1998 and July 2006.
+As it is, it scores above FLUME in June 1987. Against the moved flow and against the
 constant one the runs score higher in the same six storms and lower in the
-same three (June 1987, August 1997, June 2015). A national model and a
+same three (June 1987, August 1997, June 2015), where the constant flow has 0.88 to
+1.15 of the gauge's water. A national model and a
 run of one basin with its gauge at hand answer different questions; the table
 does not rank them.
 
@@ -1210,15 +1271,15 @@ stores and nothing taken from the gauge, now with these values and sealed stream
   the volume and 0.94 of the peak, 6 hours late. The flow at the start of the
   window is close to the gauge's because 67 mm of rain fell in the five days
   before it. One storm does not show that a dry creek does not matter.
-- So these values hold for a run that starts from the gauge's flow. A long
+- So a run with these values needs the gauge's flow at its start. A long
   run without it needs more: a longer start, a lower store in two parts, water that
   evaporates from it, and snow. None is in this case.
 
 *Limits.* One gauge and one grid. The rain and the evaporation of the fit are
 daily gridMET values, those of the storms AORC. Sealed streams assume that the
 creek gains water everywhere; on a reach that loses water to the ground they
-would be wrong. The channels start dry in every run. A storm run took 21 to
-48 minutes on 4 processes, the 90 days 4 hours.
+would be wrong. The channels start dry in every run. The nine storm runs took 21 to
+48 minutes on 4 processes, June 2015 44, and the 90 days 4 hours.
 
 The daily flows and the gridMET data of the fit are those acknowledged above.
 

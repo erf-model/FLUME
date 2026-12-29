@@ -524,7 +524,8 @@ def seal(layer, slopes):
 
 def write_soil_water(out, a, cap, init, slopes):
     """soil_capacity.asc, soil_initial.asc and soil_water.inputs from the options
-    `a`; the stream cells of `slopes` have no soil layer with --seal-streams."""
+    `a`; the stream cells of `slopes` have no soil layer with --seal-streams.
+    Returns the capacity and the starting water as written."""
     if a.seal_streams:
         cap, init = seal(cap, slopes), seal(init, slopes)
     write_asc(out / "soil_capacity.asc", cap, "%.3f")
@@ -538,6 +539,7 @@ def write_soil_water(out, a, cap, init, slopes):
         f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
         + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
            if a.stream_slopes else ""))
+    return cap, init
 
 
 def stream_args(a):
@@ -837,7 +839,8 @@ def main(argv=None):
                        / sum(w for _, w in no_w3))
         if a.stream_slopes:
             slopes = run_slopes(out, (j0, j1, i0, i1), basin)
-        write_soil_water(out, a, soil_cap, soil_init, slopes if a.stream_slopes else None)
+        soil_cap, soil_init = write_soil_water(out, a, soil_cap, soil_init,
+                                               slopes if a.stream_slopes else None)
 
     # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,

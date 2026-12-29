@@ -9,7 +9,9 @@ weather flow of a gauge, with no storm in the fit (README.md).
 Reads the daily mean flow of the case's gauge (USGS daily values) and the
 daily rain and grass reference evapotranspiration of gridMET, as the mean of
 its points inside the basin. With --download they are fetched into --data
-once. Years of --leave-out give no value to the fit.
+once; the list of the points is written last, so a download that stopped is not
+taken for a whole one. Years of --leave-out give no value to the fit. The case
+is one without --seal-streams: its soil layer covers the whole basin.
 
 Return time. Over 1 July to 31 October, after the snowmelt and before the
 frost, a spell is 7 days or more in a row with a measured flow and at most
@@ -23,11 +25,14 @@ Deep fraction. The soil layer and the lower store are stepped from 1 June to
 the case). On 1 July the lower store is set to what gives the flow of the
 gauge, Q k / (1 - d). The deep fraction d is then the one with which the
 water of all the years, to the end of October, is the gauge's; 0 where even
-d = 0 gives less. It takes up every other error of the balance too.
+d = 0 gives less. It takes up every other error of the balance too, and it
+goes with the return time: the output has it for both ends of the range of k,
+as it comes out, above 1 too.
 Needs numpy, and pyproj with --download.
 """
 import argparse
 import datetime as dt
+import http.client
 import math
 import sys
 import urllib.request
@@ -80,7 +85,7 @@ def read_flow(path, site, days):
     no value or the value is not a measured one (estimated, ice, ...)."""
     q = np.full(len(days), math.nan)
     first = days[0]
-    column = None
+    column = end = None
     for n, line in enumerate(path.read_text().splitlines(), start=1):
         w = line.split("\t")
         if line.startswith("#") or not line.strip():
@@ -95,19 +100,41 @@ def read_flow(path, site, days):
             continue
         if column is None or w[1] != site:
             raise PrepError(f"{path}: line {n} is not of gauge {site}")
-        i = (dt.date.fromisoformat(w[2]) - first).days
-        if not 0 <= i < len(days) or w[column + 1] not in ("A", "P"):
-            continue
-        q[i] = float(w[column]) * CFS
-    if column is None:
+        try:
+            end = dt.date.fromisoformat(w[2])
+            i = (end - first).days
+            if 0 <= i < len(days) and w[column + 1] in ("A", "P"):
+                q[i] = float(w[column]) * CFS
+        except (ValueError, IndexError):
+            raise PrepError(f"{path}: line {n} is not a day, a flow and its code") from None
+    if end is None:
         raise PrepError(f"{path}: no daily values")
+    if end < days[-1]:
+        raise PrepError(f"{path}: ends on {end}, before {days[-1]}: a download that stopped, or "
+                        "--last-year is after the record")
     return q
+
+
+def point_file(data, variable, site, span, point):
+    return data / f"{variable}_{site}_{span}_{point[0]:.4f}_{point[1]:.4f}.csv"
+
+
+def read_points(path):
+    """[(lat, lon)] of the list a whole download leaves."""
+    if not path.is_file():
+        raise PrepError(f"{path} is missing: run with --download")
+    points = [tuple(map(float, line.split())) for line in path.read_text().splitlines()]
+    if not points:
+        raise PrepError(f"{path}: no point")
+    return points
 
 
 def read_gridmet(paths, days, factor):
     """The mean of the points of `paths` on `days`, mm a day."""
     out = np.zeros(len(days))
     for path in paths:
+        if not path.is_file():
+            raise PrepError(f"{path} is missing: run with --download")
         rows = [line.split(",") for line in path.read_text().splitlines()[1:] if line.strip()]
         if [r[0][:10] for r in rows] != [d.isoformat() for d in days]:
             raise PrepError(f"{path}: its days are not {days[0]} to {days[-1]}")
@@ -153,7 +180,8 @@ def resampled(rates, years, n=2000):
     names = sorted(each)
     k = [return_time([r for y in rng.choice(names, len(names)) for r in each[y]])
          for _ in range(n)]
-    return np.percentile(k, [5.0, 95.0])
+    k.sort()                # no mean of two draws: a draw can be infinite
+    return k[int(0.05 * (n - 1))], k[math.ceil(0.95 * (n - 1))]
 
 
 def columns(capacity, percolation, k):
@@ -190,11 +218,16 @@ def base_flow(first, k, n):
     return first * np.exp(-24.0 * np.arange(n) / k)
 
 
-def deep_fraction(gauge, base, runoff, outflow):
-    """d of sum(base + runoff + (1 - d) outflow) = sum(gauge), not below 0."""
+def closing_fraction(gauge, base, runoff, outflow):
+    """d of sum(base + runoff + (1 - d) outflow) = sum(gauge), of any value."""
     if not outflow > 0.0:
         raise PrepError("the lower store passes no water: no deep fraction")
-    d = 1.0 - (gauge - base - runoff) / outflow
+    return 1.0 - (gauge - base - runoff) / outflow
+
+
+def deep_fraction(gauge, base, runoff, outflow):
+    """closing_fraction, not below 0; 1 or more stops."""
+    d = closing_fraction(gauge, base, runoff, outflow)
     if not d < 1.0:
         raise PrepError("the gauge has less water than the flow of 1 July and the runoff "
                         "alone: no deep fraction below 1")
@@ -206,19 +239,20 @@ def main(argv=None):
                                                        "dry-weather flow.")
     p.add_argument("--case", required=True, type=Path, help="a case of prepare_bear_creek.py "
                                                             "--soil-water")
-    p.add_argument("--data", required=True, type=Path)
-    p.add_argument("--download", action="store_true")
-    p.add_argument("--first-year", type=int, default=1987)
-    p.add_argument("--last-year", type=int, default=2022)
-    p.add_argument("--leave-out", type=int, nargs="*", default=[])
-    p.add_argument("--percolation", type=float, default=2.0, help="mm/h")
+    p.add_argument("--data", required=True, type=Path, help="the folder of the downloads")
+    p.add_argument("--download", action="store_true", help="fetch what is not in --data")
+    p.add_argument("--first-year", type=int, default=1987, help="from 1979; default 1987")
+    p.add_argument("--last-year", type=int, default=2022, help="a whole year; default 2022")
+    p.add_argument("--leave-out", type=int, nargs="*", default=[], metavar="Y",
+                   help="years that give no value to the fit")
+    p.add_argument("--percolation", type=float, help="mm/h; default that of the case")
     p.add_argument("--table", type=Path, help="also write the output to this file")
     a = p.parse_args(argv)
     scores.PROG = PROG
     if not 1979 <= a.first_year <= a.last_year:
         fail(f"--first-year {a.first_year} --last-year {a.last_year}: from 1979 (gridMET), "
              "rising")
-    if not (math.isfinite(a.percolation) and a.percolation > 0.0):
+    if a.percolation is not None and not (math.isfinite(a.percolation) and a.percolation > 0.0):
         fail(f"--percolation {a.percolation}: must be finite and above 0")
     for y in a.leave_out:
         if not a.first_year <= y <= a.last_year:
@@ -227,12 +261,14 @@ def main(argv=None):
     if not years:
         fail("--leave-out leaves no year")
     try:
+        if a.table and not a.table.absolute().parent.is_dir():
+            fail(f"--table {a.table}: no such folder")
         lines = fit(a, years)
-    except (PrepError, OSError) as e:
-        fail(str(e))
+        if a.table:
+            a.table.write_text("\n".join(lines) + "\n")
+    except (PrepError, OSError, http.client.HTTPException) as e:
+        fail(str(e) or type(e).__name__)
     print("\n".join(lines))
-    if a.table:
-        a.table.write_text("\n".join(lines) + "\n")
 
 
 def basin_points(case, kv, inside):
@@ -253,8 +289,42 @@ def basin_points(case, kv, inside):
     return out
 
 
+def balance(days, q, met, years, capacity, weight, percolation, k, mm):
+    """([(year, gauge, first flow, runoff, outflow, rain)], [year left out]) of
+    the seasons, m3/s a day (rain: mm of the season); `mm` is 1 mm a day in m3/s."""
+    each, no_flow = [], []
+    for y in years:
+        i, j, e = ((dt.date(y, *d) - days[0]).days for d in (WARM_UP, *SEASON))
+        seen = q[j:e + 1]
+        ok = np.isfinite(seen)
+        if not (ok[0] and ok.mean() >= 0.95):
+            no_flow.append(y)
+            continue
+        run = season_flow(met["pr"][i:e + 1], met["pet"][i:e + 1], j - i, capacity, weight,
+                          percolation, k) * mm
+        each.append((y, seen[ok], base_flow(seen[0], k, seen.size)[ok], run[0][ok], run[1][ok],
+                     met["pr"][j:e + 1].sum()))
+    if not each:
+        raise PrepError("no year has a season of measured flow")
+    return each, no_flow
+
+
+def totals(each):
+    return [sum(z[n].sum() for z in each) for n in (1, 2, 3, 4)]
+
+
 def fit(a, years):
     kv = scores.read_kv(a.case / "case.txt")
+    for name in ("gauge", "basin_area_km2", "soil_water"):
+        if name not in kv:
+            raise PrepError(f"{a.case / 'case.txt'} has no line {name}: not a case of --soil-water")
+    if kv.get("stream_slopes", "").endswith(" sealed"):
+        raise PrepError(f"{a.case} was prepared with --seal-streams: its stream cells would shed "
+                        "all their rain. Give a case without it")
+    percolation = a.percolation
+    if percolation is None:
+        words = kv["soil_water"].split()
+        percolation = float(words[words.index("percolation_mm_h") + 1])
     site = kv["gauge"].split()[0].split("-")[-1]
     area = float(kv["basin_area_km2"])
     grid = np.loadtxt(a.case / "capacity.asc", skiprows=5)
@@ -269,21 +339,20 @@ def fit(a, years):
     days = [first + dt.timedelta(n) for n in range((last - first).days + 1)]
     span = f"{first.year}_{last.year}"
     flow = a.data / f"daily_{site}_{span}.rdb"
+    listed = a.data / f"gridmet_points_{site}_{span}.txt"
     if a.download:
         a.data.mkdir(parents=True, exist_ok=True)
         fetch(USGS.format(site, first, last), flow)
-        jobs = [(GRIDMET.format(v, VARIABLES[v][0], la, lo, first, last),
-                 a.data / f"{v}_{span}_{n:03d}.csv")
-                for n, (la, lo) in enumerate(basin_points(a.case, kv, inside)) for v in VARIABLES]
+        points = basin_points(a.case, kv, inside)
+        jobs = [(GRIDMET.format(v, VARIABLES[v][0], *point, first, last),
+                 point_file(a.data, v, site, span, point)) for point in points for v in VARIABLES]
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda j: fetch(*j), jobs))
+        listed.write_text("".join(f"{la:.4f} {lo:.4f}\n" for la, lo in points))
+    points = read_points(listed)
     q = read_flow(flow, site, days)
-    met = {}
-    for v, (_, factor) in VARIABLES.items():
-        paths = sorted(a.data.glob(f"{v}_{span}_*.csv"))
-        if not paths:
-            raise PrepError(f"{a.data}: no {v}_{span}_*.csv: run with --download")
-        met[v] = read_gridmet(paths, days, factor)
+    met = {v: read_gridmet([point_file(a.data, v, site, span, point) for point in points], days,
+                           factor) for v, (_, factor) in VARIABLES.items()}
 
     # The return time.
     found = spells(days, q, met["pr"], years)
@@ -301,6 +370,7 @@ def fit(a, years):
     lo, hi = resampled(rates, of)
     lines = [f"gauge {site} area_km2 {area} years {len(years)} from {first.year} to {last.year}, "
              f"left out {' '.join(map(str, a.leave_out)) or 'none'}",
+             f"gridmet_points {len(points)} percolation_mm_h {percolation}",
              f"dry_spells {len(found)} days {sum(j - i + 1 for i, j in found)} in {len(set(of))} "
              f"years, not_falling {int((rates <= 0.0).sum())}",
              f"return_time_h {k:.0f} resampled_5_95 {lo:.0f} {hi:.0f} spell_quartiles "
@@ -312,26 +382,18 @@ def fit(a, years):
 
     # The deep fraction.
     mm = 1.0e3 * area / DAY         # m3/s of 1 mm a day
-    each = []
-    for y in years:
-        i, j, e = ((dt.date(y, *d) - first).days for d in (WARM_UP, *SEASON))
-        seen = q[j:e + 1]
-        if not (math.isfinite(seen[0]) and np.isfinite(seen).mean() >= 0.95):
-            lines.append(f"year {y} left out of the balance: the flow of 1 July or more than 5 % "
-                         "of the days has no measured value")
-            continue
-        run = season_flow(met["pr"][i:e + 1], met["pet"][i:e + 1], j - i, capacity, weight,
-                          a.percolation, k) * mm
-        ok = np.isfinite(seen)
-        each.append((y, seen[ok], base_flow(seen[0], k, seen.size)[ok], run[0][ok], run[1][ok],
-                     met["pr"][j:e + 1].sum()))
-    if not each:
-        raise PrepError("no year has a season of measured flow")
-    total = [sum(z[n].sum() for z in each) for n in (1, 2, 3, 4)]
+    each, no_flow = balance(days, q, met, years, capacity, weight, percolation, k, mm)
+    lines += [f"year {y} left out of the balance: the flow of 1 July or more than 5 % of the days "
+              "has no measured value" for y in no_flow]
+    total = totals(each)
     d = deep_fraction(*total)
     lines.append(f"deep_fraction {d:.4f} years {len(each)} water_of_d0_over_gauge "
                  f"{sum(total[1:]) / total[0]:.3f} with_d "
                  f"{(total[1] + total[2] + (1.0 - d) * total[3]) / total[0]:.3f}")
+    ends = [closing_fraction(*totals(balance(days, q, met, years, capacity, weight, percolation,
+                                             end, mm)[0])) if math.isfinite(end) else math.nan
+            for end in (lo, hi)]
+    lines.append(f"deep_fraction_at_return_time {lo:.0f} {ends[0]:.4f} {hi:.0f} {ends[1]:.4f}")
     lines.append("year rain_mm gauge_mm first_flow_mm runoff_mm recharge_mm(1-d) ratio daily_NSE")
     for y, seen, base, runoff, outflow, rain in each:
         r = base + runoff + (1.0 - d) * outflow

@@ -506,13 +506,20 @@ def test_run_slopes():
         opts = ["--data", "d", "--out", "o", "--window", "storm", "--soil-water",
                 "--stream-area", "5", "--stream-slopes"]
         for extra, wet in (([], 0), (["--seal-streams"], 1)):
-            P.write_soil_water(out, P.options(opts + extra), layer, layer / 2, n)
+            a = P.options(opts + ["--percolation", "3", "--return-time", "700",
+                                  "--deep-fraction", "0.4"] + extra)
+            made = P.write_soil_water(out, a, layer, layer / 2, n)
             cap, init = (P.read_asc(out / f"soil_{k}.asc") for k in ("capacity", "initial"))
             check((cap == 0.0).sum() == wet and (init == 0.0).sum() == wet and cap[0, 0] == 80.0
                   and init[0, 0] == 40.0 and cap[1, 1] == init[1, 1] * 2 == 80.0 * (1 - wet)
-                  and f"stream_file = {out / 'stream_slopes.asc'}" in
-                  (out / "soil_water.inputs").read_text(),
+                  and (made[0] == cap).all() and (made[1] == init).all(),
                   f"write_soil_water: {wet} cells without a soil layer")
+            key = "flume.soil_water."
+            check((out / "soil_water.inputs").read_text() == (
+                f"{key}type = column\n{key}capacity_file = {out / 'soil_capacity.asc'}\n"
+                f"{key}initial_file = {out / 'soil_initial.asc'}\n{key}percolation = 3.0\n"
+                f"{key}return_time = 700.0\n{key}deep_fraction = 0.4\n"
+                f"{key}stream_file = {out / 'stream_slopes.asc'}\n"), "soil_water.inputs, whole")
         basin[1, 1] = False
         try:
             P.run_slopes(out, (0, 3, 0, 4), basin)
@@ -731,6 +738,8 @@ def test_dry_spells():
     check(lo == hi == 600.0, "years drawn again from equal rates give that return time")
     lo, hi = W.resampled([0.02, 0.04, 0.08], [2001, 2002, 2003])
     check(lo == 300.0 and hi == 1200.0, "the drawn years span the rates of the years")
+    lo, hi = W.resampled([0.04, 0.02, -0.04, 0.04], [2001, 2002, 2003, 2004])
+    check(lo == 600.0 and hi == float("inf"), "draws that do not fall: inf, not nan")
     many = [0.01 * (n + 1) for n in range(21)]
     lo, hi = W.resampled(many, list(range(21)))
     check(24.0 / 0.17 <= lo <= 24.0 / 0.14 and 24.0 / 0.08 <= hi <= 24.0 / 0.05,
@@ -772,10 +781,20 @@ def test_deep_fraction():
           "a quarter of the basin with no soil sheds a quarter of the rain")
     dry = W.season_flow(rain, np.full(40, 5.0), 10, cap, w, 2.0, k)
     check(0.0 < dry[1].sum() < out.sum(), "evaporation leaves less water for the lower store")
+    # a full day of rain at 1 mm/h: 5 mm of evaporation a day takes what 5 mm less rain does
+    less = np.zeros(40)
+    less[10] = 19.0
+    late = np.zeros(40)
+    late[10] = 5.0
+    check(abs(W.season_flow(rain, late, 10, cap, w, 2.0, k)[1].sum()
+              - W.season_flow(less, np.zeros(40), 10, cap, w, 2.0, k)[1].sum()) < 0.02 * out.sum(),
+          "the evaporation is a depth a day")
 
     check(abs(W.deep_fraction(10.0 + 2.0 + 0.7 * 50.0, 10.0, 2.0, 50.0) - 0.3) < 1.0e-14,
           "the deep fraction that closes the water of the gauge: 0.3")
     check(W.deep_fraction(80.0, 10.0, 2.0, 50.0) == 0.0, "more water at the gauge: 0")
+    check(abs(W.closing_fraction(11.0, 10.0, 2.0, 50.0) - 1.02) < 1.0e-14,
+          "the closing fraction itself is not cut off")
     check("no deep fraction" in stops(W.deep_fraction, 11.0, 10.0, 2.0, 50.0)
           and "no water" in stops(W.deep_fraction, 11.0, 10.0, 2.0, 0.0),
           "less water at the gauge than the runoff, or an empty store, stops")
@@ -792,12 +811,28 @@ def test_dry_weather_files():
                                  "USGS\t0671\t2001-07-02\t90\tA:e\n"
                                  "USGS\t0671\t2001-07-03\t80\tP\n"
                                  "USGS\t0671\t2001-07-05\t\tA:[4]\n")
+        whole = (t / "q.rdb").read_text()
         q = W.read_flow(t / "q.rdb", "0671", days)
         check(abs(q[0] - 2.8316846592) < 1.0e-12 and abs(q[2] - 2.26534772736) < 1.0e-12
               and list(np.isnan(q)) == [False, True, False, True, True],
               "daily flow in m3/s; estimated, missing and flagged days are not measured")
         check("not of gauge" in stops(W.read_flow, t / "q.rdb", "0672", days),
               "the daily flow of another gauge stops")
+        check("ends on 2001-07-05, before 2001-07-06" in stops(
+            W.read_flow, t / "q.rdb", "0671", days + [dt.date(2001, 7, 6)]),
+              "a flow file that ends early stops")
+        for cut in (whole[:whole.index("\t80\tP")], whole.replace("\t80\t", "\tIce\t")):
+            (t / "cut").write_text(cut)
+            check("line 7 is not a day" in stops(W.read_flow, t / "cut", "0671", days),
+                  "a line cut short, or a word for a flow, stops with its line")
+        check("run with --download" in stops(W.read_points, t / "none")
+              and "run with --download" in stops(W.read_gridmet, [t / "none"], days, 0.1),
+              "no list of points, or no file of one, stops")
+        check(W.point_file(t, "pr", "0671", "2001_2002", (39.65, -105.55834)).name
+              == "pr_0671_2001_2002_39.6500_-105.5583.csv", "a file names its gauge and point")
+        url = W.GRIDMET.format("pr", W.VARIABLES["pr"][0], 39.65, -105.5583, days[0], days[-1])
+        check("met_pr_1979" in url and "var=precipitation_amount&latitude=39.6500&longitude=-105.5583"
+              "&time_start=2001-07-01T" in url and "time_end=2001-07-05T" in url, "the request")
         row = "{}T00:00:00Z,39.6,-105.4,{}\n"
         for name, scale in (("a", 1.0), ("b", 3.0)):
             (t / name).write_text("time,lat,lon,v\n" + "".join(
@@ -816,13 +851,43 @@ def test_dry_weather_files():
                   "named")
         for bad in (["--last-year", "1978"], ["--leave-out", "1986"], ["--first-year", "1978"],
                     ["--first-year", "2000", "--last-year", "2000", "--leave-out", "2000"]):
-            check(fails(W.main, ["--case", tmp, "--data", tmp] + bad), "stops: " + " ".join(bad))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(W.main, ["--case", tmp, "--data", tmp] + bad)
+            check(stopped and f"FAIL: {bad[0] if len(bad) == 2 and bad[0] != '--last-year' else ''}"
+                  in out.getvalue() and bad[-2] in out.getvalue()
+                  and "case.txt" not in out.getvalue(), "stops, named: " + " ".join(bad))
+
+
+def test_gridmet_points():
+    try:
+        from pyproj import Transformer
+    except ImportError:
+        print("skipped: test_gridmet_points needs pyproj")
+        return
+    # 20 x 40 km near the basin; only its north half is inside
+    x, y = Transformer.from_crs("EPSG:4326", "EPSG:26913", always_xy=True).transform(-105.4, 39.6)
+    inside = np.zeros((40, 20), bool)
+    inside[:20] = True
+    kv = {"cell": "1000", "x0": str(x), "y0": str(y), "crs": "EPSG:26913"}
+    got = W.basin_points("case", kv, inside)
+    check(len(got) >= 15 and all(39.6 + 0.17 < la < 39.6 + 0.37 and -105.41 < lo < -105.15
+                                 for la, lo in got), "the points of the north half, lat first")
+    check(all(abs((49.4 - la) * 24 - round((49.4 - la) * 24)) < 1.0e-9 for la, _ in got),
+          "on the rows of gridMET")
+    check("no gridMET point" in stops(W.basin_points, "case", kv, np.zeros((40, 20), bool)),
+          "no point inside stops")
 
 
 def test_dry_weather_fit():
     """The whole script on a made case: files as the servers write them, from
-    a store of 700 h that loses 0.4 of its water. The fit gives both back."""
-    k, d, area = 700.0, 0.4, 100.0
+    a store that loses a part of its water. The fit gives both back."""
+    made_case(700.0, 0.4)
+    made_case(1600.0, 0.9)
+
+
+def made_case(k, d):
+    area = 100.0
     days = [dt.date(2001, 1, 1) + dt.timedelta(n) for n in range(5 * 365 + 1)]
     n = len(days)
     rain, pet = np.zeros(n), np.full(n, 40.0)               # tenths of mm, as packed
@@ -837,34 +902,63 @@ def test_dry_weather_fit():
                       + (runoff + (1.0 - d) * out) * area * 1.0e3 / 86400.0)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
-        (t / "case.txt").write_text(f"crs EPSG:26913\nx0 0\ny0 0\ncell 1\ngauge USGS-0671 0 0\n"
-                                    f"basin_area_km2 {area}\n")
+        case = (f"crs EPSG:26913\nx0 0\ny0 0\ncell 1\ngauge USGS-0671 0 0\nbasin_area_km2 {area}\n"
+                "soil_water capacity drainable percolation_mm_h 2.0 return_time_h 240.0\n")
+        (t / "case.txt").write_text(case)
         head = "ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n"
         (t / "capacity.asc").write_text(head + "0 0\n100000 100000\n")
         (t / "soil_capacity.asc").write_text(head + "50 150\n900 900\n")
         (t / "daily_0671_2001_2005.rdb").write_text(
             "agency_cd\tsite_no\tdatetime\t9_00060_00003\t9_00060_00003_cd\n"
-            + "".join(f"USGS\t0671\t{day}\t{v / 0.3048 ** 3:.9f}\tA\n" for day, v in zip(days, q)))
+            + "".join(f"USGS\t0671\t{day}\t{v / 0.3048 ** 3:.9f}\t"
+                      f"{'A:e' if day == dt.date(2004, 7, 1) or day == dt.date(2005, 7, 2) else 'A'}"
+                      "\n" for day, v in zip(days, q)))
+        points = [(39.6, -105.4), (39.65, -105.4)]
+        (t / "gridmet_points_0671_2001_2005.txt").write_text("39.6 -105.4\n39.65 -105.4\n")
         for name, v in (("pr", rain), ("pet", pet)):
-            for point, scale in enumerate((0.5, 1.5)):
-                (t / f"{name}_2001_2005_{point:03d}.csv").write_text("time,lat,lon,v\n" + "".join(
-                    f"{day}T00:00:00Z,39.6,-105.4,{scale * x}\n" for day, x in zip(days, v)))
+            for point, scale in zip(points, (0.5, 1.5)):
+                W.point_file(t, name, "0671", "2001_2005", point).write_text(
+                    "time,lat,lon,v\n" + "".join(f"{day}T00:00:00Z,39.6,-105.4,{scale * x}\n" for day, x in zip(days, v)))
         table = t / "out.txt"
+        args = ["--case", tmp, "--data", tmp, "--first-year", "2001", "--last-year", "2005",
+                "--leave-out", "2003", "--table", str(table)]
         with contextlib.redirect_stdout(io.StringIO()):
-            W.main(["--case", tmp, "--data", tmp, "--first-year", "2001", "--last-year", "2005",
-                    "--leave-out", "2003", "--table", str(table)])
+            W.main(args)
         rows = [line.split() for line in table.read_text().splitlines()]
         got = {r[0]: float(r[1]) for r in rows if r[0] in ("return_time_h", "deep_fraction")
                and r[1][0].isdigit()}
         # Evaporation empties the layers in the 5 days left out, so the flow of
         # a spell is that of the lower store alone.
         check(abs(got["return_time_h"] - k) <= 1.0, "the return time of the made record: "
-              f"{got['return_time_h']:.0f} h for 700 h")
+              f"{got['return_time_h']:.0f} h for {k:.0f} h")
         check(abs(got["deep_fraction"] - d) < 0.01, "the deep fraction of the made record: "
-              f"{got['deep_fraction']:.3f} for 0.4")
-        check([r[0] for r in rows if r[0].isdigit()] == ["2001", "2002", "2004", "2005"]
+              f"{got['deep_fraction']:.3f} for {d}")
+        check([r[0] for r in rows if r[0].isdigit()] == ["2001", "2002", "2005"]
+              and "2004 left out of the balance" in table.read_text()
               and all(abs(float(r[-2]) - 1.0) < 0.03 for r in rows if r[0].isdigit()),
-              "the year left out is not in the table; the water of the others closes")
+              "the year left out, and one with no flow of 1 July, are not in the table; the water "
+              "of the others closes")
+        at = next(r for r in rows if r[0] == "deep_fraction_at_return_time")
+        check(abs(float(at[2]) - d) < 0.02 and abs(float(at[4]) - d) < 0.02,
+              "the deep fraction at both ends of the range of the return time")
+        for text, extra, word in (
+                (case + "stream_slopes cells_in_basin 1 of 2 stream_cells_in_basin 1 sealed\n", [],
+                 "--seal-streams"),
+                (case.replace("gauge", "gage"), [], "has no line gauge"),
+                (case, ["--table", str(t / "none" / "x")], "--table")):
+            (t / "case.txt").write_text(text)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(W.main, args + extra)
+            check(stopped and word in out.getvalue(), f"stops, named: {word}")
+        (t / "case.txt").write_text(case)
+        for point in points:
+            f = W.point_file(t, "pr", "0671", "2001_2005", point)
+            f.write_text("time,lat,lon,v\n" + "".join(f"{day}T00:00:00Z,1,1,50\n" for day in days))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            stopped = fails(W.main, args)
+        check(stopped and "0 dry spells: fewer than 5" in out.getvalue(), "too few spells stop")
 
 
 def main():
@@ -874,6 +968,7 @@ def main():
               test_soil_kept, test_dates, test_record_steps, test_find_storms,
               test_find_main, test_hourly_score,
               test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
+              test_gridmet_points,
               test_dry_weather_fit):
         f()
     print("test_bear_creek.py: all passed")
