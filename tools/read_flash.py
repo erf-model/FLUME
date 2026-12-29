@@ -116,8 +116,9 @@ def times_of(start, end, every, products):
 
 def window_of(box, transform, shape):
     """The window of cells that touch the box: more than an edge in common.
-    The edges in the files are about 1e-10 degree off; `eps` is in cells."""
-    c, f, d, eps = transform.c, transform.f, mrms.CELL_DEG, 1e-5
+    The west edge of the files is -129.999996, 0.0004 cell off a hundredth of
+    a degree; `eps` is in cells (about 1 m)."""
+    c, f, d, eps = transform.c, transform.f, mrms.CELL_DEG, 1e-3
     col0, col1 = math.floor((box[0] - c) / d + eps), math.ceil((box[2] - c) / d - eps)
     row0, row1 = math.floor((f - box[3]) / d + eps), math.ceil((f - box[1]) / d - eps)
     if col0 < 0 or row0 < 0 or col1 > shape[1] or row1 > shape[0]:

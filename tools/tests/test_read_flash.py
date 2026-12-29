@@ -220,9 +220,9 @@ def test_an_output_that_is_a_directory_stops(tmp_path):
         read_flash.run(args(tmp_path, end="2021-09-02T01:00"))
 
 
-@pytest.mark.parametrize("off", [0.0, 2e-10, -2e-10])
+@pytest.mark.parametrize("off", [0.0, 4e-6, -4e-6])
 def test_cell_edges_that_are_a_little_off_take_no_neighbour(off):
-    """The edges in NOAA's files are 1.4e-10 degree off a hundredth."""
+    """The west edge of NOAA's files is -129.999996."""
     w = read_flash.window_of((-73.99, 40.67, -73.97, 40.68),
                              SimpleNamespace(c=-130.0 + off, f=55.0 + off), (3500, 7000))
     assert (w.col0, w.ncol, w.row0, w.nrow) == (5601, 2, 1432, 1)
