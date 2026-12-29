@@ -58,6 +58,10 @@ References
   under the BSD 3-Clause licence. National Laboratory of the Rockies.
   https://github.com/NLR-Distribution-Suite/erad (read at commit bf6d6a5,
   4 November 2026).
+* Z. L. Flamig, H. Vergara and J. J. Gourley (2020). The Ensemble Framework
+  For Flash Flood Forecasting (EF5) v1.2: description and case study.
+  *Geoscientific Model Development* 13, 4943-4958.
+  https://doi.org/10.5194/gmd-13-4943-2020
 * G. Krishnamoorthy, R. Matsuda-Dunn, W. Zhang, A. Latif, A. Poudyal and
   V. Westfallen (2026). *Strategies for Flood Resilience and Grid Investment
   Among Iowa's Electric Distribution Utilities*. National Laboratory of the

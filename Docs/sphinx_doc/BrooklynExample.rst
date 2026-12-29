@@ -114,13 +114,84 @@ What it shows
   and gives the rain gauge, 3 km from the basin, as the most plausible
   cause.
 - The metrics count the hours with no flood, where both depths are 0. Over
-  the minutes of the events alone the correlations are lower (0.16 to
-  0.75).
+  the minutes of the events alone the correlations are lower (0.12 to
+  0.70).
 - The inlets take 117.6, 92.9 and 107.5 mm of Ophelia, Henri and Ida; the
   paper gives 121, 97 and 111 mm. Most of this is taken in shallow flow,
   where the volume depends on what reaches the inlet's cell more than on
   the coefficient, so the agreement is weak evidence for the coefficient.
 - Every run closes its water balance to round-off.
+
+Ida with radar rain, beside FLASH
+---------------------------------
+
+NOAA's FLASH (Flamig et al. 2020, :doc:`References`) runs every ten minutes
+over the conterminous US on cells of about 1 km, with MRMS radar rain. It
+says where a flash flood is likely, not how deep a street is. FLUME can take
+the same radar rain onto the streets of one basin. For Ida the inlets run
+was made with the 2 min radar rain (``tools/prepare_rain.py``) and again
+with the gauge rain; only the rain differs. Each gauge depth is put in the
+5 min before its time (``--gauge-label end``), as the New York State Mesonet
+describes its data; the runs above have it in the 5 min after, as in the
+authors' file. What FLASH showed was read with
+``tools/read_flash.py`` (:ref:`sec:ReadFlash`). The two are shown beside
+each other and not scored against each other.
+
+.. figure:: figures/brooklyn_ida.png
+   :alt: Left, over time, the rain of the two runs, the unit flow of FLASH
+         over the basin and the depth at the sensor, measured and simulated.
+         Right, a map of the largest depth in the run with radar rain.
+   :width: 100%
+
+   Hurricane Ida over the basin. Drawn by ``Tests/Brooklyn/plot_ida.py``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Rain
+     - Peak, m
+     - CC
+     - RMSE, m
+     - Peak time error, min
+     - Above 0.3 m from (EDT)
+   * - measured
+     - 0.90
+     -
+     -
+     -
+     - 21:31
+   * - radar
+     - 0.73
+     - 0.97
+     - 0.054
+     - +17
+     - 21:29
+   * - gauge
+     - 0.81
+     - 0.97
+     - 0.055
+     - +2
+     - 21:30
+
+- With radar rain alone the depth follows the measurement as closely over the
+  storm as with the gauge, 3 km away. Its peak is lower. The two rains have
+  the same total; the radar has less in the hardest half hour (47 mm, the
+  gauge 58 mm).
+- The peak with radar rain has a flat top: 0.731 m at 21:49 and 0.735 m at
+  22:06. The +17 min is the time of the second. The measured peak, about
+  21:48, is known only to within several minutes.
+- In the two FLASH cells with 98 % of the basin the unit flow (CREST) is
+  3.3 m3/s/km2 in the file of 21:20, 6.9 in that of 21:30 and 11.9 in that
+  of 21:40. The street passed 0.15 m between 21:27 and 21:32. The rain of
+  1 h reached the flash flood guidance by the file of 21:40. The unit flow
+  is the highest from 30 min before the run of the model to 12 h after it,
+  so mostly what the model expects. The times are those of the archived
+  files, not the times at which a forecaster saw them.
+- This is one storm, one basin and one sensor, run after the storm with
+  measured rain. It is not a forecast.
+
+How far the numbers hold
+------------------------
 
 The effect of the 2 m cells on these depths has not been measured. Two
 sensors and three storms are a small sample.
@@ -128,11 +199,14 @@ sensors and three storms are a small sample.
 The case, its scripts, the differences from the paper, the data sources
 and their acknowledgements, and all the numbers are in ``Tests/Brooklyn``
 (``README.md``). The files are downloaded by the user; none is in the
-repository, so the case has no CTest.
+repository, so the runs are not tests. The CTest ``brooklyn_helpers``
+checks the scripts on made files.
 
 Thanks to S. Annis, M. G. Badas and G. Mascaro for publishing the complete
 set-up of their study on HydroShare under CC BY 4.0
 (https://doi.org/10.4211/hs.6cf42a4b61404099a3732147689f54b6), to the New
 York State Mesonet for the rain record, and to the FloodNet team and the
 New York City Department of Environmental Protection for their open
-street-flood measurements.
+street-flood measurements. Thanks to the NOAA National Severe Storms
+Laboratory and the University of Oklahoma for MRMS and FLASH, and to the
+NOAA Open Data Dissemination program for the archive.

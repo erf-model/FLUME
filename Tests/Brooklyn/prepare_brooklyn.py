@@ -2,12 +2,24 @@
 """Build the Brooklyn validation basin of Annis, Badas and Mascaro (2026).
 
 usage: prepare_brooklyn.py <data directory> <case directory> <storm> <sewer> [cell]
+                           [--rain <rain directory> | --gauge-label start|end]
 
   storm   ophelia (29 Sep 2023), henri (21 Aug 2021) or ida (1 Sep 2021)
   sewer   none     no sewer (No-SW of the paper)
           design   44 mm/h taken from the rain (Sim-SW)
           inlets   a sink at each stormwater inlet (Out-SW)
   cell    the cell size in m: 2 (default) or 1, the size of the paper
+  --rain  take the rain from the grids that tools/prepare_rain.py wrote into
+          this directory (radar rain, for one), not from the gauge BKNYRD.
+          They must be in EPSG:26918, from the lower left corner of the
+          terrain, on cells of whole metres, and start with the storm (UTC).
+          After their end the run is dry; a line says so when that is before
+          the 18 h.
+  --gauge-label
+          which end of its 5 min the time of a gauge depth is. start
+          (default): the depth falls in the 5 min after its time, as in the
+          authors' rain file. end: in the 5 min before it, as the New York
+          State Mesonet describes its 5 min data.
 
 The data directory holds the files of the authors' HydroShare record
 (README.md, "Data and acknowledgements"):
@@ -17,8 +29,8 @@ The data directory holds the files of the authors' HydroShare record
   LISFLOOD_FP_Setup_Annis_et_al_2025/dem_buildings_VB.dem,
              manning_VB.n.asc, NY_VB.bci
 
-The case directory receives bed.asc, buildings.asc, manning.asc,
-conductivity.asc, capacity.asc, rain/ (an index and its grids), inlets.txt,
+The case directory receives bed.asc, buildings.asc, basin.asc (1 in the
+basin; for plot_ida.py, not read by FLUME), manning.asc, conductivity.asc, capacity.asc, rain/ (an index and its grids), inlets.txt,
 brooklyn.inputs and case.txt. Needs numpy, scipy, rasterio, pyshp and pyproj.
 
 The data are on cells of 1 m. On cells of 2 m, a cell is a building when
@@ -42,6 +54,7 @@ STORMS = {
     "ida": dt.datetime(2021, 9, 1, 17, 0),
 }
 SEWERS = ("none", "design", "inlets")
+EDT_TO_UTC = dt.timedelta(hours=4)
 HOURS = 18
 STEP = 300.0                 # s, the step of the gauge record
 DESIGN_RATE = 44.0           # mm/h, the 5-year 1-hour storm (Eq. 2)
@@ -65,18 +78,31 @@ SENSORS = (
 )
 
 
+HEADER = ("ncols", "nrows", "xllcorner", "yllcorner", "cellsize", "dx", "dy", "nodata_value")
+
+
 def fail(msg):
     sys.exit("prepare_brooklyn.py: " + msg)
 
 
-def read_asc(path):
-    """An ESRI ASCII grid: the header and the values, north row first."""
+def read_asc(path, optional=False):
+    """An ESRI ASCII grid: the header and the values, north row first. With
+    `optional`, the header may have no NODATA_value line."""
+    if not Path(path).is_file():
+        fail(f"{path} is missing")
+    lines = 6
+    if optional:
+        with open(path) as f:
+            lines = next((i for i, ln in enumerate(f)
+                          if (ln.split() or [""])[0].lower() not in HEADER), 0)
+        if lines == 0:
+            fail(f"{path} is not an ESRI ASCII grid")
     head = {}
     with open(path) as f:
-        for _ in range(6):
+        for _ in range(lines):
             k, v = f.readline().split()
             head[k.lower()] = float(v)
-        a = np.loadtxt(f)
+        a = np.loadtxt(f, ndmin=2)
     if a.shape != (int(head["nrows"]), int(head["ncols"])):
         fail(f"{path}: {a.shape} values for a header of {head['nrows']:g} x {head['ncols']:g}")
     return head, a
@@ -100,9 +126,12 @@ def read_tif(path, shape, x0, y1):
     return a
 
 
-def read_rain(path, start):
-    """Rain depth in mm of each 5 min of the run, from the gauge record."""
-    want = [start + dt.timedelta(seconds=STEP * k) for k in range(int(HOURS * 3600 / STEP))]
+def read_rain(path, start, label="start"):
+    """Rain depth in mm of each 5 min of the run, from the gauge record.
+    `label`: the time of a record is the "start" or the "end" of its 5 min."""
+    first = 1 if label == "end" else 0
+    want = [start + dt.timedelta(seconds=STEP * (k + first))
+            for k in range(int(HOURS * 3600 / STEP))]
     found = {}
     lo, hi = want[0], want[-1]
     with open(path, newline="") as f:
@@ -127,19 +156,108 @@ def read_rain(path, start):
     return p
 
 
+def rain_facts(path):
+    """The first value of each line `name value` of a rain.txt."""
+    if not path.is_file():
+        fail(f"{path} is missing: is this a directory written by tools/prepare_rain.py?")
+    out = {}
+    for line in path.read_text().split("\n"):
+        w = line.split(None, 1)
+        if len(w) == 2 and not w[0].startswith("#"):
+            out.setdefault(w[0], w[1].strip())
+    return out
+
+
+def read_gridded_rain(folder, start, shape, x0, y0):
+    """The rain that tools/prepare_rain.py wrote into `folder`: its facts and
+    the list of (time s, length s, grid file) from the start of the storm.
+
+    `start` is in EDT, `shape` the rows and columns of the 1 m terrain and
+    (x0, y0) its lower left corner. Stops unless the grids are on that
+    terrain and start with the storm.
+    """
+    facts = rain_facts(folder / "rain.txt")
+    for k in ("crs", "x0", "y0", "nx", "ny", "cell", "start", "rain_cell"):
+        if k not in facts:
+            fail(f"{folder / 'rain.txt'} has no line '{k}'")
+    if facts["crs"].upper() != "EPSG:26918":
+        fail(f"--rain {folder}: the grids are in {facts['crs']}, not EPSG:26918")
+    if abs(float(facts["x0"]) - x0) > 1e-3 or abs(float(facts["y0"]) - y0) > 1e-3:
+        fail(f"--rain {folder}: the corner is ({facts['x0']}, {facts['y0']}), "
+             f"not ({x0}, {y0}) of the terrain")
+    size = (float(facts["ny"]) * float(facts["cell"]), float(facts["nx"]) * float(facts["cell"]))
+    if size != (float(shape[0]), float(shape[1])):
+        fail(f"--rain {folder}: the grids cover {size[1]:g} x {size[0]:g} m, not the "
+             f"{shape[1]} x {shape[0]} m of the terrain")
+    if float(facts["rain_cell"]) % 1.0 or float(facts["rain_cell"]) < 1.0:
+        fail(f"--rain {folder}: rain cells of {facts['rain_cell']} m are not whole metres")
+    want = (start + EDT_TO_UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if facts["start"] != want:
+        fail(f"--rain {folder}: the rain starts at {facts['start']}, not {want}, "
+             f"the start of the storm")
+    index = folder / "rain" / "index.txt"
+    if not index.is_file():
+        fail(f"{index} is missing")
+    rows = [ln.split("#")[0].split() for ln in index.read_text().split("\n")]
+    rows = [(float(w[0]), folder / "rain" / w[1]) for w in rows if w]
+    if len(rows) < 2 or rows[0][0] != 0.0:
+        fail(f"{index}: no grid at time 0, or no end")
+    if any(b[0] <= a[0] for a, b in zip(rows, rows[1:])):
+        fail(f"{index}: the times do not increase")
+    if rows[-1][0] > HOURS * 3600.0:
+        fail(f"{index}: the rain ends at {rows[-1][0]:g} s, after the {HOURS} h of the run")
+    return facts, [(a[0], b[0] - a[0], a[1]) for a, b in zip(rows, rows[1:])]
+
+
+def check_rain_grid(path, head, facts):
+    """Stops unless a rain grid is on the cells that rain.txt gives."""
+    d = float(facts["rain_cell"])
+    want = {"ncols": -(-float(facts["nx"]) * float(facts["cell"]) // d),
+            "nrows": -(-float(facts["ny"]) * float(facts["cell"]) // d),
+            "xllcorner": float(facts["x0"]), "yllcorner": float(facts["y0"]), "cellsize": d}
+    for k, v in want.items():
+        if abs(head.get(k, float("nan")) - v) <= 1e-3:
+            continue
+        fail(f"{path}: {k} is {head.get(k)}, not the {v:g} of rain.txt")
+
+
+def on_terrain(rain, rain_cell, shape):
+    """A rain grid (north first, from the lower left corner) on the 1 m cells."""
+    a = np.repeat(np.repeat(rain, rain_cell, axis=0), rain_cell, axis=1)
+    if a.shape[0] < shape[0] or a.shape[1] < shape[1]:
+        fail(f"a rain grid of {a.shape[1]} x {a.shape[0]} m does not cover the terrain")
+    return a[a.shape[0] - shape[0]:, :shape[1]]
+
+
+def roof_groups(building):
+    """The buildings (groups of cells joined by their sides) by number, and
+    the open cells that touch each by a side, by the number of the building.
+    An open cell between two buildings belongs to the larger number."""
+    from scipy import ndimage
+    cross = ndimage.generate_binary_structure(2, 1)
+    lab, n = ndimage.label(building, structure=cross)
+    return lab, ndimage.grey_dilation(lab, footprint=cross) - lab, n
+
+
+def shed_roofs(rain, lab, ring, n):
+    """The rain grid once each building has shed its rain, in equal shares, to
+    the open cells that touch it. As roof_factor, for rain that varies."""
+    total = np.bincount(lab.ravel(), weights=rain.ravel(), minlength=n + 1)
+    cells = np.bincount(ring.ravel(), minlength=n + 1).astype(float)
+    total[0] = cells[0] = 0.0
+    share = np.divide(total, cells, out=np.zeros_like(total), where=cells > 0)
+    return np.where(lab > 0, 0.0, rain + share[ring])
+
+
 def roof_factor(building):
     """What 1 mm of rain becomes on each cell once the roofs shed it.
 
     As in the authors' NetP_1_Buildings.py: a building is a group of cells
     joined by their sides. Its rain goes, in equal shares, to the open cells
-    that touch it by a side. An open cell between two buildings belongs to
-    the one with the larger label. Returns the factor and the share of the
-    roof rain that finds no open cell.
+    that touch it by a side (roof_groups). Returns the factor, the number of
+    buildings and the share of the roof rain that finds no open cell.
     """
-    from scipy import ndimage
-    cross = ndimage.generate_binary_structure(2, 1)
-    lab, n = ndimage.label(building, structure=cross)
-    ring = ndimage.grey_dilation(lab, footprint=cross) - lab
+    lab, ring, n = roof_groups(building)
     area = np.bincount(lab.ravel(), minlength=n + 1).astype(float)
     cells = np.bincount(ring.ravel(), minlength=n + 1).astype(float)
     area[0] = cells[0] = 0.0
@@ -151,14 +269,29 @@ def roof_factor(building):
 
 
 def main():
-    if len(sys.argv) not in (5, 6):
+    argv, rain_dir, label = sys.argv[1:], None, None
+    if "--rain" in argv:
+        k = argv.index("--rain")
+        if k + 1 >= len(argv):
+            fail("--rain needs a directory")
+        rain_dir = Path(argv[k + 1]).resolve()
+        del argv[k:k + 2]
+    if "--gauge-label" in argv:
+        k = argv.index("--gauge-label")
+        label = argv[k + 1] if k + 1 < len(argv) else ""
+        if label not in ("start", "end"):
+            fail("--gauge-label must be start or end")
+        if rain_dir is not None:
+            fail("--gauge-label is for the gauge rain, not for --rain")
+        del argv[k:k + 2]
+    if len(argv) not in (4, 5):
         sys.exit(__doc__)
-    cell = sys.argv[5] if len(sys.argv) == 6 else "2"
+    cell = argv[4] if len(argv) == 5 else "2"
     if cell not in ("1", "2"):
         fail("the cell size must be 1 or 2")
     cell = int(cell)
-    data, case = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    storm, sewer = sys.argv[3], sys.argv[4]
+    data, case = Path(argv[0]).resolve(), Path(argv[1]).resolve()
+    storm, sewer = argv[2], argv[3]
     if storm not in STORMS:
         fail(f"the storm must be one of {', '.join(STORMS)}")
     if sewer not in SEWERS:
@@ -171,7 +304,14 @@ def main():
     for p in need:
         if not p.is_file():
             fail(f"{p} is missing (README.md, 'Data and acknowledgements')")
+    if rain_dir is not None and rain_dir == case:
+        fail("--rain is the case directory: its rain would be overwritten")
     (case / "rain").mkdir(parents=True, exist_ok=True)
+    # Nothing of an earlier case stays beside a stop: without these the
+    # directory cannot be run.
+    for p in [case / "brooklyn.inputs", case / "case.txt", case / "rain" / "index.txt",
+              *(case / "rain").glob("rain_[0-9]*.asc")]:
+        p.unlink(missing_ok=True)
 
     # Terrain. The buildings of the basin are NODATA cells: walls in
     # LISFLOOD-FP, blocks of raised bed here. The bed under a block is that
@@ -239,12 +379,23 @@ def main():
     conductivity = np.where(basin & np.isin(cover, PERVIOUS), CONDUCTIVITY, 0.0)
     capacity = np.where(basin & (lai > 0), LEAF_STORAGE * np.where(lai > 0, lai, 0.0), 0.0)
 
-    # Rain. One grid of rates for each depth of the record, zero outside the
-    # basin and on the roofs. `design` takes 44 mm/h from every cell after
-    # the roofs have shed, as the authors' script does.
-    depth = read_rain(gis / "BKNYRD.csv", STORMS[storm])
+    # Rain. One grid of rates for each depth of the record (or each grid of
+    # --rain), zero outside the basin and on the roofs. `design` takes 44 mm/h
+    # from every cell after the roofs have shed, as the authors' script does.
     factor, buildings, lost = roof_factor(building)
-    cut = DESIGN_RATE * STEP / 3600.0 if sewer == "design" else 0.0
+    if rain_dir is None:
+        depth = read_rain(gis / "BKNYRD.csv", STORMS[storm], label or "start")
+        steps = [(k * STEP, STEP, p) for k, p in enumerate(depth)]
+        rain_end = len(depth) * STEP
+        source = (f"rain_source gauge_BKNYRD\ngauge_rain_mm {depth.sum():.2f}\n"
+                  f"gauge_label {label or 'start'}\n")
+    else:
+        facts, steps = read_gridded_rain(rain_dir, STORMS[storm], dem.shape, x0, y0)
+        rain_end = steps[-1][0] + steps[-1][1]
+        if rain_end < HOURS * 3600.0:
+            print(f"the rain ends at {rain_end / 3600.0:.2f} h of {HOURS} h: dry after that")
+        roofs = roof_groups(building)
+    gross = 0.0              # --rain: the depth over the basin before the roofs shed
     zero = case / "rain" / "zero.asc"
     zero.write_text(f"ncols 1\nnrows 1\nxllcorner {x0!r}\nyllcorner {y0!r}\n"
                     f"dx {cols}\ndy {rows}\n0\n")
@@ -256,8 +407,19 @@ def main():
     pockets = int((size > 0).sum()) - 1
     names, total, lines, in_pocket, outside = {}, 0.0, [], 0.0, 0.0
     off_basin = groups(basin).sum(axis=(1, 3)) == 0
-    for k, p in enumerate(depth):
-        grid = np.where(basin, np.clip(p * factor - cut, 0.0, None), 0.0)
+    for t, length, p in steps:
+        cut = DESIGN_RATE * length / 3600.0 if sewer == "design" else 0.0
+        if rain_dir is None:
+            fallen = p * factor
+        else:
+            rain_head, rate = read_asc(p, optional=True)
+            check_rain_grid(p, rain_head, facts)
+            if not np.isfinite(rate).all() or (rate < 0.0).any():
+                fail(f"{p}: a rate below 0 or not finite")
+            on_cells = on_terrain(rate, int(float(facts["rain_cell"])), dem.shape)
+            gross += on_cells[basin].mean() * length / 3600.0
+            fallen = shed_roofs(on_cells * (length / 3600.0), *roofs)
+        grid = np.where(basin, np.clip(fallen - cut, 0.0, None), 0.0)
         mean = grid[basin].mean()
         total += mean
         if mean > 0.0:
@@ -270,14 +432,19 @@ def main():
             name = names.get(p)
             if name is None:
                 name = names[p] = f"rain_{len(names):03d}.asc"
-                write_asc(case / "rain" / name, shed(grid) * 3600.0 / STEP, x0, y0, cell, "%.7g")
-        lines.append(f"{k * STEP:g} {name}\n")
-    lines.append(f"{len(depth) * STEP:g} {zero.name}\n")
+                write_asc(case / "rain" / name, shed(grid) * 3600.0 / length, x0, y0, cell, "%.7g")
+        lines.append(f"{t:g} {name}\n")
+    lines.append(f"{rain_end:g} {zero.name}\n")
+    if rain_dir is not None:
+        source = (f"rain_source {facts.get('product', 'gridded').replace(' ', '_')}\n"
+                  f"gridded_rain_mm {gross:.2f}\nrain_end {rain_end:g}\n")
     (case / "rain" / "index.txt").write_text(
         "# time (s)  grid of the rate (mm/h), held until the next time\n" + "".join(lines))
 
     write_asc(case / "bed.asc", bed, x0, y0, cell, "%.4f")
     write_asc(case / "buildings.asc", wall.astype(int), x0, y0, cell, "%d")
+    write_asc(case / "basin.asc", (2 * groups(basin).sum(axis=(1, 3)) > cell * cell).astype(int),
+              x0, y0, cell, "%d")
     write_asc(case / "manning.asc", open_mean(manning), x0, y0, cell, "%.6g")
     write_asc(case / "conductivity.asc", groups(conductivity).mean(axis=(1, 3)), x0, y0, cell, "%g")
     write_asc(case / "capacity.asc", groups(capacity).mean(axis=(1, 3)), x0, y0, cell, "%g")
@@ -360,7 +527,7 @@ def main():
         f"pervious_cells {int((conductivity > 0).sum())}\n"
         f"canopy_cells {int((capacity > 0).sum())}\n"
         f"canopy_store_mm {capacity[basin].mean():.4f}\n"
-        f"gauge_rain_mm {depth.sum():.2f}\nbasin_rain_mm {total:.2f}\n"
+        f"{source}basin_rain_mm {total:.2f}\n"
         f"cut_off_groups {pockets}\ncut_off_area_m2 {int(pocket.sum()) * cell * cell}\n"
         f"rain_in_cut_off_mm {in_pocket:.3f}\nrain_outside_basin_mm {outside:.3f}\n"
         f"stop_time {HOURS * 3600:g}\n"

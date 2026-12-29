@@ -2434,6 +2434,31 @@ itself needs downloads and is not a test.
        form; the volumes of a run across the side of the gauge, and a run
        too short or a side it does not have refused). Needs numpy; not registered without it.
 
+Street flooding in Brooklyn
+---------------------------
+
+Files in ``Tests/Brooklyn`` (:ref:`sec:BrooklynExample`). The runs need
+downloads and are not tests; this checks their scripts.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Tests
+     - What is checked
+   * - ``brooklyn_helpers``
+     - ``test_brooklyn.py``, against values worked by hand: rain that varies,
+       shed from two roofs onto the cells around each, and the same as the
+       factor of the gauge cases when it is uniform; the grids of
+       ``tools/prepare_rain.py`` on the 1 m cells and each check of their
+       record and index; a whole case on made files, with rain from grids of
+       two lengths and from a gauge record with either time label, and with the
+       design storm taken; nothing to run left by a case that stopped;
+       the tables and the figure of ``compare_brooklyn.py`` and
+       ``plot_ida.py`` on a made run and a made FLASH table. Needs numpy; the
+       parts that need scipy, matplotlib, rasterio, pyshp or pyproj are left
+       out, with a line, without them (so in CI).
+
 Montecito debris flows
 ----------------------
 
