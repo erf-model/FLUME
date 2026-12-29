@@ -23,9 +23,10 @@ from flume_prep.grid import Grid, PrepError, read_asc  # noqa: E402
 import prepare_rain  # noqa: E402
 
 UTM = "EPSG:32618"
-# plate carree on WGS 84: x = a * longitude, y = a * latitude (radians), so the
+# plate carree on a sphere of the WGS 84 radius (PROJ 9.8 takes an ellipsoid
+# as one, where y is not a * latitude): x = a * longitude, y = a * latitude (radians), so the
 # MRMS cells are rectangles of A * 0.01 degree and the weights are known exactly
-EQC = "+proj=eqc +lat_ts=0 +lat_0=0 +lon_0=0 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+EQC = "+proj=eqc +lat_ts=0 +lat_0=0 +lon_0=0 +x_0=0 +y_0=0 +R=6378137 +units=m +no_defs"
 A = 6378137.0 * math.radians(1.0)      # metres per degree in EQC
 UTC = dt.timezone.utc
 

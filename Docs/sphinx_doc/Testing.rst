@@ -57,7 +57,8 @@ is either registered as disabled (``ctest`` shows it as ``Not Run
      - The Python tests of ``tools/tests`` (``tools_pytest``) and the cases
        that run FLUME on what the tools write. Most are registered only when
        ``pytest``, ``numpy``, ``scipy``, ``rasterio``, ``pyproj``,
-       ``shapely``, ``geopandas`` and ``pandas`` import; the design storms,
+       ``shapely``, ``geopandas`` and ``pandas`` import; the NetCDF tests
+       also need ``netCDF4``; the design storms,
        the scenario runs and the unit-hydrograph inflows need ``numpy``
        only. CMake says which were left
        out.
@@ -134,10 +135,12 @@ Three workflows run on every pull request to ``development``.
        with MSVC, no MPI, double precision and SWMM: build with warnings
        as errors, then the 1-rank tests. CUDA (Linux and Windows), HIP and
        SYCL: compile only. The jobs that run tests install Python 3.12 with
-       ``numpy`` and ``pytest`` at the versions pinned in
-       ``.github/ci-requirements.txt``, so the ``tools`` tests that need
-       only these two are registered there; the geospatial packages of
-       ``tools_pytest`` are not installed.
+       ``numpy``, ``pytest``, ``netCDF4`` and the geospatial packages of
+       ``tools_pytest`` at the versions pinned in
+       ``.github/ci-requirements.txt``, so every ``tools`` test is
+       registered there (``sewer_prep*`` only in the jobs with SWMM). They set ``FLUME_REQUIRE_PYTHON_TESTS=ON``: a
+       package that does not import fails the job. The CI does not install
+       the ``erad`` package, so the one test that needs it is skipped.
    * - ``style.yml``
      - ``codespell``, no tabs, no trailing whitespace, ``actionlint``.
    * - ``docs.yml``

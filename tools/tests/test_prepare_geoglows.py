@@ -401,7 +401,7 @@ def test_records_are_checked(tmp_path):
 
 def test_period_outside_the_record_names_the_file(tmp_path):
     sites = retro_case(tmp_path, [1.0, 2.0])         # 00:00 to 02:00 only
-    with pytest.raises(PrepError, match=r"geoglows/GEOGLOWS-621054340_.*\.json: the record "
+    with pytest.raises(PrepError, match=r"geoglows[/\\]GEOGLOWS-621054340_.*\.json: the record "
                                         r"spans"):
         cli(tmp_path, sites=sites)
 

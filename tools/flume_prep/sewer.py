@@ -273,7 +273,7 @@ def design(cells, links, rim, outfalls, down, dist, own_area, *, runoff, intensi
             continue
         d_to = down[k]
         length = links[(k, d_to) if k < d_to else (d_to, k)]
-        q = rational_flow(runoff, intensity, up_area[k])
+        q = float(rational_flow(runoff, intensity, up_area[k]))
         d_in = max((pipes[p]["d"] for p in into[k]), default=0.0)
         best = None
         for d in diameters:

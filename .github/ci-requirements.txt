@@ -1,13 +1,33 @@
 # Python packages of the CI jobs that run tests (.github/workflows/ci.yml),
-# with Python 3.12. numpy registers the design storms, the scenario runs and
-# las_flores_helpers; pytest adds tools_prepare_design_storm and
-# tools_run_scenarios (Docs/sphinx_doc/Testing.rst). Every package is pinned,
-# the ones pytest pulls in too, so that a new release changes nothing until
-# this file does. None of these tests downloads data.
+# with Python 3.12, on Linux and Windows. Tests/CMakeLists.txt registers the
+# tests by what imports: numpy the design storms, the scenario runs and
+# las_flores_helpers; pytest and the geospatial packages tools_pytest and the
+# cases that run FLUME on what the tools write; netCDF4 moisture_prep_*
+# (Docs/sphinx_doc/Testing.rst). The CI jobs set FLUME_REQUIRE_PYTHON_TESTS,
+# so one that does not import fails the configure step. Every package is
+# pinned, the ones the others pull in too, so that a new release changes
+# nothing until this file does. None of these tests downloads data.
 numpy==2.5.5
 pytest==9.2.0
+scipy==1.18.1
+rasterio==1.5.2
+pyproj==3.8.0
+shapely==2.2.0
+geopandas==1.2.1
+pandas==3.1.2
+netCDF4==1.7.6
+# pulled in by the ones above
+affine==3.0.1
+attrs==26.1.0
+certifi==2026.11.20
+cftime==1.6.7
+click==8.5.1
+colorama==0.4.6 ; sys_platform == "win32"
 iniconfig==2.3.1
 packaging==26.4
 pluggy==1.7.0
 Pygments==2.21.0
-colorama==0.4.6 ; sys_platform == "win32"
+pyogrio==0.13.0
+pyparsing==3.3.4
+python-dateutil==4.0.0
+tzdata==2026.6

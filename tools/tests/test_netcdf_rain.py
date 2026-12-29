@@ -25,7 +25,7 @@ import prepare_rain  # noqa: E402
 netCDF4 = pytest.importorskip("netCDF4")
 
 UTM = "EPSG:32618"
-EQC = "+proj=eqc +lat_ts=0 +lat_0=0 +lon_0=0 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+EQC = "+proj=eqc +lat_ts=0 +lat_0=0 +lon_0=0 +x_0=0 +y_0=0 +R=6378137 +units=m +no_defs"
 A = 6378137.0 * math.radians(1.0)      # metres per degree in EQC
 LOWER = (583000.0, 4500000.0)
 CELLS = (40, 30)

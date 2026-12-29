@@ -711,7 +711,7 @@ def test_the_distance_along_the_river_through_a_middle_reach(tmp_path):
     slope = math.hypot(1.0, 100.0 / 2500.0)
     # from 2000 m along A, through all of B (1000 m east), to 300 m east along E
     assert sg.along(by_id, lines, A, 2000.0, E, 300.0 * slope) == pytest.approx(
-        2000.0 + 1000.0 * slope + 300.0 * slope, rel=1e-12)
+        2000.0 + 1000.0 * slope + 300.0 * slope, rel=1e-11)   # coordinates near 5e6 m
 
 
 def test_the_lines_given_override_a_reach_of_unknown_direction(tmp_path):

@@ -142,7 +142,7 @@ def test_single_precision_run_and_another_prefix(tmp_path):
     # the newest member holds float32(0.3) in cell (0, 0), which is 0.30000001192...:
     # the depth 0.3 is rounded to float32 too, so that cell is not above it, as in a
     # double-precision run; 0.31 and 0.5 are above
-    assert np.float32(0.3) > 0.3
+    assert float(np.float32(0.3)) > 0.3
     got = read(out / "exceedance" / "hrrr" / "depth_above_0.3m.tif")[0]
     assert (got == np.array([[0.0, 0.5, 0.75], [0.0, 0.25, 1.0]], dtype=np.float32)).all()
     assert "run m12 1.0 0.25 m12/map123456 100.0\n" in \
