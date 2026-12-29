@@ -34,6 +34,7 @@ endif()
 option(FLUME_MPI          "Build with MPI"                                       ON)
 option(FLUME_TESTING      "AMReX_TESTING + assertions (SNaN fills, as GPU CI)"   OFF)
 option(FLUME_ENABLE_TESTS "Register the tests"                                   ON)
+option(FLUME_REQUIRE_PYTHON_TESTS "Stop when a Python package that registers tests does not import" OFF)
 option(FLUME_WERROR       "Warnings in FLUME's own sources are errors"           OFF)
 option(FLUME_WITH_ERF     "Also build ERF (erf_exec) from FLUME_ERF_DIR, on one AMReX" OFF)
 set(FLUME_ERF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Submodules/ERF CACHE PATH

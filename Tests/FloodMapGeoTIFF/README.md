@@ -100,9 +100,9 @@ water level written in dry cells, an arrival at time 0 taken as no
 arrival, the transform anchored at the lower corner, and the cell counts
 of the header swapped.
 
-The CI runs this test in double precision only (its single-precision job
-has no MPI). A single-precision build was run by hand on 1 and 3 ranks:
-all checks pass, the largest depth gap 7.6e-7 m.
+The CI runs this test in double precision, and in single precision with
+MPI. A single-precision build run by hand on 1 and 3 ranks passed all
+checks, with a largest depth gap of 7.6e-7 m.
 
 ## CTest
 

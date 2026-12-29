@@ -514,8 +514,10 @@ See :doc:`Building` and :doc:`Testing`.
   and the checks of their output, run in a build with MPI and AMReX's
   testing mode.
 - **SWMM is tested with GCC and MSVC on CPUs only.**
-- **The preprocessing tools' tests do not run in CI;** they need Python
-  packages the CI does not install.
+- **The preprocessing tools are tested in CI on synthetic data only,** with
+  Python 3.12 and the pinned packages of ``.github/ci-requirements.txt``. No
+  download from a public server is tested there, and the test that needs the
+  ``erad`` package is skipped.
 
 Preprocessing tools
 -------------------

@@ -9,10 +9,10 @@ name: CI
 # and used by the rows with FLUME_WITH_SWMM=ON.
 #
 # The jobs that run tests install Python 3.12 with the pinned packages of
-# .github/ci-requirements.txt (numpy and pytest). Without numpy, CMake leaves
-# out the design storms, the scenario runs, las_flores_helpers and the
-# tools_* tests that need only numpy and pytest. The geospatial packages of
-# tools_pytest (rasterio, geopandas, ...) are not installed.
+# .github/ci-requirements.txt: numpy, pytest, netCDF4 and the geospatial
+# packages of tools_pytest (rasterio, geopandas, ...). CMake leaves out the
+# tests whose packages do not import; FLUME_REQUIRE_PYTHON_TESTS=ON makes
+# that an error, so these jobs cannot lose them unseen.
 on:
   push:
     branches: [development]
@@ -142,6 +142,7 @@ jobs:
             -DFLUME_MPI=ON \
             -DFLUME_WERROR=ON \
             -DFLUME_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" \
+            -DFLUME_REQUIRE_PYTHON_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             ${{ matrix.flags }}
@@ -221,6 +222,7 @@ jobs:
             -DFLUME_MPI=ON \
             -DFLUME_WERROR=ON \
             -DFLUME_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" \
+            -DFLUME_REQUIRE_PYTHON_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -293,6 +295,7 @@ jobs:
             -DFLUME_PRECISION=SINGLE \
             -DFLUME_WITH_SWMM=ON \
             -DFLUME_WERROR=ON \
+            -DFLUME_REQUIRE_PYTHON_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-ci --parallel
@@ -355,6 +358,7 @@ jobs:
             -DFLUME_WITH_SWMM=ON \
             -DFLUME_WERROR=ON \
             -DFLUME_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" \
+            -DFLUME_REQUIRE_PYTHON_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -483,6 +487,7 @@ jobs:
             -DCMAKE_CXX_COMPILER=cl `
             -DFLUME_MPI=OFF `
             -DFLUME_WITH_SWMM=ON `
+            -DFLUME_REQUIRE_PYTHON_TESTS=ON `
             -DFLUME_WERROR=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

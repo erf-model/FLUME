@@ -1982,7 +1982,18 @@ endif()
 # tools_pytest runs every test file of tools/tests (the preprocessing tools,
 # the exports, the site builder and the scenario runner) on synthetic data
 # (tools/README.md); the cases below run FLUME on what the tools write.
-# Registered only when pytest and the packages the tools need import.
+# Registered only when pytest and the packages the tools need import. With
+# FLUME_REQUIRE_PYTHON_TESTS=ON (the CI) a package that does not import stops
+# the configure step instead, netCDF4 of Tests/SoilMoisture among them.
+if(FLUME_REQUIRE_PYTHON_TESTS)
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas, netCDF4"
+        RESULT_VARIABLE flume_python_import ERROR_VARIABLE flume_python_error OUTPUT_QUIET)
+    if(NOT flume_python_import EQUAL 0)
+        message(FATAL_ERROR "FLUME_REQUIRE_PYTHON_TESTS=ON: a Python package of the tests does "
+                            "not import with ${Python3_EXECUTABLE}:\n${flume_python_error}")
+    endif()
+endif()
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import pytest, numpy, scipy, rasterio, pyproj, shapely, geopandas, pandas"
     RESULT_VARIABLE flume_prep_import OUTPUT_QUIET ERROR_QUIET)
@@ -1991,7 +2002,7 @@ if(flume_prep_import EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
                      ${CMAKE_SOURCE_DIR}/tools/tests)
     # no __pycache__ in the source tree
-    set_tests_properties(tools_pytest PROPERTIES LABELS tools
+    set_tests_properties(tools_pytest PROPERTIES LABELS tools TIMEOUT 900
                          ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # A FLUME run scored by tools/compare_gauges.py (Tests/GaugeScores/README.md).
     include(${CMAKE_CURRENT_SOURCE_DIR}/GaugeScores/GaugeScoresTests.cmake)

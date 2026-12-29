@@ -134,10 +134,12 @@ Three workflows run on every pull request to ``development``.
        with MSVC, no MPI, double precision and SWMM: build with warnings
        as errors, then the 1-rank tests. CUDA (Linux and Windows), HIP and
        SYCL: compile only. The jobs that run tests install Python 3.12 with
-       ``numpy`` and ``pytest`` at the versions pinned in
-       ``.github/ci-requirements.txt``, so the ``tools`` tests that need
-       only these two are registered there; the geospatial packages of
-       ``tools_pytest`` are not installed.
+       ``numpy``, ``pytest``, ``netCDF4`` and the geospatial packages of
+       ``tools_pytest`` at the versions pinned in
+       ``.github/ci-requirements.txt``, so every ``tools`` test is
+       registered there. They set ``FLUME_REQUIRE_PYTHON_TESTS=ON``: a
+       package that does not import fails the job. The CI does not install
+       the ``erad`` package, so the one test that needs it is skipped.
    * - ``style.yml``
      - ``codespell``, no tabs, no trailing whitespace, ``actionlint``.
    * - ``docs.yml``

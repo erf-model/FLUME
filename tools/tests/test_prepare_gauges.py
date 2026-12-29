@@ -719,7 +719,7 @@ def gauge_file(run, name, cell, t, z):
         f.write(f"# FLUME gauge {name} at x = 1 m, y = 1 m, cell {cell}\n"
                 "# step time depth surface_elevation velocity_x velocity_y\n")
         for k, (a, b) in enumerate(zip(t, z)):
-            f.write(f"{k} {a!r} 0.5 {b!r} 0 0\n")
+            f.write(f"{k} {float(a)!r} 0.5 {float(b)!r} 0 0\n")
 
 
 def test_compare_scores_a_run(tmp_path):
