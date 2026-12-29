@@ -68,7 +68,8 @@ rain (`Docs/sphinx_doc/GowanusExample.rst`). Its data are downloaded, so it has 
 CTest.
 `Tests/Brooklyn` compares FLUME with FloodNet street-flood sensors in the
 validation basin of Annis, Badas and Mascaro (2026): three measured storms,
-with and without stormwater inlets (`Docs/sphinx_doc/BrooklynExample.rst`). Its
+with and without stormwater inlets, and Hurricane Ida with radar rain beside
+what NOAA's FLASH showed (`Docs/sphinx_doc/BrooklynExample.rst`). Its
 data are downloaded too.
 
 It is verified against a lake at rest, the wet and dry dam-break solutions,

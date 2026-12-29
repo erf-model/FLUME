@@ -152,8 +152,8 @@ def main():
             t, ho, used = observed(events, ident, start, stop_time)
             hs, raw = simulated(run, name, t, stop_time)
             if used == 0:
-                notes.append(f"{info['storm']}, {label or info['sewer']}, {name}: no measured event in the "
-                             f"18 h; simulated peak {hs.max():.2f} m")
+                notes.append(f"{info['storm']}, {label or info['sewer']}, {name}: no event in the FloodNet "
+                             f"table in the 18 h; simulated peak {hs.max():.2f} m")
                 continue
             cc, rmse, mbe, dh, dtp, po, ps = metrics(t, hs, ho)
             print(f"| {info['storm']} | {label or info['sewer']} | {name} | {po:.2f} | {ps:.2f} | {cc:.2f} "

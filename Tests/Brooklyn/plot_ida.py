@@ -192,8 +192,7 @@ def main():
     for k, color in (("CREST", "#00b894"), ("SAC", "#6a4ce2")):
         flash_ax.plot(hours(flash_t), flash[f"{k}_UNITQ_max"], color=color, lw=2, marker="o",
                       ms=3, label=f"{k} water balance")
-    flash_ax.set_title("FLASH: highest unit flow in the 1 km cells over the basin, m³/s/km²",
-                       loc="left")
+    flash_ax.set_title("FLASH: highest unit flow over the basin, m³/s/km²", loc="left")
     for (label, t, h), color, lw in zip(series, (MEASURED,) + COLORS, (3.5, 1.6, 1.6)):
         depth_ax.plot(hours(t), h, color=color, lw=lw, label="FloodNet, measured"
                       if label == "measured" else f"FLUME, {label}")
@@ -206,7 +205,7 @@ def main():
         ax.set_xticks(ticks, [f"{int(h) % 24:02d}:00" for h in ticks])
         ax.grid(color="#e7e7e7", lw=0.6)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(frameon=False, fontsize=8, loc="upper right")
+        ax.legend(frameon=False, fontsize=8, loc="upper left")
 
     ax = fig.add_subplot(gs[:, 1])
     m, wall, basin = maps[0]
@@ -226,7 +225,7 @@ def main():
         if w and w[0] == "gauge" and w[1] == SENSOR:
             ax.plot(float(w[3]) - x0, float(w[4]) - y0, "o", ms=9, mfc=INK, mec="white",
                     mew=1.5)
-            ax.annotate("FloodNet sensor", (float(w[3]) - x0, float(w[4]) - y0),
+            ax.annotate("FloodNet\nsensor", (float(w[3]) - x0, float(w[4]) - y0),
                         xytext=(-10, 14), textcoords="offset points", ha="right", fontsize=9,
                         bbox=dict(fc="white", ec="none", alpha=0.85, pad=1.5))
     ax.set_title(f"Largest depth, FLUME, {runs[0][2]}; cells of {d:g} m", loc="left")
