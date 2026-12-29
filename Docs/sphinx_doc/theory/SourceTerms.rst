@@ -1167,7 +1167,10 @@ change what the next rain does.
   beside the flow of the groundwater, :math:`\sum G A/k`, little of it
   reaches the outlet. In a test valley with 64 of 4096 cells in the stream
   (:math:`P` = 2 mm/h, :math:`d` = 0), 58 % of the water returned in 5 days
-  had soaked in again.
+  had soaked in again. A stream cell with a capacity of 0 takes no water in
+  and returns all it receives. That suits a stream that gains water from the
+  ground, not one that loses it. ``--seal-streams`` of the Bear Creek and North
+  Clear Creek prepare scripts writes such a file (:ref:`sec:BearCreek`).
 * Every step adds sums over all ranks, with one number per slope.
 
 .. _sec:SmaInfiltration:

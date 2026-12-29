@@ -9,7 +9,7 @@ calls main(); the options are the same for every site:
                            [--capacity-factor F] [--initial-saturation S]
                            [--percolation P] [--return-time K] [--deep-fraction D]]
                           [--stream-area KM2 [--breach-streams]
-                           [--stream-manning N] [--stream-slopes]]
+                           [--stream-manning N] [--stream-slopes [--seal-streams]]]
                           [--conductivity texture|ssurgo] [--ssurgo-tables DIR]
                           [--coarsen N]
 
@@ -91,7 +91,11 @@ it; with --stream-manning the stream cells of manning.asc take N in place
 of the value of their land cover. streams.asc stays in <out>/rasters. With
 --stream-slopes (needs --soil-water) soil_water.inputs also gives
 flume.soil_water.stream_file: the lower store of a cell drains to the stream
-cell its slope drains to, inside the basin and the run domain. The
+cell its slope drains to, inside the basin and the run domain. With
+--seal-streams as well those stream cells have no soil layer (0 in
+soil_capacity.asc): they take no water in, and return what the soil beside
+them hands over. Without it, the water of the lower stores can soak into the
+bed of the creek again and part of it is lost through --deep-fraction. The
 basin below is found on the bed as written, so on the breached bed when
 --breach-streams is given; case.txt gives its area either way.
 
@@ -511,6 +515,33 @@ def run_slopes(out, box, basin):
     return number
 
 
+def seal(layer, slopes):
+    """The grid `layer` of the soil layer (its capacity or its water) with 0 in
+    the stream cells of `slopes` (below 0)."""
+    import numpy as np
+    return np.where(slopes < 0, 0.0, layer)
+
+
+def write_soil_water(out, a, cap, init, slopes):
+    """soil_capacity.asc, soil_initial.asc and soil_water.inputs from the options
+    `a`; the stream cells of `slopes` have no soil layer with --seal-streams.
+    Returns the capacity and the starting water as written."""
+    if a.seal_streams:
+        cap, init = seal(cap, slopes), seal(init, slopes)
+    write_asc(out / "soil_capacity.asc", cap, "%.3f")
+    write_asc(out / "soil_initial.asc", init, "%.3f")
+    (out / "soil_water.inputs").write_text(
+        "flume.soil_water.type = column\n"
+        f"flume.soil_water.capacity_file = {out / 'soil_capacity.asc'}\n"
+        f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
+        f"flume.soil_water.percolation = {a.percolation}\n"
+        f"flume.soil_water.return_time = {a.return_time}\n"
+        f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
+        + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
+           if a.stream_slopes else ""))
+    return cap, init
+
+
 def stream_args(a):
     """The stream options of `a` as those of tools/prepare_rasters.py."""
     return [*([] if a.stream_area is None else ["--stream-area", a.stream_area]),
@@ -554,6 +585,8 @@ def options(argv=None):
                    help="Manning's n of the stream cells")
     p.add_argument("--stream-slopes", action="store_true",
                    help="the lower store of a cell drains to the stream cell below it")
+    p.add_argument("--seal-streams", action="store_true",
+                   help="no soil layer in those stream cells: the creek does not soak in")
     p.add_argument("--coarsen", type=int, default=1, metavar="N",
                    help="cells N times the site's over the same area (1, 2 or 3)")
     a = p.parse_args(argv)
@@ -566,6 +599,8 @@ def options(argv=None):
     if CELL * a.coarsen > SNAP_M:
         fail(f"--coarsen {a.coarsen}: cells of {CELL * a.coarsen:g} m are above the "
              f"{SNAP_M:g} m within which the gauge is snapped")
+    if a.seal_streams and not a.stream_slopes:
+        fail("--seal-streams is used only with --stream-slopes")
     cell = CELL * a.coarsen
     if a.stream_area is None:
         for name, given in (("--breach-streams", a.breach_streams),
@@ -802,19 +837,10 @@ def main(argv=None):
         w3_left_out = (sum(1 for c, _ in no_w3 if c["w3"] is None), len(no_w3),
                        100.0 * sum(w for c, w in no_w3 if c["w3"] is None)
                        / sum(w for _, w in no_w3))
-        write_asc(out / "soil_capacity.asc", soil_cap, "%.3f")
-        write_asc(out / "soil_initial.asc", soil_init, "%.3f")
-        (out / "soil_water.inputs").write_text(
-            "flume.soil_water.type = column\n"
-            f"flume.soil_water.capacity_file = {out / 'soil_capacity.asc'}\n"
-            f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
-            f"flume.soil_water.percolation = {a.percolation}\n"
-            f"flume.soil_water.return_time = {a.return_time}\n"
-            f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
-            + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
-               if a.stream_slopes else ""))
         if a.stream_slopes:
             slopes = run_slopes(out, (j0, j1, i0, i1), basin)
+        soil_cap, soil_init = write_soil_water(out, a, soil_cap, soil_init,
+                                               slopes if a.stream_slopes else None)
 
     # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,
@@ -913,7 +939,8 @@ def main(argv=None):
             f"percent_of_soil_area {w3_left_out[2]:.1f}")
     if a.stream_slopes:
         lines.append(f"stream_slopes cells_in_basin {int((slopes[basin] != 0).sum())} of "
-                     f"{int(basin.sum())} stream_cells_in_basin {int((slopes[basin] < 0).sum())}")
+                     f"{int(basin.sum())} stream_cells_in_basin {int((slopes[basin] < 0).sum())}"
+                     + (" sealed" if a.seal_streams else ""))
     lines += case_note(a.coarsen)
     (out / "case.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
