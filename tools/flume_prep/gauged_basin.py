@@ -522,6 +522,24 @@ def seal(layer, slopes):
     return np.where(slopes < 0, 0.0, layer)
 
 
+def write_soil_water(out, a, cap, init, slopes):
+    """soil_capacity.asc, soil_initial.asc and soil_water.inputs from the options
+    `a`; the stream cells of `slopes` have no soil layer with --seal-streams."""
+    if a.seal_streams:
+        cap, init = seal(cap, slopes), seal(init, slopes)
+    write_asc(out / "soil_capacity.asc", cap, "%.3f")
+    write_asc(out / "soil_initial.asc", init, "%.3f")
+    (out / "soil_water.inputs").write_text(
+        "flume.soil_water.type = column\n"
+        f"flume.soil_water.capacity_file = {out / 'soil_capacity.asc'}\n"
+        f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
+        f"flume.soil_water.percolation = {a.percolation}\n"
+        f"flume.soil_water.return_time = {a.return_time}\n"
+        f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
+        + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
+           if a.stream_slopes else ""))
+
+
 def stream_args(a):
     """The stream options of `a` as those of tools/prepare_rasters.py."""
     return [*([] if a.stream_area is None else ["--stream-area", a.stream_area]),
@@ -819,19 +837,7 @@ def main(argv=None):
                        / sum(w for _, w in no_w3))
         if a.stream_slopes:
             slopes = run_slopes(out, (j0, j1, i0, i1), basin)
-        if a.seal_streams:
-            soil_cap, soil_init = seal(soil_cap, slopes), seal(soil_init, slopes)
-        write_asc(out / "soil_capacity.asc", soil_cap, "%.3f")
-        write_asc(out / "soil_initial.asc", soil_init, "%.3f")
-        (out / "soil_water.inputs").write_text(
-            "flume.soil_water.type = column\n"
-            f"flume.soil_water.capacity_file = {out / 'soil_capacity.asc'}\n"
-            f"flume.soil_water.initial_file = {out / 'soil_initial.asc'}\n"
-            f"flume.soil_water.percolation = {a.percolation}\n"
-            f"flume.soil_water.return_time = {a.return_time}\n"
-            f"flume.soil_water.deep_fraction = {a.deep_fraction}\n"
-            + (f"flume.soil_water.stream_file = {out / 'stream_slopes.asc'}\n"
-               if a.stream_slopes else ""))
+        write_soil_water(out, a, soil_cap, soil_init, slopes if a.stream_slopes else None)
 
     # Rain: AORC hourly over (START, END], on cells of 4 solver cells (120 m at 30 m).
     run([py, TOOLS / "prepare_rain.py", *grid, "--rain-cell", 4 * CELL,

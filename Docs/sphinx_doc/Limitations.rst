@@ -294,6 +294,12 @@ See :doc:`theory/SourceTerms`.
   creek 0.32 of the gauge's water, where the run without it has almost none,
   and then three times the gauge's water in the storm: with these soil values
   it does not make the storm fit (:ref:`sec:BearCreek`).
+  With the return time and the deep fraction from dry-weather flow (1604 h,
+  0.91), stream cells without a soil layer and the lower store set to the
+  gauge's flow before each of nine storms, the volume is within 0.75 to 1.30 of the
+  gauge's, but the efficiency on the whole flow is above 0 in two only. The
+  90-day run, which takes nothing from the gauge, has 0.03 of its water: a long
+  run that makes its own base flow is not something these stores do yet.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

@@ -503,6 +503,16 @@ def test_run_slopes():
         shut = P.seal(layer, n)
         check(shut[1, 1] == 0.0 and (shut == 0.0).sum() == 1 and (layer == 80.0).all(),
               "seal: no soil layer in the stream cell in use, and the others unchanged")
+        opts = ["--data", "d", "--out", "o", "--window", "storm", "--soil-water",
+                "--stream-area", "5", "--stream-slopes"]
+        for extra, wet in (([], 0), (["--seal-streams"], 1)):
+            P.write_soil_water(out, P.options(opts + extra), layer, layer / 2, n)
+            cap, init = (P.read_asc(out / f"soil_{k}.asc") for k in ("capacity", "initial"))
+            check((cap == 0.0).sum() == wet and (init == 0.0).sum() == wet and cap[0, 0] == 80.0
+                  and init[0, 0] == 40.0 and cap[1, 1] == init[1, 1] * 2 == 80.0 * (1 - wet)
+                  and f"stream_file = {out / 'stream_slopes.asc'}" in
+                  (out / "soil_water.inputs").read_text(),
+                  f"write_soil_water: {wet} cells without a soil layer")
         basin[1, 1] = False
         try:
             P.run_slopes(out, (0, 3, 0, 4), basin)

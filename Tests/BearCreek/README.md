@@ -128,6 +128,7 @@ that starting flow (the event flow) as well.
 | `screen_soil_water.py` | Steps the two stores of `column` on every basin cell with the case's rain, without a FLUME run, and scores values of the percolation, the return time and the deep fraction against the record, best first. A screen to choose what to run, not a result: its scores do not carry over to FLUME (Expected Results). |
 | `find_storms.py` | Finds other rain floods in the gauge's record by the rule under How to run, with their rain and snow. |
 | `compare_storms.py` | One row of scores per storm and a figure with a panel per storm, with the scores of `compare_bear_creek.py`. |
+| `fit_dry_weather.py` | The return time and the deep fraction of the lower store from the gauge's flow in dry weather, with no storm in the fit (How to run). |
 | `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository; a case of `--start` and `--end` needs `--out`. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
 | `BearCreekTests.cmake` | The CTest definition. |
@@ -164,6 +165,9 @@ the papers, which are read for context and cited.
 | Discharge of gauge 06710385 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | observed discharge, and the record since 1986 for `find_storms.py` | public domain |
 | AORC v1.1 | NOAA Office of Water Prediction, Analysis of Record for Calibration, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/noaa-nws-aorc/ | rain | open to the public; NOAA asks for attribution |
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture, and the snow water equivalent that `find_storms.py` reads | open to the public; NOAA asks for attribution |
+| National Water Model retrospective v3.0, streamflow | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | read once, not by a script here: the hourly flow of reach 188199 (gauge 06710385) in the tables of Expected Results | open to the public; NOAA asks for attribution |
+| Daily mean flow of gauge 06710385 | U.S. Geological Survey, National Water Information System, https://waterservices.usgs.gov | `fit_dry_weather.py` | public domain |
+| gridMET, daily rain and grass reference evapotranspiration | J. T. Abatzoglou, Climatology Lab, https://www.climatologylab.org/gridmet.html | `fit_dry_weather.py`; the evaporation of the 90-day runs | public domain (CC0) |
 | U.S. Climate Reference Network, Boulder 14 W, hourly | NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/ | the check of AORC's time labels (`tools/README.md`) | public domain |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: the fires up to 2013 cover 0.08 km2 of the basin | public domain |
 | Field-saturated conductivity at Sugarloaf, Colorado | B. A. Ebel, F. K. Rengers and G. E. Tucker (2016), Data release for observed and simulated hydrologic response for a first-order catchment during extreme rainfall 3 years after wildfire disturbance, U.S. Geological Survey data release, https://doi.org/10.5066/F7F769NK | read once, not by the script: 11 measurements on unburned soil, 81.9 to 487 mm/h, set beside the conductivity of the case (Expected Results) | public domain |
@@ -210,6 +214,10 @@ Papers and methods, cited only:
   Report 237, 2018: the 180-hour storm window, the capacity from the
   SSURGO depth to a restrictive layer, the percolation of 82.9 mm/h, and
   the HEC-HMS result for this storm.
+- J. T. Abatzoglou, Development of gridded surface meteorological data for
+  ecological applications and modelling, *International Journal of
+  Climatology* 33, 121-131, 2013, https://doi.org/10.1002/joc.3413: the
+  gridMET data.
 - R. Barnes, C. Lehman and D. Mulla, Priority-flood: an optimal
   depression-filling and watershed-labeling algorithm for digital
   elevation models, *Computers & Geosciences* 62, 117-127, 2014.
@@ -221,7 +229,8 @@ Papers and methods, cited only:
 We thank the USGS for 3DEP, the NLCD and the gauge record; the
 USDA NRCS for SSURGO; the MRLC consortium; the NOAA Office of Water
 Prediction for AORC and the National Water Model; NOAA NCEI for the
-Climate Reference Network; the National Interagency Fire Center; B. A.
+Climate Reference Network; John Abatzoglou and the Climatology Lab for
+gridMET; the National Interagency Fire Center; B. A.
 Ebel, F. K. Rengers and G. E. Tucker and the USGS for the Sugarloaf
 measurements and their data release; D. A. Martin and J. A. Moody for
 the infiltration measurements; the NOAA
@@ -419,6 +428,41 @@ Expected Results. `data60` is a folder of its own for the 60 m grid (the
 the National Water Model. A run takes 6 to 17 minutes on cells of 60 m
 with 4 processes, 22 to 38 with the soil layer half full, and about 3
 hours on cells of 30 m.
+
+**Values of the lower store from dry weather.** `fit_dry_weather.py` reads
+the daily flow of the case's gauge and gridMET's daily rain and grass reference
+evapotranspiration at its points inside the basin. A dry spell is 7 days or
+more in a row between 1 July and 31 October with at most 1 mm of rain a day, less
+the first 5 dry days after a wet one; days with a missing or estimated
+flow end it. Each spell gives a rate, minus the slope of ln Q, and the return
+time is 1 over their median. The deep fraction is then the one with which the
+two stores, stepped from 1 June to 31 October of every year and set to the
+gauge's flow on 1 July, give the gauge's water over all the years.
+
+```bash
+python3 <repo>/Tests/BearCreek/fit_dry_weather.py --case s2006jul --data dry --download --leave-out 1987 1990 1997 1998 1999 2006 2013 2015 --table fit.txt
+```
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--first-year`, `--last-year` | 1987, 2022 | the years read |
+| `--leave-out` | none | years that give no value to the fit |
+| `--percolation` | 2 | mm/h, above 0: the percolation of the runs |
+| `--download` | off | fetch what is not in `--data` |
+| `--table` | none | also write the output to this file |
+
+A case takes the values with `--return-time 1604 --deep-fraction 0.9116
+--stream-slopes --seal-streams` added to the prepare command. `--stream-slopes`
+writes `stream_slopes.asc` for `flume.soil_water.stream_file`.
+`--seal-streams` (off by default, only with `--stream-slopes`) writes 0 in
+`soil_capacity.asc` and `soil_initial.asc` on the stream cells: the creek
+then takes no water in, and returns what the soil beside it hands over.
+The starting water of the lower store is a grid of
+`Q k / (1 - d)` over the basin's area, with `Q` the gauge's flow before the
+storm, for `flume.soil_water.lower_initial_file`; no script writes it. The soil layer's is from
+`tools/prepare_soil_start.py`, set to 0 on the stream cells and outside the basin.
+The runs of Expected Results took the numbers of the streams on the bed with
+the streams cut in, as the 90-day runs did.
 
 ## Expected Results
 
@@ -782,6 +826,133 @@ the basin mean of gridMET's daily grass reference evapotranspiration
 (Abatzoglou, 2013) over the 90 days. We thank the U.S. Geological Survey
 and John Abatzoglou for these data. Neither is in the repository.
 
+**Values from dry weather.** In the runs above the lower store empties in
+240 h, a value fitted to one storm, and loses nothing. Here its return time
+and its deep fraction come from the flow of the gauge in dry weather
+(`fit_dry_weather.py`), with the years of the nine storms left out. No storm
+enters the fit. The rules were written down before the fit, and no value was
+changed after a run.
+
+| Value | Before | From dry weather | Spread |
+| --- | --- | --- | --- |
+| `return_time`, h | 240 | 1604 | 1100 to 1994 (5 to 95 %, years resampled) |
+| `deep_fraction` | 0 | 0.9116 | fitted to the water of 22 years together |
+
+The return time is that of 36 dry spells (451 days in 21 years, July to
+October). It is 1070 h for the spells that start high and 1994 h for those
+that start low, 836 h in July and August and 1989 h in September and October:
+one linear store is a rough fit. With a deep fraction of 0 the stores
+would give 1.72 times the water of the gauge. The deep fraction takes up
+all that the balance lacks (roots below the soil layer, evaporation along the
+valley, errors of the rain and of the evaporation). It is not a measured loss
+to deep ground.
+
+The lower store hands its water to the stream cells
+(`flume.soil_water.stream_file`), and these have no soil layer
+(`--seal-streams`): they take no water in. This was added after the
+first two storms of a set without it. There the creek soaked in again: in the
+first two days of August 1999 about 3 of the 3.9 mm handed to the streams went
+back into the ground, where 91 % of it is lost. That set was
+stopped after the two storms, with these scores on the whole flow:
+
+| Storm | Volume ratio, open | Sealed | NSE, open | Sealed |
+| --- | --- | --- | --- | --- |
+| 1 August 1999 | 0.47 | 0.87 | -1.96 | -0.26 |
+| 9 September 2013 | 0.75 | 0.88 | 0.77 | 0.83 |
+
+*Nine storms.* Cells of 60 m, the other soil values as before. The soil layer
+starts with the water of 90 days of rain and evaporation, and the lower store
+with what gives the gauge's daily mean flow of the last whole day before the
+window, `Q k / (1 - d)` over the basin. So the level of the flow at the start
+is taken from the gauge. "Before" is the same storm with 240 h, 0,
+no streams, and both stores from the 90 days. All scores are
+on the whole flow, the starting flow included.
+
+| Window from | Volume ratio, before | Now | Peak ratio, before | Now | Peak at, h, record | Now | NSE, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 September 2013 | 0.94 | 0.88 | 1.33 | 1.20 | 108.5 | 107.2 | 0.81 | 0.83 |
+| 12 June 2015 | 0.00 | 0.81 | 0.00 | 0.85 | 104.0 | 105.8 | -94.36 | -9.57 |
+| 1 August 1999 | 0.43 | 0.87 | 0.78 | 1.12 | 108.2 | 113.2 | -2.53 | -0.26 |
+| 26 June 1987 | 0.12 | 1.05 | 0.16 | 1.24 | 97.0 | 97.0 | -7.79 | -1.95 |
+| 7 August 1997 | 0.01 | 0.75 | 0.06 | 0.50 | 118.2 | 102.8 | -47.94 | -8.71 |
+| 22 July 1998 | 0.07 | 0.78 | 0.14 | 0.65 | 103.2 | 112.8 | -7.43 | -0.55 |
+| 5 July 1990 | 0.26 | 0.98 | 0.37 | 0.79 | 104.0 | 102.0 | -2.31 | -0.33 |
+| 12 August 1990 | 0.03 | 0.84 | 0.18 | 0.49 | 96.0 | 147.0 | -5.44 | -0.20 |
+| 5 July 2006 | 0.86 | 1.30 | 1.22 | 1.54 | 125.5 | 109.0 | 0.69 | 0.12 |
+
+- The volume is between 0.75 and 1.30 of the gauge's in all nine storms; before,
+  in two. The efficiency rises in eight and falls in July 2006, from 0.69 to
+  0.12. It is above 0 in two storms only: the level of the flow is about right, its
+  shape within the storm is not.
+- On the flow above that at the start, the score of the tables above, seven of the
+  nine get worse (August 1999 from 0.02 to -3.08, July 2006 from 0.68 to
+  -0.38, June 2015 from -1.26 to -51.46); September 2013 goes from 0.81 to
+  0.85 and July 1998 from -1.55 to -0.90. The run's creek
+  starts dry and fills over the first days, so that score counts the base flow
+  of the run as storm water while it takes the gauge's off.
+- September 2013 is the storm the other soil values were fitted to.
+
+*Beside two simple references.* The National Water Model (NOAA,
+retrospective v3.0, reach 188199, hourly) covers the same storms. It
+is run for the whole country and does not use the gauge's flow in the
+retrospective, while the runs here start from the gauge. How it was calibrated
+in this basin was not checked. For a closer
+comparison its flow is also moved by a constant so that it equals the gauge at
+the start (values below 0 set to 0). "Constant" is the gauge's first value held
+for the whole window. Efficiencies on the whole flow:
+
+| Window from | FLUME | NWM | NWM, moved | Constant | Volume ratio, FLUME | NWM | NWM, moved |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 September 2013 | 0.83 | -1.07 | -1.01 | -1.48 | 0.88 | 0.18 | 0.20 |
+| 12 June 2015 | -9.57 | -49.08 | -1.54 | -1.26 | 0.81 | 0.28 | 0.87 |
+| 1 August 1999 | -0.26 | -2.31 | -0.61 | -0.66 | 0.87 | 0.47 | 0.72 |
+| 26 June 1987 | -1.95 | -1.65 | -0.31 | -0.11 | 1.05 | 0.60 | 0.84 |
+| 7 August 1997 | -8.71 | -15.25 | -1.04 | -1.12 | 0.75 | 0.44 | 1.15 |
+| 22 July 1998 | -0.55 | -1.07 | -2.00 | -1.97 | 0.78 | 0.64 | 0.51 |
+| 5 July 1990 | -0.33 | -0.95 | -0.89 | -0.90 | 0.98 | 0.51 | 0.52 |
+| 12 August 1990 | -0.20 | -1.47 | -0.69 | -0.68 | 0.84 | 0.50 | 0.66 |
+| 5 July 2006 | 0.12 | -0.84 | -1.08 | -0.99 | 1.30 | 0.35 | 0.26 |
+
+Most of the difference to the national model as it is comes from the start and
+from values fitted to this basin. Against the moved flow and against the
+constant one the runs score higher in the same six storms and lower in the
+same three (June 1987, August 1997, June 2015). A national model and a
+run of one basin with its gauge at hand answer different questions; the table
+does not rank them.
+
+*Ninety days before the storm, again.* The run from 3 May 1999 with empty
+stores and nothing taken from the gauge, now with these values and sealed streams:
+
+| | Gauge | 240 h, 0, streams | 1604 h, 0.9116, sealed streams |
+| --- | --- | --- | --- |
+| Mean flow, 90 days, m3/s | 4.28 | 1.37 | 0.11 |
+| Water past the gauge, 90 days, mm | 125.1 | 40.0 | 3.2 |
+| Daily NSE, 90 days | | -1.74 | -3.31 |
+| Flow at the start of the window, m3/s | 3.28 | 9.28 | 3.09 |
+| Volume ratio, storm window, whole flow | | 3.01 | 0.73 |
+| Peak ratio, storm window, whole flow | | 2.45 | 0.94 |
+| Hour of the peak | 108.2 | 130.5 | 114.2 |
+| NSE, storm window, whole flow | | -34.55 | -0.18 |
+| NSE, storm window, event flow | | -63.14 | -1.22 |
+
+- The creek is nearly dry for the 90 days: 0.03 of the gauge's water. That was
+  expected before the run, since the stores start empty and the lower one
+  loses 91 % of what enters it. The National Water Model has 0.98 of the
+  gauge's water and a daily efficiency of 0.60 over the same days.
+- The storm itself fits better than before, without the gauge's flow: 0.73 of
+  the volume and 0.94 of the peak, 6 hours late. The flow at the start of the
+  window is close to the gauge's because 67 mm of rain fell in the five days
+  before it. One storm does not show that a dry creek does not matter.
+- So these values hold for a run that starts from the gauge's flow. A long
+  run without it needs more: a longer start, a lower store in two parts, water that
+  evaporates from it, and snow. None is in this case.
+
+*Limits.* One gauge and one grid. The rain and the evaporation of the fit are
+daily gridMET values, those of the storms AORC. Sealed streams assume that the
+creek gains water everywhere; on a reach that loses water to the ground they
+would be wrong. The channels start dry in every run. A storm run took 21 to
+48 minutes on 4 processes, the 90 days 4 hours.
+
 **Limits.**
 
 - The storm runs are a fit, as stated above; the transmissivity has no
@@ -861,7 +1032,7 @@ and John Abatzoglou for these data. Neither is in the repository.
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`; needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units and the refusals of the downloads); needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a
@@ -876,5 +1047,7 @@ Failing runs. These one-line changes each make a test fail:
 | the 1/3-bar water not taken off the drainable capacity, or divided by 1000 | `bear_creek_helpers` |
 | the depth kept by the soil without the returned water taken off | `bear_creek_helpers` |
 | the screen: the upper store's water not counted against its room; the deep fraction not taken off the return; the lower store's loss linear in the step; percolation not added to the lower store | `bear_creek_helpers` |
+| `--seal-streams` ignored, always on, on the slopes instead of the streams, or on one of the two grids only | `bear_creek_helpers` |
+| the fit: a wet day at exactly 1 mm; a spell one day shorter; the mean rate for the median; the gridMET packing of 0.1 left out; the year left out kept in | `bear_creek_helpers` |
 | the organic litter kept as the first horizon | `tools/tests/test_greenampt.py` |
 | AORC hours read one hour early; the rows not turned north first; the scale factor off by 1 % | `tools/tests/test_prepare_aorc.py` (and `aorc_prep_*_prep` for the first and third) |
