@@ -152,27 +152,27 @@ def main():
             t, ho, used = observed(events, ident, start, stop_time)
             hs, raw = simulated(run, name, t, stop_time)
             if used == 0:
-                notes.append(f"{info['storm']}, {info['sewer']}, {name}: no measured event in the "
+                notes.append(f"{info['storm']}, {label or info['sewer']}, {name}: no measured event in the "
                              f"18 h; simulated peak {hs.max():.2f} m")
                 continue
             cc, rmse, mbe, dh, dtp, po, ps = metrics(t, hs, ho)
-            print(f"| {info['storm']} | {info['sewer']} | {name} | {po:.2f} | {ps:.2f} | {cc:.2f} "
+            print(f"| {info['storm']} | {label or info['sewer']} | {name} | {po:.2f} | {ps:.2f} | {cc:.2f} "
                   f"| {rmse:.3f} | {mbe:+.3f} | {dh:+.2f} | {dtp:+.0f} |")
             panels.setdefault((info["storm"], name, start), {"obs": (t, ho), "sim": []})["sim"].append(
                 (label or info["sewer"], raw[:, 1], raw[:, 2]))
-        flows.append((info, balance(run, float(info["basin_area_m2"]), stop_time,
+        flows.append((info, label or info["sewer"], balance(run, float(info["basin_area_m2"]), stop_time,
                                     float(info["basin_rain_mm"]))))
 
     for n in notes:
         print("\n" + n, end="")
     print("\n" if notes else "")
     keys = []
-    for _, b in flows:
+    for _, _, b in flows:
         keys += [k for k in b if k not in keys]
     print("| Storm | Sewer | " + " | ".join(f"{k} (mm)" for k in keys) + " |")
     print("| --- | --- | " + " | ".join("---" for _ in keys) + " |")
-    for info, b in flows:
-        print(f"| {info['storm']} | {info['sewer']} | "
+    for info, name, b in flows:
+        print(f"| {info['storm']} | {name} | "
               + " | ".join(f"{b[k]:.1f}" if k in b else "-" for k in keys) + " |")
 
     n = len(panels)

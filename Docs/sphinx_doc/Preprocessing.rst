@@ -232,6 +232,48 @@ on AWS (https://registry.opendata.aws/noaa-mrms-pds); it is open to the
 public, and NOAA asks for attribution. Nothing is redistributed in the
 repository.
 
+.. _sec:ReadFlash:
+
+What FLASH showed over an area
+------------------------------
+
+FLASH (Flooded Locations and Simulated Hydrographs) is NOAA's flash-flood
+system. It runs over the conterminous US on cells of 0.01 degree, starts
+every ten minutes and takes MRMS radar rain (Flamig et al., 2020;
+:doc:`References`). ``tools/read_flash.py`` reads its archived files
+over a small area (``--box``) between two times and writes one line for each
+time: the highest and the lowest value over the cells the area touches, and
+the number of cells with a missing value.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 12 54
+
+   * - ``--products``
+     - Every
+     - What it is
+   * - ``CREST_UNITQ``, ``SAC_UNITQ``, ``HP_UNITQ``
+     - 10 min
+     - The highest flow over a window of time, over the drained area,
+       m\ :sup:`3`/s/km\ :sup:`2`, with each of three water balances.
+   * - ``CREST_Q``, ``SAC_Q``, ``HP_Q``
+     - 10 min
+     - The same as a flow, m\ :sup:`3`/s.
+   * - ``ARI30M``, ``ARI01H`` to ``ARI24H``
+     - 2 min
+     - The return period of the rain of the last 30 min to 24 h, years.
+   * - ``FFG01H``, ``FFG03H``, ``FFG06H``
+     - 2 min
+     - The rain of the last hours over the flash flood guidance, percent.
+
+The table is for setting beside a FLUME run: FLASH covers the country and
+says where flow is high on cells of 1 km, and FLUME gives depth on the
+cells of one place. It is not an input of FLUME. The flow is the highest
+over a window, not a hydrograph, and the time of a file is its valid time,
+not the time at which a forecaster could see it. :doc:`BrooklynExample` uses
+it for Hurricane Ida. ``tools/README.md`` lists the options and their checks.
+FLASH is from NOAA and the University of Oklahoma, in the MRMS bucket.
+
 .. _sec:HrrrRain:
 
 Forecast rain from HRRR

@@ -98,10 +98,10 @@ def local_file(folder, product, t):
     return have[0] if have else None
 
 
-def download(product, t, path):
+def download(product, t, path, products=PRODUCTS):
     """Fetch one file from the NOAA Open Data Dissemination bucket on AWS."""
     from .fetch import _open
-    if t < FIRST_DAY + dt.timedelta(seconds=PRODUCTS[product][0]):
+    if t < FIRST_DAY + dt.timedelta(seconds=products[product][0]):
         raise PrepError(f"--download: the bucket starts on {FIRST_DAY:%Y-%m-%d}; "
                         f"{file_name(product, t)} is earlier")
     raw = _open(url(product, t), timeout=120)
@@ -112,7 +112,7 @@ def download(product, t, path):
     write_whole(path, lambda f: f.write(raw), "wb")
 
 
-def read(path, product, t, weights=None):
+def read(path, product, t, weights=None, products=PRODUCTS):
     """One MRMS file, checked: its transform, its shape and, with `weights`,
     the values of the window those weights read (flattened, north first).
 
@@ -122,9 +122,10 @@ def read(path, product, t, weights=None):
     the corner to the nearest micro-degree, the unit of GRIB2. The GRIB2
     earth is a spheroid close to WGS 84; the longitudes and latitudes are
     taken as WGS 84 (a shift of about 0.3 m, see tools/README.md).
+    `products` is the table that holds `product` (read_flash.py has its own).
     """
     import rasterio
-    step, kind, unit, _ = PRODUCTS[product]
+    unit = products[product][2]
     from rasterio.io import MemoryFile
     try:
         if path.suffix == ".gz":
