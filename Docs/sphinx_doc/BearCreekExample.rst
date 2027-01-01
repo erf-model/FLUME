@@ -1356,20 +1356,28 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
 
 - @@READ@@
 - Two years of warm-up give the lower store 153 mm, which hands the creek 0.62
-  m\ :sup:`3`/s on 3 May. With nothing added that is 10 mm in 90 days. The deep
-  fraction sends the other 91 % of the store out of the basin, and a store
-  that gave the gauge's water by itself would need about 1900 mm.
-- **Snow decides what the warm-up holds.** FLUME and the tool take all
-  precipitation as rain on the day it falls. Of the 1479 mm of the two years,
-  711 fell from November to April, 228 in April 1999 alone. Without that
-  precipitation, and the 13 mm of 1 and 2 May 1999, the stores start with 0.0
-  and 1.9 mm in place of 23.9 and 152.8 (looked at after the warm-up was made;
-  no FLUME run was made from it). Real snow would melt in spring and reach the
-  soil then, much of it after 3 May. So this start is not a measure of the
-  water the basin held.
+  m\ :sup:`3`/s on 3 May. With nothing added, the lower store alone gives 10 mm in 90
+  days. The deep fraction sends the other 91 % of the store out of the basin:
+  a store that gave the gauge's water by itself would need about 1900 mm.
+- **One wet month sets the start.** Of the 1479 mm of the two years, 228 fell
+  in April 1999. Without that month the stores start with 5.3 and 18.8 mm in
+  place of 23.9 and 152.8: it gives 86 % of their water. Without all the
+  precipitation from November to April (711 mm) and that of 1 and 2 May (13
+  mm) they start with 0.0 and 1.9 mm. These two were looked at after the
+  warm-up was made, and no FLUME run was made from them.
+- **Snow.** FLUME and the tool take all precipitation as rain on the day it
+  falls. How much of April's was snow was not looked at; what was may have
+  reached the soil later. That alone cannot close the gap: if all the 393 mm
+  from 1 November 1998 to 2 May 1999 stood in the lower store on 3 May, the
+  creek would get 26 mm in the 90 days, 0.21 of the gauge's. With these values
+  the deep fraction sets the volume.
+- The 1 mm of the rule holds for a lower store of 0 to 412 mm on the first
+  day, the range the tool steps. From the 2556 mm that one storm above starts
+  with, 12.5 mm would be left after one year and 0.05 mm after two.
 - In the two years 671 mm evaporate, 513 mm leave by the deep fraction, and 50
-  mm reach the creek from the lower store, all basin means. 68 mm run off
-  cells that are full or have no soil layer.
+  mm reach the creek from the lower store, all basin means. 69 mm run off,
+  nearly all of it from the 4.4 % of cells with no soil layer, the sealed
+  streams among them.
 - One storm, one grid and one gauge. The warm-up moves no water between cells.
   The run took @@TIME@@ on 4 processes, the warm-up about 2.5 minutes on one.
 

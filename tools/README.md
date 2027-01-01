@@ -193,7 +193,7 @@ the user's three thresholds. It reads local files only.
 | `tests/test_prepare_moisture.py` | 18 tests on synthetic NWM land files in the layout of the real ones, the deficit of every cell worked out from the file's GeoTransform with pyproj: the layer weights, the archive URLs and times, depths of 0.1 to 2.0 m on a UTM grid, a grid on the NWM cells, float32 coordinates across 2^21 m, a uniform file, the porosity as a value, a grid and a table, cells wetter than their porosity, no-data in a layer below and above `--depth`, the units, the layers and the times of the file, the options, a file reused from `--data` and its valid time, moisture outside 0 to 1 (a lost `scale_factor` or `_FillValue`), each mistake that must stop before a download (the porosity, a grid outside CONUS, a time in the future), a download cut short by a local server, and a failure while writing. No network; skipped without netCDF4. |
 | `prepare_soil_start.py` | The command for the starting water of the soil stores. Its options are in the table below. |
 | `flume_prep/soilstart.py` | The two soil stores stepped over the rain grids, the reader of a rain index, and the grids on the run's cells by FLUME's rules: the cell that holds the centre, or the area mean. |
-| `tests/test_prepare_soil_start.py` | 103 tests against closed forms and hand-worked days: a made year with a wet winter and a dry summer, two starts that meet after two years and not after one, rain and draining, a full layer, no layer, the infiltration limit, evaporation in each of its three branches, a table of rates averaged over each step, a missing day of rain or evaporation, the deep loss, the headers FLUME reads, centres on and near raster edges, rain averaged over a cell, a layer written no higher than its capacity, a rain that is too short, the difference between the two starts, a directory that cannot take the files, a failure between the renames, and every option, index line and grid that must stop. No network. |
+| `tests/test_prepare_soil_start.py` | 112 tests against closed forms and hand-worked days: a made year with a wet winter and a dry summer, two starts that meet after two years and not after one, rain and draining, a full layer, no layer, the infiltration limit, evaporation in each of its three branches, a table of rates averaged over each step, a missing day of rain or evaporation, the deep loss, the headers FLUME reads, centres on and near raster edges, rain averaged over a cell, a layer written no higher than its capacity, a rain that is too short, the difference between the two starts, a directory that cannot take the files, a failure between the renames, and every option, index line and grid that must stop. No network. |
 | `tests/test_export_erad.py` | 22 tests of the export on hand-made gauge files and plotfiles; `test_erad_reads_the_hazard_system` needs the erad package (Python 3.10 or later) and is skipped without it. No network. |
 
 Needs Python 3.9 or later with numpy, scipy, rasterio (on GDAL 3.5 or
@@ -2283,14 +2283,15 @@ return time of 240 h, 60 days leave up to 5.5 mm on the Bear Creek grid
 and no evaporation never forgets its start.
 
 **A warm-up of a year or more.** A long return time needs a long warm-up:
-with 1604 h and capacities up to 412 mm, one year leaves up to 3.4 mm of the
-unknown start on the Bear Creek grid and two years 0.01 mm. Take whole
-years, so that each season counts the same, and give the evaporation as a
-table, since one rate for the year dries the winter too much and the summer
-too little:
+with 1604 h on the Bear Creek grid, a lower store of 0 to 412 mm at the start still makes up to
+3.4 mm of difference after one year and 0.01 mm after two. That says the start is
+forgotten, not that the stores are right to 1 mm: the last months count most.
+Give the evaporation as a table, since one rate for the year dries the
+winter too much and the summer too little (on Bear Creek it lowers the mean
+of the lower store from 153 to 139 mm):
 
 ```bash
-python3 tools/prepare_soil_start.py --crs EPSG:26913 --lower 443000 4377000 \
+OPENBLAS_NUM_THREADS=1 python3 tools/prepare_soil_start.py --crs EPSG:26913 --lower 443000 4377000 \
     --cells 500 270 --cell 60 --rain rain_two_years/rain/index.txt \
     --capacity soil_capacity.asc --percolation 2 --return-time 1604 \
     --deep-fraction 0.9116 --evaporation-file evaporation.txt \
@@ -2302,7 +2303,9 @@ seconds and a rate in mm/h on each line, with `#` for comments. A step takes the
 mean of the rates inside it. `--longest-hold 86400` stops the tool
 where a grid or a rate holds for more than a day: each one holds until the
 next, so a missing day would otherwise repeat the hour or the rate before it.
-It does not see a missing hour. Two years of hourly rain on 500 x 270 cells
+It acts on the rain and on the table alike, so with a daily table a gap of less than a day
+in the rain is not seen. Spreading a day's evaporation evenly, and the step of an hour,
+change the mean of the lower store by less than 1 mm there. Two years of hourly rain on 500 x 270 cells
 take about 2.5 minutes with `OPENBLAS_NUM_THREADS=1`; without it numpy may use many
 threads on these small products and take longer. There is no snow: where winter brings snow the
 precipitation enters the soil on the day it falls, not when it melts.

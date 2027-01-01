@@ -233,6 +233,22 @@ def test_table_faults(tmp_path, lines, message):
            "--depletion-fraction", "1", "--tolerance", "1000")
 
 
+@pytest.mark.parametrize("text,times", (
+    (b"0 1\r\n86400\t1e0\r\n", [0, DAY]), (b"  0 +1.\n\x0b86400 .5 # \xe9\n", [0, DAY]),
+    (b"0 1 # a\r0 5\x0c0 6\xc2\x850 7\xe2\x80\xa80 8\n86400 1", [0, DAY]),
+    (b"0 1\n86_400 1\n", None), (b"0 1\r86400 1\r", None), (b"0\xc2\xa01\n86400 1\n", None),
+    (b"0 1\n\xd9\xa18 1\n", None), (b"\xef\xbb\xbf0 1\n86400 1\n", None), (b"0 1\n0x10 1\n", None),
+))
+def test_the_table_is_read_as_flume_reads_it(tmp_path, text, times):
+    """Line ends, blanks, comments and numbers as parse_table of Source/FLUME_TimeTable.cpp."""
+    (tmp_path / "e.txt").write_bytes(text)
+    if times is None:
+        with pytest.raises(PrepError, match="is not a time"):
+            soilstart.Evaporation(path=tmp_path / "e.txt")
+    else:
+        assert soilstart.Evaporation(path=tmp_path / "e.txt").time == times
+
+
 def test_the_table_is_not_replaced_and_not_given_twice(tmp_path):
     grids = [(0, "0 0"), (DAY, "0 0")]
     (tmp_path / "out").mkdir()
@@ -242,7 +258,7 @@ def test_the_table_is_not_replaced_and_not_given_twice(tmp_path):
         go(tmp_path, grids, "--evaporation-file", str(path), "--depletion-fraction", "1")
     with pytest.raises(PrepError, match="gone: No such file"):
         go(tmp_path, grids, "--evaporation-file", "gone", "--depletion-fraction", "1")
-    with pytest.raises(PrepError, match="has nothing to act on"):
+    with pytest.raises(PrepError, match="--evaporation-file has nothing to act on"):
         go(tmp_path, grids, *table(tmp_path, (0, 1), (DAY, 1)))
     with pytest.raises(SystemExit):
         go(tmp_path, grids, *table(tmp_path, (0, 1), (DAY, 1)), "--evaporation", "1")
@@ -513,7 +529,7 @@ def test_the_deck_names_the_files(tmp_path):
     (("--evaporation", "nan"), {}, "--evaporation nan: must be"),
     (("--depletion-fraction", "0.5"), {}, "needs --evaporation above 0"),
     (("--evaporation", "1", "--depletion-fraction", "1.1"), {}, "from 0 to 1"),
-    (("--evaporation", "1"), {}, "the evaporation has nothing to act on"),
+    (("--evaporation", "1"), {}, "--evaporation has nothing to act on"),
     (("--longest-hold", "0"), {}, "--longest-hold 0.0: must be"),
     (("--longest-hold", "nan"), {}, "--longest-hold nan: must be"),
     (("--step", "0"), {}, "--step 0.0: must be"),

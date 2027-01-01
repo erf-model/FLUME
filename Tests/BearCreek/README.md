@@ -499,7 +499,15 @@ the streams cut in, as the 90-day runs did.
 
 **A warm-up of two years.** The soil layer and the lower store on 3 May 1999,
 from the rain and the evaporation of the two years before and nothing of the
-gauge. The case is one of `--seal-streams`, here `s1999dry`:
+gauge, and the run of 90 days and the storm of 1 August from them. First the case of the storm,
+its stream cells sealed, and the rain from 3 May to the end of the storm:
+
+```bash
+python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data60 --out s1999dry --coarsen 2 --start 1999-08-01T00:00 --end 1999-08-08T12:00 --soil-water --percolation 2 --return-time 1604 --deep-fraction 0.9116 --stream-area 5 --breach-streams --stream-manning 0.08 --stream-slopes --seal-streams --conductivity ssurgo --download
+python3 <repo>/tools/prepare_rain.py --crs EPSG:26913 --lower 443000 4377000 --cells 500 270 --cell 60 --rain-cell 240 --start 1999-05-03T00:00 --end 1999-08-08T12:00 --aorc --data aorc --download --out rain_run
+```
+
+Then the warm-up:
 
 ```bash
 python3 <repo>/Tests/BearCreek/prepare_warm_up.py --case s1999dry --data gridmet --download --start 1997-05-03 --end 1999-05-03 --out warm_up
@@ -507,16 +515,26 @@ python3 <repo>/tools/prepare_rain.py --crs EPSG:26913 --lower 443000 4377000 --c
 OPENBLAS_NUM_THREADS=1 python3 <repo>/tools/prepare_soil_start.py --crs EPSG:26913 --lower 443000 4377000 --cells 500 270 --cell 60 --rain rain_before/rain/index.txt --capacity warm_up/soil_capacity.asc --percolation 2 --return-time 1604 --deep-fraction 0.9116 --evaporation-file warm_up/evaporation.txt --depletion-fraction 1 --step 3600 --longest-hold 86400 --out soil_start
 ```
 
-Give `FILE=soil_start/soil_start.inputs` to the run after the case's
-`soil_water.inputs`. With one year (`--start 1998-05-03`) the last command stops: the runs from empty
-and from full stores still differ by up to 3.4 mm. The rain is about 25 MB of
-downloads and 17521 small grids.
+And the run, with the mean evaporation of the 90 days and none in the
+storm window, as in the run from empty stores:
+
+```bash
+printf '0 0.18371\n7776000 0\n' > evaporation_run.txt
+mkdir -p runs_storms/s1999warm && cd runs_storms/s1999warm && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../s1999dry/case.inputs FILE=../../s1999dry/soil.inputs FILE=../../s1999dry/soil_water.inputs flume.rain.file=../../rain_run/rain/index.txt flume.evaporation.file=../../evaporation_run.txt flume.stop_time=8424000 flume.soil_water.depletion_fraction=1 flume.soil_water.type=lateral flume.soil_water.transmissivity=1 flume.soil_water.valley_width=10 flume.soil_water.stream_file=../../s1999dry/stream_slopes.asc flume.soil_water.initial_file=../../soil_start/soil_initial.asc flume.soil_water.lower_initial_file=../../soil_start/soil_lower_initial.asc && cd ../..
+```
+
+The stores are those of 3 May 1999, 00:00 UTC: the run must start then, not at the
+window of the storm. `soil_start/soil_start.inputs` names the same two
+grids and also the capacity without the cells outside the basin; the run here
+keeps the case's own. With one year (`--start 1998-05-03`) the
+last command of the warm-up stops: the runs from empty and from full stores still differ
+by up to 3.4 mm. The rain of the warm-up is about 25 MB of downloads and 17521 small grids.
 
 | Option of `prepare_warm_up.py` | Default | Effect |
 | --- | --- | --- |
 | `--case` | required | a case of `--soil-water`, with or without `--seal-streams` |
-| `--data` | required | the folder of the gridMET files, in whole years; a file with a day missing stops |
-| `--download` | off | fetch what is not in `--data` |
+| `--data` | required | the folder of the gridMET files, named after the gauge, the days and the point; a file with a day missing stops |
+| `--download` | off | fetch what is not in `--data` or lacks a day; gridMET is a day or more behind |
 | `--start`, `--end` | required | the first day of the warm-up (from 1979) and the day after its last |
 | `--out` | required | gets `evaporation.txt` and `soil_capacity.asc`; not the case's own folder |
 
@@ -1147,20 +1165,28 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
 
 - @@READ@@
 - Two years of warm-up give the lower store 153 mm, which hands the creek 0.62
-  m3/s on 3 May. With nothing added that is 10 mm in 90 days. The deep
-  fraction sends the other 91 % of the store out of the basin, and a store
-  that gave the gauge's water by itself would need about 1900 mm.
-- **Snow decides what the warm-up holds.** FLUME and the tool take all
-  precipitation as rain on the day it falls. Of the 1479 mm of the two years,
-  711 fell from November to April, 228 in April 1999 alone. Without that
-  precipitation, and the 13 mm of 1 and 2 May 1999, the stores start with 0.0
-  and 1.9 mm in place of 23.9 and 152.8 (looked at after the warm-up was made;
-  no FLUME run was made from it). Real snow would melt in spring and reach the
-  soil then, much of it after 3 May. So this start is not a measure of the
-  water the basin held.
+  m3/s on 3 May. With nothing added, the lower store alone gives 10 mm in 90
+  days. The deep fraction sends the other 91 % of the store out of the basin:
+  a store that gave the gauge's water by itself would need about 1900 mm.
+- **One wet month sets the start.** Of the 1479 mm of the two years, 228 fell
+  in April 1999. Without that month the stores start with 5.3 and 18.8 mm in
+  place of 23.9 and 152.8: it gives 86 % of their water. Without all the
+  precipitation from November to April (711 mm) and that of 1 and 2 May (13
+  mm) they start with 0.0 and 1.9 mm. These two were looked at after the
+  warm-up was made, and no FLUME run was made from them.
+- **Snow.** FLUME and the tool take all precipitation as rain on the day it
+  falls. How much of April's was snow was not looked at; what was may have
+  reached the soil later. That alone cannot close the gap: if all the 393 mm
+  from 1 November 1998 to 2 May 1999 stood in the lower store on 3 May, the
+  creek would get 26 mm in the 90 days, 0.21 of the gauge's. With these values
+  the deep fraction sets the volume.
+- The 1 mm of the rule holds for a lower store of 0 to 412 mm on the first
+  day, the range the tool steps. From the 2556 mm that one storm above starts
+  with, 12.5 mm would be left after one year and 0.05 mm after two.
 - In the two years 671 mm evaporate, 513 mm leave by the deep fraction, and 50
-  mm reach the creek from the lower store, all basin means. 68 mm run off
-  cells that are full or have no soil layer.
+  mm reach the creek from the lower store, all basin means. 69 mm run off,
+  nearly all of it from the 4.4 % of cells with no soil layer, the sealed
+  streams among them.
 - One storm, one grid and one gauge. The warm-up moves no water between cells.
   The run took @@TIME@@ on 4 processes, the warm-up about 2.5 minutes on one.
 
@@ -1515,6 +1541,6 @@ Failing runs. These one-line changes each make a test fail:
 | `compare_flash.py`: the first file near the peak for the last; the 30 min left out; 1 % left out; a missing file after the peak passed over; the starting flow taken off the gauge; a table of several cells, or of another cell, let through; the case's start ignored; the first case's run or table read for every case; an unfinished run scored | `bear_creek_helpers` |
 | `prepare_ef5.py`: the corner of the rain grids on the edges of EF5's cells; the source row one off; the rows south first; the archive's gauge or a comment kept; `FREQ=1m`; `HHUU` in the rain's name; the warm-up, the starting water or the download ignored; the folder left after a failure; a unit, the routing or the flow directions changed; a refusal left out | `bear_creek_helpers` |
 | `compare_ef5.py`: the first step left out of the mean; the window twice as long; the shift without the start taken off, or flows below 0 kept; the rain of the warm-up counted; sums for areas; the second storm read from the first's folder; a curve left out of the figure; a refusal left out | `bear_creek_helpers` |
-| `prepare_warm_up.py`: the rates a day early or late, or in mm a day; no line at the end; the layer kept outside the basin or cut to 6 decimals; the last year not read; a refusal left out | `bear_creek_helpers` |
+| `prepare_warm_up.py`: the rates a day early or late, or in mm a day; no line at the end; the layer kept outside the basin or cut to 6 decimals; a download that lacks a day kept; a new table left beside an old layer; a refusal left out | `bear_creek_helpers` |
 | the organic litter kept as the first horizon | `tools/tests/test_greenampt.py` |
 | AORC hours read one hour early; the rows not turned north first; the scale factor off by 1 % | `tools/tests/test_prepare_aorc.py` (and `aorc_prep_*_prep` for the first and third) |

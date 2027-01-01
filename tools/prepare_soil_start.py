@@ -121,8 +121,9 @@ def check(a):
         raise PrepError("--depletion-fraction needs --evaporation above 0, or "
                         "--evaporation-file")
     if some and a.depletion_fraction is None and a.returned == "leaves":
-        raise PrepError("the evaporation has nothing to act on: with --returned leaves only the "
-                        "soil layer dries, and that needs --depletion-fraction")
+        opt = "--evaporation" if a.evaporation_file is None else "--evaporation-file"
+        raise PrepError(f"{opt} has nothing to act on: with --returned leaves only the soil "
+                        "layer dries, and that needs --depletion-fraction")
     if a.out.exists() and not a.out.is_dir():
         raise PrepError(f"--out {a.out}: an existing file, not a directory")
     if '"' in str(a.out.resolve()):

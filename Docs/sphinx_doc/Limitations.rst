@@ -301,8 +301,8 @@ See :doc:`theory/SourceTerms`.
   90-day run, which takes nothing from the gauge, has 0.03 of its water, and
   @@VOL@@ with stores warmed up over two years (:ref:`sec:BearCreekWarmUp`): a long
   run that makes its own base flow is not something these stores do yet. There
-  is no snow: nearly all the water of that warm-up is winter precipitation
-  taken as rain.
+  is no snow: most of the water of that warm-up is the precipitation of April
+  1999, taken as rain on the day it fell.
   The same set-up on three storms of 2021 gives 1.08, 1.69 and 10.9 times the
   gauge's peak with AORC rain and 0.80, 4.25 and 15.8 with radar rain
   (:ref:`sec:BearCreekFlash`). Two trials on the last, a short and hard storm, lower it

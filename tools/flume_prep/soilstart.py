@@ -25,6 +25,7 @@ at the end says how much of the unknown start is left.
 """
 import bisect
 import math
+import re
 
 import numpy as np
 
@@ -183,16 +184,25 @@ class Evaporation:
     of flume.evaporation.file with each rate held until the next time."""
 
     OPT = "--evaporation-file"
+    # As Source/FLUME_TimeTable.cpp: lines end at a line feed, words part at ASCII blanks,
+    # and a number has no underscore and no digit of another script.
+    BLANK = re.compile(r"[ \t\r\v\f]+")
+    NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
 
     def __init__(self, rate=0.0, path=None):
         self.time, self.rate = [0.0], [rate]
         if path is not None:
             self.time, self.rate = [], []
-            for n, line in enumerate(read_lines(path, self.OPT), start=1):
-                w = line.split("#", 1)[0].split()
+            try:
+                text = path.read_bytes().decode("utf-8", "replace")
+            except OSError as e:
+                raise PrepError(f"{self.OPT} {path}: {e.strerror}")
+            for n, line in enumerate(text.split("\n"), start=1):
+                w = [v for v in self.BLANK.split(line.split("#", 1)[0]) if v]
                 if not w:
                     continue
-                t, r = (Raster.number(v) for v in w) if len(w) == 2 else (math.nan, math.nan)
+                good = len(w) == 2 and all(self.NUMBER.fullmatch(v) for v in w)
+                t, r = map(float, w) if good else (math.nan, math.nan)
                 if not (math.isfinite(t) and math.isfinite(r) and r >= 0.0):
                     raise PrepError(f"{self.OPT} {path}: line {n} is not a time (s) and a rate "
                                     "(mm/h, at least 0)")

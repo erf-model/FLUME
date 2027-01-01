@@ -34,7 +34,7 @@ fraction of 0.25 and a depletion fraction of 0.3:
   the ground and soaks in again in the next step.
 - **table:** as `film`, with an evaporation that changes in time
   (`flume.evaporation.file` and `--evaporation-file`): 0.02, 0.25, 0 and
-  0.05 mm/h, with two of the changes inside a step of 60 s.
+  0.05 mm/h, with each of the three changes inside a step of 60 s.
 
 ## Theory
 
