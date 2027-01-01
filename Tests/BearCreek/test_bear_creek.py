@@ -12,17 +12,20 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import compare_ef5 as K  # noqa: E402
 import compare_flash as L  # noqa: E402
 import compare_storms as T  # noqa: E402
 import find_storms as F  # noqa: E402
 import fit_dry_weather as W  # noqa: E402
 import prepare_bear_creek  # noqa: E402
+import prepare_ef5 as E  # noqa: E402
 from flume_prep import basin_plot  # noqa: E402
 from flume_prep import basin_scores as C  # noqa: E402
 from flume_prep import gauged_basin as P  # noqa: E402
@@ -1112,6 +1115,227 @@ def test_compare_flash():
         check(not stopped and (one / "f.png").stat().st_size > 10000, "the figure is drawn")
 
 
+def test_ef5_overlap():
+    # a source of 12 x 24 cells of 0.008 degree whose corner is at EF5's row 10, column 20
+    north, west, d = E.NORTH - 10 * E.CELL, E.WEST + 20 * E.CELL, 0.008
+    source = SimpleNamespace(a=d, c=west, e=-d, f=north)
+    w = E.Overlap(source, (12, 24), (11, 14), (22, 25))
+    # rows 11 to 14 are 0.01 to 0.04 degree below the corner: source rows 1 to 4; columns 22 to 25
+    # are 0.02 to 0.05 degree east of it: source columns 2 to 6
+    check((w.row0, w.nrow, w.col0, w.ncol) == (1, 4, 2, 5), "the window of the source")
+    hand = np.array([[0.6, 0.4, 0.0, 0.0], [0.0, 0.4, 0.6, 0.0], [0.0, 0.0, 0.2, 0.8]])
+    check(np.allclose(w.wy, hand, atol=1e-9)
+          and np.allclose(w.wx[0], [0.4, 0.6, 0.0, 0.0, 0.0], atol=1e-9), "the shares by hand")
+    field = np.zeros((4, 5))
+    field[1, 0] = 10.0
+    got = w.apply(field.ravel())
+    check(np.allclose(got[:2, 0], [1.6, 1.6], atol=1e-8) and abs(got.sum() - 3.2) < 1e-8,
+          "one wet cell goes to the cells it touches, north first")
+    check(np.allclose(w.apply(np.full(20, 3.0)), 3.0), "even rain stays even")
+    for rows, cols in (((9, 14), (22, 25)), ((11, 14), (19, 25)), ((11, 30), (22, 25)), ((11, 14), (22, 45))):
+        check("not inside the AORC grid" in stops(E.Overlap, source, (12, 24), rows, cols),
+              "a basin past an edge of the source stops")
+
+
+def ef5_archive(folder):
+    """A made parameter archive: empty maps, and two control files with an archive's quirks."""
+    maps = {"crest": ["crest_params/wm_usa.tif"], "sac": ["sac_params/uzk_usa.tif"]}
+    names = ["basic/dem_usa.tif", "basic/fdir_usa.tif", "basic/facc_usa.tif", "kw_params/leaki_usa.tif",
+             *(f"PET/PET_{m:02d}_usa.tif" for m in range(1, 13)), *maps["crest"], *maps["sac"]]
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).touch()
+    for model, lines in (("crest", f"[CrestParamSet ABRFC]\nwm_grid={maps['crest'][0]}\ngauge=0\nwm=1.5\niwu=75.0 \n"),
+                         ("sac", f"[SacParamSet ABRFC]\nUZK_grid={maps['sac'][0]}\ngauge=0\nUZK=1.0\n")):
+        (folder / f"{model}.txt").write_text(
+            "[Gauge 0]  lon=-1 lat=1\n[Basin 0]\ngauge=0\n" + lines
+            + "\n[kwparamset abrfc]\nleaki_grid=kw_params/leaki_usa.tif\ngauge=0\n#th=9\nth=10.0\n"
+              "[Task Simu]\nTIMESTEP=5u\n")
+
+
+class MadeStore:
+    """aorc.Store with rain of 1 mm an hour and 2 more in the hour that ends at 03:00."""
+
+    def __init__(self, folder, year):
+        self.transform = SimpleNamespace(a=0.008, c=-106.0, e=-0.008, f=40.0)
+        self.shape = (100, 120)
+
+    def read(self, t1, weights):
+        return np.full(weights.nrow * weights.ncol, 3.0 if t1.hour == 3 else 1.0)
+
+
+def test_prepare_ef5():
+    try:
+        import pyproj  # noqa: F401
+    except ImportError:
+        print("no pyproj: prepare_ef5.py not tested")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp).resolve()
+        case, pars, out = tmp / "case", tmp / "pars", tmp / "out"
+        case.mkdir()
+        ef5_archive(pars)
+        text = ("crs EPSG:26913\nstart 2013-01-01T00:00Z\nend 2013-01-01T06:00Z\n"
+                "gauge USGS-06710385 471085.2 4387097.9\n"
+                "run_box 443240.0 4377540.0 471200.0 4392960.0 cells 466 257\n")
+        (case / "case.txt").write_text(text)
+        base = ["--case", str(case), "--parameters", str(pars), "--data", str(tmp), "--out", str(out)]
+
+        def run(*extra):
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+                stopped = fails(E.main, [*base, *extra])
+            return stopped, said.getvalue()
+        store, E.aorc.Store = E.aorc.Store, MadeStore
+        try:
+            for extra, word in ((["--step", "7"], "--step 7"), (["--step", "0"], "--step 0"),
+                                (["--step", "90"], "--step 90"), (["--step", "2", "2"], "given twice"),
+                                (["--warm-up", "-1"], "--warm-up -1"), (["--warm-up", "3661"], "--warm-up 3661"),
+                                (["--initial-water", "101"], "--initial-water 101"),
+                                (["--initial-water", "-1"], "--initial-water -1"),
+                                (["--initial-water", "nan"], "--initial-water nan"),
+                                (["--initial-water", "5", "--model", "sac"], "for CREST only"),
+                                (["--out", str(pars)], "not an empty folder"),
+                                (["--out", str(tmp / "a b")], "no folder name with a space"),
+                                (["--case", str(tmp / "none")], "case.txt: no such file")):
+                stopped, said = run(*extra)
+                check(stopped and word in said, f"stops, named: {word}")
+            for name in ("PET/PET_07_usa.tif", "crest_params/wm_usa.tif", "basic/facc_usa.tif", "crest.txt"):
+                keep = (pars / name).read_bytes()
+                (pars / name).unlink()
+                stopped, said = run()
+                (pars / name).write_bytes(keep)
+                check(stopped and f"no {name}" in said and not out.exists(), f"stops without {name}, nothing written")
+            stopped, said = run("--model", "crest", "sac", "--step", "2", "5", "--warm-up", "1")
+        finally:
+            E.aorc.Store = store
+        check(not stopped and "30 hours of rain, 34.0 mm" in said, "the rain of the day before and of the case")
+        files = sorted(p.name for p in (out / "rain").iterdir())
+        check(len(files) == 30 and files[0] == "rain_20121231_0100.asc" and files[-1] == "rain_20130101_0600.asc",
+              "a file for the end of each hour")
+        lines = (out / "rain" / "rain_20130101_0300.asc").read_text().splitlines()
+        rows, cols, (lon, lat) = E.window(C.read_kv(case / "case.txt"))
+        # FLASH's cell of this gauge is row 1536, column 2466 (EF5's own log)
+        check((int((55.0 - lat) * 100), int((lon + 130.0) * 100)) == (1536, 2466)
+              and rows[0] < 1531 < 1541 < rows[1] and cols[0] < 2435 < 2471 < cols[1],
+              "the gauge's cell, and rain round it")
+        check(lines[:6] == [f"ncols {cols[1] - cols[0]}", f"nrows {rows[1] - rows[0]}",
+                            f"xllcorner {-130 + cols[0] / 100:.2f}", f"yllcorner {55 - rows[1] / 100:.2f}",
+                            "cellsize 0.01", "NODATA_value -9999"]
+              and len(lines) == 6 + rows[1] - rows[0] and set(" ".join(lines[6:]).split()) == {"3.0000"},
+              "the grid: its corner on EF5's cells, mm/h")
+        text = (out / "crest_2min.txt").read_text().splitlines()
+        for line in (f"wm_grid={pars}/crest_params/wm_usa.tif", "wm=1.5", "iwu=75.0", "th=10.0",
+                     f"leaki_grid={pars}/kw_params/leaki_usa.tif", "MODEL=crest", "TIMESTEP=2u",
+                     "TIME_BEGIN=201212310000", "TIME_WARMEND=201212310000", "TIME_END=201301010600",
+                     "[Gauge 06710385]", "NAME=rain_YYYYMMDD_HH00.asc", "NAME=PET_MM_usa.tif",
+                     f"LOC={out}/rain", f"OUTPUT={out}/crest_2min", f"DEM={pars}/basic/dem_usa.tif"):
+            check(line in text, f"the control file has {line.replace(str(tmp), '')}")
+        check(text.count("FREQ=1h") == 2 and "gauge=0" not in text and text.count("gauge=06710385") == 3
+              and not any("basinarea" in line.lower() or "th=9" in line for line in text),
+              "rain and evaporation read by the hour, the archive's gauge replaced, no area to search by")
+        other = (out / "sac_5min.txt").read_text()
+        check("[SacParamSet ABRFC]" in other and "UZK=1.0" in other and "TIMESTEP=5u" in other
+              and all((out / n).is_dir() and f"ef5 {out / n}.txt" in said
+                      for n in ("crest_2min", "crest_5min", "sac_2min", "sac_5min")), "SAC and 5 min beside it")
+        wet = E.control(pars, "crest", 2, "r", ("1", 0.0, 0.0), 2 * [dt.datetime(2013, 1, 1)], "o", 20.0)
+        check("iwu=20\n" in wet and "iwu=75" not in wet, "--initial-water replaces the archive's")
+
+
+def test_compare_ef5():
+    # 4 m3/s from 600 s on, steps of 120 s: the mean over 150 to 1050 s is 4 x 450 / 900
+    ends = np.arange(1, 31) * 120.0
+    check(np.allclose(K.means(ends, np.where(ends > 600.0, 4.0, 0.0), np.array([600.0, 900.0, 1800.0])),
+                      [2.0, 4.0 * 750.0 / 900.0, 4.0]), "means over 900 s from the steps' volumes")
+    check(np.allclose(K.means(ends, np.where(ends < 130.0, 5.0, 0.0), np.array([450.0])), [5.0 * 120.0 / 900.0]),
+          "the first step counts from its start")
+    check(list(K.moved(np.array([1.0, 0.0, 5.0]), np.array([0.5, 9.0, 9.0]))) == [0.5, 0.0, 4.5],
+          "moved to the gauge's first value, not below 0")
+    with tempfile.TemporaryDirectory() as tmp:
+        one, two = Path(tmp) / "one", Path(tmp) / "two"
+        t, q = flash_case(one, "east", 900.0, lambda a: 3.0)
+        flash_case(two, "east", 900.0, lambda a: 3.0)
+
+        def ef5(folder, step, flow):
+            """A day before the case (1 mm/h of rain) and the case (0.5 mm/h): flow(t) in every step."""
+            folder.mkdir()
+            zero, lines = dt.datetime(2021, 7, 2, 18), []
+            for k in range(1, 36 * 60 // step + 1):
+                a = k * step * 60.0 - 86400.0
+                lines.append(f"{zero + dt.timedelta(seconds=a):%Y-%m-%d %H:%M},{flow(a):.2f},nan,"
+                             f"{1.0 if a <= 0.0 else 0.5:.2f},0.10,50.00,0,0")
+            (folder / "ts.06710385.crest.csv").write_text(
+                "Time,Discharge(m^3 s^-1),Observed(m^3 s^-1),Precip(mm h^-1),PET(mm h^-1),SM(%),F,S\n"
+                + "\n".join(lines) + "\n")
+            (folder / "results.json").write_text('{\n"missingQPE": 0,\n"missingQPF": 0\n}')
+        for n, folder in enumerate((one, two)):
+            ef5(folder / "e2", 2, lambda a, n=n: 12.0 + n if 7200.0 < a <= 14400.0 else 1.0)
+            ef5(folder / "e5", 5, lambda a: 1.0)
+        args = ["--cases", str(one), str(two), "--runs", "fit", str(one), str(two),
+                "--ef5", "CREST", str(one / "e2"), str(two / "e2"), "--ef5", "5 min", str(one / "e5"), str(two / "e5")]
+
+        def out_of(*extra, base=args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(K.main, [*base, *extra])
+            return stopped, out.getvalue()
+        stopped, text = out_of("--table", str(Path(tmp) / "t.txt"))
+        rows = [line.split() for line in text.splitlines()]
+        check(not stopped and (Path(tmp) / "t.txt").read_text() == text and rows[0] == list(K.COLUMNS)
+              and [r[1] for r in rows[1:7]] == ["gauge", "FLUME_fit", "EF5_CREST", "EF5_CREST_moved", "EF5_5_min",
+                                                "EF5_5_min_moved"] and len(rows) == 13, "a line a source and storm")
+        check(rows[1][2:] == ["-", "2.00", "6.00", "1.00", "6.00", "+0.00", "-", "-", f"{one.parent.name}/one"],
+              "the gauge's line")
+        # 1 m3/s with 12 from 2 to 4 h: volume 43200 + 11 x 7200 = 122400 over the gauge's 115200; the
+        # first whole 900 s inside the block is centred on 2.25 h
+        r = np.ones(len(t))
+        r[(t > 7200.0) & (t < 14400.0)] = 12.0
+        r[(t == 7200.0) | (t == 14400.0)] = 6.5
+        check(rows[3][2:] == ["6.0", "1.00", "12.00", "2.00", "2.25", "-3.75", "1.06", f"{C.nse(r, q):.2f}", "one/e2"],
+              "EF5's line: the rain of the case alone, peak, its time, volume, efficiency")
+        check(rows[4][3:] == ["2.00", "13.00", "2.17", "2.25", "-3.75", "1.44", f"{C.nse(r + 1.0, q):.2f}", "one/e2"],
+              "and moved to the gauge's start")
+        check(rows[2][2:5] == ["100.0", "3.00", "3.00"] and rows[2][8] == "1.12" and rows[9][4] == "13.00",
+              "FLUME's line; the second storm is read from its own folders")
+
+        def stops_for(path, old, new, word):
+            whole = path.read_text()
+            check(old in whole, f"the made file has {old[:40]!r}")
+            path.write_text(whole.replace(old, new))
+            stopped, text = out_of()
+            path.write_text(whole)
+            check(stopped and word in text, f"stops, named: {word}")
+        c, j, x = one / "e2" / "ts.06710385.crest.csv", one / "e2" / "results.json", one / "case.txt"
+        for change in ((j, '"missingQPE": 0', '"missingQPE": 3', "3 steps had no rain file"),
+                       (c, "2021-07-03 06:00,1.00", "2021-07-03 06:00,nan", "a flow is not a number"),
+                       (c, "Discharge(", "Q(", "no column"),
+                       (c, "\n2021-07-03 06:00,1.00,nan,0.50,0.10,50.00,0,0", "", "does not cover the case"),
+                       (c, "06:00,1.00,nan,0.50,0.10,50.00,0,0", "06:00,1.00", "not complete"),
+                       (x, "start 2021-07-02", "start 2021-06-30", "does not cover the case"),
+                       (x, "USGS-06710385", "USGS-06718550", "not of gauge 06718550")):
+            stops_for(*change)
+        (one / "e2" / "ts.06710385.sac.csv").touch()
+        stopped, text = out_of()
+        (one / "e2" / "ts.06710385.sac.csv").unlink()
+        check(stopped and "2 ts.*.csv files" in text, "two models in one folder stop")
+        for extra, word in ((["--ef5", "b", str(one)], "--ef5 b: 1 folders for 2"),
+                            (["--ef5", "CREST", str(one), str(two)], "--ef5: a name is given twice"),
+                            (["--runs", "fit", str(one), str(two)], "--runs: a name is given twice"),
+                            (["--table", str(one / "none" / "t")], "--table"),
+                            (["--figure", str(one / "f.png"), "--ef5", "b", str(one), str(two),
+                              "--ef5", "c", str(one), str(two)], "5 --runs and --ef5; at most 4")):
+            stopped, text = out_of(*extra)
+            check(stopped and word in text, f"stops, named: {word}")
+        try:
+            import matplotlib  # noqa: F401
+        except ImportError:
+            stopped, text = out_of("--figure", str(one / "f.png"))
+            check(stopped and "--figure needs matplotlib" in text, "no figure without matplotlib, named")
+            return
+        stopped, text = out_of("--figure", str(one / "f.png"))
+        check(not stopped and (one / "f.png").stat().st_size > 10000, "the figure is drawn")
+
+
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
@@ -1120,7 +1344,8 @@ def main():
               test_find_main, test_hourly_score,
               test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
               test_gridmet_points,
-              test_dry_weather_fit, test_flash_peaks, test_compare_flash):
+              test_dry_weather_fit, test_flash_peaks, test_compare_flash,
+              test_ef5_overlap, test_prepare_ef5, test_compare_ef5):
         f()
     print("test_bear_creek.py: all passed")
 

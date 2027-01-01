@@ -2396,7 +2396,9 @@ needs downloads and is not a test.
        the stream cells without a soil layer with ``--seal-streams``;
        ``fit_dry_weather.py`` on made-up records with a known return time
        and deep fraction; ``compare_flash.py`` on a made case, run and FLASH
-       table: the peaks, their times and ratios, and its refusals.
+       table: the peaks, their times and ratios, and its refusals;
+       ``prepare_ef5.py`` on a made parameter archive (with pyproj) and
+       ``compare_ef5.py`` on made cases and EF5 outputs.
        Needs numpy; not
        registered without it.
 

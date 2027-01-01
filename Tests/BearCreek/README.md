@@ -118,7 +118,8 @@ the record, and the scores below compare the model with the record less
 that starting flow (the event flow) as well.
 
 Three storms of 2021 are also set beside what NOAA's FLASH showed for the
-gauge's cell (Expected Results).
+gauge's cell, and nine older storms beside EF5, the open model behind
+FLASH (Expected Results).
 
 ## Files
 
@@ -132,6 +133,8 @@ gauge's cell (Expected Results).
 | `find_storms.py` | Finds other rain floods in the gauge's record by the rule under How to run, with their rain and snow. |
 | `compare_storms.py` | One row of scores per storm and a figure with a panel per storm, with the scores of `compare_bear_creek.py`. |
 | `compare_flash.py` | The peaks of NOAA's FLASH (tables of `tools/read_flash.py`) and of FLUME runs beside the gauge's, and a figure with a panel per storm. |
+| `prepare_ef5.py` | Writes the input of EF5, the model behind FLASH, for a case: AORC rain on EF5's cells and a control file for each model and time step. EF5 and its maps are not in this repository. |
+| `compare_ef5.py` | Scores EF5 and FLUME runs beside the gauge on the whole flow, and draws a figure with a panel per storm. |
 | `fit_dry_weather.py` | The return time and the deep fraction of the lower store from the gauge's flow in dry weather, with no storm in the fit (How to run). |
 | `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository; a case of `--start` and `--end` needs `--out`. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
@@ -174,6 +177,8 @@ the papers, which are read for context and cited.
 | gridMET, daily rain and grass reference evapotranspiration | J. T. Abatzoglou, Climatology Lab, https://www.climatologylab.org/gridmet.html | `fit_dry_weather.py`; the evaporation of the 90-day runs | public domain (CC0) |
 | U.S. Climate Reference Network, Boulder 14 W, hourly | NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/ | the check of AORC's time labels (`tools/README.md`) | public domain |
 | Radar rain (`RadarOnly_QPE_15M`) and the FLASH files, May and July 2021 | NOAA National Severe Storms Laboratory, Multi-Radar Multi-Sensor (MRMS) and FLASH (developed with the University of Oklahoma; Flamig et al. 2020), from the NOAA Open Data Dissemination program, https://registry.opendata.aws/noaa-mrms-pds | the three storms of 2021 beside FLASH | open data; NOAA asks for attribution and that no endorsement by NOAA be implied |
+| EF5 1.2.3, source code | Hydrometeorology and Remote Sensing Laboratory (HyDROS), University of Oklahoma, https://github.com/HyDROSLab/EF5, commit d71621b9 | the runs beside EF5; built by the user, nothing of it is here | public domain (Unlicense) |
+| EF5 parameter maps for the United States, 0.01 degree | Z. L. Flamig (2020), HyDROSLab/EF5-US-Parameters v1.0.0, Zenodo, https://doi.org/10.5281/zenodo.4009759 | `prepare_ef5.py`; downloaded by the user | "other (open)" on Zenodo; not redistributed here |
 | Channel measurements of gauge 06710385 | U.S. Geological Survey, Water Data for the Nation, Water Data APIs, https://api.waterdata.usgs.gov/ogcapi/v1 | read once, not by a script here: the measured width of the creek | public domain |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: the fires up to 2013 cover 0.08 km2 of the basin | public domain |
 | Field-saturated conductivity at Sugarloaf, Colorado | B. A. Ebel, F. K. Rengers and G. E. Tucker (2016), Data release for observed and simulated hydrologic response for a first-order catchment during extreme rainfall 3 years after wildfire disturbance, U.S. Geological Survey data release, https://doi.org/10.5066/F7F769NK | read once, not by the script: 11 measurements on unburned soil, 81.9 to 487 mm/h, set beside the conductivity of the case (Expected Results) | public domain |
@@ -202,7 +207,8 @@ Papers and methods, cited only:
 - Z. L. Flamig, H. Vergara and J. J. Gourley, The Ensemble Framework For
   Flash Flood Forecasting (EF5) v1.2: description and case study,
   *Geoscientific Model Development* 13, 4943-4958, 2020,
-  https://doi.org/10.5194/gmd-13-4943-2020: the model behind FLASH.
+  https://doi.org/10.5194/gmd-13-4943-2020: EF5, the model behind
+  FLASH, and its parameter maps.
 - D. Gochis and 25 others, The Great Colorado Flood of September 2013,
   *Bulletin of the American Meteorological Society* 96(9), 1461-1487,
   2015, https://doi.org/10.1175/BAMS-D-13-00241.1: the storm, the rain
@@ -238,7 +244,8 @@ Papers and methods, cited only:
 
 We thank the USGS for 3DEP, the NLCD, the gauge record and the channel
 measurements; the NOAA National Severe Storms Laboratory and the
-University of Oklahoma for MRMS and FLASH; the
+University of Oklahoma for MRMS and FLASH; Z. L. Flamig, H. Vergara,
+J. J. Gourley and the HyDROS Laboratory for EF5 and its parameter maps; the
 USDA NRCS for SSURGO; the MRLC consortium; the NOAA Office of Water
 Prediction for AORC and the National Water Model; NOAA NCEI for the
 Climate Reference Network; John Abatzoglou and the Climatology Lab for
@@ -523,6 +530,41 @@ AORC run. For 6 July `prepare_rain.py` stops: the archive lacks the four files o
 08:00 to 08:45. That rain was made in two calls, to 07:45 and from 08:45, and their
 `index.txt` joined by hand with a grid of 0 between (AORC has no rain on the grid from 04:00 to 13:00
 that day). The runs of 2021 took 20 to 55 minutes on 4 processes.
+
+**Nine older storms beside EF5.** FLASH has no archive before October 2020, but its
+model is open. Build EF5 (https://github.com/HyDROSLab/EF5, commit d71621b9; it needs
+libtiff and libgeotiff) and unpack its parameter archive
+(https://doi.org/10.5281/zenodo.4009759); neither is changed. Then, for each storm:
+
+```bash
+python3 <repo>/Tests/BearCreek/prepare_ef5.py --case cases/s1999aug --parameters EF5-US-Parameters --data aorc --download --out ef5/s1999aug --model crest sac --step 2 5
+ef5 ef5/s1999aug/crest_2min.txt
+python3 <repo>/Tests/BearCreek/compare_ef5.py --cases cases/s1999aug cases/s2006jul --ef5 CREST ef5/s1999aug/crest_2min ef5/s2006jul/crest_2min --runs "sealed streams" runs/s1999aug runs/s2006jul --table ef5_table.txt --figure ef5.png
+```
+
+| Option of `prepare_ef5.py` | Default | Effect |
+| --- | --- | --- |
+| `--case` | required | a case of `prepare_bear_creek.py`; its start, end and gauge are used |
+| `--parameters` | required | the unpacked archive, the folder that holds `crest.txt`; a missing map stops |
+| `--data`, `--download` | required, off | the folder of the AORC files; fetch those that are missing (about 10 MB for a storm and the year before) |
+| `--out` | required | a new or empty folder, with no space in its path (EF5 cannot read one) |
+| `--model` | `crest` | `crest`, `sac` or both |
+| `--step` | 2 | time steps in min, each dividing the hour. EF5 drains a fixed share of its interflow store in every step, so the step is part of the model: 2 is FLASH's, 5 that of the archive's files |
+| `--warm-up` | 365 | days of rain before the case, 0 to 3660 |
+| `--initial-water` | the archive's 75 | soil water at the start of the warm-up, 0 to 100 % of the capacity; CREST only |
+
+| Option of `compare_ef5.py` | Default | Effect |
+| --- | --- | --- |
+| `--cases` | required | cases of `prepare_bear_creek.py` |
+| `--ef5 NAME DIR ...` | required, may be repeated | a name and EF5's output folder for each case, in the same order; one that lacked a rain file, does not cover the case, holds a flow that is not a number or is of another gauge stops |
+| `--runs NAME DIR ...` | none, may be repeated | a name and the FLUME run of each case, in the same order |
+| `--table` | none | also write the table to this file |
+| `--figure` | none | draw the flows, at most 4 `--ef5` and `--runs`; needs matplotlib |
+
+The control file holds the parameter blocks of the archive's own file with two choices of this
+script. The monthly evaporation map is read by the hour: with the archive's
+`FREQ=1m` a run that starts inside a month reads the next month's map. And the gauge is given without its
+area, with which EF5 would move it to another cell up to 20 km away. A run of a year takes about 10 s.
 
 ## Expected Results
 
@@ -1159,6 +1201,102 @@ gauge holds its peak of 24 July from 06:30 to 07:30 UTC and the first time is ta
 be 1 h lower.
 CREST has no file at 3, 3 and 0 of the 288 times; the files on both sides of each are below the peak.
 
+**Nine older storms beside EF5.** FLASH's archive starts in October 2020, so the nine storms
+above cannot be set beside it. EF5, its model (Flamig et al. 2020), is open and can be
+run on any rain. Here it runs on the AORC rain the FLUME runs had, a year of it
+before each storm, with the published maps and settings. This takes the rain out of the comparison:
+what is left is the two models, their values and their starts.
+
+It is not a contest. EF5's values were set for the whole country, without this
+gauge, and for radar rain every few minutes; hourly rain may be
+a handicap for it. Values of FLUME were fitted to this gauge's dry weather and to September 2013, and
+it starts from the gauge's flow. FLASH says where in the country to look; FLUME adds the detail of one basin.
+
+The rules (storms, settings, scores and counts) were written before the first run. *The set-up was checked
+first*, with radar rain, against what FLASH's archive shows for 2021: CREST peaks at 196 m3/s
+on 24 July (archive 183) and 77 on 6 July (83), inside the factor of 1.5 asked for. On 23 May it has 10.9 and the
+archive 5.9; the rule did not cover that small rise, and the cause was not looked for.
+
+The whole flow, CREST and SAC with 2 min steps, FLUME with sealed streams:
+
+| Window from | Peak ratio, FLUME | CREST | SAC | Volume ratio, FLUME | CREST | SAC | NSE, FLUME | CREST | SAC | Peak, h from the gauge's, FLUME | CREST |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 September 2013 | 1.20 | 3.47 | 5.99 | 0.88 | 1.10 | 1.55 | 0.83 | -2.28 | -7.77 | -1.2 | -8.5 |
+| 12 June 2015 | 0.85 | 0.17 | 0.02 | 0.81 | 0.07 | 0.02 | -9.57 | -80.77 | -91.19 | +1.8 | -2.5 |
+| 1 August 1999 | 1.12 | 1.70 | 0.15 | 0.87 | 0.51 | 0.16 | -0.26 | -4.32 | -5.80 | +5.0 | -10.5 |
+| 26 June 1987 | 1.24 | 0.93 | 0.06 | 1.05 | 0.27 | 0.07 | -1.95 | -4.79 | -8.68 | 0.0 | -4.0 |
+| 7 August 1997 | 0.50 | 0.38 | 0.07 | 0.75 | 0.23 | 0.09 | -8.71 | -28.88 | -40.12 | -15.5 | - |
+| 22 July 1998 | 0.65 | 0.38 | 0.02 | 0.78 | 0.26 | 0.05 | -0.55 | -4.09 | -7.54 | +9.5 | +0.5 |
+| 5 July 1990 | 0.79 | 0.44 | 0.03 | 0.98 | 0.36 | 0.07 | -0.33 | -1.29 | -3.40 | -2.0 | -24.0 |
+| 12 August 1990 | 0.49 | 0.22 | 0.02 | 0.84 | 0.28 | 0.08 | -0.20 | -2.77 | -4.99 | +51.0 | +78.0 |
+| 5 July 2006 | 1.54 | 2.68 | 0.28 | 1.30 | 0.92 | 0.30 | 0.12 | -1.91 | -0.68 | -16.5 | -47.8 |
+
+![The gauge, FLUME and EF5's CREST in nine storms](../../Docs/sphinx_doc/figures/bear_creek_ef5.png)
+
+With CREST's flow moved by a constant so that it starts at the gauge's (values below 0 set
+to 0), as done above for the National Water Model:
+
+| Window from | Peak ratio, CREST moved | Volume ratio, CREST moved | NSE, FLUME | NSE, CREST moved | NSE, National Water Model moved |
+| --- | --- | --- | --- | --- | --- |
+| 9 September 2013 | 3.50 | 1.15 | 0.83 | -2.30 | -1.01 |
+| 12 June 2015 | 0.79 | 0.92 | -9.57 | -0.17 | -1.54 |
+| 1 August 1999 | 1.20 | 0.14 | -0.26 | -7.30 | -0.61 |
+| 26 June 1987 | 1.27 | 1.05 | -1.95 | 0.51 | -0.31 |
+| 7 August 1997 | 0.49 | 0.48 | -8.71 | -12.90 | -1.04 |
+| 22 July 1998 | 0.53 | 0.62 | -0.55 | -0.70 | -2.00 |
+| 5 July 1990 | 0.57 | 0.72 | -0.33 | 0.03 | -0.89 |
+| 12 August 1990 | 0.37 | 0.77 | -0.20 | -0.09 | -0.69 |
+| 5 July 2006 | 2.74 | 1.06 | 0.12 | -1.91 | -1.08 |
+
+In how many of the nine storms FLUME is closer to the gauge (peak and volume by the size of the logarithm of the
+ratio):
+
+| FLUME against | Closer peak | Closer volume | Higher NSE |
+| --- | --- | --- | --- |
+| CREST | 8 | 7 | 9 |
+| CREST, moved | 9 | 6 | 5 |
+| SAC | 9 | 9 | 9 |
+| SAC, moved | 9 | 7 | 6 |
+| the gauge's first value held | 9 | 7 | 6 |
+
+- As they ran, FLUME is closer to the gauge than CREST in the peak of eight storms (not
+  June 1987), in the volume of seven (not September 2013 and July 2006) and has the higher
+  efficiency in all nine. Without September 2013, to which values of FLUME were fitted:
+  seven, seven and eight of eight.
+- Much of that is the level of the flow, which FLUME takes from the gauge at the start
+  and EF5 does not. With CREST moved to the gauge's first value, FLUME has the higher efficiency in
+  five of nine (four of eight without September 2013), and its volume is closer in six. CREST's is then
+  higher in June 2015, June 1987 and both storms of 1990.
+- CREST answers the rain fast and then falls back: in September 2013 and July 2006 it
+  peaks at 3.5 and 2.7 times the gauge's flow, 8.5 and 48 hours early. In six of the other seven it is below
+  the gauge. FLUME's peaks are 0.49 to 1.54 of the gauge's.
+- SAC is low in eight storms (0.02 to 0.28 of the peak) and at 6.0 times in September 2013.
+- Neither shows the short peaks of 7 August 1997 and 12 August 1990. In August 1997 CREST's
+  highest flow is the first value of the window, so no time is given.
+- Most efficiencies are below 0 for all: none of these gives a hydrograph to rely on
+  but FLUME in September 2013, to which it was fitted.
+
+The three storms of 2021, on both rains (CREST's peaks here are means over 900 s, as
+all in these tables):
+
+| Peak over the gauge's | FLUME, AORC rain | CREST, AORC rain | FLUME, radar rain | CREST, radar rain |
+| --- | --- | --- | --- | --- |
+| 23 May 2021 | 1.08 | 3.49 | 0.80 | 1.86 |
+| 6 July 2021 | 1.69 | 6.91 | 4.25 | 13.3 |
+| 24 July 2021 | 10.9 | 26.6 | 15.8 | 39.4 |
+
+On the same rain FLUME's peak is closer than CREST's in all three. AORC rain in place of radar rain brings both down in
+July and up in May. 24 July stays a miss for both on either rain, so the rain alone does not explain it.
+
+*Checks.* A warm-up from an empty and from a full soil gives the same flow within 0.15 m3/s in all nine
+storms. Steps of 5 min change CREST's peaks by 1 to 6 % and no count of the unmoved flow; moved,
+June 1987 goes to CREST in the peak (eight of nine). EF5 has the rain of FLUME
+within 2 % (its basin is 267.7 km2, the gauge's 265.8).
+
+*Limits.* One gauge. EF5 was run without snow, like FLASH, so the winter of the warm-up
+enters as rain; in June 2015 the creek was high before the storm, which may be snowmelt, and EF5 has 0.07 of its water. Hourly rain is not what EF5's values were
+made for. This is EF5 with the maps published in 2020, which may differ from those in use at NOAA.
+
 **Limits.**
 
 - The storm runs are a fit, as stated above; the transmissivity has no
@@ -1238,7 +1376,7 @@ CREST has no file at 3, 3 and 0 of the 288 times; the files on both sides of eac
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals); needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals), `prepare_ef5.py` (shared areas by hand, and with pyproj a made parameter archive: the rain files, the gauge's cell, the control files and the refusals) and `compare_ef5.py` (the 900 s means by hand, the table of two made cases with EF5 outputs, the moved flow and the refusals); needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a

@@ -1420,6 +1420,200 @@ We thank the NOAA National Severe Storms Laboratory and the University of
 Oklahoma for MRMS and FLASH, the NOAA Office of Water Prediction for AORC and the
 U.S. Geological Survey for the record and the channel measurements.
 
+.. _sec:BearCreekEF5:
+
+Nine older storms beside EF5
+----------------------------
+
+FLASH's archive starts in October 2020. Its model, EF5 (Flamig et al. 2020), is open and
+can be run on any rain, so the nine storms above were run with it on the AORC
+rain the FLUME runs had, a year of it before each storm, with the published maps and
+settings. That takes the rain out of the comparison: what is left is the two models, their
+values and their starts.
+
+It is not a contest. EF5's values were set for the whole country without this gauge, and for radar rain every few
+minutes, not hourly rain. Values of FLUME were fitted to this gauge's dry weather and to September 2013, and it starts
+from the gauge's flow. FLASH says where in the country to look; FLUME adds the detail of one basin.
+
+The rules were written before the first run. The set-up was checked with radar rain against FLASH's
+archive of 2021: CREST peaks at 196 m\ :sup:`3`/s on 24 July (archive 183) and 77 on 6 July (83),
+inside the factor of 1.5 asked for. On 23 May it has 10.9 and the archive 5.9; the cause was not
+looked for.
+
+.. figure:: figures/bear_creek_ef5.png
+   :alt: The flow at the gauge over 180 hours in nine storms, with FLUME and EF5's CREST.
+      CREST rises and falls faster than the gauge and is below it between the peaks.
+
+   The gauge, FLUME with sealed streams, and EF5's CREST model on the same rain.
+
+The whole flow, over the gauge's (peak and volume), and the Nash-Sutcliffe efficiency:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 9 8 8 9 8 8 9 9 9
+
+   * - Window from
+     - Peak, FLUME
+     - CREST
+     - SAC
+     - Volume, FLUME
+     - CREST
+     - SAC
+     - NSE, FLUME
+     - CREST
+     - CREST, moved
+   * - 9 September 2013
+     - 1.20
+     - 3.47
+     - 5.99
+     - 0.88
+     - 1.10
+     - 1.55
+     - 0.83
+     - -2.28
+     - -2.30
+   * - 12 June 2015
+     - 0.85
+     - 0.17
+     - 0.02
+     - 0.81
+     - 0.07
+     - 0.02
+     - -9.57
+     - -80.77
+     - -0.17
+   * - 1 August 1999
+     - 1.12
+     - 1.70
+     - 0.15
+     - 0.87
+     - 0.51
+     - 0.16
+     - -0.26
+     - -4.32
+     - -7.30
+   * - 26 June 1987
+     - 1.24
+     - 0.93
+     - 0.06
+     - 1.05
+     - 0.27
+     - 0.07
+     - -1.95
+     - -4.79
+     - 0.51
+   * - 7 August 1997
+     - 0.50
+     - 0.38
+     - 0.07
+     - 0.75
+     - 0.23
+     - 0.09
+     - -8.71
+     - -28.88
+     - -12.90
+   * - 22 July 1998
+     - 0.65
+     - 0.38
+     - 0.02
+     - 0.78
+     - 0.26
+     - 0.05
+     - -0.55
+     - -4.09
+     - -0.70
+   * - 5 July 1990
+     - 0.79
+     - 0.44
+     - 0.03
+     - 0.98
+     - 0.36
+     - 0.07
+     - -0.33
+     - -1.29
+     - 0.03
+   * - 12 August 1990
+     - 0.49
+     - 0.22
+     - 0.02
+     - 0.84
+     - 0.28
+     - 0.08
+     - -0.20
+     - -2.77
+     - -0.09
+   * - 5 July 2006
+     - 1.54
+     - 2.68
+     - 0.28
+     - 1.30
+     - 0.92
+     - 0.30
+     - 0.12
+     - -1.91
+     - -1.91
+
+"Moved" is CREST's flow shifted by a constant to start at the gauge's, which FLUME's
+start does for it. In how many of the nine storms FLUME is closer to the gauge:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - FLUME against
+     - Closer peak
+     - Closer volume
+     - Higher NSE
+   * - CREST
+     - 8
+     - 7
+     - 9
+   * - CREST, moved
+     - 9
+     - 6
+     - 5
+   * - SAC
+     - 9
+     - 9
+     - 9
+   * - SAC, moved
+     - 9
+     - 7
+     - 6
+   * - the gauge's first value held
+     - 9
+     - 7
+     - 6
+
+- As they ran, FLUME is closer to the gauge than CREST in the peak of eight storms (not
+  June 1987), in the volume of seven (not September 2013 and July 2006) and has the higher
+  efficiency in all nine. Without September 2013, to which values of FLUME were fitted:
+  seven, seven and eight of eight.
+- Much of that is the level of the flow, which FLUME takes from the gauge at the start
+  and EF5 does not. With CREST moved to the gauge's first value, FLUME has the higher efficiency in
+  five of nine (four of eight without September 2013), and its volume is closer in six. CREST's is then
+  higher in June 2015, June 1987 and both storms of 1990.
+- CREST answers the rain fast and then falls back: in September 2013 and July 2006 it
+  peaks at 3.5 and 2.7 times the gauge's flow, 8.5 and 48 hours early. In six of the other seven it is below
+  the gauge. FLUME's peaks are 0.49 to 1.54 of the gauge's.
+- SAC is low in eight storms (0.02 to 0.28 of the peak) and at 6.0 times in September 2013.
+- Neither shows the short peaks of 7 August 1997 and 12 August 1990. In August 1997 CREST's
+  highest flow is the first value of the window, so no time is given.
+- Most efficiencies are below 0 for all: none of these gives a hydrograph to rely on
+  but FLUME in September 2013, to which it was fitted.
+
+On the three storms of 2021 with the same rain, FLUME's peak is closer than CREST's in all three,
+and 24 July is a miss for both on either rain (AORC: 10.9 and 26.6 times the gauge's peak), so the rain
+alone does not explain it.
+
+One gauge shows no general skill of either model. EF5 ran without snow, like FLASH, and with the maps published in 2020,
+which may differ from those in use at NOAA. ``Tests/BearCreek/README.md`` has the commands (``prepare_ef5.py``, ``compare_ef5.py``), the
+checks of the start and of the time step, and the limits.
+
+We thank Z. L. Flamig, H. Vergara, J. J. Gourley and the HyDROS Laboratory of the University of Oklahoma for
+EF5 (https://github.com/HyDROSLab/EF5) and its parameter maps
+(https://doi.org/10.5281/zenodo.4009759). Neither is part of this repository.
+
 Run it
 ------
 
