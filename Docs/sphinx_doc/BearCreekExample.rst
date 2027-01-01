@@ -1320,45 +1320,62 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
    * - Mean flow, 90 days, m\ :sup:`3`/s
      - 4.28
      - 0.11
-     - @@MEAN@@
+     - 0.21
    * - Water past the gauge, 90 days, mm
      - 125.1
      - 3.2
-     - @@MM@@
+     - 6.1
    * - Daily NSE, 90 days
      -
      - -3.31
-     - @@DNSE@@
+     - -3.09
    * - Flow at the start of the window, m\ :sup:`3`/s
      - 3.28
      - 3.09
-     - @@Q0@@
+     - 3.28
    * - Volume ratio, storm window, whole flow
      -
      - 0.73
-     - @@SV@@
+     - 0.77
    * - Peak ratio, storm window, whole flow
      -
      - 0.94
-     - @@SP@@
+     - 0.97
    * - Hour of the peak
      - 108.2
      - 114.2
-     - @@SH@@
+     - 114.2
    * - NSE, storm window, whole flow
      -
      - -0.18
-     - @@SN@@
+     - -0.05
    * - NSE, storm window, event flow
      -
      - -1.22
-     - @@SE@@
+     - -1.57
 
-- @@READ@@
-- Two years of warm-up give the lower store 153 mm, which hands the creek 0.62
-  m\ :sup:`3`/s on 3 May. With nothing added, the lower store alone gives 10 mm in 90
-  days. The deep fraction sends the other 91 % of the store out of the basin:
-  a store that gave the gauge's water by itself would need about 1900 mm.
+- **The creek stays nearly dry.** It passes 6.1 mm in the 90 days, 0.05 of the
+  gauge's water, where the run from empty stores passes 3.2 mm. The storm of 1
+  August changes little: 0.77 of the volume in place of 0.73. With these
+  values a long warm-up alone does not replace the gauge's flow at the start.
+- **Where the water of the start goes.** Against the run from empty stores,
+  over the whole 97.5 days: 116.9 mm are lost deep, 39.9 are still in the
+  lower store, 8.6 evaporate from the soil, and 15.2 return to the surface. Of
+  those 15.2 only 3.4 pass the gauge. 6.6 soak in again, 5.9 of them on cells
+  beside the stream cells, which keep their soil layer: the water does not
+  stay on the stream cells on its way down the 60 m bed. 5.1 evaporate, 4.0 of
+  them from the stream cells. These are 60 m wide, so at the full rate they
+  evaporate 0.46 m\ :sup:`3`/s, much more than the creek would. The other 2.6 mm of the
+  start are not in the run: a valley cell holds its layer in a strip of 10 m
+  (``valley_width``).
+- **The guess before the run was wrong.** It was about 10 mm more at the
+  gauge, all that the lower store returns in 90 days if nothing falls. The
+  store returned that much; the losses on the way were not counted.
+- Two years of warm-up give the lower store 153 mm, which returns 0.62 m\ :sup:`3`/s to
+  the stream cells on 3 May and, with nothing added, 10 mm in 90 days. The
+  deep fraction sends the other 91 % of the store out of the basin: a store
+  that gave the gauge's water by itself would need about 1900 mm, before any
+  loss on the way.
 - **One wet month sets the start.** Of the 1479 mm of the two years, 228 fell
   in April 1999. Without that month the stores start with 5.3 and 18.8 mm in
   place of 23.9 and 152.8: it gives 86 % of their water. Without all the
@@ -1369,8 +1386,8 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
   falls. How much of April's was snow was not looked at; what was may have
   reached the soil later. That alone cannot close the gap: if all the 393 mm
   from 1 November 1998 to 2 May 1999 stood in the lower store on 3 May, the
-  creek would get 26 mm in the 90 days, 0.21 of the gauge's. With these values
-  the deep fraction sets the volume.
+  creek would get at most 26 mm in the 90 days, 0.21 of the gauge's. That is before
+  any loss on the way.
 - The 1 mm of the rule holds for a lower store of 0 to 412 mm on the first
   day, the range the tool steps. From the 2556 mm that one storm above starts
   with, 12.5 mm would be left after one year and 0.05 mm after two.
@@ -1379,7 +1396,7 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
   nearly all of it from the 4.4 % of cells with no soil layer, the sealed
   streams among them.
 - One storm, one grid and one gauge. The warm-up moves no water between cells.
-  The run took @@TIME@@ on 4 processes, the warm-up about 2.5 minutes on one.
+  The run took 4 hours 52 minutes on 4 processes, the warm-up about 2.5 minutes on one.
 
 .. _sec:BearCreekFlash:
 
