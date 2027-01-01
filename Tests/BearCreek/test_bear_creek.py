@@ -1160,6 +1160,12 @@ class MadeStore:
         self.transform = SimpleNamespace(a=0.008, c=-106.0, e=-0.008, f=40.0)
         self.shape = (100, 120)
 
+    def index(self, t1):
+        return t1
+
+    def chunks(self, own, weights):
+        return len(own)
+
     def read(self, t1, weights):
         return np.full(weights.nrow * weights.ncol, 3.0 if t1.hour == 3 else 1.0)
 
@@ -1206,6 +1212,12 @@ def test_prepare_ef5():
                 stopped, said = run()
                 (pars / name).write_bytes(keep)
                 check(stopped and f"no {name}" in said and not out.exists(), f"stops without {name}, nothing written")
+            read, MadeStore.read = MadeStore.read, None
+            try:
+                E.main([*base, "--warm-up", "0"])
+            except TypeError:
+                check(not any(out.iterdir()), "a run that fails leaves no rain behind")
+            MadeStore.read = read
             stopped, said = run("--model", "crest", "sac", "--step", "2", "5", "--warm-up", "1")
         finally:
             E.aorc.Store = store
@@ -1220,17 +1232,29 @@ def test_prepare_ef5():
               and rows[0] < 1531 < 1541 < rows[1] and cols[0] < 2435 < 2471 < cols[1],
               "the gauge's cell, and rain round it")
         check(lines[:6] == [f"ncols {cols[1] - cols[0]}", f"nrows {rows[1] - rows[0]}",
-                            f"xllcorner {-130 + cols[0] / 100:.2f}", f"yllcorner {55 - rows[1] / 100:.2f}",
+                            f"xllcorner {-130.005 + cols[0] / 100:.3f}", f"yllcorner {55.005 - rows[1] / 100:.3f}",
                             "cellsize 0.01", "NODATA_value -9999"]
               and len(lines) == 6 + rows[1] - rows[0] and set(" ".join(lines[6:]).split()) == {"3.0000"},
-              "the grid: its corner on EF5's cells, mm/h")
-        text = (out / "crest_2min.txt").read_text().splitlines()
-        for line in (f"wm_grid={pars}/crest_params/wm_usa.tif", "wm=1.5", "iwu=75.0", "th=10.0",
-                     f"leaki_grid={pars}/kw_params/leaki_usa.tif", "MODEL=crest", "TIMESTEP=2u",
+              "the grid, mm/h")
+        # EF5's look-up (Grid.h), in single precision: the north-west corner of its cell, cut to a cell of the rain
+        f4, head = np.float32, {w.split()[0]: float(w.split()[1]) for w in lines[:5]}
+        top = f4(head["yllcorner"] + head["nrows"] * head["cellsize"])
+        r, c = np.arange(*rows), np.arange(*cols)
+        check(list(((top - (f4(55.0) - f4(0.01) * r.astype(f4))) / f4(0.01)).astype(int)) == list(r - rows[0])
+              and list((((f4(-130.0) + f4(0.01) * c.astype(f4)) - f4(head["xllcorner"])) / f4(0.01)).astype(int))
+              == list(c - cols[0]), "every cell finds its own rain")
+        text, posix = (out / "crest_2min.txt").read_text().splitlines(), (pars.as_posix(), out.as_posix())
+        for line in (f"wm_grid={posix[0]}/crest_params/wm_usa.tif", "wm=1.5", "iwu=75.0", "th=10.0",
+                     f"leaki_grid={posix[0]}/kw_params/leaki_usa.tif", "MODEL=crest", "TIMESTEP=2u",
                      "TIME_BEGIN=201212310000", "TIME_WARMEND=201212310000", "TIME_END=201301010600",
                      "[Gauge 06710385]", "NAME=rain_YYYYMMDD_HH00.asc", "NAME=PET_MM_usa.tif",
-                     f"LOC={out}/rain", f"OUTPUT={out}/crest_2min", f"DEM={pars}/basic/dem_usa.tif"):
-            check(line in text, f"the control file has {line.replace(str(tmp), '')}")
+                     f"LOC={posix[1]}/rain", f"OUTPUT={posix[1]}/crest_2min", f"DEM={posix[0]}/basic/dem_usa.tif"):
+            check(line in text, f"the control file has {line.replace(tmp.as_posix(), '')}")
+        whole = "\n".join(text)
+        for part in ("DDM={0}/basic/fdir_usa.tif\nFAM={0}/basic/facc_usa.tif\nPROJ=geographic\nESRIDDM=true\nSelfFAM=false",
+                     "TYPE=ASC\nUNIT=mm/h\nFREQ=1h\nLOC={1}/rain", "TYPE=TIF\nUNIT=mm/d\nFREQ=1h\nLOC={0}/PET",
+                     "outputts=true", "STYLE=simu\nMODEL=crest\nROUTING=KW\nBASIN=0\nPRECIP=RAIN\nPET=CLIMO"):
+            check(part.format(*posix) in whole, f"the control file has {part.splitlines()[-1]} and its lines")
         check(text.count("FREQ=1h") == 2 and "gauge=0" not in text and text.count("gauge=06710385") == 3
               and not any("basinarea" in line.lower() or "th=9" in line for line in text),
               "rain and evaporation read by the hour, the archive's gauge replaced, no area to search by")
@@ -1240,6 +1264,22 @@ def test_prepare_ef5():
                       for n in ("crest_2min", "crest_5min", "sac_2min", "sac_5min")), "SAC and 5 min beside it")
         wet = E.control(pars, "crest", 2, "r", ("1", 0.0, 0.0), 2 * [dt.datetime(2013, 1, 1)], "o", 20.0)
         check("iwu=20\n" in wet and "iwu=75" not in wet, "--initial-water replaces the archive's")
+        calls, keep = [], (E.aorc.Store, E.aorc.download_meta, E.aorc.download_chunks)
+        E.aorc.Store = MadeStore
+        E.aorc.download_meta = lambda data, year: calls.append(("meta", year))
+        E.aorc.download_chunks = lambda data, year, chunks: calls.append((year, chunks))
+        try:
+            stopped, said = run("--out", str(tmp / "o2"), "--download", "--warm-up", "1", "--initial-water", "0")
+            (case / "case.txt").write_text((case / "case.txt").read_text().replace("2013-01-01T", "1980-01-01T"))
+            too_early = run("--out", str(tmp / "o4"))
+            just = run("--out", str(tmp / "o5"), "--warm-up", "334")        # from 1 February 1979
+        finally:
+            E.aorc.Store, E.aorc.download_meta, E.aorc.download_chunks = keep
+        check(not stopped and "iwu=0\n" in (tmp / "o2" / "crest_2min.txt").read_text(),
+              "the starting water reaches the file")
+        check(calls == [("meta", 2012), (2012, 23), ("meta", 2013), (2013, 7)], "the hours of each year are fetched")
+        check(too_early[0] and "AORC starts" in too_early[1] and not (tmp / "o4").exists() and not just[0],
+              "a start before AORC stops, its first day does not")
 
 
 def test_compare_ef5():
@@ -1308,12 +1348,20 @@ def test_compare_ef5():
         c, j, x = one / "e2" / "ts.06710385.crest.csv", one / "e2" / "results.json", one / "case.txt"
         for change in ((j, '"missingQPE": 0', '"missingQPE": 3', "3 steps had no rain file"),
                        (c, "2021-07-03 06:00,1.00", "2021-07-03 06:00,nan", "a flow is not a number"),
+                       (j, '"missingQPE": 0,', '"missingQPE": ', "results.json: not complete"),
                        (c, "Discharge(", "Q(", "no column"),
                        (c, "\n2021-07-03 06:00,1.00,nan,0.50,0.10,50.00,0,0", "", "does not cover the case"),
+                       (c, "\n2021-07-03 01:00,1.00,nan,0.50,0.10,50.00,0,0", "", "steps are not all equal"),
                        (c, "06:00,1.00,nan,0.50,0.10,50.00,0,0", "06:00,1.00", "not complete"),
                        (x, "start 2021-07-02", "start 2021-06-30", "does not cover the case"),
-                       (x, "USGS-06710385", "USGS-06718550", "not of gauge 06718550")):
+                       (x, "USGS-06710385", "USGS-06718550", "not of gauge 06718550"),
+                       (c, c.read_text(), "", "not complete")):
             stops_for(*change)
+        o = one / "observed.txt"
+        last = o.read_text().splitlines()[-1]
+        for new, word in ((f"{last}\n{float(last.split()[0]) + 900.0} 1.0", "after the run"),
+                          (f"{last.split()[0]} nan", "observed.txt: a flow is not a number")):
+            stops_for(o, last, new, word)
         (one / "e2" / "ts.06710385.sac.csv").touch()
         stopped, text = out_of()
         (one / "e2" / "ts.06710385.sac.csv").unlink()
@@ -1332,7 +1380,19 @@ def test_compare_ef5():
             stopped, text = out_of("--figure", str(one / "f.png"))
             check(stopped and "--figure needs matplotlib" in text, "no figure without matplotlib, named")
             return
-        stopped, text = out_of("--figure", str(one / "f.png"))
+        from matplotlib.figure import Figure
+        drawn, save = [], Figure.savefig
+
+        def saved(fig, *k, **w):
+            drawn.append([[c.get_label() for c in x.lines] for x in fig.axes])
+            save(fig, *k, **w)
+        Figure.savefig = saved
+        try:
+            stopped, text = out_of("--figure", str(one / "f.png"))
+        finally:
+            Figure.savefig = save
+        names = ["gauge", "FLUME, fit", "EF5, CREST", "EF5, 5 min"]
+        check(drawn[0][:2] == [names, names], "every curve is in every panel")
         check(not stopped and (one / "f.png").stat().st_size > 10000, "the figure is drawn")
 
 

@@ -13,8 +13,8 @@ All scores are of the whole flow, the starting flow included, at the times
 of the gauge's record: EF5's flow, like FLUME's, is the mean over 900 s
 centred on each time. A line "<name>_moved" is EF5's flow moved by a
 constant so that it equals the gauge at the first time, with what falls
-below 0 set to 0: FLUME's lower soil store starts from the gauge's flow and
-EF5 has no such input. A run's end that has no whole 900 s takes the
+below 0 set to 0. (FLUME's lower soil store is set from the gauge's flow, but
+its channels start dry, so its flow starts at 0.) A run's end that has no whole 900 s takes the
 nearest value that has. Volumes are areas under straight lines between the
 values of the record.
 
@@ -46,22 +46,28 @@ def read_ef5(folder, start, stop, gauge):
         cmp.fail(f"{folder}: {len(files)} ts.*.csv files, not 1")
     if files[0].name.split(".")[1] != gauge:
         cmp.fail(f"{files[0]}: not of gauge {gauge}")
-    missing = json.loads((folder / "results.json").read_text()).get("missingQPE")
+    try:
+        missing = json.loads((folder / "results.json").read_text()).get("missingQPE")
+    except json.JSONDecodeError:
+        cmp.fail(f"{folder}/results.json: not complete")
     if missing != 0:
         cmp.fail(f"{folder}/results.json: {missing} steps had no rain file (EF5 takes them as dry)")
     lines = files[0].read_text().splitlines()
+    if len(lines) < 3:
+        cmp.fail(f"{files[0]}: not complete")
     head = lines[0].split(",")
     if any(c not in head for c in (TIME, FLOW, RAIN)):
         cmp.fail(f"{files[0]}: no column {TIME}, {FLOW} or {RAIN}")
     rows = [line.split(",") for line in lines[1:]]
-    if len(rows) < 2 or any(len(r) != len(head) for r in rows):
+    if any(len(r) != len(head) for r in rows):
         cmp.fail(f"{files[0]}: not complete")
-    zero = dt.datetime.strptime(rows[0][head.index(TIME)], "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
-    last = dt.datetime.strptime(rows[-1][head.index(TIME)], "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
-    step = (last - zero).total_seconds() / (len(rows) - 1)
-    t = (zero - start).total_seconds() + step * np.arange(len(rows))
+    at = np.array([r[head.index(TIME)].strip().replace(" ", "T") for r in rows], dtype="datetime64[s]")
+    t = (at - np.datetime64(start.replace(tzinfo=None), "s")).astype(float)
+    step = t[1] - t[0]
+    if step <= 0.0 or (np.diff(t) != step).any():
+        cmp.fail(f"{files[0]}: the time steps are not all equal")
     if t[0] > step or t[-1] < stop:
-        cmp.fail(f"{files[0]}: {zero:%Y-%m-%dT%H:%M} to {last:%Y-%m-%dT%H:%M} does not cover the case")
+        cmp.fail(f"{files[0]}: {at[0]} to {at[-1]} does not cover the case")
     q = np.array([float(r[head.index(FLOW)]) for r in rows])
     if not np.isfinite(q).all():
         cmp.fail(f"{files[0]}: a flow is not a number")

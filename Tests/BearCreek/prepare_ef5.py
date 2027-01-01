@@ -32,7 +32,7 @@ The evaporation map is the archive's for the calendar month. EF5 takes the
 file at the end of each step of FREQ; with FREQ=1m, as in the archive's
 files, a run that starts inside a month would read the next month's map, so
 FREQ is 1h here. The gauge is given by its longitude and latitude without
-its area: with an area EF5 moves it to the cell within 20 km that fits best.
+its area: with an area EF5 may move it to another cell up to 20 km away.
 
 Rain is moved from the AORC cells (0.008333 degree) to EF5's by the area
 they share, over a window round the basin. --data keeps the AORC files;
@@ -40,6 +40,7 @@ they share, over a window round the basin. --data keeps the AORC files;
 """
 import argparse
 import datetime as dt
+import shutil
 import sys
 from pathlib import Path
 
@@ -54,7 +55,6 @@ PROG = "prepare_ef5.py"
 MODELS = {"crest": "crestparamset", "sac": "sacparamset"}
 CELL = 0.01                         # degree, the cells of the parameter maps
 WEST, NORTH = -130.0, 55.0          # their north-west corner
-SHAPE = (3500, 7000)
 MARGIN = 5                          # cells of rain round the basin's box
 
 
@@ -112,7 +112,7 @@ def blocks(folder, model):
             if key.lower().endswith("_grid"):
                 if not (folder / value).is_file():
                     cmp.fail(f"--parameters {folder}: no {value}")
-                value = folder / value
+                value = (folder / value).as_posix()
             lines.append(f"{key}={value}")
         out.append(lines)
     return out
@@ -126,29 +126,33 @@ def control(folder, model, step, rain, gauge, times, out, water=None):
     name, lon, lat = gauge
     begin, end = (t.strftime("%Y%m%d%H%M") for t in times)
     kind = "CrestParamSet" if model == "crest" else "SacParamSet"
-    basic = folder / "basic"
+    basic = (folder / "basic").as_posix()
     return "\n".join([
         "[Basic]", f"DEM={basic}/dem_usa.tif", f"DDM={basic}/fdir_usa.tif",
         f"FAM={basic}/facc_usa.tif", "PROJ=geographic", "ESRIDDM=true", "SelfFAM=false", "",
-        "[PrecipForcing RAIN]", "TYPE=ASC", "UNIT=mm/h", "FREQ=1h", f"LOC={rain}",
+        "[PrecipForcing RAIN]", "TYPE=ASC", "UNIT=mm/h", "FREQ=1h", f"LOC={Path(rain).as_posix()}",
         "NAME=rain_YYYYMMDD_HH00.asc", "",
-        "[PETForcing CLIMO]", "TYPE=TIF", "UNIT=mm/d", "FREQ=1h", f"LOC={folder / 'PET'}",
+        "[PETForcing CLIMO]", "TYPE=TIF", "UNIT=mm/d", "FREQ=1h", f"LOC={(folder / 'PET').as_posix()}",
         "NAME=PET_MM_usa.tif", "",
         f"[Gauge {name}]", f"lon={lon:.6f}", f"lat={lat:.6f}", "outputts=true", "",
         "[Basin 0]", f"gauge={name}", "",
         f"[{kind} ABRFC]", f"gauge={name}", *params, "",
         "[kwparamset abrfc]", f"gauge={name}", *routing, "",
         "[Task Simu]", "STYLE=simu", f"MODEL={model}", "ROUTING=KW", "BASIN=0", "PRECIP=RAIN",
-        "PET=CLIMO", f"OUTPUT={out}", "PARAM_SET=abrfc", "ROUTING_PARAM_Set=abrfc",
+        "PET=CLIMO", f"OUTPUT={Path(out).as_posix()}", "PARAM_SET=abrfc", "ROUTING_PARAM_Set=abrfc",
         f"TIMESTEP={step}u", f"TIME_BEGIN={begin}", f"TIME_WARMEND={begin}", f"TIME_END={end}", "",
         "[Execute]", "task=Simu", ""])
 
 
 def write_rain(path, values, rows, cols):
-    """An ESRI ASCII grid of EF5's cells, mm/h."""
+    """An ESRI ASCII grid of EF5's cells, mm/h, with its corner half a cell to the north-west.
+
+    EF5 looks a cell's rain up at the north-west corner of the cell, in single precision. On a grid
+    with the same edges the rounding takes the cell next to it as often as not."""
     with open(path, "w") as f:
         f.write(f"ncols {cols[1] - cols[0]}\nnrows {rows[1] - rows[0]}\n"
-                f"xllcorner {WEST + CELL * cols[0]:.2f}\nyllcorner {NORTH - CELL * rows[1]:.2f}\n"
+                f"xllcorner {WEST + CELL * (cols[0] - 0.5):.3f}\n"
+                f"yllcorner {NORTH - CELL * (rows[1] - 0.5):.3f}\n"
                 f"cellsize {CELL}\nNODATA_value -9999\n")
         np.savetxt(f, values, fmt="%.4f")
 
@@ -233,6 +237,8 @@ def main(argv=None):
 def prepare(a, kv, folder, out):
     start, end = (dt.datetime.fromisoformat(kv[k].replace("Z", "+00:00")) for k in ("start", "end"))
     begin = start - dt.timedelta(days=a.warm_up)
+    if begin + dt.timedelta(hours=1) < aorc.FIRST_HOUR:
+        cmp.fail(f"--warm-up {a.warm_up}: AORC starts on 1 February 1979, the run would on {begin:%Y-%m-%d}")
     rows, cols, (lon, lat) = window(kv)
     texts = {}
     for model in a.model:
@@ -242,7 +248,11 @@ def prepare(a, kv, folder, out):
                                   (kv["gauge"].split()[0].removeprefix("USGS-"), lon, lat),
                                   (begin, end), out / name, a.initial_water)
     (out / "rain").mkdir(parents=True)
-    n, depth = rain_files(out / "rain", a.data, a.download, begin, end, rows, cols)
+    try:
+        n, depth = rain_files(out / "rain", a.data, a.download, begin, end, rows, cols)
+    except BaseException:                                       # so that the same command can run again
+        shutil.rmtree(out / "rain", ignore_errors=True)
+        raise
     for name, text in texts.items():
         (out / name).mkdir()
         (out / f"{name}.txt").write_text(text)
