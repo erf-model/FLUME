@@ -300,6 +300,10 @@ See :doc:`theory/SourceTerms`.
   gauge's, but the efficiency on the whole flow is above 0 in two only. The
   90-day run, which takes nothing from the gauge, has 0.03 of its water: a long
   run that makes its own base flow is not something these stores do yet.
+  The same set-up on three storms of 2021 gives 1.08, 1.69 and 10.9 times the
+  gauge's peak (:ref:`sec:BearCreekFlash`). The last is a short, hard storm: rain
+  on stream cells much wider than the creek all runs off, and the soil map's
+  conductivity is low for forest. Correcting both leaves 4.7 times.
 - **SMA infiltration** (``flume.infiltration.type = sma``,
   :ref:`sec:SmaInfiltration`) is the linear capacity law
   :math:`f_{\max} (1 - S/C)` alone: no suction, no ponded head, no burn

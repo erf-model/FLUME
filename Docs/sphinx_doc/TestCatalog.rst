@@ -2395,7 +2395,8 @@ needs downloads and is not a test.
        made-up records; the row of a storm in ``compare_storms.py``;
        the stream cells without a soil layer with ``--seal-streams``;
        ``fit_dry_weather.py`` on made-up records with a known return time
-       and deep fraction.
+       and deep fraction; ``compare_flash.py`` on a made case, run and FLASH
+       table: the peaks, their times and ratios, and its refusals.
        Needs numpy; not
        registered without it.
 

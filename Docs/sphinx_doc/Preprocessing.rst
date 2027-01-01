@@ -273,7 +273,8 @@ model expects in the next hours, not the flow at the time of the file (NOAA's
 `product guide <https://vlab.noaa.gov/web/wdtd/-/maximum-unit-streamflow>`_).
 The time of a file is its valid time, not the time at which a forecaster
 could see it. :doc:`BrooklynExample` uses
-it for Hurricane Ida. ``tools/README.md`` lists the options and their checks.
+it for Hurricane Ida, and :ref:`sec:BearCreekFlash` for three storms on a mountain
+basin. ``tools/README.md`` lists the options and their checks.
 FLASH is from NOAA and the University of Oklahoma, in the MRMS bucket.
 
 .. _sec:HrrrRain:

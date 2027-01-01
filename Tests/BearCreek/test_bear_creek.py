@@ -18,6 +18,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import compare_flash as L  # noqa: E402
 import compare_storms as T  # noqa: E402
 import find_storms as F  # noqa: E402
 import fit_dry_weather as W  # noqa: E402
@@ -961,6 +962,74 @@ def made_case(k, d):
         check(stopped and "0 dry spells: fewer than 5" in out.getvalue(), "too few spells stop")
 
 
+def test_flash_peaks():
+    t = np.arange(6) * 600.0 + 7200.0
+    # 0.995 of the top is still the peak, 0.98 is not: the last file near it is that of 8400 s
+    check(L.flash_peak(t, np.array([3.0, 10.0, 9.95, 9.8, 5.0, 1.0])) == (10.0, 8400.0 - 1800.0),
+          "FLASH's peak is 30 min before the last file within 1 % of it")
+    top, at = L.flash_peak(t, np.array([1.0, 2.0, 3.0, 4.0, 5.0, 5.0]))
+    check(top == 5.0 and np.isnan(at), "no time for a peak the last file still holds")
+
+
+def test_compare_flash():
+    # a gauge of 2 m3/s with a triangle to 6 at 6 h; a run of a steady 3 m3/s
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        t = np.arange(49) * 900.0
+        q = 2.0 + np.clip(4.0 - np.abs(t - 21600.0) / 1800.0, 0.0, None)
+        (d / "observed.txt").write_text("# t q\n" + "".join(f"{a:g} {b:g}\n" for a, b in zip(t, q)))
+        (d / "case.inputs").write_text("flume.stop_time = 43200\n")
+        (d / "case.txt").write_text("start 2021-07-02T18:00Z\nbasin_area_km2 2\n")
+        cols = ["step", "time", "rain", "intercepted", "out_south", "out_north", "out_west", "out_east",
+                "residual"]
+        (d / "water_balance.txt").write_text("# " + " ".join(cols) + "\n" + "".join(
+            f"{k} {s:g} 200000 0 0 0 0 {3.0 * s:g} 0\n" for k, s in enumerate(t)))
+        (d / "gauge_evergreen.txt").write_text("0 0 1 1 1 1\n1 0 1 1 1 1\n")
+        # files every 10 min from 18:00 on 2 July; CREST holds 12 up to 23:00 (18000 s)
+        # and 24 has no value
+        when = [dt.datetime(2021, 7, 2, 18) + dt.timedelta(minutes=10 * k) for k in range(72)]
+        crest = ["" if k == 50 else "12" if 10 <= k <= 30 else "1" for k in range(72)]
+        head = ("# FLASH over -105.337 39.6335 -105.334 39.6365: 1 x 1 cells of 0.01 degree; highest\n"
+                "# units: CREST_Q m3/s\ntime_utc,CREST_Q_max,CREST_Q_min,CREST_Q_missing\n")
+        body = "".join(f"{w:%Y-%m-%dT%H:%M:%S}Z,{v},{v},{int(not v)}\n" for w, v in zip(when, crest))
+        table = d / "flash.csv"
+        table.write_text(head + body)
+        args = ["--cases", tmp, "--flash", str(table), "--runs", "my rain", tmp]
+
+        def out_of(*extra, base=args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(L.main, [*base, *extra])
+            return stopped, out.getvalue()
+        stopped, text = out_of("--table", str(d / "t.txt"))
+        rows = [line.split() for line in text.splitlines()]
+        check(not stopped and rows[0] == list(L.COLUMNS) and (d / "t.txt").read_text() == text,
+              "the table's columns, and the same text in --table")
+        check(rows[1] == ["2021-07-02", "gauge", "6.00", "1.00", "6.00", "+0.00", "-", "-", "-"],
+              "the gauge's peak with its starting flow")
+        # the last file with 12 is at 5 h: the peak at 4.5 h, 1.5 h before the gauge's
+        check(rows[2] == ["2021-07-02", "FLASH_CREST", "12.00", "2.00", "4.50", "-1.50", "-", "-", "71/72"],
+              "FLASH's row: ratio, time from the case's start, files")
+        # gauge: 2 x 43200 + 4 x 7200 = 115200 m3, run 129600 m3: 1.125
+        check(rows[3][:4] == ["2021-07-02", "FLUME_my_rain", "3.00", "0.50"] and rows[3][7] in ("1.12", "1.13")
+              and rows[3][6] == f"{C.nse(np.full(49, 3.0), q):.2f}" and len(rows) == 4,
+              "the run's row: peak, whole volume over the gauge's, efficiency")
+        for change, word in (((": 1 x 1 cells", ": 2 x 1 cells"), "over one cell"),
+                             (("CREST_Q m3/s", "CREST_Q m3/s/km2"), "not in m3/s"),
+                             (("CREST_Q_max", "ARI01H_max"), "none of CREST_Q"),
+                             (("2021-07", "2021-06"), "do not cover the gauge's peak")):
+            table.write_text((head + body).replace(*change))
+            stopped, text = out_of()
+            check(stopped and word in text, f"stops, named: {word}")
+        table.write_text(head + body)
+        for base, word in ((args + ["--runs", "other", tmp, tmp], "--runs other: 2 runs for 1"),
+                           (args + ["--runs", "my rain", tmp], "a name is given twice"),
+                           (["--cases", tmp, "--flash", str(table), str(table), "--runs", "a", tmp],
+                            "1 --cases and 2 --flash")):
+            stopped, text = out_of(base=base)
+            check(stopped and word in text, f"stops, named: {word}")
+
+
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
@@ -969,7 +1038,7 @@ def main():
               test_find_main, test_hourly_score,
               test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
               test_gridmet_points,
-              test_dry_weather_fit):
+              test_dry_weather_fit, test_flash_peaks, test_compare_flash):
         f()
     print("test_bear_creek.py: all passed")
 
