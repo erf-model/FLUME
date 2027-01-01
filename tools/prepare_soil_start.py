@@ -5,7 +5,8 @@ usage: prepare_soil_start.py --crs EPSG:26913 --lower X0 Y0 --cells NX NY --cell
                              --rain DIR/rain/index.txt [--stop-time S] --out DIR
                              --capacity V|ASC --percolation V|ASC
                              --return-time V|ASC --deep-fraction V|ASC
-                             [--evaporation E [--depletion-fraction P]]
+                             [--evaporation E | --evaporation-file FILE]
+                             [--depletion-fraction P] [--longest-hold S]
                              [--returned leaves|soaks] [--max-infiltration V|ASC]
                              [--step S] [--tolerance MM]
 
@@ -30,6 +31,13 @@ time of the index, or at --stop-time (s).
 grid, with the ranges of the flume.soil_water keys of the same names.
 --evaporation (mm/h, default 0) and --depletion-fraction (0 to 1) are
 flume.evaporation.rate and flume.soil_water.depletion_fraction.
+--evaporation-file is a table of times (s, on the clock of the rain) and
+rates (mm/h) as flume.evaporation.file reads it, each rate held until the
+next time: over months the rate of summer is not that of winter. It must
+start at or before 0 and reach the end of the rain.
+--longest-hold (s) stops the tool where a rain grid or a rate of the table
+holds longer than that: a missing day would otherwise take the rain of the
+hour before it.
 --returned says where the water goes that the lower store returns to the
 surface: leaves (default) takes it away to the creek, soaks keeps it on its
 cell, where it evaporates or soaks in again, as in FLUME on closed, flat
@@ -87,7 +95,10 @@ def parse(argv):
     for name, *_ in SOIL:
         p.add_argument(f"--{name}", required=name != "max-infiltration", metavar="V|ASC")
     p.add_argument("--returned", choices=("leaves", "soaks"), default="leaves")
-    p.add_argument("--evaporation", type=float, default=0.0, metavar="E")
+    e = p.add_mutually_exclusive_group()
+    e.add_argument("--evaporation", type=float, default=0.0, metavar="E")
+    e.add_argument("--evaporation-file", type=Path, metavar="FILE")
+    p.add_argument("--longest-hold", type=float, metavar="S")
     p.add_argument("--depletion-fraction", type=float, metavar="P")
     p.add_argument("--step", type=float, default=900.0, metavar="S")
     p.add_argument("--tolerance", type=float, default=1.0, metavar="MM")
@@ -102,12 +113,15 @@ def check(a):
     number("--evaporation", a.evaporation, lambda v: v >= 0.0, "finite and at least 0")
     number("--depletion-fraction", a.depletion_fraction, lambda v: 0.0 <= v <= 1.0,
            "from 0 to 1")
+    number("--longest-hold", a.longest_hold, lambda v: v > 0.0, "finite and above 0")
     number("--step", a.step, lambda v: v > 0.0, "finite and above 0")
     number("--tolerance", a.tolerance, lambda v: v >= 0.0, "finite and at least 0")
-    if a.depletion_fraction is not None and not a.evaporation > 0.0:
-        raise PrepError("--depletion-fraction needs --evaporation above 0")
-    if a.evaporation > 0.0 and a.depletion_fraction is None and a.returned == "leaves":
-        raise PrepError("--evaporation has nothing to act on: with --returned leaves only the "
+    some = a.evaporation > 0.0 or a.evaporation_file is not None
+    if a.depletion_fraction is not None and not some:
+        raise PrepError("--depletion-fraction needs --evaporation above 0, or "
+                        "--evaporation-file")
+    if some and a.depletion_fraction is None and a.returned == "leaves":
+        raise PrepError("the evaporation has nothing to act on: with --returned leaves only the "
                         "soil layer dries, and that needs --depletion-fraction")
     if a.out.exists() and not a.out.is_dir():
         raise PrepError(f"--out {a.out}: an existing file, not a directory")
@@ -168,11 +182,23 @@ def run(a):
         raise PrepError(f"--rain {a.rain}: one time only; give --stop-time, how long it rains")
     if stop / STEPS_MAX > a.step:
         raise PrepError(f"--step {a.step!r}: more than {STEPS_MAX:g} steps to {stop:g} s")
+    evaporation = soilstart.Evaporation(a.evaporation, a.evaporation_file)
+    if a.evaporation_file is not None and not (evaporation.time[0] <= 0.0
+                                               and evaporation.time[-1] >= stop):
+        raise PrepError(f"--evaporation-file {a.evaporation_file}: its times, "
+                        f"{evaporation.time[0]:.10g} to {evaporation.time[-1]:.10g} s, do not "
+                        f"cover the rain, 0 to {stop:.10g} s")
+    if a.longest_hold is not None:
+        soilstart.check_holds(f"--rain {a.rain}", [t for t, _ in index], stop, a.longest_hold)
+        if a.evaporation_file is not None:
+            soilstart.check_holds(f"--evaporation-file {a.evaporation_file}", evaporation.time,
+                                  stop, a.longest_hold)
     out = a.out.resolve()
     check_out(out, [a.rain] + [path for _, path in index]
+              + [p for p in (a.evaporation_file,) if p is not None]
               + [Path(getattr(a, k.replace("-", "_"))) for k in q])
     soil = soilstart.parameters(q["capacity"], q["percolation"], q["return-time"],
-                                q["deep-fraction"], a.evaporation, a.depletion_fraction,
+                                q["deep-fraction"], a.depletion_fraction,
                                 q.get("max-infiltration"), a.returned == "leaves")
     weights = {}
 
@@ -184,7 +210,7 @@ def run(a):
             weights[r.place] = r.mean_weights(grid)
         return r.mean(weights[r.place]) * soilstart.MM / soilstart.HOUR
 
-    empty, full = soilstart.spin(soil, index, stop, a.step, rain_of)
+    empty, full = soilstart.spin(soil, index, stop, a.step, rain_of, evaporation)
     # The water returned in the last step is still on the surface: it goes
     # back to the lower store, so none is lost.
     s, g = empty.s / soilstart.MM, (empty.g + empty.film) / soilstart.MM
@@ -202,7 +228,10 @@ def run(a):
               f"nx {grid.nx}\nny {grid.ny}\ncell {grid.cell!r}\n"
               f"rain {a.rain.absolute()}\nrain_seconds {stop:.10g}\nstep {a.step:.10g}\n"
               + "".join(f"{k.replace('-', '_')} {getattr(a, k.replace('-', '_'))}\n" for k in q)
-              + f"returned {a.returned}\nevaporation {a.evaporation!r}\n"
+              + f"returned {a.returned}\nevaporation "
+              + (f"{a.evaporation!r}" if a.evaporation_file is None else
+                 f"{evaporation.mean(0.0, stop):.6g} mean_of {a.evaporation_file.absolute()}")
+              + f"\nlongest_hold {a.longest_hold}\n"
               f"depletion_fraction {a.depletion_fraction}\n"
               + summary(empty.rain / soilstart.MM, "rain_mm")
               + summary(empty.runoff / soilstart.MM, "runoff_mm")
