@@ -18,6 +18,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import compare_flash as L  # noqa: E402
 import compare_storms as T  # noqa: E402
 import find_storms as F  # noqa: E402
 import fit_dry_weather as W  # noqa: E402
@@ -961,6 +962,156 @@ def made_case(k, d):
         check(stopped and "0 dry spells: fewer than 5" in out.getvalue(), "too few spells stop")
 
 
+def test_flash_peaks():
+    t, nan = np.arange(6) * 600.0 + 7200.0, np.nan
+
+    def at(*v):
+        return L.flash_peak(t, np.array(v))[1]
+    # 0.991 of the top is still the peak, 0.989 is not: the last file near it is that of 8400 s
+    check(L.flash_peak(t, np.array([3.0, 10.0, 9.91, 9.89, 5.0, 1.0])) == (10.0, 8400.0 - 1800.0),
+          "FLASH's peak is 30 min before the last file within 1 % of it")
+    check(L.flash_peak(t, np.array([1.0, 2.0, 3.0, 4.0, 5.0, 5.0]))[0] == 5.0
+          and np.isnan(at(1.0, 2.0, 3.0, 4.0, 5.0, 5.0)) and np.isnan(at(1.0, 2.0, 3.0, 4.0, 5.0, nan)),
+          "no time for a peak the last file still holds")
+    check(np.isnan(at(5.0, 4.0, 3.0, 2.0, 1.0, 1.0)) and np.isnan(at(nan, 5.0, 3.0, 2.0, 1.0, 1.0)),
+          "nor for one the first file has")
+    check(np.isnan(at(1.0, 5.0, nan, 2.0, 1.0, 1.0)) and at(1.0, nan, 5.0, 2.0, nan, 1.0) == 6600.0,
+          "nor with the file after it missing; a file missing elsewhere does not matter")
+
+
+def flash_case(folder, side, step, shape):
+    """A case, a run and a FLASH table in `folder`: 12 h, a gauge of 2 m3/s with a triangle to 6
+    at 6 h, a value every `step` s; the run's flow is shape(t), its volume exact at the log's times."""
+    folder.mkdir()
+    t = np.arange(0.0, 43201.0, step)
+    q = 2.0 + np.clip(4.0 - np.abs(t - 21600.0) / 1800.0, 0.0, None)
+    (folder / "observed.txt").write_text("# t q\n" + "".join(f"{a:g} {b:g}\n" for a, b in zip(t, q)))
+    (folder / "case.inputs").write_text("flume.stop_time = 43200\n")
+    (folder / "case.txt").write_text(
+        "crs EPSG:26913\ngauge USGS-06710385 471085.2 4387097.9\nstart 2021-07-02T18:00Z\n"
+        f"basin_area_km2 2\noutlet_side {side} gauge_name evergreen\n")
+    fine = np.arange(0.0, 43201.0, 450.0)
+    flow = np.array([shape(a) for a in fine])
+    volume = np.append(0.0, np.cumsum(0.5 * (flow[1:] + flow[:-1]) * 450.0))
+    sides = {s: volume if s == side else 0.0 * volume for s in C.SIDES}
+    (folder / "water_balance.txt").write_text(
+        "# step time rain intercepted " + " ".join(f"out_{s}" for s in C.SIDES) + " residual\n"
+        + "".join(f"{k} {a:g} 200000 0 " + " ".join(f"{sides[s][k]:.10g}" for s in C.SIDES) + " 0\n"
+                  for k, a in enumerate(fine)))
+    (folder / "gauge_evergreen.txt").write_text("0 0 1 1 1 1\n1 0 1 1 1 1\n")
+    when = [dt.datetime(2021, 7, 2, 18) + dt.timedelta(minutes=10 * k) for k in range(72)]
+    # CREST holds 12 up to 23:00 (5 h), SAC 3 up to 01:00 (7 h), HP 600 to the end
+    crest = ["" if k == 50 else "12" if 10 <= k <= 30 else "1" for k in range(72)]
+    sac = ["3" if 20 <= k <= 42 else "0.1" for k in range(72)]
+    hp = ["600" if k >= 20 else "5" for k in range(72)]
+    names = ("CREST_Q", "SAC_Q", "HP_Q")
+    text = ("# FLASH over -105.337 39.6335 -105.334 39.6365: 1 x 1 cells of 0.01 degree; highest\n"
+            "# units: " + ", ".join(f"{n} m3/s" for n in names) + "\ntime_utc,"
+            + ",".join(f"{n}_max,{n}_min,{n}_missing" for n in names) + "\n"
+            + "".join(f"{w:%Y-%m-%dT%H:%M:%S}Z," + ",".join(f"{v},{v},{int(not v)}" for v in row) + "\n"
+                      for w, *row in zip(when, crest, sac, hp)))
+    (folder / "flash.csv").write_text(text)
+    return t, q
+
+
+def test_compare_flash():
+    def peaked(a):
+        return 1.0 + max(4.0 - abs(a - 27000.0) / 1800.0, 0.0)  # 5 m3/s at 7.5 h
+
+    with tempfile.TemporaryDirectory() as tmp:
+        one, two = Path(tmp) / "one", Path(tmp) / "two"
+        t, q = flash_case(one, "east", 900.0, peaked)
+        t2, q2 = flash_case(two, "south", 3600.0, lambda a: 3.0)
+        (two / "case.txt").write_text((two / "case.txt").read_text().replace("07-02T18", "07-02T17"))
+        args = ["--cases", str(one), str(two), "--flash", str(one / "flash.csv"), str(two / "flash.csv"),
+                "--runs", "my rain", str(one), str(two)]
+
+        def out_of(*extra, base=args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(L.main, [*base, *extra])
+            return stopped, out.getvalue()
+        stopped, text = out_of("--table", str(Path(tmp) / "t.txt"))
+        rows = [line.split() for line in text.splitlines() if not line.startswith(L.PROG)]
+        table = (Path(tmp) / "t.txt").read_text().splitlines()
+        check(not stopped and rows[0] == list(L.COLUMNS) and [line.split() for line in table] == rows
+              and len(rows) == 11, "the table's columns, and the same lines in --table")
+        check(rows[1] == ["2021-07-02", "gauge", "6.00", "1.00", "6.00", "+0.00", "-", "-", "-", "one"],
+              "the gauge's peak with its starting flow")
+        # the last file with 12 is at 5 h: the peak at 4.5 h, 1.5 h before the gauge's
+        check(rows[2] == ["2021-07-02", "FLASH_CREST", "12.00", "2.00", "4.50", "-1.50", "-", "-", "71/72",
+                          "flash.csv"], "FLASH's row: ratio, time from the case's start, files")
+        check(rows[3][1:6] == ["FLASH_SAC", "3.00", "0.50", "6.50", "+0.50"]
+              and rows[4][1:6] == ["FLASH_HP", "600.00", "100.00", "-", "-"], "SAC and HP beside it")
+        # the mean over 900 s at the top of the triangle, from volumes at 7.375, 7.5 and 7.625 h:
+        # (4.75 + 5) / 2 = 4.875; the volume 43200 + 4 x 7200 = 72000 m3 over 86400 + 28800
+        r = np.interp(t, *(np.array(v) for v in zip(*[(a, 0.25 * (peaked(a - 450.0) + 2.0 * peaked(a)
+                                                                  + peaked(a + 450.0))) for a in t[1:-1]])))
+        check(rows[5] == ["2021-07-02", "FLUME_my_rain", "4.88", "0.81", "7.50", "+1.50",
+                          f"{C.nse(r, q):.2f}", "0.62", "-", "one"],
+              "the run's row: peak and time, whole volume over the gauge's, efficiency")
+        # the second case: outlet on the south, hourly record (volume 115200), its start an hour earlier
+        check(rows[6][4] == "6.00" and rows[7][4:6] == ["5.50", "-0.50"]
+              and rows[10][:4] == ["2021-07-02", "FLUME_my_rain", "3.00", "0.50"]
+              and rows[10][6:] == [f"{C.nse(np.full(13, 3.0), q2):.2f}", "1.12", "-", "two"],
+              "the second case is read from its own files")
+
+        def stops_for(path, old, new, word):
+            whole = path.read_text()
+            check(old in whole, f"the made file has {old!r}")
+            path.write_text(whole.replace(old, new))
+            stopped, text = out_of()
+            path.write_text(whole)
+            check(stopped and word in text, f"stops, named: {word}")
+        f, c, o, w = (one / n for n in ("flash.csv", "case.txt", "observed.txt", "water_balance.txt"))
+        end = w.read_text().splitlines()[-1]
+        for change in ((f, ": 1 x 1 cells", ": 2 x 1 cells", "over one cell"),
+                       (f, "CREST_Q m3/s", "CREST_Q m3/s/km2", "CREST_Q is not in m3/s"),
+                       (f, "Q_max", "Z_max", "none of CREST_Q"),
+                       (f, "2021-07", "2021-06", "do not cover the gauge's peak"),
+                       (f, "2021-07", "2021-08", "do not cover the gauge's peak"),
+                       (f, "T19:00:00Z,1,", "T19:00:00Z,x,", "the line of 2021-07-02T19:00:00Z is not complete"),
+                       (f, "T19:00:00Z", "T19:0", "is not complete"),
+                       (c, "T18:00Z", "T18:00", "is not a time in UTC"),
+                       (c, "start ", "begin ", "is not a time in UTC"),
+                       (o, "21600 6\n", "21600 nan\n", "a flow is not a number"),
+                       (o, "43200 2\n", "43200 2\n44100 2\n", "after the run"),
+                       (o, "".join(f"{a:g} {b:g}\n" for a, b in zip(t[20:28], q[20:28])), "", "longer than"),
+                       (w, end + "\n", "", "stopped at"),
+                       (w, end, end[:-1] + "9", "balance residual")):
+            stops_for(*change)
+        with_cell = True
+        try:
+            import pyproj  # noqa: F401
+        except ImportError:
+            with_cell = False
+        if with_cell:
+            stops_for(f, "-105.337 39.6335 -105.334", "-105.347 39.6335 -105.344", "is not in the gauge's cell")
+            stops_for(f, "39.6335 -105.334 39.6365", "39.6435 -105.334 39.6465", "is not in the gauge's cell")
+        runs = ["--runs", "b", str(one), str(two)]
+        for extra, word in ((["--runs", "other", str(one)], "--runs other: 1 runs for 2"),
+                            (["--runs", "other", *3 * [str(one)]], "--runs other: 3 runs for 2"),
+                            (["--runs", "my rain", str(one), str(two)], "a name is given twice"),
+                            (["--flash", str(f)], "2 --cases and 1 --flash"),
+                            (["--flash", *3 * [str(f)]], "2 --cases and 3 --flash"),
+                            (["--flash", str(f), str(one / "none.csv")], "none.csv: no such file"),
+                            (["--table", str(one / "none" / "t")], "--table"),
+                            (["--figure", str(one / "none" / "f.png")], "--figure"),
+                            (["--figure", str(one / "f.png"),
+                              *(x for k in range(4) for x in [runs[0], f"n{k}", *runs[2:]])],
+                             "5 --runs; at most 4")):
+            stopped, text = out_of(*extra)
+            check(stopped and word in text, f"stops, named: {word}")
+        try:
+            import matplotlib  # noqa: F401
+        except ImportError:
+            stopped, text = out_of("--figure", str(one / "f.png"))
+            check(stopped and "--figure needs matplotlib" in text, "no figure without matplotlib, named")
+            return
+        stopped, text = out_of("--figure", str(one / "f.png"))
+        check(not stopped and (one / "f.png").stat().st_size > 10000, "the figure is drawn")
+
+
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
@@ -969,7 +1120,7 @@ def main():
               test_find_main, test_hourly_score,
               test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
               test_gridmet_points,
-              test_dry_weather_fit):
+              test_dry_weather_fit, test_flash_peaks, test_compare_flash):
         f()
     print("test_bear_creek.py: all passed")
 

@@ -1286,6 +1286,140 @@ The daily flows and the gridMET data of the fit are those acknowledged above.
 We thank the U.S. Geological Survey for the record and the NOAA Office of
 Water Prediction for AORC and the National Water Model.
 
+.. _sec:BearCreekFlash:
+
+Three storms of 2021 beside FLASH
+---------------------------------
+
+NOAA's FLASH (Flamig et al. 2020, :doc:`References`) runs every ten minutes
+over the whole country on radar rain, on cells of about 1 km, and points to
+where a flash flood is likely. A FLUME run takes one basin and adds its
+terrain, its soil and its gauge. Here the two are set side by side to see what
+that local detail adds and where it fails. It is not a contest: FLASH ran in real time
+with values set beforehand for the whole country, while FLUME ran years
+later on the rain that fell. Two of its values are fitted to this gauge's dry-weather flow,
+two more were chosen with its flood of September 2013 in hand, and it started from
+this gauge's flow. AORC is corrected with rain gauges; FLASH's rain is radar only.
+
+The runs are those of the nine storms above with new dates. FLASH is read in
+the gauge's cell with ``tools/read_flash.py`` (:ref:`sec:ReadFlash`); its archive has a
+peak and no hydrograph. All flows include the starting flow.
+
+.. figure:: figures/bear_creek_flash.png
+   :alt: The flow at the gauge over 180 hours in three storms of 2021, on a
+      logarithmic axis, with two FLUME runs and the CREST peak of FLASH. On
+      24 July both models are far above the gauge.
+
+   The gauge, FLUME with two sources of rain, and the peak of FLASH's CREST
+   model. The creek of a run starts dry and fills in the first two to three days.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - Peak, m\ :sup:`3`/s (over the gauge's)
+     - 23 May 2021
+     - 6 July 2021
+     - 24 July 2021
+   * - Gauge
+     - 5.86
+     - 5.78
+     - 4.96
+   * - FLUME, AORC rain
+     - 6.32 (1.08)
+     - 9.76 (1.69)
+     - 53.9 (10.9)
+   * - FLUME, radar rain
+     - 4.70 (0.80)
+     - 24.6 (4.25)
+     - 78.5 (15.8)
+   * - FLASH, CREST
+     - 5.9 (1.01)
+     - 82.8 (14.3)
+     - 183.4 (37.0)
+   * - FLASH, SAC
+     - 0.3 (0.05)
+     - 25.2 (4.36)
+     - 96.0 (19.4)
+   * - FLASH, HP (no infiltration)
+     - 130.6 (22.3)
+     - 356.6 (61.7)
+     - 796.4 (161)
+   * - Hours from the gauge's peak: FLUME, AORC rain
+     - +4.0
+     - +2.5
+     - -2.8
+   * - FLUME, radar rain
+     - 0.0
+     - -1.2
+     - -3.2
+   * - FLASH, CREST
+     - -7.1
+     - -7.9
+     - -6.5
+   * - NSE, whole flow: FLUME, AORC rain
+     - -0.80
+     - -3.55
+     - -75.8
+   * - FLUME, radar rain
+     - -0.76
+     - -14.7
+     - -102
+
+- FLUME's peak is closer to the gauge's than CREST's in the two July storms,
+  with either rain; CREST's is closer in May. With radar rain, FLASH's source,
+  FLUME on 6 July is level with SAC.
+- 24 July is a miss for both: FLUME is 11 to 16 times too high and CREST 37 times, not a usable
+  flow. The nine earlier storms had 0.49 to 1.54 of the gauge's peak.
+- The hours say when the model's peak passes, not how early a warning came.
+- May is not a clean test: snow went in the window (28 mm of water on the
+  basin at its start and 13 mm at its end in the National Water Model) and FLUME has no snow.
+- One dry spell of 2021 is in the fit of the return time.
+- Three storms at one gauge show no general skill of either model.
+
+*What was tried for 24 July.* A stream cell is 60 m wide and has no soil layer, so all its rain runs
+off, and the hardest rain falls faster than the map's conductivity of the forest
+soil. Both were tried after the first runs were read, as diagnoses of one storm:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 18 18 18
+
+   * - 24 July 2021, AORC rain
+     - Peak, m\ :sup:`3`/s
+     - Over the gauge's
+     - Volume ratio
+   * - as above
+     - 53.9
+     - 10.9
+     - 2.38
+   * - rain on the stream cells cut to the creek's width, 8.1 m
+     - 41.1
+     - 8.3
+     - 2.04
+   * - forest soil at 120 mm/h
+     - 30.6
+     - 6.2
+     - 2.25
+   * - both
+     - 23.1
+     - 4.7
+     - 1.92
+
+The forest value is the steady infiltration Martin and Moody (2001) give for
+unburned ponderosa forest about 25 km away, from three small plots. It was also run on all
+twelve storms, with a rule set beforehand: recommend it only if 24 July gets
+closer and the median error of the other eleven peaks does not grow. The median goes from
+0.2405 to 0.2406, so it is not recommended, by a margin that means nothing in itself; it changes only the
+storms with rain above the forest's conductivity. With both changes the peak is still 4.7 times the
+gauge's. Most of the water too much then comes after the storm, from a soil layer that returns its water
+faster than the gauge shows; why was not found. ``Tests/BearCreek/README.md`` has the commands of
+the comparison, the rules and the limits.
+
+We thank the NOAA National Severe Storms Laboratory and the University of
+Oklahoma for MRMS and FLASH, the NOAA Office of Water Prediction for AORC and the
+U.S. Geological Survey for the record and the channel measurements.
+
 Run it
 ------
 
