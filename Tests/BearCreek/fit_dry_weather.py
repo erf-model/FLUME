@@ -187,24 +187,21 @@ def resampled(rates, years, n=2000):
 def columns(capacity, percolation, k):
     """The parameters of one column per capacity (mm) with no deep loss: what
     leaves the lower store is scaled by 1 - d afterwards."""
-    return lambda evaporation: soilstart.parameters(
-        capacity, percolation, k, 0.0, evaporation, 1.0, None, True)
+    return soilstart.parameters(capacity, percolation, k, 0.0, 1.0, None, True)
 
 
 def season_flow(rain, evaporation, before, capacity, weight, percolation, k, steps=24):
     """(runoff, outflow) of the columns, mm a day, for each day after the first
     `before`. The layer starts empty; the lower store starts empty after
     `before` days, so its outflow is that of the season's own recharge."""
-    of = columns(capacity, percolation, k)
-    store = soilstart.Stores(of(0.0), 0.0, 0.0)
+    store = soilstart.Stores(columns(capacity, percolation, k), 0.0, 0.0)
     out = np.zeros((2, len(rain) - before))
     last = np.zeros(2)
     for i, (r, e) in enumerate(zip(rain, evaporation)):
         if i == before:
             store.g = np.zeros_like(store.g)
-        store.soil = of(e / 24.0)
         for _ in range(steps):
-            store.step(r * 1.0e-3 / DAY, DAY / steps)
+            store.step(r * 1.0e-3 / DAY, DAY / steps, e / 24.0)
         now = np.array([(store.runoff * weight).sum(), (store.left * weight).sum()]) * 1.0e3
         if i >= before:
             out[:, i - before] = now - last

@@ -23,7 +23,9 @@ largest C of the grid. More water at the start never makes a later S or G
 smaller, so every start between the two ends between them: their difference
 at the end says how much of the unknown start is left.
 """
+import bisect
 import math
+import re
 
 import numpy as np
 
@@ -148,13 +150,17 @@ def snap(q):
     return np.where(np.abs(q - near) <= 16.0 * EPS * np.maximum(np.abs(q), 1.0), near, q)
 
 
+def read_lines(path, opt):
+    try:
+        return path.read_text(errors="replace").splitlines()
+    except OSError as e:
+        raise PrepError(f"{opt} {path}: {e.strerror}")
+
+
 def read_index(path):
     """[(time s, grid path)] of a FLUME rain index: time 0 first, times rising."""
     out = []
-    try:
-        lines = path.read_text(errors="replace").splitlines()
-    except OSError as e:
-        raise PrepError(f"--rain {path}: {e.strerror}")
+    lines = read_lines(path, "--rain")
     for n, line in enumerate(lines, start=1):
         w = line.split("#", 1)[0].split()
         if not w:
@@ -171,6 +177,64 @@ def read_index(path):
     if not out or out[0][0] != 0.0:
         raise PrepError(f"--rain {path}: the first time must be 0")
     return out
+
+
+class Evaporation:
+    """A rate of evaporation in time, mm/h: one value, or the table of a file
+    of flume.evaporation.file with each rate held until the next time."""
+
+    OPT = "--evaporation-file"
+    # As Source/FLUME_TimeTable.cpp: lines end at a line feed, words part at ASCII blanks,
+    # and a number has no underscore and no digit of another script.
+    BLANK = re.compile(r"[ \t\r\v\f]+")
+    NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+
+    def __init__(self, rate=0.0, path=None):
+        self.time, self.rate = [0.0], [rate]
+        if path is not None:
+            self.time, self.rate = [], []
+            try:
+                text = path.read_bytes().decode("utf-8", "replace")
+            except OSError as e:
+                raise PrepError(f"{self.OPT} {path}: {e.strerror}")
+            for n, line in enumerate(text.split("\n"), start=1):
+                w = [v for v in self.BLANK.split(line.split("#", 1)[0]) if v]
+                if not w:
+                    continue
+                good = len(w) == 2 and all(self.NUMBER.fullmatch(v) for v in w)
+                t, r = map(float, w) if good else (math.nan, math.nan)
+                if not (math.isfinite(t) and math.isfinite(r) and r >= 0.0):
+                    raise PrepError(f"{self.OPT} {path}: line {n} is not a time (s) and a rate "
+                                    "(mm/h, at least 0)")
+                if self.time and not t > self.time[-1]:
+                    raise PrepError(f"{self.OPT} {path}: line {n}: the times must rise")
+                self.time.append(t)
+                self.rate.append(r)
+            if not self.time:
+                raise PrepError(f"{self.OPT} {path}: no time and rate")
+        t, r = np.array(self.time), np.array(self.rate)
+        self.sum = np.concatenate([[0.0], np.cumsum(r[:-1] * np.diff(t))])
+
+    def integral(self, t):
+        """The sum of rate times time from the first time of the table to t, mm/h s."""
+        k = max(bisect.bisect_right(self.time, t) - 1, 0)
+        return self.sum[k] + self.rate[k] * (t - self.time[k])
+
+    def mean(self, t0, t1):
+        """The mean rate from t0 to t1, mm/h."""
+        if len(self.rate) == 1:
+            return self.rate[0]
+        return max((self.integral(t1) - self.integral(t0)) / (t1 - t0), 0.0)
+
+
+def check_holds(opt, times, stop, longest):
+    """Stop where one of `times` acts longer than `longest` s before the next, or `stop`."""
+    ends = [*times[1:], math.inf]
+    for t0, t1 in zip(times, ends):
+        hold = min(t1, stop) - max(t0, 0.0)
+        if hold > longest * (1.0 + STEP_SLACK):
+            raise PrepError(f"{opt}: the entry of {t0:.10g} s holds for {hold:.10g} s, above "
+                            f"--longest-hold {longest:g}: a time is missing after it")
 
 
 def column_step(s, g, a, b, dt):
@@ -207,8 +271,8 @@ class Stores:
         self.rain, self.runoff, self.deep = zero.copy(), zero.copy(), zero.copy()
         self.evaporated, self.left = zero.copy(), zero.copy()
 
-    def step(self, rain, dt):
-        """One step of dt s under `rain`, m/s."""
+    def step(self, rain, dt, evaporation=0.0):
+        """One step of dt s under `rain`, m/s, and `evaporation`, mm/h."""
         q = self.soil
         water = rain * dt + self.film
         take = np.minimum(water, np.maximum(q["capacity"] - self.s, 0.0))
@@ -216,7 +280,7 @@ class Stores:
             take = np.minimum(take, q["infiltration"] * dt)
         s, self.g, out = column_step(self.s + take, self.g, q["drain"], q["outflow"], dt)
         back = (1.0 - q["deep"]) * out
-        demand = q["evaporation"] * dt
+        demand = evaporation * MM / HOUR * dt
         # Returned water that leaves goes to the creek before it can evaporate.
         surface = 0.0 if q["leaves"] else np.minimum(back, demand)
         soil = np.zeros_like(s)
@@ -238,8 +302,8 @@ class Stores:
                             - self.left - self.deep - self.evaporated).max())
 
 
-def parameters(capacity, percolation, return_time, deep_fraction, evaporation, depletion,
-               infiltration, leaves):
+def parameters(capacity, percolation, return_time, deep_fraction, depletion, infiltration,
+               leaves):
     """The arrays Stores steps with, from the units of the FLUME keys (mm,
     mm/h, h): a value of None is an option that was not given."""
     c = np.asarray(capacity, dtype=float) * MM
@@ -253,17 +317,16 @@ def parameters(capacity, percolation, return_time, deep_fraction, evaporation, d
                         f"{RATE_MAX:g} 1/s in a cell, which FLUME refuses")
     return {"capacity": c, "drain": drain, "outflow": outflow,
             "deep": np.asarray(deep_fraction, dtype=float),
-            "evaporation": evaporation * MM / HOUR,
             "limit": None if depletion is None else (1.0 - depletion) * c,
             "leaves": leaves, "infiltration": None if infiltration is None
             else np.asarray(infiltration) * MM / HOUR}
 
 
-def spin(soil, index, stop, step, rain_of):
+def spin(soil, index, stop, step, rain_of, evaporation):
     """Step the stores from time 0 to `stop` s under the rain grids of
     `index`, each held until the next, in steps of at most `step` s; rain_of
-    gives the rate of a grid file on the cells, m/s. Returns the stores
-    started empty and started full."""
+    gives the rate of a grid file on the cells, m/s, and `evaporation` is an
+    Evaporation. Returns the stores started empty and started full."""
     runs = [Stores(soil, 0.0, 0.0), Stores(soil, soil["capacity"], soil["capacity"].max())]
     times = [t for t, _ in index] + [math.inf]
     for n, (t0, path) in enumerate(index):
@@ -272,7 +335,9 @@ def spin(soil, index, stop, step, rain_of):
             break
         rate = rain_of(path)
         m = max(1, math.ceil((t1 - t0) / step * (1.0 - STEP_SLACK)))
-        for _ in range(m):
+        dt = (t1 - t0) / m
+        for i in range(m):
+            e = evaporation.mean(t0 + i * dt, t0 + (i + 1) * dt)
             for r in runs:
-                r.step(rate, (t1 - t0) / m)
+                r.step(rate, dt, e)
     return runs

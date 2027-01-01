@@ -9,6 +9,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -26,6 +27,7 @@ import find_storms as F  # noqa: E402
 import fit_dry_weather as W  # noqa: E402
 import prepare_bear_creek  # noqa: E402
 import prepare_ef5 as E  # noqa: E402
+import prepare_warm_up as U  # noqa: E402
 from flume_prep import basin_plot  # noqa: E402
 from flume_prep import basin_scores as C  # noqa: E402
 from flume_prep import gauged_basin as P  # noqa: E402
@@ -1396,6 +1398,100 @@ def test_compare_ef5():
         check(not stopped and (one / "f.png").stat().st_size > 10000, "the figure is drawn")
 
 
+def test_warm_up():
+    """The evaporation of two points over a new year, and the layer of the basin alone."""
+    days = [dt.date(2001, 12, 30) + dt.timedelta(n) for n in range(4)]
+    points = [(39.6, -105.4), (39.65, -105.4)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        case = t / "case"
+        case.mkdir()
+        text = "gauge USGS-0671 0 0\nsoil_water capacity drainable\n"
+        (case / "case.txt").write_text(text)
+        span = "2001-12-30_2002-01-02"
+        head = "ncols 2\nnrows 2\nxllcorner 0\nyllcorner 7\ncellsize 1\n"
+        (case / "capacity.asc").write_text(head + "0 0\n100000 0\n")
+        (case / "soil_capacity.asc").write_text(head + "50.123456789012 150\n900 0\n")
+
+        def files(days):
+            # tenths of mm: the day of the year at one point, and 24 more at the other
+            for n, p in enumerate(points):
+                W.point_file(t, "pet", "0671", span, p).write_text(
+                    "time,lat,lon,v\n" + "".join(
+                        f"{d}T00:00:00Z,1,1,{(d.timetuple().tm_yday + 24 * n) * 0.1:.1f}\n"
+                        for d in days))
+        files(days)
+        args = ["--case", str(case), "--data", tmp, "--start", "2001-12-30", "--end", "2002-01-03",
+                "--out", str(t / "out")]
+
+        def out_of(*more):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stopped = fails(U.main, args + list(more))
+            return stopped, out.getvalue()
+        check(out_of()[0] and "gridmet_points" in out_of()[1], "no list of the points stops")
+        (t / f"gridmet_points_0671_{span}.txt").write_text(
+            "".join(f"{la} {lo}\n" for la, lo in points))
+        stopped, said = out_of()
+        check(not stopped and "days 4 from 2001-12-30 to 2002-01-02, gridmet_points 2" in said
+              and "basin_capacity_mm 66.7" in said, "four days over the new year")
+        rows = [line.split() for line in (t / "out/evaporation.txt").read_text().splitlines()
+                if line[0] != "#"]
+        check([int(r[0]) for r in rows] == [0, 86400, 172800, 259200, 345600],
+              "a line for each day and one at the end")
+        want = [(d + 12) * 0.01 / 24.0 for d in (364, 365, 1, 2, 2)]
+        check(all(abs(float(r[1]) - v) < 6.0e-7 for r, v in zip(rows, want)),
+              "the mean of the points, tenths of mm a day to mm/h")
+        got = (t / "out/soil_capacity.asc").read_text()
+        check(got.startswith(head) and np.loadtxt(io.StringIO(got), skiprows=5).tolist()
+              == [[50.123456789012, 150.0], [0.0, 0.0]], "the layer as it is, none outside the basin")
+        for more, word in ((("--end", "2001-12-30"), "rising"), (("--start", "1978-12-31"), "gridMET"),
+                           (("--out", str(case)), "--out is the case"),
+                           (("--out", str(case / "case.txt")), "not a directory")):
+            stopped, said = out_of(*more)
+            check(stopped and word in said, f"stops, named: {word}")
+        (case / "case.txt").write_text("gauge USGS-0671 0 0\n")
+        check("has no line soil_water" in out_of()[1], "a case without a soil layer stops")
+        (case / "case.txt").write_text(text)
+        (t / "out/evaporation.txt").write_text("of another start\n")
+        made = {n: (t / "out" / n).read_text() for n in ("evaporation.txt", "soil_capacity.asc")}
+        (t / "link").symlink_to(case, target_is_directory=True) if os.name == "posix" else None
+        if os.name == "posix":
+            check("--out is the case" in out_of("--out", str(t / "link"))[1], "a link to the case")
+        (case / "soil_capacity.asc").write_text(head.replace("nrows 2", "nrows 1") + "1 1\n")
+        check(out_of()[0] and {n: (t / "out" / n).read_text() for n in made} == made
+              and len(list((t / "out").iterdir())) == 2, "a failure leaves the former pair")
+        (case / "soil_capacity.asc").write_text(head + "50.123456789012 150\n900 0\n")
+        files(days[:2] + days[3:])
+        stopped, said = out_of()
+        check(stopped and "its days are not 2001-12-30 to 2002-01-02" in said, "a missing day stops")
+
+        # --download: a file that lacks a day is fetched again, and one that still does is not kept
+        text = {U.dry.GRIDMET.format("pet", U.dry.VARIABLES["pet"][0], *p, days[0], days[-1]):
+                "time,lat,lon,v\n" + "".join(f"{d}T00:00:00Z,1,1,24\n" for d in days)
+                for p in points}
+        asked = []
+
+        def fetch(url, path):
+            asked.append(url)
+            path.write_text(text[url])
+        kept = U.dry.fetch, U.dry.basin_points
+        U.dry.fetch, U.dry.basin_points = fetch, lambda *_: points
+        try:
+            check("evaporation_mm 9.6" in out_of("--download")[1] and sorted(asked) == sorted(text),
+                  "the files that lack a day are fetched again, for the days of the warm-up")
+            asked.clear()
+            check(not out_of("--download")[0] and not asked, "whole files are not fetched again")
+            files(days[:3])
+            for url in text:
+                text[url] = text[url].replace("2002-01-02", "2002-01-03")
+            check("did not give every day" in out_of("--download")[1]
+                  and not all(W.point_file(t, "pet", "0671", span, p).exists() for p in points),
+                  "a download that lacks a day stops and is not kept")
+        finally:
+            U.dry.fetch, U.dry.basin_points = kept
+
+
 def main():
     for f in (test_soil_grids, test_conductivity_from_ssurgo, test_run_domain,
               test_asc_round_trip, test_gauge_discharge, test_soil_capacity, test_screen_column,
@@ -1405,7 +1501,7 @@ def main():
               test_storm_row, test_dry_spells, test_deep_fraction, test_dry_weather_files,
               test_gridmet_points,
               test_dry_weather_fit, test_flash_peaks, test_compare_flash,
-              test_ef5_overlap, test_prepare_ef5, test_compare_ef5):
+              test_ef5_overlap, test_prepare_ef5, test_compare_ef5, test_warm_up):
         f()
     print("test_bear_creek.py: all passed")
 

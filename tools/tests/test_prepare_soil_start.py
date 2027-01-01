@@ -142,6 +142,148 @@ def test_returned_water_evaporates_first_when_it_soaks(tmp_path):
     assert float(rec["evaporated_mm_mean"]) == pytest.approx(s0 - s - g_want, rel=1e-2)
 
 
+def table(tmp_path, *lines):
+    path = tmp_path / "evaporation.txt"
+    path.write_text("# time rate\n" + "".join(f"{t} {r}  # mm/h\n" for t, r in lines))
+    return "--evaporation-file", str(path)
+
+
+def test_a_year_by_hand(tmp_path):
+    """A layer that does not drain, in mm a day. Winter, 120 days: rain 0.48, evaporation 0.24:
+    +28.8. Summer, 120 days: no rain, 1.2: -144, so a layer of 100 is dry from any start.
+    Autumn, 125 days: rain 0.72, evaporation 0.24: +60. The mean rate of the year (0.56) would
+    leave 20."""
+    year = [(0, "0.02 0.02"), (120 * DAY, "0 0"), (240 * DAY, "0.03 0.03"), (365 * DAY, "0 0")]
+    dry = table(tmp_path, (0, 0.01), (120 * DAY, 0.05), (240 * DAY, 0.01), (365 * DAY, 0.01))
+    s, g, rec = go(tmp_path, year, *dry, "--depletion-fraction", "0", "--step", "86400",
+                   "--tolerance", "1000",
+                   percolation="0", return_time="24")
+    # With p = 0 the layer dries as exp(-demand / C) after the demand of each step.
+    x = 0.0
+    for day in range(365):
+        r, e = (0.48, 0.24) if day < 120 else (0.0, 1.2) if day < 240 else (0.72, 0.24)
+        x = (x + r) * math.exp(-e / 100.0)
+    assert s == pytest.approx(x, abs=1e-5)
+    s, g, rec = go(tmp_path, year, *dry, "--depletion-fraction", "1", "--step", "86400",
+                   percolation="0", return_time="24")
+    assert s == pytest.approx(60.0, abs=1e-6) and g == pytest.approx(0.0, abs=1e-6)
+    assert float(rec["empty_to_full_max_mm"]) < 1e-9
+    assert float(rec["evaporated_mm_mean"]) == pytest.approx(57.6 + 90.0 - 60.0, abs=1e-3)
+    assert rec["evaporation"].split()[:2] == [f"{(120 * 0.01 + 120 * 0.05 + 125 * 0.01) / 365:.6g}",
+                                              "mean_of"]
+
+
+def test_two_starts_meet_after_two_years_not_one(tmp_path):
+    """A return time of 1604 h and layers of 412 mm: the lower store forgets its start as
+    exp(-t / k), so a year leaves more than 1 mm of it and two years do not."""
+    for years, ok in ((1, False), (2, True)):
+        grids = [(0, "0 0"), (years * 365 * DAY, "0 0")]
+        kw = dict(capacity="412", percolation="2", return_time="1604", deep="0.9")
+        a, b, t = 2.0 / 412.0, 1.0 / 1604.0, years * 8760.0
+        left = 412.0 * math.exp(-b * t) * (1.0 + a / (a - b))
+        if ok:
+            _, g, rec = go(tmp_path, grids, "--step", "86400", **kw)
+            assert float(rec["empty_to_full_max_mm"]) == pytest.approx(left, rel=1e-4)
+        else:
+            assert left > 1.0
+            with pytest.raises(PrepError, match="still differ by up to"):
+                go(tmp_path, grids, "--step", "86400", **kw)
+
+
+def test_the_table_is_averaged_over_a_step(tmp_path):
+    """Steps of 6 h over a table that changes inside them, from a time before 0."""
+    dry = table(tmp_path, (-7200, 1), (3600, 3), (10800, 0), (21600, 2), (43200, 9))
+    s, _, rec = go(tmp_path, [(0, "4 4"), (43200, "0 0")], *dry, "--depletion-fraction", "1",
+                   "--step", "21600", "--tolerance", "1000", percolation="0")
+    assert s == pytest.approx(48.0 - (1 + 6 + 0) - 12.0, abs=2e-6)
+    assert float(rec["evaporation"].split()[0]) == pytest.approx(19.0 / 12.0, rel=1e-5)
+
+
+def test_each_step_has_its_own_rate(tmp_path):
+    """Two steps of 6 h in one rain grid of 4 mm/h: the first evaporates all it has, the
+    second nothing. With the mean rate of the 12 h both would end dry."""
+    dry = table(tmp_path, (0, 10), (21600, 0), (43200, 0))
+    s, _, _ = go(tmp_path, [(0, "4 4"), (43200, "0 0")], *dry, "--depletion-fraction", "1",
+                 "--step", "21600", "--tolerance", "1000", percolation="0")
+    assert s == pytest.approx(24.0, abs=2e-6)
+
+
+def test_a_table_of_one_rate_is_the_rate(tmp_path):
+    grids, more = [(0, "3 1"), (DAY, "0 0"), (3 * DAY, "0 0")], ("--depletion-fraction", "0.4",
+                                                               "--tolerance", "1000")
+    one = go(tmp_path, grids, "--evaporation", "0.2", *more)[:2]
+    two = go(tmp_path, grids, *table(tmp_path, (0, 0.2), (3 * DAY, 7)), *more)[:2]
+    assert all((a == b).all() for a, b in zip(one, two)) and one[0].max() > 5.0
+
+
+@pytest.mark.parametrize("lines,message", (
+    ([(0, 1)], "do not cover the rain"),
+    ([(0, 1), (DAY - 1, 1)], "its times, 0 to 86399 s, do not cover the rain, 0 to 86400 s"),
+    ([(1, 1), (DAY, 1)], "do not cover"),
+    ([(0, -1), (DAY, 1)], "line 2 is not a time"),
+    ([(0, "nan"), (DAY, 1)], "line 2 is not a time"),
+    ([(0, 1), (DAY, "inf")], "line 3 is not a time"),
+    ([(0, 1), (DAY, "1 1")], "line 3 is not a time"),
+    ([(0, 1), (0, 1)], "line 3: the times must rise"),
+    ([], "no time and rate"),
+))
+def test_table_faults(tmp_path, lines, message):
+    with pytest.raises(PrepError, match=message):
+        go(tmp_path, [(0, "0 0"), (DAY, "0 0")], *table(tmp_path, *lines),
+           "--depletion-fraction", "1", "--tolerance", "1000")
+
+
+@pytest.mark.parametrize("text,times", (
+    (b"0 1\r\n86400\t1e0\r\n", [0, DAY]), (b"  0 +1.\n\x0b86400 .5 # \xe9\n", [0, DAY]),
+    (b"0 1 # a\r0 5\x0c0 6\xc2\x850 7\xe2\x80\xa80 8\n86400 1", [0, DAY]),
+    (b"0 1\n86_400 1\n", None), (b"0 1\r86400 1\r", None), (b"0\xc2\xa01\n86400 1\n", None),
+    (b"0 1\n\xd9\xa18 1\n", None), (b"\xef\xbb\xbf0 1\n86400 1\n", None), (b"0 1\n0x10 1\n", None),
+))
+def test_the_table_is_read_as_flume_reads_it(tmp_path, text, times):
+    """Line ends, blanks, comments and numbers as parse_table of Source/FLUME_TimeTable.cpp."""
+    (tmp_path / "e.txt").write_bytes(text)
+    if times is None:
+        with pytest.raises(PrepError, match="is not a time"):
+            soilstart.Evaporation(path=tmp_path / "e.txt")
+    else:
+        assert soilstart.Evaporation(path=tmp_path / "e.txt").time == times
+
+
+def test_the_table_is_not_replaced_and_not_given_twice(tmp_path):
+    grids = [(0, "0 0"), (DAY, "0 0")]
+    (tmp_path / "out").mkdir()
+    path = tmp_path / "out" / "soil_start.txt"
+    path.write_text(f"0 1\n{DAY} 1\n")
+    with pytest.raises(PrepError, match="would replace the input"):
+        go(tmp_path, grids, "--evaporation-file", str(path), "--depletion-fraction", "1")
+    with pytest.raises(PrepError, match="gone: No such file"):
+        go(tmp_path, grids, "--evaporation-file", "gone", "--depletion-fraction", "1")
+    with pytest.raises(PrepError, match="--evaporation-file has nothing to act on"):
+        go(tmp_path, grids, *table(tmp_path, (0, 1), (DAY, 1)))
+    with pytest.raises(SystemExit):
+        go(tmp_path, grids, *table(tmp_path, (0, 1), (DAY, 1)), "--evaporation", "1")
+
+
+@pytest.mark.parametrize("days,rates,stop,message", (
+    ((0, 1, 2, 3), (0, 1, 2, 3), 3, None),
+    ((0, 1, 3), (0, 1, 2, 3), 3, "--rain .*the entry of 86400 s holds for 172800 s"),
+    ((0, 1, 2), (0, 1, 2, 3), 3, None),
+    ((0, 1, 2), (0, 1, 2, 4), 4, "--rain .*the entry of 172800 s holds for 172800 s"),
+    ((0, 1, 2, 3), (0, 2, 3), 3, "--evaporation-file .*the entry of 0 s holds for 172800 s"),
+    ((0, 1, 2, 9), (-5, 1, 2, 3), 3, None),
+))
+def test_a_missing_day_stops(tmp_path, days, rates, stop, message):
+    """--longest-hold of a day: days of rain and of evaporation that are not there."""
+    args = ([(d * DAY, "0 0") for d in days], *table(tmp_path, *((d * DAY, 1) for d in rates)),
+            "--depletion-fraction", "1", "--longest-hold", str(DAY), "--stop-time",
+            str(stop * DAY), "--tolerance", "1000")
+    if message is None:
+        assert go(tmp_path, *args)[2]["longest_hold"] == "86400.0"
+    else:
+        with pytest.raises(PrepError, match=message):
+            go(tmp_path, *args)
+
+
 def test_equal_rates_of_the_two_stores(tmp_path):
     """P / C = 1 / k: G = a S0 t e^(-a t) with the returned water leaving."""
     s, g, _ = go(tmp_path, [(0, "36000 36000"), (1, "0 0"), (DAY + 1, "0 0")], "--tolerance",
@@ -388,6 +530,8 @@ def test_the_deck_names_the_files(tmp_path):
     (("--depletion-fraction", "0.5"), {}, "needs --evaporation above 0"),
     (("--evaporation", "1", "--depletion-fraction", "1.1"), {}, "from 0 to 1"),
     (("--evaporation", "1"), {}, "--evaporation has nothing to act on"),
+    (("--longest-hold", "0"), {}, "--longest-hold 0.0: must be"),
+    (("--longest-hold", "nan"), {}, "--longest-hold nan: must be"),
     (("--step", "0"), {}, "--step 0.0: must be"),
     (("--stop-time", "0"), {}, "--stop-time 0.0: must be"),
     (("--tolerance", "-1"), {}, "--tolerance -1.0: must be"),

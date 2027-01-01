@@ -298,8 +298,11 @@ See :doc:`theory/SourceTerms`.
   0.91), stream cells without a soil layer and the lower store set to the
   gauge's flow before each of nine storms, the volume is within 0.75 to 1.30 of the
   gauge's, but the efficiency on the whole flow is above 0 in two only. The
-  90-day run, which takes nothing from the gauge, has 0.03 of its water: a long
-  run that makes its own base flow is not something these stores do yet.
+  90-day run, which takes nothing from the gauge, has 0.03 of its water, and
+  0.05 with stores warmed up over two years (:ref:`sec:BearCreekWarmUp`): a long
+  run that makes its own base flow is not something these stores do yet. There
+  is no snow: most of the water of that warm-up is the precipitation of April
+  1999, taken as rain on the day it fell.
   The same set-up on three storms of 2021 gives 1.08, 1.69 and 10.9 times the
   gauge's peak with AORC rain and 0.80, 4.25 and 15.8 with radar rain
   (:ref:`sec:BearCreekFlash`). Two trials on the last, a short and hard storm, lower it

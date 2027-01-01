@@ -5,7 +5,8 @@
 #
 # soil_start_<case>_prep writes two days of rain and a soil and runs the tool
 # on them with --returned soaks: quarters (rain and soil differ in the four
-# quarters) and film (uniform, with returned water left on the surface).
+# quarters), film (uniform, with returned water left on the surface) and table
+# (film with an evaporation that changes in time, flume.evaporation.file).
 # soil_start_<case> runs FLUME under the same rain from empty stores: its
 # stores after the two days are the grids of the tool.
 # soil_start_used starts FLUME from the grids of quarters, through
@@ -13,18 +14,21 @@
 # ---------------------------------------------------------------------------
 set(ss_dir ${CMAKE_CURRENT_SOURCE_DIR}/SoilStart)
 set(ss_check ${Python3_EXECUTABLE} ${ss_dir}/check_soil_start.py sst)
-set(ss_quarters_rate 0.5)
+set(ss_quarters_dry flume.evaporation.rate=0.5)
 set(ss_quarters_np 2)
 set(ss_quarters_opt "")
-set(ss_film_rate 0.1)
+set(ss_film_dry flume.evaporation.rate=0.1)
 set(ss_film_np 1)
 set(ss_film_opt --film)
-foreach(ss_case quarters film)
+set(ss_table_dry flume.evaporation.file=${FLUME_TEST_RUN_DIR}/soil_start_table_prep/evaporation.txt)
+set(ss_table_np 1)
+set(ss_table_opt --film)
+foreach(ss_case quarters film table)
     set(ss_prep ${FLUME_TEST_RUN_DIR}/soil_start_${ss_case}_prep)
     set(ss_${ss_case}_args flume.rain.file=${ss_prep}/rain/index.txt
         flume.soil_water.capacity_file=${ss_prep}/capacity.asc
         flume.soil_water.return_time_file=${ss_prep}/return_time.asc
-        flume.evaporation.rate=${ss_${ss_case}_rate}
+        ${ss_${ss_case}_dry}
         flume.soil_water.depletion_fraction=0.3)
     add_test(NAME soil_start_${ss_case}_prep
              COMMAND ${Python3_EXECUTABLE} ${ss_dir}/run_soil_start_prep.py
@@ -43,7 +47,7 @@ flume_add_regtest(soil_start_used NPROCS 1
     INPUTS ${ss_dir}/inputs_weeks
     ARGS ${ss_quarters_args} FILE=${ss_prep}/out/soil_start.inputs flume.stop_time=120
     CHECK ${ss_check} ${ss_prep}/out first --tol 1e-5)
-foreach(t quarters film used)
+foreach(t quarters film table used)
     if(TEST soil_start_${t})
         set(ss_fixture soil_start_${t})
         if(t STREQUAL "used")

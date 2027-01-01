@@ -1431,6 +1431,14 @@ and full stores (the lower one at the largest capacity of the grid) and
 stops where they still differ by more than ``--tolerance`` (1 mm) at the
 end: the rain must then start earlier.
 
+A long return time needs a warm-up of a year or more. Over that time the
+evaporation changes with the season: ``--evaporation-file`` takes the table
+that ``flume.evaporation.file`` reads. ``--longest-hold 86400`` stops the
+tool where a day of rain or of evaporation is missing. On Bear Creek with a
+return time of 1604 h, a lower store of 0 to 412 mm at the start still makes up to
+3.4 mm of difference after one year and 0.01 mm after two. What two years of warm-up change in a run of 90 days is
+in :ref:`sec:BearCreekWarmUp`.
+
 On Bear Creek (:ref:`sec:BearCreek`), with 60 days of AORC rain before each
 of nine storms, no evaporation and ``--tolerance 10``, the mean soil layer
 starts with 1 to 36 mm and the lower store with 6 to 47 mm. The lower store
@@ -1446,19 +1454,20 @@ rises in seven, is level in June 2015 and falls from 0.82 to 0.81 in September
 2013, and stays below -2 in the seven storms where it was.
 
 Limits: no water moves between cells, so the valley soils do not start
-wetter than the slopes; there is no snow; the stores hold water above field
+wetter than the slopes; there is no snow, so winter precipitation enters the
+soil on the day it falls; the stores hold water above field
 capacity only; and a ``column`` run lets returned water soak in again, which
 ``leaves`` does not (before September 2013 the stores start with 3 and
 25 mm with ``leaves``, 35 and 139 mm with ``soaks``).
 The steps are first order; keep ``--step`` well below capacity / percolation.
 
 The stores are written for every cell of the grid. In a case that keeps the
-rain off the cells outside its basin, as :ref:`sec:BearCreek` does, set both
-stores to 0 in those cells before the run: the water there otherwise flows
-out through the sides of the domain, and can be counted in the discharge at
-the gauge. The tool has no option for this.
+rain off the cells outside its basin, as :ref:`sec:BearCreek` does, give a
+``--capacity`` grid that is 0 in those cells: both stores then stay empty
+there. Water there would flow out through the sides of the domain, and could
+be counted in the discharge at the gauge.
 
-The CTests ``soil_start_quarters``, ``soil_start_film`` and
+The CTests ``soil_start_quarters``, ``soil_start_film``, ``soil_start_table`` and
 ``soil_start_used`` (``Tests/SoilStart``) compare the tool with FLUME under
 the same two days of rain: both stores agree within 2e-6 mm. The
 options are in ``tools/README.md``.
