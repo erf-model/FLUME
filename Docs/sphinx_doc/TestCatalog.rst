@@ -2398,7 +2398,9 @@ needs downloads and is not a test.
        and deep fraction; ``compare_flash.py`` on a made case, run and FLASH
        table: the peaks, their times and ratios, and its refusals;
        ``prepare_ef5.py`` on a made parameter archive (with pyproj) and
-       ``compare_ef5.py`` on made cases and EF5 outputs.
+       ``compare_ef5.py`` on made cases and EF5 outputs;
+       ``prepare_warm_up.py`` on made gridMET files over a new year, and its
+       refusals, a missing day among them.
        Needs numpy; not
        registered without it.
 
@@ -2666,13 +2668,14 @@ Water balance, flood maps and gauges
        to 3; dNBR and FLARE 16 of each). Labels ``regression`` and ``tools``;
        registered when the packages of ``tools/`` import; without MPI only
        the ``_prep`` tests run.
-   * - ``soil_start_quarters_prep``, ``soil_start_quarters``, ``soil_start_film_prep``, ``soil_start_film``, ``soil_start_used``
+   * - ``soil_start_quarters_prep``, ``soil_start_quarters``, ``soil_start_film_prep``, ``soil_start_film``, ``soil_start_table_prep``, ``soil_start_table``, ``soil_start_used``
      - ``tools/prepare_soil_start.py`` against FLUME (``Tests/SoilStart``,
        :ref:`sec:SoilStartPrep`): two days of rain on closed, flat cells;
        both stores of every cell equal the grids of the tool within 1e-5 mm.
        ``soil_start_quarters`` (2 ranks): rain, capacity and return time
        differ in the four quarters. ``soil_start_film``: uniform, with
        returned water left on the surface, counted in the lower store.
+       ``soil_start_table``: the same with an evaporation that changes in time.
        ``soil_start_used``: a run started through ``soil_start.inputs``
        holds the grids at step 0. Labels ``regression`` and ``tools``, the
        ``_prep`` tests ``tools`` only; registered when the packages of

@@ -1286,6 +1286,93 @@ The daily flows and the gridMET data of the fit are those acknowledged above.
 We thank the U.S. Geological Survey for the record and the NOAA Office of
 Water Prediction for AORC and the National Water Model.
 
+.. _sec:BearCreekWarmUp:
+
+A warm-up of two years
+----------------------
+
+The run above starts on 3 May 1999 with empty stores, while the lower one
+takes 1604 h (67 days) to empty by a factor e. Here both start with the
+water of a long warm-up, and nothing else is changed.
+``tools/prepare_soil_start.py`` steps them over the AORC rain and gridMET's
+daily evaporation of the years before; no flow of the gauge enters. The
+rules were written before the warm-up: whole years, and the fewest for which
+the runs from empty and from full stores end within 1 mm in every cell. One
+year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
+(3 May 1997 to 3 May 1999).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * -
+     - Gauge
+     - Empty stores
+     - After two years
+   * - Lower store on 3 May, basin mean, mm
+     -
+     - 0
+     - 152.8
+   * - Soil layer on 3 May, basin mean, mm
+     -
+     - 0
+     - 23.9
+   * - Mean flow, 90 days, m\ :sup:`3`/s
+     - 4.28
+     - 0.11
+     - @@MEAN@@
+   * - Water past the gauge, 90 days, mm
+     - 125.1
+     - 3.2
+     - @@MM@@
+   * - Daily NSE, 90 days
+     -
+     - -3.31
+     - @@DNSE@@
+   * - Flow at the start of the window, m\ :sup:`3`/s
+     - 3.28
+     - 3.09
+     - @@Q0@@
+   * - Volume ratio, storm window, whole flow
+     -
+     - 0.73
+     - @@SV@@
+   * - Peak ratio, storm window, whole flow
+     -
+     - 0.94
+     - @@SP@@
+   * - Hour of the peak
+     - 108.2
+     - 114.2
+     - @@SH@@
+   * - NSE, storm window, whole flow
+     -
+     - -0.18
+     - @@SN@@
+   * - NSE, storm window, event flow
+     -
+     - -1.22
+     - @@SE@@
+
+- @@READ@@
+- Two years of warm-up give the lower store 153 mm, which hands the creek 0.62
+  m\ :sup:`3`/s on 3 May. With nothing added that is 10 mm in 90 days. The deep
+  fraction sends the other 91 % of the store out of the basin, and a store
+  that gave the gauge's water by itself would need about 1900 mm.
+- **Snow decides what the warm-up holds.** FLUME and the tool take all
+  precipitation as rain on the day it falls. Of the 1479 mm of the two years,
+  711 fell from November to April, 228 in April 1999 alone. Without that
+  precipitation, and the 13 mm of 1 and 2 May 1999, the stores start with 0.0
+  and 1.9 mm in place of 23.9 and 152.8 (looked at after the warm-up was made;
+  no FLUME run was made from it). Real snow would melt in spring and reach the
+  soil then, much of it after 3 May. So this start is not a measure of the
+  water the basin held.
+- In the two years 671 mm evaporate, 513 mm leave by the deep fraction, and 50
+  mm reach the creek from the lower store, all basin means. 68 mm run off
+  cells that are full or have no soil layer.
+- One storm, one grid and one gauge. The warm-up moves no water between cells.
+  The run took @@TIME@@ on 4 processes, the warm-up about 2.5 minutes on one.
+
 .. _sec:BearCreekFlash:
 
 Three storms of 2021 beside FLASH

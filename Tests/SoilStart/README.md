@@ -21,7 +21,7 @@ rain before a storm) and `Docs/sphinx_doc/Preprocessing.rst`.
 | `check_soil_start.py` | Compares both stores of the first or last plotfile with the two grids, cell by cell. |
 | `SoilStartTests.cmake` | The CTest definitions, included from the tools block of `Tests/CMakeLists.txt`. |
 
-Two cases, `quarters` and `film`, both with a percolation of 2 mm/h, a deep
+Three cases, `quarters`, `film` and `table`, all with a percolation of 2 mm/h, a deep
 fraction of 0.25 and a depletion fraction of 0.3:
 
 - **quarters:** the rain is on 2 x 2 cells of 40 m: 6 mm/h in the west and
@@ -32,6 +32,9 @@ fraction of 0.25 and a depletion fraction of 0.3:
 - **film:** the rain and soil of the north-west quarter everywhere, with an
   evaporation of 0.1 mm/h, less than the return, so returned water stands on
   the ground and soaks in again in the next step.
+- **table:** as `film`, with an evaporation that changes in time
+  (`flume.evaporation.file` and `--evaporation-file`): 0.02, 0.25, 0 and
+  0.05 mm/h, with two of the changes inside a step of 60 s.
 
 ## Theory
 
@@ -42,7 +45,7 @@ faster than it rains (conductivity 100000 mm/h). The tool runs with
 `--returned soaks`, which keeps the returned water on its cell as FLUME does
 here, and with FLUME's step of 60 s.
 
-**Why two cases:** a film that differs from cell to cell flows. With 0.1
+**Why a case of its own for the film:** a film that differs from cell to cell flows. With 0.1
 mm/h of evaporation on the four quarters the stores next to a quarter's edge
 move by 1e-4 mm, so the film is tested where it is uniform.
 
@@ -73,7 +76,8 @@ ctest -R soil_start --output-on-failure
 
 - `soil_start_*_prep`: `PASS: the starting stores are written`.
 - `soil_start_quarters`: 9.1 to 19.3 mm in the soil layer and 8.8 to 15.7 mm
-  in the lower store; `soil_start_film`: 17.6 and 14.7 mm in every cell. The
+  in the lower store; `soil_start_film`: 17.6 and 14.7 mm in every cell;
+  `soil_start_table`: 17.2 and 14.1 mm. The
   largest difference of a cell is 1e-6 mm in double and 2e-6 mm in single
   precision (the grids have 6 decimals), against a tolerance of 1e-5 mm.
 - `soil_start_used`: the grids of `quarters` in the stores of a new run at
@@ -83,9 +87,10 @@ ctest -R soil_start --output-on-failure
 
 | Test | Ranks | Checks |
 | --- | --- | --- |
-| `soil_start_quarters_prep`, `soil_start_film_prep` | 1 | The tool runs and writes its five files. |
+| `soil_start_quarters_prep`, `soil_start_film_prep`, `soil_start_table_prep` | 1 | The tool runs and writes its five files. |
 | `soil_start_quarters` | 2 | Both stores of FLUME after two days are the grids of the tool. |
 | `soil_start_film` | 1 | The same, with returned water on the surface. |
+| `soil_start_table` | 1 | The same as `soil_start_film`, with a table of evaporation rates. |
 | `soil_start_used` | 1 | FLUME started through `soil_start.inputs` holds the grids at step 0. |
 
 Labels `tools` (the `_prep` tests) and `regression` and `tools` (the others);
