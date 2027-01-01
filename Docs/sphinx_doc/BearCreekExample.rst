@@ -1297,8 +1297,9 @@ where a flash flood is likely. A FLUME run takes one basin and adds its
 terrain, its soil and its gauge. Here the two are set side by side to see what
 that local detail adds and where it fails. It is not a contest: FLASH ran in real time
 with values set beforehand for the whole country, while FLUME ran years
-later with two values fitted to this gauge's dry-weather flow, and started from
-this gauge's flow.
+later on the rain that fell. Two of its values are fitted to this gauge's dry-weather flow,
+two more were chosen with its flood of September 2013 in hand, and it started from
+this gauge's flow. AORC is corrected with rain gauges; FLASH's rain is radar only.
 
 The runs are those of the nine storms above with new dates. FLASH is read in
 the gauge's cell with ``tools/read_flash.py`` (:ref:`sec:ReadFlash`); its archive has a
@@ -1368,14 +1369,15 @@ peak and no hydrograph. All flows include the starting flow.
 - FLUME's peak is closer to the gauge's than CREST's in the two July storms,
   with either rain; CREST's is closer in May. With radar rain, FLASH's source,
   FLUME on 6 July is level with SAC.
-- 24 July is a miss for both: neither 11 nor 37 times the gauge is a usable
+- 24 July is a miss for both: FLUME is 11 to 16 times too high and CREST 37 times, not a usable
   flow. The nine earlier storms had 0.49 to 1.54 of the gauge's peak.
-- May is not a clean test: snow melted in the window (28 mm of water on the
-  basin at its start, 13 mm at its end) and FLUME has no snow.
+- The hours say when the model's peak passes, not how early a warning came.
+- May is not a clean test: snow went in the window (28 mm of water on the
+  basin at its start and 13 mm at its end in the National Water Model) and FLUME has no snow.
 - One dry spell of 2021 is in the fit of the return time.
 - Three storms at one gauge show no general skill of either model.
 
-*Why 24 July is too high.* A stream cell is 60 m wide and has no soil layer, so all its rain runs
+*What was tried for 24 July.* A stream cell is 60 m wide and has no soil layer, so all its rain runs
 off, and the hardest rain falls faster than the map's conductivity of the forest
 soil. Both were tried after the first runs were read, as diagnoses of one storm:
 
@@ -1410,8 +1412,9 @@ twelve storms, with a rule set beforehand: recommend it only if 24 July gets
 closer and the median error of the other eleven peaks does not grow. The median goes from
 0.2405 to 0.2406, so it is not recommended, by a margin that means nothing in itself; it changes only the
 storms with rain above the forest's conductivity. With both changes the peak is still 4.7 times the
-gauge's, and the rest was not explained. ``Tests/BearCreek/README.md`` has the commands, the
-rules and the limits.
+gauge's. Most of the water too much then comes after the storm, from a soil layer that returns its water
+faster than the gauge shows; why was not found. ``Tests/BearCreek/README.md`` has the commands of
+the comparison, the rules and the limits.
 
 We thank the NOAA National Severe Storms Laboratory and the University of
 Oklahoma for MRMS and FLASH, the NOAA Office of Water Prediction for AORC and the

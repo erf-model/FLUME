@@ -491,8 +491,17 @@ the streams cut in, as the 90-day runs did.
 **Three storms of 2021 beside FLASH.** FLASH's archive starts on 14 October
 2020, and the moisture archive of the cases ends on 1 February 2023. The
 rises of 23 May, 6 July and 24 July 2021 are between them. Each case takes the
-commands of "Values of the lower store from dry weather" with its dates; the
-second set has the radar rain in place of AORC. For 24 July:
+two commands of "Values of the lower store from dry weather" with its dates, and
+`--download` on the first. The starts:
+
+| Window from | 19 May | 2 July | 20 July |
+| --- | --- | --- | --- |
+| Evaporation of the 90 days before, mm/h (gridMET) | 0.10163 | 0.16314 | 0.18354 |
+| Gauge's daily flow two days before, m3/s | 2.333 | 1.801 | 1.484 |
+| Lower store, mm | 600 | 463 | 382 |
+
+The soil layer is that of `prepare_soil_start.py` with `--percolation 2
+--return-time 240 --deep-fraction 0 --depletion-fraction 1`. For 24 July, FLASH and the radar rain:
 
 ```bash
 python3 <repo>/tools/read_flash.py --box -105.337 39.6335 -105.334 39.6365 --start 2021-07-23T00:00 --end 2021-07-24T23:50 --data flash --download --out s2021jul24.csv --products CREST_Q SAC_Q HP_Q
@@ -503,15 +512,17 @@ python3 <repo>/Tests/BearCreek/compare_flash.py --cases s2021jul24 --flash s2021
 | Option of `compare_flash.py` | Default | Effect |
 | --- | --- | --- |
 | `--cases` | required | cases of `prepare_bear_creek.py` |
-| `--flash` | required | one table of `read_flash.py` for each case, over the gauge's cell alone; a table of more cells, one not in m3/s, or one that does not cover the gauge's peak stops |
-| `--runs NAME DIR ...` | required, may be repeated | a name and one run for each case; a run that did not end, or whose water does not balance, stops |
+| `--flash` | required | one table of `read_flash.py` for each case, in the same order, over the gauge's cell alone; a table of more cells or (with pyproj) of another cell, one not in m3/s, or one that does not cover the gauge's peak stops |
+| `--runs NAME DIR ...` | required, may be repeated | a name and one run for each case, in the same order; a run that did not end, or whose water does not balance, stops. The order is not checked: the last column of the table names the folder of each run |
 | `--table` | none | also write the table to this file |
-| `--figure` | none | draw the flow of the gauge and the runs, and FLASH's CREST peak |
+| `--figure` | none | draw the flow of the gauge and the runs (at most 4 `--runs`), and FLASH's CREST peak where it has a time; needs matplotlib |
 
-A radar run takes `radar/<storm>/rain.inputs` in place of the rain lines of
-`case.inputs`; the rest is that of the AORC run. The archive lacks the four files of 2 July
-08:00 to 08:45; AORC has no rain on the grid from 04:00 to 13:00 that day, and the
-hour was set to 0. A run took 20 to 50 minutes on 4 processes.
+For a radar run, copy `case.inputs`, change its line `FILE = <case>/rain/rain.inputs` to
+the `rain.inputs` of the radar folder, and give the copy in its place; the rest is that of the
+AORC run. For 6 July `prepare_rain.py` stops: the archive lacks the four files of 2 July
+08:00 to 08:45. That rain was made in two calls, to 07:45 and from 08:45, and their
+`index.txt` joined by hand with a grid of 0 between (AORC has no rain on the grid from 04:00 to 13:00
+that day). The runs of 2021 took 20 to 55 minutes on 4 processes.
 
 ## Expected Results
 
@@ -1047,12 +1058,13 @@ about 1 km, and points to where a flash flood is likely. A FLUME run takes
 one basin and adds its terrain, its soil and its gauge. The two are set side by side
 here to see what that local detail adds and where it fails. It is not a
 contest: FLASH ran in real time with values set beforehand for the whole country. FLUME
-ran years later, with two values fitted to this gauge's dry-weather flow, and
-started from this gauge's flow.
+ran years later on the rain that fell. Two of its values are fitted to this
+gauge's dry-weather flow, two more were chosen with its flood of September 2013 in hand, and it
+started from this gauge's flow. AORC is corrected with rain gauges; FLASH's rain is radar only.
 
 The runs are those of the nine storms above (60 m, 1604 h, 0.9116, sealed
 streams), with new dates. The rules were written before any of them was
-run; FLASH's and the gauge's peaks were known then. FLASH is read in the gauge's own
+run, and that of the radar set before any peak of the first was read; FLASH's and the gauge's peaks were known then. FLASH is read in the gauge's own
 cell. Its archive rounds the flow to 0.1 m3/s and keeps no hydrograph, only the highest flow
 expected in the next hours, so it has a peak and a time and no efficiency.
 All flows are whole flows. Peaks in m3/s, and over the gauge's:
@@ -1066,7 +1078,8 @@ All flows are whole flows. Peaks in m3/s, and over the gauge's:
 | FLASH, SAC | 0.3 (0.05) | 25.2 (4.36) | 96.0 (19.4) |
 | FLASH, HP (no infiltration) | 130.6 (22.3) | 356.6 (61.7) | 796.4 (161) |
 
-Hours from the gauge's peak (- is early), and the scores of the whole flow over 180 h:
+Hours from the gauge's peak, and the scores of the whole flow over 180 h. A minus says that the model's
+peak passes before the gauge's, not how early a warning came:
 
 | | 23 May | 6 July | 24 July |
 | --- | --- | --- | --- |
@@ -1085,23 +1098,28 @@ Hours from the gauge's peak (- is early), and the scores of the whole flow over 
 - FLUME's peak is closer to the gauge's than CREST's in the two July storms,
   with either rain, and CREST's is closer in May. With radar rain, the source FLASH
   uses, FLUME on 6 July is level with SAC (4.25 and 4.36).
-- **24 July is a miss for both.** A forecast 11 or 37 times too high is not a usable
-  flow. The nine earlier storms had 0.49 to 1.54 of the gauge's peak with the same values.
-- FLUME's efficiency is below 0 in all three: the level of the flow is about
-  right before the rise, its shape is not. The creek of the run starts dry.
+- **24 July is a miss for both.** FLUME is 11 (AORC) to 16 times (radar) too high, CREST 37 times:
+  not a usable flow. The nine earlier storms had 0.49 to 1.54 of the gauge's peak with the same values.
+- FLUME's efficiency is below 0 in all three. In May that comes from the creek, which starts dry
+  and fills in the first two to three days: from hour 72 it is 0.50 (AORC) and 0.55 (radar). In July it stays
+  below 0 (-1.8 and -14.6, -99 and -135): the flow of the day before the rise is 1.2 to 1.7 times
+  the gauge's, and the peaks are too high. These scores were worked out afterwards. The dry start also
+  lowers the volume ratios.
 - May is not a clean test. The National Water Model has 28 mm of snow water on the
-  basin at the start of the window and 13 mm at its end. FLUME has no snow: it
+  basin at the start of the window and 13 mm at its end, a loss of half the window's rain. FLUME has no snow: it
   lacks that melt and takes snowfall of the 90 days before as rain. The rule of
   `find_storms.py` leaves such a window out. Both July windows have none.
-- Radar rain does not bring the July peaks down. It has less rain on 24 July but
-  falls harder: over three days 0.97 million m3 is above the soil's conductivity (AORC 0.68),
-  and 0.83 on 6 July (AORC 0.35).
+- Radar rain does not bring the July peaks down. On 6 July it falls harder than AORC: over three days
+  0.59 million m3 is above the soil's conductivity in hourly steps (AORC 0.35). On 24 July it does not (0.62 and
+  0.68), but in its own steps of 15 min it has 0.97: hourly rain smooths the bursts, which is the likely reason for
+  the higher peak.
 - One dry spell of 2021 is in the fit of the return time. Without that year
   the fit gives 1740 h and 0.965. The runs were not repeated with these.
 
-*Why 24 July is too high.* The wettest hour has 22.5 mm over the basin (May
-6.5, 6 July 9.8). Two causes were tried, each asked for after the first runs were read, so they
-are diagnoses of one storm and the scores above stand:
+*What was tried for 24 July.* The wettest hour has 22.5 mm over the basin (May
+6.5, 6 July 9.8). Two possible causes were tried, each after the first runs were read, so they
+are diagnoses of one storm and the scores above stand. Their inputs came from short
+scripts that are not in the repository:
 
 | 24 July, AORC rain | Peak, m3/s | Over the gauge's | Hours from the gauge's peak | Volume ratio |
 | --- | --- | --- | --- | --- |
@@ -1112,14 +1130,17 @@ are diagnoses of one storm and the scores above stand:
 
 - *Width.* A stream cell is 60 m wide and sealed, so all the rain on it runs
   off. The creek is 8.1 m wide (median of 95 USGS measurements at this gauge at
-  1.4 to 5 m3/s). The rain of the stream cells was multiplied by 8.1/60; the rest, 2.2 % of the
-  basin's rain, is dropped and not moved to the banks.
+  1.4 to 5 m3/s), and narrower upstream. The rain of all stream cells was multiplied by 8.1/60; the rest, 2.2 % of the
+  basin's rain, is dropped and not moved to the banks. Only the rain changes: the flow still runs on
+  60 m cells with the same Manning value.
 - *Forest soil.* The conductivity of the forest cells (NLCD 41 to 43) below 120 mm/h and
-  above 0 was raised to 120, the steady infiltration Martin and Moody (2001) give for
+  above 0 was raised to 120 (`flume.infiltration.green_ampt.conductivity_file`), the steady infiltration Martin and Moody (2001) give for
   unburned ponderosa forest about 25 km away (plus or minus 130, three
-  plots of 0.017 m2). That is 62 % of the basin.
-- With both, the peak is still 4.7 times the gauge's and the volume 1.9 times.
-  What makes the rest was not found.
+  plots of 0.017 m2). It is the lowest mean of the measurements cited above. That is 62 % of the basin.
+- With both, the peak is still 4.7 times the gauge's and the volume 1.9 times. Most of that water comes
+  after the storm: from hour 120 on the run has 5.5 m3/s and the gauge 1.9, which is 0.78 of the 1.07
+  million m3 too much. The soil returns 20 m3/s in the 12 hours after the rain and 9 from hour 120, and
+  neither change lowers that. Why it returns so much was not found.
 
 *The forest value on all twelve storms.* The rule, written before the
 first of these runs: recommend it only if 24 July gets closer and the median
@@ -1129,10 +1150,13 @@ with rain above the conductivity of the forest change: 6 July goes from 1.69 to 
 gauge's peak (and from 2.5 to 4.2 h late), September 2013 from 1.20 to 1.19, and the other nine
 by less than 0.01. The values of the case stay as they are.
 
-*Limits.* Three storms at one gauge show no general skill of either model. One
-basin of 266 km2 in the Front Range is where Flamig et al. (2020) find
-their model weak too (the intermountain West). FLUME's rain is what fell, not a
-forecast. The time of FLASH's peak is worked out from files every 10 minutes (`compare_flash.py`).
+*Limits.* Three storms at one gauge show no general skill of either model.
+Flamig et al. (2020) report lower skill in the intermountain West and name radar errors in mountains and
+snow; radar errors would also be in the radar runs here. FLUME's rain is what fell, not a
+forecast. The time of FLASH's peak is worked out from files every 10 minutes (`compare_flash.py`); in
+May CREST stays within 10 % of its peak for some hours, and its time could be 3 h later. The
+gauge holds its peak of 24 July from 06:30 to 07:30 UTC and the first time is taken: the hours of that storm could
+be 1 h lower.
 CREST has no file at 3, 3 and 0 of the 288 times; the files on both sides of each are below the peak.
 
 **Limits.**
@@ -1214,7 +1238,7 @@ CREST has no file at 3, 3 and 0 of the 288 times; the files on both sides of eac
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak the table does not pass, and the refusals); needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals); needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a
@@ -1231,6 +1255,6 @@ Failing runs. These one-line changes each make a test fail:
 | the screen: the upper store's water not counted against its room; the deep fraction not taken off the return; the lower store's loss linear in the step; percolation not added to the lower store | `bear_creek_helpers` |
 | `--seal-streams` ignored, always on, on the slopes instead of the streams, or on one of the two grids only | `bear_creek_helpers` |
 | the fit: a wet day at exactly 1 mm; a spell one day shorter; the mean rate for the median; the gridMET packing of 0.1 left out; the year left out kept in | `bear_creek_helpers` |
-| `compare_flash.py`: the first file near the peak for the last; the 30 min left out; the first file at the top for 1 %; the starting flow taken off the gauge; a table of several cells let through; the case's start ignored | `bear_creek_helpers` |
+| `compare_flash.py`: the first file near the peak for the last; the 30 min left out; 1 % left out; a missing file after the peak passed over; the starting flow taken off the gauge; a table of several cells, or of another cell, let through; the case's start ignored; the first case's run or table read for every case; an unfinished run scored | `bear_creek_helpers` |
 | the organic litter kept as the first horizon | `tools/tests/test_greenampt.py` |
 | AORC hours read one hour early; the rows not turned north first; the scale factor off by 1 % | `tools/tests/test_prepare_aorc.py` (and `aorc_prep_*_prep` for the first and third) |
