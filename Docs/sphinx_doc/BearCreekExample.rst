@@ -1409,7 +1409,11 @@ has no such moment. With ``--free-run`` the script also steps the two stores
 through 1987 to 2022 without a stop, and takes the deep fraction with which the
 water of 1 April to 31 October is the gauge's. That gives 0.47: 0.52 from the
 even years and 0.42 from the odd ones. The years of the nine storms give no
-value to it, 1999 among them. The return time stays 1604 h.
+value to it, 1999 among them, nor does 2000, with less than half of the season
+measured. The return time stays 1604 h; the value hardly depends on it (0.46 to
+0.47 for 1100 to 1994 h), so the free run says nothing about it. Years drawn
+again give 0.41 to 0.53 (5 to 95 %), and April to June alone 0.42, July to
+October 0.52.
 
 Each half scored with the value of the other, beside a constant flow (the mean
 of the half that gave the value):
@@ -1484,64 +1488,74 @@ gauge's. It does.
      -
      - -0.05
      - -0.29
-   * - Volume ratio, storm window, event flow
-     -
-     - 2.74
-     - 4.53
-   * - NSE, storm window, event flow
-     -
-     - -1.57
-     - -7.86
 
 - **The creek keeps flowing.** It passes 64.4 mm in the 90 days, 0.51 of the
   gauge's water, against 0.05. The daily NSE is still below 0: the mean of the
   gauge over the 90 days would score higher.
 - **The storm fits worse.** The volume goes from 0.77 to 1.27 times the gauge's
-  and the peak from 0.97 to 1.33, and the NSE falls. Above the flow at the
-  start of the window the run has 4.5 times the gauge's volume (2.7 before).
+  and the peak from 0.97 to 1.33, and the NSE falls. The excess is in the flow
+  the storm starts from, 5.4 against 3.3 m\ :sup:`3`/s. With each flow less its
+  own start the rise has about 0.3 of the gauge's volume (0.17 before): too
+  little, not too much. The rows of the event flow in the tables above are left
+  out here: they set the whole flow of the run against the gauge's flow less
+  its start.
 - **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1
   m\ :sup:`3`/s and the run 3.2: 19 of the 61 mm that are missing. Snow melting
   then is a likely part of it and is not in the run; how much of that flow was
   melt was not looked at.
-- Over the whole 97.5 days 80 mm more return to the surface than with 0.9116.
-  Of these 64 pass the gauge, 14 soak in again and 1.6 evaporate. Before the
-  run 30 to 50 mm were expected at the gauge in 90 days; that was too low.
-- The stores alone give 64 mm in those 90 days, as the run does; the run loses
-  water on the way and has storm runoff of its own, so the match is partly
-  chance.
+- Over all 97.5 days 80 mm more return to the surface than with 0.9116: 64 mm
+  more pass the gauge, 14 more soak in again and 1.6 more evaporate from the
+  surface. Before the run 30 to 50 mm were expected at the gauge in 90 days;
+  that was too low.
+- The two stores of the fit (gridMET rain, from 1987 on) give 64 mm in those 90
+  days as well, 4 of them runoff. They lose no water on the way and keep the
+  soil of the stream cells, so the match is partly chance.
+- **The fit and the run are not quite the same basin.** The fit has a soil
+  layer on the stream cells. With them sealed, as in the run, it gives 0.53,
+  and the daily NSE of the halves is 0.07 and 0.21 in place of 0.35 and 0.36.
+  No run was made with 0.53.
 - **Which value to take.** 0.9116 goes with a lower store set to the gauge's
-  flow before a storm, 0.47 with stores that start from a long warm-up. The
-  nine storms were not run again with 0.47.
-- **Why the two differ.** It is not the season: the free run needs 0.52 for
-  July to October alone. Setting the lower store to the flow of 1 July, when
-  the creek still carries water of the spring, is the likely cause. This was
-  not shown.
+  flow before a storm, 0.47 with stores that start from a long warm-up, for the
+  water of a season. For the storm after it this one run fits worse than with
+  0.9116. The nine storms were not run again with 0.47.
+- **Why the two differ.** It is not the season: on the same days of July to
+  October, in the same 22 years, the free run needs 0.51. There the gauge's
+  flow of 1 July, falling with 1604 h, gives 668 of the 811 mm at the gauge, so
+  little is left for the seasons' own recharge; the free store gives 415 mm on
+  those days from the water it held before. Water of the spring still in the
+  creek, or a return time too long for July (836 h in July and August), may be
+  behind it. Which one was not shown.
 - **Dry and wet years.** The free run gives 2.3 to 2.5 times the gauge's water
   in the driest years (2002, 2018, 2020) and 0.5 to 0.8 times it in the wettest
   (1995, 1998, 1999, 2007, 2015). One fraction for all years does not fit
-  either end.
+  either end. The seven storm years, which give no value, have 0.69 of their
+  water with it; fitted alone they would need 0.20.
 - With a deep fraction of 0.47 the bound on snow above (26 mm at 0.9116, if all
   the precipitation of November to 2 May stood in the lower store) becomes
-  about 155 mm. Snow can then matter.
+  about 155 mm. 60 of these are in the run already, from the store it starts
+  with. The other 95 are more than the 61 missing, so this bound no longer
+  rules snow out. Melt that runs off without soaking in is not in it.
 - One basin, one grid and one 90-day run; the value is a fit to this gauge. The
   fit has no snow either, so it takes up that error. The run took 5 hours 56
   minutes on 4 processes.
 
 Three changes of the model were tried on the same record before this, each
-against a rule written first, to take the place of most of the fixed loss. None
-passed, and none is in the tools or the solver. The scores are for the free
-run, the odd and then the even years:
+against a rule written first, two to take the place of the fixed loss and one
+to change the store it acts on. None passed, and none is in the tools or the
+solver. The scores are for the free run on the years left out of the value, the
+odd and then the even ones; they keep the year 2000, so the present model has
+0.36 and 0.34 here:
 
 .. list-table::
    :header-rows: 1
    :widths: 40 60
 
    * -
-     - Result on the years left out
+     - Result
    * - Water held for roots below the soil layer (FAO-56, Eq. 84; the size from SSURGO)
-     - fails: 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1)
+     - fails: daily NSE -1.83 and 0.19; over all years 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1)
    * - A lower store that drains faster when full (Kirchner 2009)
-     - fails: daily NSE 0.26 and -0.10 in place of 0.36 and 0.34; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35)
+     - fails: daily NSE 0.26 and -0.10; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35)
    * - Evaporation left over from the soil layer drawn from that store
      - fails: daily NSE -3.4 and -2.5
 

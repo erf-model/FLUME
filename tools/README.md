@@ -2298,6 +2298,10 @@ OPENBLAS_NUM_THREADS=1 python3 tools/prepare_soil_start.py --crs EPSG:26913 --lo
     --depletion-fraction 1 --longest-hold 86400 --step 3600 --out soil_start
 ```
 
+The levels it writes with `--returned leaves` do not depend on the deep fraction, but the run after it does: on Bear
+Creek the creek then has 0.05 of its water with 0.9116 and 0.51 with 0.47, a value fitted there for such a start
+(`Tests/BearCreek/README.md`).
+
 The table is the one `flume.evaporation.file` reads (`step`): a time in
 seconds and a rate in mm/h on each line, with `#` for comments. A step takes the
 mean of the rates inside it. `--longest-hold 86400` stops the tool

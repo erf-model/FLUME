@@ -300,10 +300,11 @@ See :doc:`theory/SourceTerms`.
   gauge's, but the efficiency on the whole flow is above 0 in two only. The
   90-day run, which takes nothing from the gauge, has 0.03 of its water, and
   0.05 with stores warmed up over two years (:ref:`sec:BearCreekWarmUp`): a long
-  run that makes its own base flow is not something these stores do yet. With
-  the deep fraction of stores that are never set from the gauge, 0.47, it has
-  0.51 of the water, and the storm after it fits worse: 1.27 times the volume in place
-  of 0.77 (:ref:`sec:BearCreekFreeRun`). There
+  run that makes its own base flow is not something these stores do with these
+  values. With a deep fraction of 0.47, fitted to the same gauge over other years
+  without setting the stores from it, the run has 0.51 of the water. Its daily
+  efficiency is still below 0 (-0.55), and the storm after it fits worse: 1.27 times the
+  volume in place of 0.77 (:ref:`sec:BearCreekFreeRun`). There
   is no snow: most of the water of that warm-up is the precipitation of April
   1999, taken as rain on the day it fell.
   The same set-up on three storms of 2021 gives 1.08, 1.69 and 10.9 times the

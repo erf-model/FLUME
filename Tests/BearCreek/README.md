@@ -464,6 +464,8 @@ gauge's flow on 1 July, give the gauge's water over all the years.
 python3 <repo>/Tests/BearCreek/fit_dry_weather.py --case s2006jul --data dry --download --leave-out 1987 1990 1997 1998 1999 2006 2013 2015 --table fit.txt
 ```
 
+With `--free-run` at its end the same command also gives the deep fraction of stores that are never set from the gauge (0.47).
+
 | Option | Default | Effect |
 | --- | --- | --- |
 | `--case` | required | a case of `--soil-water` without `--seal-streams`; a sealed one stops |
@@ -471,7 +473,7 @@ python3 <repo>/Tests/BearCreek/fit_dry_weather.py --case s2006jul --data dry --d
 | `--first-year`, `--last-year` | 1987, 2022 | the years read, from 1979; the flow must reach the end of the last |
 | `--leave-out` | none | years that give no value to the fit |
 | `--percolation` | that of the case | mm/h, above 0: the percolation of the runs |
-| `--free-run` | off | also the deep fraction of stores stepped through the whole record and never set from the gauge, from the water of 1 April to 31 October; the first year only warms them up; needs 2 even and 2 odd years after it. For runs that start from a long warm-up |
+| `--free-run` | off | also the deep fraction of stores stepped through the whole record and never set from the gauge, from the water of 1 April to 31 October; the first year only warms them up; a year with less than half of that season measured is left out; needs 2 even and 2 odd years after the first. For runs that start from a long warm-up |
 | `--download` | off | fetch what is not in `--data` |
 | `--table` | none | also write the output to this file |
 
@@ -523,6 +525,9 @@ storm window, as in the run from empty stores:
 printf '0 0.18371\n7776000 0\n' > evaporation_run.txt
 mkdir -p runs_storms/s1999warm && cd runs_storms/s1999warm && mpiexec -n 4 <build>/flume <repo>/Tests/BearCreek/inputs_bear_creek FILE=../../s1999dry/case.inputs FILE=../../s1999dry/soil.inputs FILE=../../s1999dry/soil_water.inputs flume.rain.file=../../rain_run/rain/index.txt flume.evaporation.file=../../evaporation_run.txt flume.stop_time=8424000 flume.soil_water.depletion_fraction=1 flume.soil_water.type=lateral flume.soil_water.transmissivity=1 flume.soil_water.valley_width=10 flume.soil_water.stream_file=../../s1999dry/stream_slopes.asc flume.soil_water.initial_file=../../soil_start/soil_initial.asc flume.soil_water.lower_initial_file=../../soil_start/soil_lower_initial.asc && cd ../..
 ```
+
+For the run with the deep fraction of `--free-run` add `flume.soil_water.deep_fraction=0.47` to its command. The stores of the
+warm-up stay as they are: the fraction acts on the water that leaves them.
 
 The stores are those of 3 May 1999, 00:00 UTC: the run must start then, not at the
 window of the storm. `soil_start/soil_start.inputs` names the same two
@@ -1212,8 +1217,10 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
 store is set to the gauge's flow on 1 July (`fit_dry_weather.py`). A run without a gauge start has no such
 moment. With `--free-run` the script also steps the two stores through 1987 to 2022 without a stop, and takes
 the deep fraction with which the water of 1 April to 31 October is the gauge's. That gives 0.47: 0.52 from the
-even years and 0.42 from the odd ones. The years of the nine storms give no value to it, 1999 among them. The
-return time stays 1604 h.
+even years and 0.42 from the odd ones. The years of the nine storms give no value to it, 1999 among them, nor
+does 2000, with less than half of the season measured. The return time stays 1604 h; the value hardly depends
+on it (0.46 to 0.47 for 1100 to 1994 h), so the free run says nothing about it. Years drawn again give 0.41 to
+0.53 (5 to 95 %), and April to June alone 0.42, July to October 0.52.
 
 Each half scored with the value of the other, beside a constant flow (the mean of the half that gave the
 value):
@@ -1241,43 +1248,53 @@ gauge and the storm volume stays within 0.67 to 1.5 times the gauge's. It does.
 | Peak ratio, storm window, whole flow |  | 0.97 | 1.33 |
 | Hour of the peak | 108.2 | 114.2 | 112.5 |
 | NSE, storm window, whole flow |  | -0.05 | -0.29 |
-| Volume ratio, storm window, event flow |  | 2.74 | 4.53 |
-| NSE, storm window, event flow |  | -1.57 | -7.86 |
 
 - **The creek keeps flowing.** It passes 64.4 mm in the 90 days, 0.51 of the gauge's water, against 0.05. The
   daily NSE is still below 0: the mean of the gauge over the 90 days would score higher.
 - **The storm fits worse.** The volume goes from 0.77 to 1.27 times the gauge's and the peak from 0.97 to
-  1.33, and the NSE falls. Above the flow at the start of the window the run has 4.5 times the gauge's volume
-  (2.7 before).
+  1.33, and the NSE falls. The excess is in the flow the storm starts from, 5.4 against 3.3 m3/s. With each
+  flow less its own start the rise has about 0.3 of the gauge's volume (0.17 before): too little, not too
+  much. The rows of the event flow in the tables above are left out here: they set the whole flow of the run
+  against the gauge's flow less its start.
 - **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1 m3/s and the run 3.2: 19 of the
   61 mm that are missing. Snow melting then is a likely part of it and is not in the run; how much of that
   flow was melt was not looked at.
-- Over the whole 97.5 days 80 mm more return to the surface than with 0.9116. Of these 64 pass the gauge, 14
-  soak in again and 1.6 evaporate. Before the run 30 to 50 mm were expected at the gauge in 90 days; that was
-  too low.
-- The stores alone give 64 mm in those 90 days, as the run does; the run loses water on the way and has storm
-  runoff of its own, so the match is partly chance.
+- Over all 97.5 days 80 mm more return to the surface than with 0.9116: 64 mm more pass the gauge, 14 more
+  soak in again and 1.6 more evaporate from the surface. Before the run 30 to 50 mm were expected at the gauge
+  in 90 days; that was too low.
+- The two stores of the fit (gridMET rain, from 1987 on) give 64 mm in those 90 days as well, 4 of them
+  runoff. They lose no water on the way and keep the soil of the stream cells, so the match is partly chance.
+- **The fit and the run are not quite the same basin.** The fit has a soil layer on the stream cells. With
+  them sealed, as in the run, it gives 0.53, and the daily NSE of the halves is 0.07 and 0.21 in place of 0.35
+  and 0.36. No run was made with 0.53.
 - **Which value to take.** 0.9116 goes with a lower store set to the gauge's flow before a storm, 0.47 with
-  stores that start from a long warm-up. The nine storms were not run again with 0.47.
-- **Why the two differ.** It is not the season: the free run needs 0.52 for July to October alone. Setting the
-  lower store to the flow of 1 July, when the creek still carries water of the spring, is the likely cause.
-  This was not shown.
+  stores that start from a long warm-up, for the water of a season. For the storm after it this one run fits
+  worse than with 0.9116. The nine storms were not run again with 0.47.
+- **Why the two differ.** It is not the season: on the same days of July to October, in the same 22 years, the
+  free run needs 0.51. There the gauge's flow of 1 July, falling with 1604 h, gives 668 of the 811 mm at the
+  gauge, so little is left for the seasons' own recharge; the free store gives 415 mm on those days from the
+  water it held before. Water of the spring still in the creek, or a return time too long for July (836 h in
+  July and August), may be behind it. Which one was not shown.
 - **Dry and wet years.** The free run gives 2.3 to 2.5 times the gauge's water in the driest years (2002,
   2018, 2020) and 0.5 to 0.8 times it in the wettest (1995, 1998, 1999, 2007, 2015). One fraction for all
-  years does not fit either end.
+  years does not fit either end. The seven storm years, which give no value, have 0.69 of their water with it;
+  fitted alone they would need 0.20.
 - With a deep fraction of 0.47 the bound on snow above (26 mm at 0.9116, if all the precipitation of November
-  to 2 May stood in the lower store) becomes about 155 mm. Snow can then matter.
+  to 2 May stood in the lower store) becomes about 155 mm. 60 of these are in the run already, from the store
+  it starts with. The other 95 are more than the 61 missing, so this bound no longer rules snow out. Melt that
+  runs off without soaking in is not in it.
 - One basin, one grid and one 90-day run; the value is a fit to this gauge. The fit has no snow either, so it
   takes up that error. The run took 5 hours 56 minutes on 4 processes.
 
-Three changes of the model were tried on the same record before this, each against a rule written first, to
-take the place of most of the fixed loss. None passed, and none is in the tools or the solver. The scores are
-for the free run, the odd and then the even years:
+Three changes of the model were tried on the same record before this, each against a rule written first, two
+to take the place of the fixed loss and one to change the store it acts on. None passed, and none is in the
+tools or the solver. The scores are for the free run on the years left out of the value, the odd and then the
+even ones; they keep the year 2000, so the present model has 0.36 and 0.34 here:
 
-|  | Result on the years left out |
+|  | Result |
 | --- | --- |
-| Water held for roots below the soil layer (FAO-56, Eq. 84; the size from SSURGO) | fails: 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1) |
-| A lower store that drains faster when full (Kirchner 2009) | fails: daily NSE 0.26 and -0.10 in place of 0.36 and 0.34; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35) |
+| Water held for roots below the soil layer (FAO-56, Eq. 84; the size from SSURGO) | fails: daily NSE -1.83 and 0.19; over all years 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1) |
+| A lower store that drains faster when full (Kirchner 2009) | fails: daily NSE 0.26 and -0.10; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35) |
 | Evaporation left over from the soil layer drawn from that store | fails: daily NSE -3.4 and -2.5 |
 
 For the second, the method for the exponent was changed after a first look at the record (the averaging of
@@ -1637,7 +1654,7 @@ Failing runs. These one-line changes each make a test fail:
 | the screen: the upper store's water not counted against its room; the deep fraction not taken off the return; the lower store's loss linear in the step; percolation not added to the lower store | `bear_creek_helpers` |
 | `--seal-streams` ignored, always on, on the slopes instead of the streams, or on one of the two grids only | `bear_creek_helpers` |
 | the fit: a wet day at exactly 1 mm; a spell one day shorter; the mean rate for the median; the gridMET packing of 0.1 left out; the year left out kept in | `bear_creek_helpers` |
-| `--free-run`: a season from May or to September; the warm-up year, a year left out or one of few measured days kept in the fit; days with no flow kept; the halves swapped; the constant flow from the scored half; `1 - d` as `d`; the runoff left out of the scores; the option ignored or always on; a refusal left out | `bear_creek_helpers` |
+| `--free-run`: a season from May or to September; the warm-up year, a year left out or one of few measured days kept in the fit; days with no flow kept; the halves swapped; the constant flow from the scored half; `1 - d` as `d`; the runoff left out of the scores; the option ignored or always on; the years left out, the return time or the units not handed on; a dry creek; the fit lost where there is no value; a refusal left out | `bear_creek_helpers` |
 | `compare_flash.py`: the first file near the peak for the last; the 30 min left out; 1 % left out; a missing file after the peak passed over; the starting flow taken off the gauge; a table of several cells, or of another cell, let through; the case's start ignored; the first case's run or table read for every case; an unfinished run scored | `bear_creek_helpers` |
 | `prepare_ef5.py`: the corner of the rain grids on the edges of EF5's cells; the source row one off; the rows south first; the archive's gauge or a comment kept; `FREQ=1m`; `HHUU` in the rain's name; the warm-up, the starting water or the download ignored; the folder left after a failure; a unit, the routing or the flow directions changed; a refusal left out | `bear_creek_helpers` |
 | `compare_ef5.py`: the first step left out of the mean; the window twice as long; the shift without the start taken off, or flows below 0 kept; the rain of the warm-up counted; sums for areas; the second storm read from the first's folder; a curve left out of the figure; a refusal left out | `bear_creek_helpers` |

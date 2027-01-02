@@ -33,9 +33,11 @@ With --free-run also a second deep fraction, for runs whose stores start from
 a long warm-up and not from the gauge. The stores are stepped through the whole
 record without a stop and are never set from the gauge; d is the one with which
 the water of 1 April to 31 October of all the years is the gauge's. The first
-year warms the stores up and gives no value. The output also has d from the even
-and from the odd years, each scored on the other half beside a constant flow,
-and a line for each year, those of --leave-out marked.
+year warms the stores up and gives no value, and a year with less than half of
+its season measured is left out. The output also has d from the even and from
+the odd years, as it comes out, each scored on the other half beside a constant
+flow, and a line for each year, those of --leave-out marked. Where no d below 1
+closes the water, a line says so and the rest of the output stands.
 Needs numpy, and pyproj with --download.
 """
 import argparse
@@ -331,6 +333,16 @@ def efficiency(model, gauge):
     return 1.0 - float(((model - gauge) ** 2).sum()) / spread if spread > 0.0 else math.nan
 
 
+def ratio(model, gauge):
+    """model / gauge; infinite for a gauge with no water."""
+    return float(model / gauge) if gauge > 0.0 else math.inf
+
+
+def log_error(model, gauge):
+    """|ln(model / gauge)|; infinite where either has no water."""
+    return abs(math.log(model / gauge)) if model > 0.0 and gauge > 0.0 else math.inf
+
+
 def free_run(days, q, met, years, left_out, capacity, weight, percolation, k, mm):
     """The lines of --free-run: the stores stepped through all of `days`."""
     runoff, outflow = season_flow(met["pr"], met["pet"], 0, capacity, weight, percolation, k) * mm
@@ -350,14 +362,17 @@ def free_run(days, q, met, years, left_out, capacity, weight, percolation, k, mm
     def pick(names):
         return np.logical_or.reduce([used[y] for y in names])
 
-    def fraction(z, of=closing_fraction):
-        return of(q[z].sum(), 0.0, runoff[z].sum(), outflow[z].sum())
+    def fraction(z):
+        return closing_fraction(q[z].sum(), 0.0, runoff[z].sum(), outflow[z].sum())
 
     fitted = [y for y in years if y in used]
     halves = [[y for y in fitted if y % 2 == odd] for odd in (0, 1)]
     if min(map(len, halves)) < 2:
-        raise PrepError("--free-run: fewer than 2 even or 2 odd years of measured flow")
-    d = fraction(pick(fitted), deep_fraction)
+        raise PrepError("fewer than 2 even or 2 odd years of measured flow")
+    d = fraction(pick(fitted))
+    if not d < 1.0:
+        raise PrepError("the gauge has less water than the runoff alone: no deep fraction below 1")
+    d = max(d, 0.0)
     parts = [fraction(pick(h)) for h in halves]
     lines.append(f"free_run_deep_fraction {d:.4f} years {len(fitted)} warm_up_year {first} "
                  f"even_years {parts[0]:.4f} odd_years {parts[1]:.4f}")
@@ -366,8 +381,7 @@ def free_run(days, q, met, years, left_out, capacity, weight, percolation, k, mm
         z, mean = pick(other), q[pick(fit_on)].mean()
         for what, model in (("free_run", runoff + (1.0 - f) * outflow),
                             ("constant_flow", np.full(q.size, mean))):
-            error = np.mean([abs(math.log(model[used[y]].sum() / q[used[y]].sum()))
-                             for y in other])
+            error = np.mean([log_error(model[used[y]].sum(), q[used[y]].sum()) for y in other])
             lines.append(f"{what} {name}_years_from_the_others yearly_error {error:.3f} daily_NSE "
                          f"{efficiency(model[z], q[z]):.3f}")
     lines.append("free_run_year use gauge_mm runoff_mm recharge_mm(1-d) ratio daily_NSE")
@@ -375,7 +389,7 @@ def free_run(days, q, met, years, left_out, capacity, weight, percolation, k, mm
         model = runoff[z] + (1.0 - d) * outflow[z]
         lines.append(f"{y} {'left_out' if y in left_out else 'fit'} {q[z].sum() / mm:.1f} "
                      f"{runoff[z].sum() / mm:.1f} {(1.0 - d) * outflow[z].sum() / mm:.1f} "
-                     f"{model.sum() / q[z].sum():.2f} {efficiency(model, q[z]):.2f}")
+                     f"{ratio(model.sum(), q[z].sum()):.2f} {efficiency(model, q[z]):.2f}")
     return lines
 
 
@@ -468,7 +482,11 @@ def fit(a, years):
                      f"{runoff.sum() / mm:.1f} {(1.0 - d) * outflow.sum() / mm:.1f} "
                      f"{r.sum() / seen.sum():.2f} {nse:.2f}")
     if a.free_run:
-        lines += free_run(days, q, met, years, a.leave_out, capacity, weight, percolation, k, mm)
+        try:
+            lines += free_run(days, q, met, years, a.leave_out, capacity, weight, percolation, k,
+                              mm)
+        except PrepError as e:      # the fit above stands
+            lines.append(f"free_run_deep_fraction none: {e}")
     return lines
 
 

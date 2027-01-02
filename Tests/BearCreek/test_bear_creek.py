@@ -901,8 +901,9 @@ def test_free_run():
     q[year == 2004] *= 4.0
     q[(month < 4) | (month > 10)] *= 7.0
     q[year == 2005] *= 9.0
-    q[(year == 2005) & (month > 5)] = np.nan
-    q[(year == 2006) & (month == 5)] = np.nan
+    date = np.array([100 * x.month + x.day for x in days])
+    q[(year == 2005) & (date > 625)] = np.nan                      # 86 of 214 days
+    q[(year == 2006) & (date > 430) & (date < 726)] = np.nan      # 128 days
     years = [y for y in range(2001, 2010) if y != 2004]
     args = [days, q, met, years, [2004], soil, w, 2.0, k, 2.0]
     rows = [line.split() for line in W.free_run(*args)]
@@ -929,8 +930,10 @@ def test_free_run():
     even = [(year == y) & (month >= 4) & (month <= 10) & np.isfinite(q) for y in (2002, 2006, 2008)]
     odd = np.isin(year, (2003, 2007, 2009)) & (month >= 4) & (month <= 10)
     mean = q[odd].mean()
+    seen = np.concatenate([q[e] for e in even])
     check(abs(float(flat[0][3]) - np.mean([abs(np.log(mean / q[e].mean())) for e in even]))
-          < 6.0e-4 and -0.001 <= float(flat[0][5]) <= 0.0,
+          < 6.0e-4
+          and abs(float(flat[0][5]) + (seen.mean() - mean) ** 2 / seen.var()) < 6.0e-4,
           "the constant flow is the mean of the other half")
 
     # d of the two halves apart: scored crosswise
@@ -945,12 +948,30 @@ def test_free_run():
     each = [(year == y) & (month >= 4) & (month <= 10) for y in (2002, 2006, 2008)]
     check(abs(float(got[3]) - np.mean([np.log(model[e].sum() / truth[e].sum()) for e in each]))
           < 6.0e-4, "the even years are scored with the value of the odd ones")
+    got = next(r for r in rows if r[1] == "odd_years_from_the_others")
+    each = [(year == y) & (month >= 4) & (month <= 10) for y in (2003, 2007, 2009)]
+    check(abs(float(got[3]) - np.mean([np.log(model[e].sum() / truth[e].sum()) for e in each]))
+          < 6.0e-4, "and the odd years with that of the even ones")
+    z = (year == 2003) & (month >= 4) & (month <= 10)
+    mean = runoff[z].sum() + (1.0 - float(head[1])) * out[z].sum()
+    row = next(r for r in rows if r[0] == "2003")
+    check(abs(float(row[5]) - mean / model[z].sum()) < 6.0e-3 and 0.36 < float(head[1]) < 0.79,
+          "the table of the years is that of the one value from all of them")
 
     args[1] = q.copy()
     args[1][np.isin(year, (2002, 2006))] = np.nan
     check("fewer than 2 even" in stops(W.free_run, *args), "one even year of measured flow stops")
     args[1] = 0.01 * q
-    check("no deep fraction" in stops(W.free_run, *args), "less water than the runoff stops")
+    check(stops(W.free_run, *args).startswith("the gauge has less water than the runoff alone"),
+          "less water than the runoff stops")
+    args[1] = q.copy()
+    args[1][year % 2 == 0] = 0.0
+    with np.errstate(all="raise"):
+        rows = [line.split() for line in W.free_run(*args)]
+    got = [r for r in rows if r[1].endswith("_from_the_others")]
+    check([r[3] for r in got] == ["inf"] * 4
+          and next(r for r in rows if r[0] == "2002")[5:] == ["inf", "nan"],
+          "a creek that is dry in half of the years gives inf, and no error or warning")
     with tempfile.TemporaryDirectory() as tmp:
         for last, word in (("2004", "odd"), ("2005", "")):
             text = io.StringIO()
@@ -1027,6 +1048,29 @@ def made_case(k, d):
         check([line.split()[1].rstrip("0123456789.") for line in table.read_text().splitlines()
                if line.startswith("free_run_deep_fraction")] == [""]
               and "free_run_year use" in table.read_text(), "--free-run adds its lines")
+        # what the script hands to free_run, with a year left out
+        real, seen = W.free_run, []
+
+        def stand_in(*given):
+            seen.append(given)
+            raise W.PrepError("none here")
+        W.free_run = stand_in
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                W.main([a if a != "2003" else "2001" for a in args] + ["--free-run"])
+        finally:
+            W.free_run = real
+        given = seen[0]
+        check(given[3:5] == ([2002, 2003, 2004, 2005], [2001]) and given[7] == 2.0
+              and abs(given[8] - k) <= 1.0 and abs(given[9] - area / 86.4) < 1.0e-12
+              and list(given[5]) == [50.0, 150.0] and list(given[6]) == [0.5, 0.5]
+              and len(given[1]) == n
+              and abs(given[2]["pr"] - rain / 10.0).max() < 1.0e-12,
+              "the years, the value of the fit and the units handed to --free-run")
+        text = table.read_text().splitlines()
+        check(text[-1] == "free_run_deep_fraction none: none here"
+              and any(line.startswith("deep_fraction ") for line in text),
+              "no value from --free-run: a line says so and the fit before it stands")
         at = next(r for r in rows if r[0] == "deep_fraction_at_return_time")
         check(abs(float(at[2]) - d) < 0.02 and abs(float(at[4]) - d) < 0.02,
               "the deep fraction at both ends of the range of the return time")
