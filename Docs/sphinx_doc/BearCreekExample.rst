@@ -1501,8 +1501,8 @@ gauge's. It does.
   its start.
 - **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1
   m\ :sup:`3`/s and the run 3.2: 19 of the 61 mm that are missing. Snow melting
-  then is a likely part of it and is not in the run; how much of that flow was
-  melt was not looked at.
+  then is a likely part of it and is not in the run
+  (:ref:`sec:BearCreekSnowLoss`).
 - Over all 97.5 days 80 mm more return to the surface than with 0.9116: 64 mm
   more pass the gauge, 14 more soak in again and 1.6 more evaporate from the
   surface. Before the run 30 to 50 mm were expected at the gauge in 90 days;
@@ -1569,6 +1569,236 @@ Research 45, W02429, doi 10.1029/2008WR006912. Allen, R. G., et al. (1998),
 Crop evapotranspiration, FAO Irrigation and Drainage Paper 56. We thank the
 NRCS for the available water storage of SSURGO, the U.S. Geological Survey for
 the record and the Climatology Lab for gridMET.
+
+.. _sec:BearCreekSnowLoss:
+
+Snow and a loss of a fixed amount: tried, not in FLUME
+------------------------------------------------------
+
+Two causes of the missing water were named above and not looked at: snow, and
+one loss fraction for dry and wet years alike. Both were tried on the long
+records of this creek and of North Clear Creek, outside FLUME, with
+``compare_snow_and_loss.py``. **Neither is in FLUME or its tools:** no form
+tried does better on both creeks. This section says what was tried, so that it
+need not be tried again. Each rule was written before the results it judges.
+
+**Snow alone.** Precipitation of a day at or below 1.5 °C is snow, and the snow
+melts by a fixed amount for each degree above 0 °C (NEH 630, Eq. 11-5; its range
+is 1.6 to 6.0 mm/°C/day, and 2.74 where nothing else is known). Driven by
+gridMET, the store was held against the daily snow water of three SNOTEL
+stations, water years 1999 to 2022. To pass at Echo Lake, inside the basin, each
+half of the years, with the factor of the other half, needed an NSE of 0.7, a
+mean peak within 25 % and a median error of the day the snow is gone of 10 days
+at most. With 2.74 it fails and with 1.6, fitted there, it passes. The other two
+stations gave no value to it:
+
+.. list-table::
+   :header-rows: 1
+
+   * - SNOTEL station
+     - Melt factor, mm/°C/day
+     - NSE, even and odd years
+     - Mean peak over the measured
+     - Error of the day the snow is gone, median size, days
+   * - Echo Lake, 3249 m
+     - 2.74
+     - 0.48, 0.44
+     - 0.95, 0.82
+     - 12, 12
+   * - Echo Lake
+     - **1.6**
+     - **0.75, 0.77**
+     - 1.06, 0.93
+     - 3, 7
+   * - Jackwhacker Gulch, 3362 m
+     - 1.6
+     - 0.89, 0.91
+     - 1.09, 0.98
+     - 8, 10
+   * - Michigan Creek, 3261 m
+     - 1.6
+     - 0.88, 0.83
+     - 0.89, 0.81
+     - 4, 3
+
+1.6 is the lowest value of the range, so the fit may want a lower one still;
+Jackwhacker Gulch by itself gives 1.8 and 2.1. Its water years 2008 and 2009 are
+left out: 59 and 228 days have no temperature there, and others are as low as
+-58 °C. That was decided after a first run on the stations' own weather and
+before any with gridMET. With them the snow is gone 11 days off in its odd
+years, over the 10 days, and the NSE is 0.86 and 0.90.
+
+**Three laws for the loss.** ``share`` is FLUME's: a part :math:`d` of what
+leaves the lower store. ``amount`` takes the first :math:`L` mm of each day from
+the outflow of each cell. ``leak`` takes :math:`L` from the store itself while
+it holds water, :math:`dG/dt = R - G/k - L`, with :math:`G` the water held,
+:math:`R` the recharge and :math:`k` = 1604 h. Each has one number, found as the
+deep fraction of the free run is: the water of 1 April to 31 October is the
+gauge's. The stores are those of the free run, but each cell takes the weather
+of its nearest gridMET point instead of the mean of the points, which makes the
+share 0.48 instead of 0.47. With snow the temperature goes by bands of 200 m of
+height, and nothing evaporates from the soil while snow lies.
+
+Bear Creek, 27 years. The halves are scored with the value of the other half,
+the seven storm years with that of the 27:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Snow
+     - Law
+     - Value from all years
+     - Yearly error, even and odd years
+     - Yearly error, storm years
+     - Daily NSE, even and odd years
+     - Water over the gauge's, driest, middle and wettest third
+   * - no
+     - share (FLUME)
+     - 0.48
+     - 0.325, 0.243
+     - 0.385
+     - 0.34, 0.34
+     - 1.45, 1.09, 0.78
+   * - no
+     - amount
+     - 0.34 mm a day
+     - 0.203, 0.232
+     - 0.186
+     - 0.39, 0.47
+     - 1.21, 1.10, 0.86
+   * - no
+     - leak
+     - 0.36 mm a day
+     - 0.224, 0.241
+     - 0.202
+     - 0.38, 0.45
+     - 1.23, 1.10, 0.85
+   * - yes
+     - share
+     - 0.74
+     - 0.371, 0.233
+     - 0.491
+     - 0.41, 0.35
+     - 1.54, 1.06, 0.76
+   * - yes
+     - amount
+     - 1.38 mm a day
+     - 0.259, 0.172
+     - 0.319
+     - 0.16, 0.43
+     - 1.35, 0.98, 0.88
+   * - yes
+     - leak
+     - 2.09 mm a day
+     - 0.277, 0.175
+     - 0.347
+     - 0.14, 0.51
+     - 1.41, 0.98, 0.86
+
+The yearly error is the mean of abs(ln(model / gauge)).
+
+- **Snow with FLUME's law fails.** The daily NSE had to rise in both halves, as
+  it does, with the yearly error at most 5 % higher in either; in the even years
+  it is 14 % higher. Over the 27 years the change is within the noise.
+- **Why it does not help.** More water reaches the lower store, since
+  snow-covered soil does not evaporate, and the share has to take it away again:
+  0.74 in place of 0.48. In the 90 days from 1 May 1999 the gauge has 125 mm and
+  the stores 63 without snow, 102 with snow and the share left at 0.484, and 55
+  with the share fitted again. So snow can supply much of what is missing in
+  that spring, but with that share the other years then get 1.86 times their
+  water.
+- **A loss of a fixed amount nearly passes.** The yearly error had to fall by 10
+  % in both halves, the daily NSE not to fall, the error of the storm years not
+  to rise, and the 5 to 95 % range of the change over all years to lie below 0.
+  Without snow ``amount`` misses the first: 4 % in the odd years. Its change is
+  -0.069 (-0.146 to -0.002). ``leak`` misses that and the range. With snow both
+  lower the daily NSE of the even years.
+
+**The second creek decides.** ``amount`` without snow was then tried on North
+Clear Creek, 31 years (1995 to 2025), fitted there and with nothing else
+changed. The rule was a little easier than the first, with no 10 %; Bear Creek
+would have passed it. There the yearly error is higher in both halves, and the
+range of the change lies above 0:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Snow
+     - Law
+     - Value from all years
+     - Yearly error, even and odd years
+     - Change over all years (5 to 95 %)
+     - Daily NSE, even and odd years
+   * - no
+     - share (FLUME)
+     - 0.48
+     - 0.313, 0.271
+     -
+     - 0.25, 0.32
+   * - no
+     - **amount**, the one on trial
+     - 0.34 mm a day
+     - **0.484, 0.327**
+     - +0.112 (+0.018 to +0.211)
+     - 0.28, 0.41
+   * - yes
+     - share
+     - 0.70
+     - 0.335, 0.251
+     -
+     - 0.41, 0.30
+   * - yes
+     - amount
+     - 1.08 mm a day
+     - 0.225, 0.244
+     - -0.057 (-0.131 to +0.019)
+     - 0.57, 0.57
+   * - yes
+     - leak
+     - 1.52 mm a day
+     - 0.197, 0.250
+     - -0.068 (-0.140 to +0.004)
+     - 0.61, 0.60
+
+- The rows with snow were to be reported only, and ``leak`` was not in the plan
+  for this creek. They have the best daily flow here, but the range of their
+  yearly change still holds 0, and on Bear Creek the same two lower the daily
+  NSE of the even years from 0.41 to 0.16 and 0.14.
+- The amounts without snow are alike on the two creeks (0.34 mm a day). That is
+  partly chance: the halves give 0.29 and 0.39 on North Clear Creek. The return
+  time from that creek's own dry weather, 1603 h, is as close to 1604 by chance,
+  since its years drawn again give 1150 to 2117 h. The flow records are not the
+  same one (correlation 0.73).
+- **What this leaves.** The deep fraction stays as it is, and with it the error
+  of the free run: too much water in dry years and too little in wet ones. A
+  store of snow that fits the stations is known, for whoever finds a loss that
+  goes with it.
+- Limits: two basins next to each other, columns that pass no water to each
+  other, one melt factor for forest, open ground and all slopes, no loss of snow
+  to the air and no water held in it. Chase Gulch Reservoir, and any water the
+  towns on North Clear Creek take, are not in the columns.
+
+The scores come from these commands (half a minute each after the download:
+about 14 GB of yearly files for Bear Creek and 13 GB for North Clear Creek, of
+which a few MB are kept); ``s2006jul`` and ``storm60`` are cases of 60 m
+(``--coarsen 2``) of the two basins with ``--soil-water`` and without
+``--seal-streams``:
+
+.. code-block:: bash
+
+   S="python3 <repo>/Tests/BearCreek/compare_snow_and_loss.py"
+   $S --stations --case s2006jul --data bear --download                     # --melt-factor 2.74 for the first row
+   $S --case s2006jul --data bear --download --leave-out 1987 1990 1997 1998 1999 2006 2013 2015 --window 1999-05-01 90
+   $S --case s2006jul --data bear --download --leave-out 1987 1990 1997 1998 1999 2006 2013 2015 --window 1999-05-01 90 --melt-factor 1.6 --also share 0.484
+   $S --case storm60 --data north --download --first-year 1994 --last-year 2025
+   $S --case storm60 --data north --download --first-year 1994 --last-year 2025 --melt-factor 1.6
+
+USDA Natural Resources Conservation Service (2004), National Engineering
+Handbook, Part 630, Chapter 11, Snowmelt. Anderson, E. A. (2006), Snow
+Accumulation and Ablation Model - SNOW-17, NOAA National Weather Service, for
+the temperature that parts snow from rain. We thank the NRCS for SNOTEL and the
+handbook, the National Weather Service for SNOW-17, the U.S. Geological Survey
+for 3DEP and the two flow records, and the Climatology Lab for gridMET.
 
 .. _sec:BearCreekFlash:
 

@@ -633,6 +633,14 @@ added later). The pace stays the same
 only where the returned water does not soak in again; it does so with the
 values fitted to this basin (above), which have a deep fraction of 0.0937.
 
+The loss over 31 years
+----------------------
+
+The daily flow of 1995 to 2025 was used to try a loss of a fixed amount a day in
+place of the deep fraction, without FLUME runs. It does worse here than the
+fraction: a yearly error of 0.403 against 0.291. FLUME keeps the fraction
+(:ref:`sec:BearCreekSnowLoss`).
+
 Regulation and diversions
 -------------------------
 

@@ -90,6 +90,7 @@ fetches each file from its provider. All are open US public data.
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture | open to the public; NOAA asks for attribution |
 | GHCN-Daily, daily precipitation of the stations on the rain grids | M. J. Menne and others, Global Historical Climatology Network - Daily (GHCN-Daily), Version 3, NOAA National Centers for Environmental Information, https://doi.org/10.7289/V5D21VHZ; most stations here are of the Community Collaborative Rain, Hail and Snow Network (CoCoRaHS), https://www.cocorahs.org | `check_rain_gauges.py` | open; NOAA asks for the citation |
 | Discharge of gauges 06718550 and 06710385, 1 July to 1 November 2013 | U.S. Geological Survey, Water Data APIs | `check_long_record.py` | public domain |
+| Daily mean flow of gauge 06718550, 1994 to 2025; gridMET; 3DEP heights | U.S. Geological Survey, https://waterservices.usgs.gov and https://elevation.nationalmap.gov; J. T. Abatzoglou, Climatology Lab, https://www.climatologylab.org/gridmet.html | `Tests/BearCreek/compare_snow_and_loss.py` | public domain (gridMET: CC0) |
 | Fire perimeters | National Interagency Fire Center, Interagency Fire Perimeter History, https://data-nifc.opendata.arcgis.com | checked once, not by the script: no perimeter inside the run domain | public domain |
 
 The methods and their papers are those of the Bear Creek case and are
@@ -110,7 +111,8 @@ We thank the volunteer observers of CoCoRaHS and NOAA NCEI for the daily
 rain; the Colorado Water Conservation Board for its records; the USGS
 for 3DEP, the NLCD, the gauge record and its reports; the USDA NRCS
 for SSURGO; the MRLC consortium; the NOAA Office of Water Prediction for
-AORC and the National Water Model; the National Interagency Fire Center;
+AORC and the National Water Model; John Abatzoglou and the Climatology Lab
+for gridMET; the National Interagency Fire Center;
 and the NOAA Open Data Dissemination program and Amazon Web Services for
 hosting the NOAA data.
 
@@ -545,6 +547,15 @@ and fits the recession:
   same only where the returned water does not soak in again; it does so
   with the values fitted to this basin (above), which have a deep
   fraction of 0.0937.
+
+### The loss over 31 years
+
+The daily flow of 1995 to 2025 was used to try a loss of a fixed amount a
+day in place of the deep fraction, without FLUME runs
+(`Tests/BearCreek/compare_snow_and_loss.py`). It does worse here than the
+fraction: a yearly error of 0.403 against 0.291. FLUME keeps the
+fraction. The tables, the commands and the limits are in
+`Tests/BearCreek/README.md`.
 
 ### Regulation and diversions
 
