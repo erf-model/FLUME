@@ -471,6 +471,7 @@ python3 <repo>/Tests/BearCreek/fit_dry_weather.py --case s2006jul --data dry --d
 | `--first-year`, `--last-year` | 1987, 2022 | the years read, from 1979; the flow must reach the end of the last |
 | `--leave-out` | none | years that give no value to the fit |
 | `--percolation` | that of the case | mm/h, above 0: the percolation of the runs |
+| `--free-run` | off | also the deep fraction of stores stepped through the whole record and never set from the gauge, from the water of 1 April to 31 October; the first year only warms them up; needs 2 even and 2 odd years after it. For runs that start from a long warm-up |
 | `--download` | off | fetch what is not in `--data` |
 | `--table` | none | also write the output to this file |
 
@@ -1207,6 +1208,87 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
 - One storm, one grid and one gauge. The warm-up moves no water between cells.
   The run took 4 hours 52 minutes on 4 processes, the warm-up about 2.5 minutes on one.
 
+*A deep fraction for runs without a gauge start.* The deep fraction of 0.9116 comes from seasons whose lower
+store is set to the gauge's flow on 1 July (`fit_dry_weather.py`). A run without a gauge start has no such
+moment. With `--free-run` the script also steps the two stores through 1987 to 2022 without a stop, and takes
+the deep fraction with which the water of 1 April to 31 October is the gauge's. That gives 0.47: 0.52 from the
+even years and 0.42 from the odd ones. The years of the nine storms give no value to it, 1999 among them. The
+return time stays 1604 h.
+
+Each half scored with the value of the other, beside a constant flow (the mean of the half that gave the
+value):
+
+|  | Even years | Odd years |
+| --- | --- | --- |
+| Deep fraction from the other half | 0.42 | 0.52 |
+| Yearly volume, mean of abs(ln(model / gauge)) | 0.325 | 0.239 |
+| the same, constant flow | 0.523 | 0.350 |
+| Daily NSE | 0.35 | 0.36 |
+| the same, constant flow | -0.35 | -0.12 |
+
+The 90-day run after the two years of warm-up was made once more with a deep fraction of 0.47 and nothing else
+changed. The starting stores are the same, since the deep fraction acts on the water that leaves the lower
+store. The rule for it was written before the run: it helps if the 90-day volume and daily NSE come nearer the
+gauge and the storm volume stays within 0.67 to 1.5 times the gauge's. It does.
+
+|  | Gauge | Deep fraction 0.9116 | Deep fraction 0.47 |
+| --- | --- | --- | --- |
+| Mean flow, 90 days, m3/s | 4.28 | 0.21 | 2.20 |
+| Water past the gauge, 90 days, mm | 125.1 | 6.1 | 64.4 |
+| Daily NSE, 90 days |  | -3.09 | -0.55 |
+| Flow at the start of the window, m3/s | 3.28 | 3.28 | 5.38 |
+| Volume ratio, storm window, whole flow |  | 0.77 | 1.27 |
+| Peak ratio, storm window, whole flow |  | 0.97 | 1.33 |
+| Hour of the peak | 108.2 | 114.2 | 112.5 |
+| NSE, storm window, whole flow |  | -0.05 | -0.29 |
+| Volume ratio, storm window, event flow |  | 2.74 | 4.53 |
+| NSE, storm window, event flow |  | -1.57 | -7.86 |
+
+- **The creek keeps flowing.** It passes 64.4 mm in the 90 days, 0.51 of the gauge's water, against 0.05. The
+  daily NSE is still below 0: the mean of the gauge over the 90 days would score higher.
+- **The storm fits worse.** The volume goes from 0.77 to 1.27 times the gauge's and the peak from 0.97 to
+  1.33, and the NSE falls. Above the flow at the start of the window the run has 4.5 times the gauge's volume
+  (2.7 before).
+- **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1 m3/s and the run 3.2: 19 of the
+  61 mm that are missing. Snow melting then is a likely part of it and is not in the run; how much of that
+  flow was melt was not looked at.
+- Over the whole 97.5 days 80 mm more return to the surface than with 0.9116. Of these 64 pass the gauge, 14
+  soak in again and 1.6 evaporate. Before the run 30 to 50 mm were expected at the gauge in 90 days; that was
+  too low.
+- The stores alone give 64 mm in those 90 days, as the run does; the run loses water on the way and has storm
+  runoff of its own, so the match is partly chance.
+- **Which value to take.** 0.9116 goes with a lower store set to the gauge's flow before a storm, 0.47 with
+  stores that start from a long warm-up. The nine storms were not run again with 0.47.
+- **Why the two differ.** It is not the season: the free run needs 0.52 for July to October alone. Setting the
+  lower store to the flow of 1 July, when the creek still carries water of the spring, is the likely cause.
+  This was not shown.
+- **Dry and wet years.** The free run gives 2.3 to 2.5 times the gauge's water in the driest years (2002,
+  2018, 2020) and 0.5 to 0.8 times it in the wettest (1995, 1998, 1999, 2007, 2015). One fraction for all
+  years does not fit either end.
+- With a deep fraction of 0.47 the bound on snow above (26 mm at 0.9116, if all the precipitation of November
+  to 2 May stood in the lower store) becomes about 155 mm. Snow can then matter.
+- One basin, one grid and one 90-day run; the value is a fit to this gauge. The fit has no snow either, so it
+  takes up that error. The run took 5 hours 56 minutes on 4 processes.
+
+Three changes of the model were tried on the same record before this, each against a rule written first, to
+take the place of most of the fixed loss. None passed, and none is in the tools or the solver. The scores are
+for the free run, the odd and then the even years:
+
+|  | Result on the years left out |
+| --- | --- |
+| Water held for roots below the soil layer (FAO-56, Eq. 84; the size from SSURGO) | fails: 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1) |
+| A lower store that drains faster when full (Kirchner 2009) | fails: daily NSE 0.26 and -0.10 in place of 0.36 and 0.34; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35) |
+| Evaporation left over from the soil layer drawn from that store | fails: daily NSE -3.4 and -2.5 |
+
+For the second, the method for the exponent was changed after a first look at the record (the averaging of
+Kirchner's section 5 gives no usable line there) and before any score was seen. With that store the two deep
+fractions come closer, 0.56 and 0.45, but not in the fit of the even years.
+
+Kirchner, J. W. (2009), Catchments as simple dynamical systems, Water Resources Research 45, W02429, doi
+10.1029/2008WR006912. Allen, R. G., et al. (1998), Crop evapotranspiration, FAO Irrigation and Drainage Paper
+56. We thank the NRCS for the available water storage of SSURGO, the U.S. Geological Survey for the record and
+the Climatology Lab for gridMET.
+
 *Limits.* One gauge and one grid. The rain and the evaporation of the fit are
 daily gridMET values, those of the storms AORC. Sealed streams assume that the
 creek gains water everywhere; on a reach that loses water to the ground they
@@ -1538,7 +1620,7 @@ This is EF5 with the maps published in 2020, which may differ from those in use 
 
 | Test | What is checked |
 | --- | --- |
-| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals), `prepare_ef5.py` (shared areas by hand, and with pyproj a made parameter archive: the rain files, the gauge's cell, the control files and the refusals) and `compare_ef5.py` (the 900 s means by hand, the table of two made cases with EF5 outputs, the moved flow and the refusals), and `prepare_warm_up.py` on made gridMET files (the rates of four days over a new year by hand, the soil layer inside the basin only, a missing day and the other refusals); needs numpy |
+| `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, `--free-run` on a made record of nine years (the fraction of all, the even and the odd years, the years that must give no value, the scores by hand, the refusals), the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals), `prepare_ef5.py` (shared areas by hand, and with pyproj a made parameter archive: the rain files, the gauge's cell, the control files and the refusals) and `compare_ef5.py` (the 900 s means by hand, the table of two made cases with EF5 outputs, the moved flow and the refusals), and `prepare_warm_up.py` on made gridMET files (the rates of four days over a new year by hand, the soil layer inside the basin only, a missing day and the other refusals); needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a
@@ -1555,6 +1637,7 @@ Failing runs. These one-line changes each make a test fail:
 | the screen: the upper store's water not counted against its room; the deep fraction not taken off the return; the lower store's loss linear in the step; percolation not added to the lower store | `bear_creek_helpers` |
 | `--seal-streams` ignored, always on, on the slopes instead of the streams, or on one of the two grids only | `bear_creek_helpers` |
 | the fit: a wet day at exactly 1 mm; a spell one day shorter; the mean rate for the median; the gridMET packing of 0.1 left out; the year left out kept in | `bear_creek_helpers` |
+| `--free-run`: a season from May or to September; the warm-up year, a year left out or one of few measured days kept in the fit; days with no flow kept; the halves swapped; the constant flow from the scored half; `1 - d` as `d`; the runoff left out of the scores; the option ignored or always on; a refusal left out | `bear_creek_helpers` |
 | `compare_flash.py`: the first file near the peak for the last; the 30 min left out; 1 % left out; a missing file after the peak passed over; the starting flow taken off the gauge; a table of several cells, or of another cell, let through; the case's start ignored; the first case's run or table read for every case; an unfinished run scored | `bear_creek_helpers` |
 | `prepare_ef5.py`: the corner of the rain grids on the edges of EF5's cells; the source row one off; the rows south first; the archive's gauge or a comment kept; `FREQ=1m`; `HHUU` in the rain's name; the warm-up, the starting water or the download ignored; the folder left after a failure; a unit, the routing or the flow directions changed; a refusal left out | `bear_creek_helpers` |
 | `compare_ef5.py`: the first step left out of the mean; the window twice as long; the shift without the start taken off, or flows below 0 kept; the rain of the warm-up counted; sums for areas; the second storm read from the first's folder; a curve left out of the figure; a refusal left out | `bear_creek_helpers` |

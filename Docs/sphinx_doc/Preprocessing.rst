@@ -1437,7 +1437,8 @@ that ``flume.evaporation.file`` reads. ``--longest-hold 86400`` stops the
 tool where a day of rain or of evaporation is missing. On Bear Creek with a
 return time of 1604 h, a lower store of 0 to 412 mm at the start still makes up to
 3.4 mm of difference after one year and 0.01 mm after two. What two years of warm-up change in a run of 90 days is
-in :ref:`sec:BearCreekWarmUp`.
+in :ref:`sec:BearCreekWarmUp`; the deep fraction to use with such a start
+is in :ref:`sec:BearCreekFreeRun`.
 
 On Bear Creek (:ref:`sec:BearCreek`), with 60 days of AORC rain before each
 of nine storms, no evaporation and ``--tolerance 10``, the mean soil layer

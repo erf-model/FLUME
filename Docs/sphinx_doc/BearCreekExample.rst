@@ -1398,6 +1398,164 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
 - One storm, one grid and one gauge. The warm-up moves no water between cells.
   The run took 4 hours 52 minutes on 4 processes, the warm-up about 2.5 minutes on one.
 
+.. _sec:BearCreekFreeRun:
+
+A deep fraction for runs without a gauge start
+----------------------------------------------
+
+The deep fraction of 0.9116 comes from seasons whose lower store is set to the
+gauge's flow on 1 July (``fit_dry_weather.py``). A run without a gauge start
+has no such moment. With ``--free-run`` the script also steps the two stores
+through 1987 to 2022 without a stop, and takes the deep fraction with which the
+water of 1 April to 31 October is the gauge's. That gives 0.47: 0.52 from the
+even years and 0.42 from the odd ones. The years of the nine storms give no
+value to it, 1999 among them. The return time stays 1604 h.
+
+Each half scored with the value of the other, beside a constant flow (the mean
+of the half that gave the value):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 25 25
+
+   * -
+     - Even years
+     - Odd years
+   * - Deep fraction from the other half
+     - 0.42
+     - 0.52
+   * - Yearly volume, mean of abs(ln(model / gauge))
+     - 0.325
+     - 0.239
+   * - the same, constant flow
+     - 0.523
+     - 0.350
+   * - Daily NSE
+     - 0.35
+     - 0.36
+   * - the same, constant flow
+     - -0.35
+     - -0.12
+
+The 90-day run after the two years of warm-up was made once more with a deep
+fraction of 0.47 and nothing else changed. The starting stores are the same,
+since the deep fraction acts on the water that leaves the lower store. The rule
+for it was written before the run: it helps if the 90-day volume and daily NSE
+come nearer the gauge and the storm volume stays within 0.67 to 1.5 times the
+gauge's. It does.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * -
+     - Gauge
+     - Deep fraction 0.9116
+     - Deep fraction 0.47
+   * - Mean flow, 90 days, m\ :sup:`3`/s
+     - 4.28
+     - 0.21
+     - 2.20
+   * - Water past the gauge, 90 days, mm
+     - 125.1
+     - 6.1
+     - 64.4
+   * - Daily NSE, 90 days
+     -
+     - -3.09
+     - -0.55
+   * - Flow at the start of the window, m\ :sup:`3`/s
+     - 3.28
+     - 3.28
+     - 5.38
+   * - Volume ratio, storm window, whole flow
+     -
+     - 0.77
+     - 1.27
+   * - Peak ratio, storm window, whole flow
+     -
+     - 0.97
+     - 1.33
+   * - Hour of the peak
+     - 108.2
+     - 114.2
+     - 112.5
+   * - NSE, storm window, whole flow
+     -
+     - -0.05
+     - -0.29
+   * - Volume ratio, storm window, event flow
+     -
+     - 2.74
+     - 4.53
+   * - NSE, storm window, event flow
+     -
+     - -1.57
+     - -7.86
+
+- **The creek keeps flowing.** It passes 64.4 mm in the 90 days, 0.51 of the
+  gauge's water, against 0.05. The daily NSE is still below 0: the mean of the
+  gauge over the 90 days would score higher.
+- **The storm fits worse.** The volume goes from 0.77 to 1.27 times the gauge's
+  and the peak from 0.97 to 1.33, and the NSE falls. Above the flow at the
+  start of the window the run has 4.5 times the gauge's volume (2.7 before).
+- **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1
+  m\ :sup:`3`/s and the run 3.2: 19 of the 61 mm that are missing. Snow melting
+  then is a likely part of it and is not in the run; how much of that flow was
+  melt was not looked at.
+- Over the whole 97.5 days 80 mm more return to the surface than with 0.9116.
+  Of these 64 pass the gauge, 14 soak in again and 1.6 evaporate. Before the
+  run 30 to 50 mm were expected at the gauge in 90 days; that was too low.
+- The stores alone give 64 mm in those 90 days, as the run does; the run loses
+  water on the way and has storm runoff of its own, so the match is partly
+  chance.
+- **Which value to take.** 0.9116 goes with a lower store set to the gauge's
+  flow before a storm, 0.47 with stores that start from a long warm-up. The
+  nine storms were not run again with 0.47.
+- **Why the two differ.** It is not the season: the free run needs 0.52 for
+  July to October alone. Setting the lower store to the flow of 1 July, when
+  the creek still carries water of the spring, is the likely cause. This was
+  not shown.
+- **Dry and wet years.** The free run gives 2.3 to 2.5 times the gauge's water
+  in the driest years (2002, 2018, 2020) and 0.5 to 0.8 times it in the wettest
+  (1995, 1998, 1999, 2007, 2015). One fraction for all years does not fit
+  either end.
+- With a deep fraction of 0.47 the bound on snow above (26 mm at 0.9116, if all
+  the precipitation of November to 2 May stood in the lower store) becomes
+  about 155 mm. Snow can then matter.
+- One basin, one grid and one 90-day run; the value is a fit to this gauge. The
+  fit has no snow either, so it takes up that error. The run took 5 hours 56
+  minutes on 4 processes.
+
+Three changes of the model were tried on the same record before this, each
+against a rule written first, to take the place of most of the fixed loss. None
+passed, and none is in the tools or the solver. The scores are for the free
+run, the odd and then the even years:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * -
+     - Result on the years left out
+   * - Water held for roots below the soil layer (FAO-56, Eq. 84; the size from SSURGO)
+     - fails: 93 % of the rain evaporates, 6 % passes the roots, and the deep fraction that closes the volume is below 0 (-2.1)
+   * - A lower store that drains faster when full (Kirchner 2009)
+     - fails: daily NSE 0.26 and -0.10 in place of 0.36 and 0.34; its exponent is not determined (2.1, with 5 to 95 % at 0.5 to 2.35)
+   * - Evaporation left over from the soil layer drawn from that store
+     - fails: daily NSE -3.4 and -2.5
+
+For the second, the method for the exponent was changed after a first look at
+the record (the averaging of Kirchner's section 5 gives no usable line there)
+and before any score was seen. With that store the two deep fractions come
+closer, 0.56 and 0.45, but not in the fit of the even years.
+
+Kirchner, J. W. (2009), Catchments as simple dynamical systems, Water Resources
+Research 45, W02429, doi 10.1029/2008WR006912. Allen, R. G., et al. (1998),
+Crop evapotranspiration, FAO Irrigation and Drainage Paper 56. We thank the
+NRCS for the available water storage of SSURGO, the U.S. Geological Survey for
+the record and the Climatology Lab for gridMET.
+
 .. _sec:BearCreekFlash:
 
 Three storms of 2021 beside FLASH
