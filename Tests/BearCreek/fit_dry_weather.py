@@ -4,7 +4,7 @@ weather flow of a gauge, with no storm in the fit (README.md).
 
     fit_dry_weather.py --case DIR --data DIR [--download] [--first-year Y]
                        [--last-year Y] [--leave-out Y ...] [--percolation P]
-                       [--table FILE]
+                       [--free-run] [--table FILE]
 
 Reads the daily mean flow of the case's gauge (USGS daily values) and the
 daily rain and grass reference evapotranspiration of gridMET, as the mean of
@@ -28,6 +28,16 @@ water of all the years, to the end of October, is the gauge's; 0 where even
 d = 0 gives less. It takes up every other error of the balance too, and it
 goes with the return time: the output has it for both ends of the range of k,
 as it comes out, above 1 too.
+
+With --free-run also a second deep fraction, for runs whose stores start from
+a long warm-up and not from the gauge. The stores are stepped through the whole
+record without a stop and are never set from the gauge; d is the one with which
+the water of 1 April to 31 October of all the years is the gauge's. The first
+year warms the stores up and gives no value, and a year with less than half of
+its season measured is left out. The output also has d from the even and from
+the odd years, as it comes out, each scored on the other half beside a constant
+flow, and a line for each year, those of --leave-out marked. Where no d below 1
+closes the water, a line says so and the rest of the output stands.
 Needs numpy, and pyproj with --download.
 """
 import argparse
@@ -55,6 +65,7 @@ SKIP = 5            # dry days left out after a wet one
 SHORTEST = 7        # days of a spell
 SEASON = ((7, 1), (10, 31))
 WARM_UP = (6, 1)
+FREE_SEASON = ((4, 1), (10, 31))
 GRIDMET = ("http://thredds.northwestknowledge.net:8080/thredds/ncss/grid/"
            "agg_met_{0}_1979_CurrentYear_CONUS.nc?var={1}&latitude={2:.4f}&longitude={3:.4f}"
            "&time_start={4}T00:00:00Z&time_end={5}T00:00:00Z&accept=csv")
@@ -243,6 +254,8 @@ def main(argv=None):
     p.add_argument("--leave-out", type=int, nargs="*", default=[], metavar="Y",
                    help="years that give no value to the fit")
     p.add_argument("--percolation", type=float, help="mm/h; default that of the case")
+    p.add_argument("--free-run", action="store_true",
+                   help="also the deep fraction of stores never set from the gauge")
     p.add_argument("--table", type=Path, help="also write the output to this file")
     a = p.parse_args(argv)
     scores.PROG = PROG
@@ -257,6 +270,11 @@ def main(argv=None):
     years = [y for y in range(a.first_year, a.last_year + 1) if y not in a.leave_out]
     if not years:
         fail("--leave-out leaves no year")
+    if a.free_run:
+        for odd in (0, 1):
+            if sum(y % 2 == odd for y in years if y > a.first_year) < 2:
+                fail(f"--free-run: fewer than 2 {'odd' if odd else 'even'} years after the "
+                     f"warm-up year {a.first_year}")
     try:
         if a.table and not a.table.absolute().parent.is_dir():
             fail(f"--table {a.table}: no such folder")
@@ -308,6 +326,71 @@ def balance(days, q, met, years, capacity, weight, percolation, k, mm):
 
 def totals(each):
     return [sum(z[n].sum() for z in each) for n in (1, 2, 3, 4)]
+
+
+def efficiency(model, gauge):
+    spread = float(((gauge - gauge.mean()) ** 2).sum())
+    return 1.0 - float(((model - gauge) ** 2).sum()) / spread if spread > 0.0 else math.nan
+
+
+def ratio(model, gauge):
+    """model / gauge; infinite for a gauge with no water."""
+    return float(model / gauge) if gauge > 0.0 else math.inf
+
+
+def log_error(model, gauge):
+    """|ln(model / gauge)|; infinite where either has no water."""
+    return abs(math.log(model / gauge)) if model > 0.0 and gauge > 0.0 else math.inf
+
+
+def free_run(days, q, met, years, left_out, capacity, weight, percolation, k, mm):
+    """The lines of --free-run: the stores stepped through all of `days`."""
+    runoff, outflow = season_flow(met["pr"], met["pet"], 0, capacity, weight, percolation, k) * mm
+    year = np.array([d.year for d in days])
+    season = np.array([FREE_SEASON[0] <= (d.month, d.day) <= FREE_SEASON[1] for d in days])
+    first = days[0].year
+    used, lines = {}, []
+    for y in sorted({*years, *left_out} - {first}):
+        z = season & (year == y)
+        seen = z & np.isfinite(q)
+        if seen.sum() < 0.5 * z.sum():
+            lines.append(f"free_run year {y} left out: less than half of its season has a measured "
+                         "flow")
+        else:
+            used[y] = seen
+
+    def pick(names):
+        return np.logical_or.reduce([used[y] for y in names])
+
+    def fraction(z):
+        return closing_fraction(q[z].sum(), 0.0, runoff[z].sum(), outflow[z].sum())
+
+    fitted = [y for y in years if y in used]
+    halves = [[y for y in fitted if y % 2 == odd] for odd in (0, 1)]
+    if min(map(len, halves)) < 2:
+        raise PrepError("fewer than 2 even or 2 odd years of measured flow")
+    d = fraction(pick(fitted))
+    if not d < 1.0:
+        raise PrepError("the gauge has less water than the runoff alone: no deep fraction below 1")
+    d = max(d, 0.0)
+    parts = [fraction(pick(h)) for h in halves]
+    lines.append(f"free_run_deep_fraction {d:.4f} years {len(fitted)} warm_up_year {first} "
+                 f"even_years {parts[0]:.4f} odd_years {parts[1]:.4f}")
+    for name, other, fit_on, f in (("even", halves[0], halves[1], parts[1]),
+                                   ("odd", halves[1], halves[0], parts[0])):
+        z, mean = pick(other), q[pick(fit_on)].mean()
+        for what, model in (("free_run", runoff + (1.0 - f) * outflow),
+                            ("constant_flow", np.full(q.size, mean))):
+            error = np.mean([log_error(model[used[y]].sum(), q[used[y]].sum()) for y in other])
+            lines.append(f"{what} {name}_years_from_the_others yearly_error {error:.3f} daily_NSE "
+                         f"{efficiency(model[z], q[z]):.3f}")
+    lines.append("free_run_year use gauge_mm runoff_mm recharge_mm(1-d) ratio daily_NSE")
+    for y, z in used.items():
+        model = runoff[z] + (1.0 - d) * outflow[z]
+        lines.append(f"{y} {'left_out' if y in left_out else 'fit'} {q[z].sum() / mm:.1f} "
+                     f"{runoff[z].sum() / mm:.1f} {(1.0 - d) * outflow[z].sum() / mm:.1f} "
+                     f"{ratio(model.sum(), q[z].sum()):.2f} {efficiency(model, q[z]):.2f}")
+    return lines
 
 
 def fit(a, years):
@@ -394,11 +477,16 @@ def fit(a, years):
     lines.append("year rain_mm gauge_mm first_flow_mm runoff_mm recharge_mm(1-d) ratio daily_NSE")
     for y, seen, base, runoff, outflow, rain in each:
         r = base + runoff + (1.0 - d) * outflow
-        spread = float(((seen - seen.mean()) ** 2).sum())
-        nse = 1.0 - float(((r - seen) ** 2).sum()) / spread if spread > 0.0 else math.nan
+        nse = efficiency(r, seen)
         lines.append(f"{y} {rain:.1f} {seen.sum() / mm:.1f} {base.sum() / mm:.1f} "
                      f"{runoff.sum() / mm:.1f} {(1.0 - d) * outflow.sum() / mm:.1f} "
                      f"{r.sum() / seen.sum():.2f} {nse:.2f}")
+    if a.free_run:
+        try:
+            lines += free_run(days, q, met, years, a.leave_out, capacity, weight, percolation, k,
+                              mm)
+        except PrepError as e:      # the fit above stands
+            lines.append(f"free_run_deep_fraction none: {e}")
     return lines
 
 
