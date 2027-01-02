@@ -637,8 +637,9 @@ The loss over 31 years
 ----------------------
 
 The daily flow of 1995 to 2025 was used to try a loss of a fixed amount a day in
-place of the deep fraction, without FLUME runs. It does worse here than the
-fraction: a yearly error of 0.403 against 0.291. FLUME keeps the fraction
+place of the deep fraction, without FLUME runs. Without snow it gives a
+higher yearly error, 0.403 against 0.291, though a better daily flow. With a store
+of snow the same loss does better. FLUME keeps the fraction
 (:ref:`sec:BearCreekSnowLoss`).
 
 Regulation and diversions

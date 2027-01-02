@@ -4,8 +4,8 @@ daily flow (README.md). FLUME has none of them: this script is the trial.
 
     compare_snow_and_loss.py --case DIR --data DIR [--download]
                        [--first-year Y] [--last-year Y] [--leave-out Y ...]
-                       [--melt-factor M] [--snow-temperature T]
-                       [--return-time H] [--percolation P]
+                       [--melt-factor M [--snow-temperature T]
+                       [--evaporation-under-snow]] [--return-time H] [--percolation P]
                        [--also LAW VALUE] [--window DAY N] [--table FILE]
     compare_snow_and_loss.py --stations --case DIR --data DIR [--download]
                        [--melt-factor M] [--snow-temperature T] [--table FILE]
@@ -23,12 +23,15 @@ Loss. Three laws, each with one number for the basin and the whole record:
 The number is the one with which the water of 1 April to 31 October of all years
 is the gauge's; 0 where even no loss gives less. It is found for the even and for
 the odd years, and each half is scored with the value of the other. Years of
---leave-out give no value and are scored with that of all the others.
+--leave-out give no value and are scored with that of all the others. A change of
+the yearly error is from the share with the same snow, and with snow also from
+the share without it, which is what FLUME has.
 
 Snow, with --melt-factor M (mm/C/day): on a day with a mean temperature at or
 below --snow-temperature the precipitation is snow, else rain. The snow melts by M
-for each degree above 0 C (NEH 630, Eq. 11-5); no soil water evaporates on a day
-that ends with snow on the ground. The temperature of a cell is that of its
+for each degree above 0 C (NEH 630, Eq. 11-5). No soil water evaporates on a day that
+ends with snow on the ground; with --evaporation-under-snow it goes on as without
+snow. The temperature of a cell is that of its
 point, moved to the mean height of its band of 200 m with one lapse rate for each
 month, from the points themselves.
 
@@ -43,6 +46,7 @@ variable and year, of which only the points are kept), the heights of its cells
 import argparse
 import datetime as dt
 import http.client
+import importlib.util
 import json
 import math
 import sys
@@ -105,9 +109,11 @@ def take_points(path, variable, points, n_days):
             if max(abs(lat[i] - la), abs(lon[j] - lo)) > 0.5 / 24.0 + 1.0e-3:
                 raise PrepError(f"{path.name}: no cell at {la} {lo}")
         (i0, j0), (i1, j1) = np.min(at, 0), np.max(at, 0) + 1
-        block = d[names[0]][:, i0:i1, j0:j1]
-        return np.ma.filled(np.stack([block[:, i - i0, j - j0] for i, j in at], 1),
-                            np.nan).astype(float)
+        block = np.ma.filled(d[names[0]][:, i0:i1, j0:j1].astype(float), np.nan)
+    out = np.stack([block[:, i - i0, j - j0] for i, j in at], 1)
+    if not np.isfinite(out).all():
+        raise PrepError(f"{path.name}: no value on a day at one of the points")
+    return out
 
 
 def cell_heights(points, folder):
@@ -117,7 +123,7 @@ def cell_heights(points, folder):
     (i0, j0), (i1, j1) = np.min(at, 0), np.max(at, 0) + 1
     n = 60
     tif = folder / "dem.tif"
-    dry.fetch(DEM.format(-124.76667 + (j0 - 0.5) / 24, 49.4 - (i1 - 0.5) / 24,
+    fetch(DEM.format(-124.76667 + (j0 - 0.5) / 24, 49.4 - (i1 - 0.5) / 24,
                          -124.76667 + (j1 - 0.5) / 24, 49.4 - (i0 - 0.5) / 24,
                          (j1 - j0) * n, (i1 - i0) * n), tif)
     with rasterio.open(tif) as r:
@@ -126,6 +132,14 @@ def cell_heights(points, folder):
         raise PrepError("3DEP did not give a height for every cell")
     return [float(z[(i - i0) * n:(i - i0 + 1) * n, (j - j0) * n:(j - j0 + 1) * n].mean())
             for i, j in at]
+
+
+def fetch(url, path):
+    """dry.fetch, with the file named where it fails."""
+    try:
+        dry.fetch(url, path)
+    except (OSError, http.client.HTTPException) as e:
+        raise PrepError(f"{url.split('?')[0]} for {path.name}: {e or type(e).__name__}") from None
 
 
 def points_file(data, tag):
@@ -138,6 +152,9 @@ def weather_file(data, tag, variable, year):
 
 def download_weather(data, tag, points, variables, years):
     """The yearly files cut to the points, and then the list of the points."""
+    for module in ("netCDF4", "rasterio"):
+        if importlib.util.find_spec(module) is None:
+            raise PrepError(f"--download needs {module}")
     data.mkdir(parents=True, exist_ok=True)
     listed = points_file(data, tag)
     if listed.is_file() and [p[:2] for p in read_points(listed)] != rounded(points):
@@ -157,19 +174,20 @@ def download_weather(data, tag, points, variables, years):
             out = weather_file(data, tag, variable, year)
             if not out.is_file():
                 nc = tmp / f"{variable}_{year}.nc"
-                dry.fetch(GRIDMET.format(variable, year), nc)
+                fetch(GRIDMET.format(variable, year), nc)
                 return nc, out, variable, year
             return None
 
-        with ThreadPoolExecutor(4) as pool:     # netCDF4 is read in this thread only
-            for job in pool.map(get, [(v, y) for y in years for v in variables]):
-                if job:
-                    nc, out, variable, year = job
-                    values = take_points(nc, variable, points, len(days_of(year, year)))
-                    nc.unlink()
-                    part = out.with_suffix(".part.npy")
-                    np.save(part, values)
-                    part.rename(out)
+        with ThreadPoolExecutor(4) as pool:
+            for y in years:         # the whole files of one year at a time on the disk
+                for job in pool.map(get, [(v, y) for v in variables]):
+                    if job:         # netCDF4 is used in this thread only
+                        nc, out, variable, year = job
+                        values = take_points(nc, variable, points, len(days_of(year, year)))
+                        nc.unlink()
+                        part = out.with_suffix(".part.npy")
+                        np.save(part, values)
+                        part.rename(out)
 
 
 def rounded(points):
@@ -193,7 +211,11 @@ def read_weather(data, tag, variable, first, last, n_points):
         path = weather_file(data, tag, variable, year)
         if not path.is_file():
             raise PrepError(f"{path} is missing: run with --download")
-        a = np.load(path)
+        try:
+            a = np.load(path)
+        except (ValueError, EOFError) as e:
+            raise PrepError(f"{path}: cannot be read ({e}). Delete it and run with "
+                            "--download") from None
         if a.shape != (len(days_of(year, year)), n_points):
             raise PrepError(f"{path}: {a.shape[0]} days of {a.shape[1:]} points, not "
                             f"{len(days_of(year, year))} of {n_points}")
@@ -299,7 +321,7 @@ def stations(a):
         download_weather(a.data, "snotel", [s[2:4] for s in STATIONS], ("pr", "tmmn", "tmmx"),
                          years)
         for s, path in zip(STATIONS, files):
-            dry.fetch(SNOTEL.format(s[0], SNOW_FROM, SNOW_TO), path)
+            fetch(SNOTEL.format(s[0], SNOW_FROM, SNOW_TO), path)
     basin = same_points(a.data, site, points)
     lapse = lapse_rates(months, mean_temperature(a.data, site, *span, len(basin)),
                         [p[2] for p in basin])
@@ -313,6 +335,10 @@ def stations(a):
         seen = read_snow_water(path, [d for d, k in zip(days, keep) if k])
         t = (warm[:, c] + lapse[months - 1] * (height - at[c][2]))[keep]
         years = [y for y in range(SNOW_FROM.year + 1, SNOW_TO.year + 1) if y not in out]
+        for y in years:
+            z = (water_year == y) & in_season
+            if np.isfinite(seen[z]).mean() < 0.95:
+                raise PrepError(f"{path}: water year {y} has less than 95 % of its snow water")
         halves = [[y for y in years if y % 2 == odd] for odd in (0, 1)]
 
         def row(what, factor, model, chosen):
@@ -403,8 +429,9 @@ def resampled(change, n=5000):
     return np.percentile(means, [5.0, 95.0])
 
 
-def compare(days, gauge, fit, left_out, flows, also=(), window=None):
-    """The lines of the three laws; `flows` is {law: flow(value)}, mm a day."""
+def compare(days, gauge, fit, left_out, flows, also=(), window=None, present=None):
+    """The lines of the three laws; `flows` is {law: flow(value)}, mm a day, and
+    `present` with snow the flow(share) without it."""
     year = np.array([d.year for d in days])
     season = np.array([dry.FREE_SEASON[0] <= (d.month, d.day) <= dry.FREE_SEASON[1] for d in days])
     seen = season & np.isfinite(gauge)
@@ -433,7 +460,8 @@ def compare(days, gauge, fit, left_out, flows, also=(), window=None):
               f"{min(water.values()):.0f} to {max(water.values()):.0f} no_loss_over_gauge "
               f"{flows['share'](0.0)[pick(fit)].sum() / gauge[pick(fit)].sum():.2f}",
               "law value even odd all | yearly_error even odd all left_out | daily_NSE even odd | "
-              "ratio driest middle wettest left_out | change_of_yearly_error 5_95"]
+              "ratio driest middle wettest left_out | change_of_yearly_error 5_95"
+              + (" | change_from_share_without_snow 5_95" if present else "")]
     first = None
 
     def ratios(model):
@@ -444,14 +472,28 @@ def compare(days, gauge, fit, left_out, flows, also=(), window=None):
         if window is None:
             return ""
         i, n = (window[0] - days[0]).days, window[1]
-        return f" | window_mm {model[i:i + n].sum():.0f} gauge {np.nansum(gauge[i:i + n]):.0f}"
+        m, g = model[i:i + n], gauge[i:i + n]
+        known = np.isfinite(g)
+        return (f" | window_mm {m[known].sum():.0f} gauge {g[known].sum():.0f} measured_days "
+                f"{known.sum()} of {n}")
+
+    def crosswise(flow, v):
+        """The error of each year of the two halves, with the value of the other."""
+        return [errors(flow(v[1 - n]), halves[n]) for n in (0, 1)]
+
+    def change(every, other):
+        lo, hi = resampled(every - other)
+        return f"{(every - other).mean():+.3f} {lo:+.3f} {hi:+.3f}"
+
+    if present:
+        v = [closing_value(present, gauge, pick(h), 1.0) for h in halves]
+        base = np.concatenate(crosswise(present, v))
 
     for law, flow in flows.items():
         most = 1.0 if law == "share" else MOST_MM
         v = [closing_value(flow, gauge, pick(h), most) for h in (*halves, fit)]
-        # each half with the value of the other
         model = [flow(v[1]), flow(v[0]), flow(v[2])]
-        e = [errors(model[n], halves[n]) for n in (0, 1)]
+        e = crosswise(flow, v)
         nse = [dry.efficiency(model[n][pick(halves[n])], gauge[pick(halves[n])]) for n in (0, 1)]
         every = np.concatenate(e)
         apart = f"{errors(model[2], left_out).mean():.3f}" if left_out else "-"
@@ -461,8 +503,9 @@ def compare(days, gauge, fit, left_out, flows, also=(), window=None):
             first = every
             text += "-"
         else:
-            lo, hi = resampled(every - first)
-            text += f"{(every - first).mean():+.3f} {lo:+.3f} {hi:+.3f}"
+            text += change(every, first)
+        if present:
+            text += f" | {change(every, base)}"
         lines.append(text + in_window(model[2]))
     for law, value in also:
         m = flows[law](value)
@@ -474,6 +517,13 @@ def compare(days, gauge, fit, left_out, flows, also=(), window=None):
 
 # ---- the case -------------------------------------------------------------
 
+def read_grid(path):
+    try:
+        return np.loadtxt(path, skiprows=5)
+    except ValueError as e:
+        raise PrepError(f"{path}: cannot be read ({e})") from None
+
+
 def read_case(case):
     """(case.txt, [(lat, lon)] of the gridMET points, gauge, cells inside)"""
     kv = scores.read_kv(case / "case.txt")
@@ -483,7 +533,7 @@ def read_case(case):
     if kv.get("stream_slopes", "").endswith(" sealed"):
         raise PrepError(f"{case} was prepared with --seal-streams: its stream cells would shed "
                         "all their rain. Give a case without it")
-    inside = np.loadtxt(case / "capacity.asc", skiprows=5) == 0.0
+    inside = read_grid(case / "capacity.asc") == 0.0
     return (kv, dry.basin_points(case, kv, inside), kv["gauge"].split()[0].split("-")[-1],
             inside)
 
@@ -500,8 +550,8 @@ def cells_to_columns(case, kv, inside, points, bands):
     """(point, height, capacity, weight) of the columns: the cells with the same
     nearest point, band of height (with `bands`) and capacity taken together."""
     from pyproj import Transformer
-    bed = np.loadtxt(case / "bed.asc", skiprows=5)
-    soil = np.loadtxt(case / "soil_capacity.asc", skiprows=5)
+    bed = read_grid(case / "bed.asc")
+    soil = read_grid(case / "soil_capacity.asc")
     if not bed.shape == soil.shape == inside.shape:
         raise PrepError(f"{case}: bed.asc, capacity.asc and soil_capacity.asc do not match")
     cell, x0, y0 = (float(kv[n]) for n in ("cell", "x0", "y0"))
@@ -525,6 +575,8 @@ def creek_lines(a):
     percolation = a.percolation
     if percolation is None:
         words = kv["soil_water"].split()
+        if "percolation_mm_h" not in words[:-1]:
+            raise PrepError(f"{a.case / 'case.txt'} has no percolation_mm_h: give --percolation")
         percolation = float(words[words.index("percolation_mm_h") + 1])
     area = float(kv["basin_area_km2"])
     days = days_of(a.first_year, a.last_year)
@@ -533,7 +585,7 @@ def creek_lines(a):
     flow_file = a.data / f"daily_{site}_{a.first_year}_{a.last_year}.rdb"
     if a.download:
         download_weather(a.data, site, points, variables, range(a.first_year, a.last_year + 1))
-        dry.fetch(dry.USGS.format(site, days[0], days[-1]), flow_file)
+        fetch(dry.USGS.format(site, days[0], days[-1]), flow_file)
     listed = same_points(a.data, site, points)
     if not flow_file.is_file():
         raise PrepError(f"{flow_file} is missing: run with --download")
@@ -545,25 +597,30 @@ def creek_lines(a):
     demand = read_weather(a.data, site, "pet", *span)[:, at]
     lines = [f"gauge {site} area_km2 {area} days {days[0]} to {days[-1]} gridmet_points "
              f"{len(listed)} columns {weight.size}"]
+    lines.append(f"return_time_h {a.return_time:g} percolation_mm_h {percolation:g}")
+
+    def flows(inflow, evaporation):
+        parts = step_stores(inflow, evaporation, capacity, weight, percolation, a.return_time)
+        return {law: (lambda value, law=law: creek(law, value, *parts, weight, a.return_time))
+                for law in LAWS}
+
+    present = None
     if a.melt_factor is None:
         lines.append("snow none")
     else:
+        present = flows(rain, demand)["share"]
         t = mean_temperature(a.data, site, *span)
         z = np.array([p[2] for p in listed])
         lapse = lapse_rates(months, t, z)
         t = t[:, at] + lapse[months - 1][:, None] * (height - z[at])
         water, rain = snow_store(rain, t, a.snow_temperature, a.melt_factor)
-        demand = np.where(water > 0.0, 0.0, demand)
-        lines.append(f"snow melt_factor {a.melt_factor} snow_temperature_C {a.snow_temperature}")
-    lines.append(f"return_time_h {a.return_time:g} percolation_mm_h {percolation:g}")
-    parts = step_stores(rain, demand, capacity, weight, percolation, a.return_time)
-
-    def flow_of(law):
-        return lambda value: creek(law, value, *parts, weight, a.return_time)
-
+        if not a.evaporation_under_snow:
+            demand = np.where(water > 0.0, 0.0, demand)
+        lines.append(f"snow melt_factor {a.melt_factor} snow_temperature_C {a.snow_temperature} "
+                     f"evaporation_under_snow {'on' if a.evaporation_under_snow else 'off'}")
     fit = [y for y in range(a.first_year + 1, a.last_year + 1) if y not in a.leave_out]
     return lines + compare(days, gauge, fit, [y for y in a.leave_out if y > a.first_year],
-                           {law: flow_of(law) for law in LAWS}, a.also, a.window)
+                           flows(rain, demand), a.also, a.window, present)
 
 
 class Also(argparse.Action):
@@ -590,15 +647,17 @@ def main(argv=None):
     p.add_argument("--download", action="store_true", help="fetch what is not in --data")
     p.add_argument("--stations", action="store_true",
                    help="the snow store against three SNOTEL stations; no creek")
-    p.add_argument("--first-year", type=int, default=1987, help="the warm-up; default 1987")
-    p.add_argument("--last-year", type=int, default=2022, help="a whole year; default 2022")
+    p.add_argument("--first-year", type=int, help="the warm-up; default 1987")
+    p.add_argument("--last-year", type=int, help="a whole year; default 2022")
     p.add_argument("--leave-out", type=int, nargs="*", default=[], metavar="Y",
                    help="years that give no value to the fit, scored apart")
     p.add_argument("--melt-factor", type=float, help="mm/C/day; not given: no snow (with "
                                                      "--stations: fitted)")
-    p.add_argument("--snow-temperature", type=float, default=1.5,
+    p.add_argument("--snow-temperature", type=float,
                    help="C, at or below it precipitation is snow; default 1.5")
-    p.add_argument("--return-time", type=float, default=1604.0, help="h; default 1604")
+    p.add_argument("--evaporation-under-snow", action="store_true",
+                   help="soil water evaporates under snow as without it")
+    p.add_argument("--return-time", type=float, help="h; default 1604")
     p.add_argument("--percolation", type=float, help="mm/h; default that of the case")
     p.add_argument("--also", nargs=2, action=Also, default=[], metavar=("LAW", "VALUE"),
                    help="also score this value of a law; may be given again")
@@ -612,6 +671,19 @@ def main(argv=None):
         print(f"{PROG}: FAIL: {msg}")
         sys.exit(1)
 
+    creek_only = ("first_year", "last_year", "leave_out", "evaporation_under_snow", "return_time",
+                  "percolation", "also", "window")
+    snow_only = ("snow_temperature", "evaporation_under_snow")
+    for names, unused, why in ((creek_only, a.stations, "not used with --stations"),
+                               (snow_only, not a.stations and a.melt_factor is None,
+                                "not used without --melt-factor")):
+        for name in names if unused else ():
+            if getattr(a, name) not in (None, False, []):
+                fail(f"--{name.replace('_', '-')}: {why}")
+    for name, default in (("first_year", 1987), ("last_year", 2022), ("return_time", 1604.0),
+                          ("snow_temperature", 1.5)):
+        if getattr(a, name) is None:
+            setattr(a, name, default)
     if not 1979 <= a.first_year < a.last_year:
         fail(f"--first-year {a.first_year} --last-year {a.last_year}: from 1979 (gridMET), rising")
     for name in ("return_time", "percolation", "melt_factor"):
@@ -623,6 +695,11 @@ def main(argv=None):
     for y in a.leave_out:
         if not a.first_year <= y <= a.last_year:
             fail(f"--leave-out {y}: not from {a.first_year} to {a.last_year}")
+    for odd in (0, 1):
+        if sum(y % 2 == odd for y in range(a.first_year + 1, a.last_year + 1)
+               if y not in a.leave_out) < 2:
+            fail(f"--first-year, --last-year, --leave-out: fewer than 2 {'odd' if odd else 'even'} "
+                 "years to fit after the warm-up year")
     if a.window:
         try:
             a.window = (dt.date.fromisoformat(a.window[0]), int(a.window[1]))

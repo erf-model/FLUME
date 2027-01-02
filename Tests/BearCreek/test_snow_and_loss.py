@@ -128,7 +128,9 @@ def test_laws():
     # the recharge of step_stores feeds the same store: no loss, no difference
     rain = np.where(np.arange(900) % 9 == 0, 30.0, 0.0)[:, None] * np.ones(2)
     runoff, out, recharge = S.step_stores(rain, 0.0 * rain, np.array([0.0, 150.0]), w, 2.0, 1604.0)
-    check(abs(recharge.sum(0) - out.sum(0)).min() >= 0.0 and out[:, 0].max() == 0.0
+    held = recharge.sum(0) - out.sum(0)
+    check(held[0] == 0.0 and 1.0 < held[1] < 2.0 * 1604.0 and out[:, 0].max() == 0.0
+          and abs(rain[:, 1].sum() - recharge[:, 1].sum()) < 150.0
           and abs(runoff.sum() - 0.25 * rain[:, 0].sum()) < 1.0e-6, "a cell with no layer sheds "
           "its rain, the other passes it down")
     demand = np.full_like(rain, 3.0)
@@ -205,7 +207,18 @@ def test_compare():
     k = days.index(dt.date(2002, 4, 1))
     model = flows["amount"](every)
     check(r["amount"][5] == ["window_mm", f"{model[k:k + 30].sum():.0f}", "gauge",
-                             f"{q[k:k + 30].sum():.0f}"], "the water of the window")
+                             f"{q[k:k + 30].sum():.0f}", "measured_days", "30", "of", "30"],
+          "the water of the window")
+    k = days.index(dt.date(2006, 4, 21))
+    late = rows_of(S.compare(days, q, fit, [2004], flows, window=(days[k], 20),
+                             present=flows["amount"]))
+    check(late["amount"][6] == ["window_mm", f"{model[k:k + 10].sum():.0f}", "gauge",
+                                f"{q[k:k + 10].sum():.0f}", "measured_days", "10", "of", "20"],
+          "a window over days with no flow: the measured ones on both sides")
+    back = [float(v) for v in late["share"][5]]
+    check(late["amount"][5][0] == "+0.000" and abs(back[0] + change) < 2.0e-3
+          and back[1] < back[0] < back[2] and late["share"][4] == ["-"],
+          "the change from the present law")
     order = sorted(evens + odds, key=lambda y: q[seen & (year == y)].sum())
     thirds = [seen & np.isin(year, order[n:n + 2]) for n in (0, 2, 4)]
     check(np.allclose([float(v) for v in r["amount"][3][:3]],
@@ -251,6 +264,11 @@ def test_files():
             np.save(S.weather_file(t, "0671", "pr", 2001), v)
             check("a value is not" in stops(S.read_weather, t, "0671", "pr", 2001, 2001, 2),
                   f"{bad} mm stops")
+        whole = S.weather_file(t, "0671", "tmmn", 2001).read_bytes()
+        for part in (b"", whole[:-50]):
+            S.weather_file(t, "0671", "pr", 2001).write_bytes(part)
+            check("cannot be read" in stops(S.read_weather, t, "0671", "pr", 2001, 2001, 2),
+                  f"a file of {len(part)} bytes stops, named")
         f = S.points_file(t, "0671")
         f.write_text("39.6 -105.4\n")
         check("a height" in stops(S.read_points, f), "a list with no heights stops")
@@ -289,6 +307,7 @@ def test_yearly_file():
             v = d.createVariable("precipitation_amount", "u2", ("day", "lat", "lon"),
                                  fill_value=32767)
             v.scale_factor = 0.1
+            d.set_auto_mask(True)
             v[:] = np.arange(4)[:, None, None] * 100.0 + np.arange(6)[:, None] * 10.0 + np.arange(5)
         points = [(49.4 - 4 / 24, -124.7667 + 1 / 24), (49.4 - 2 / 24, -124.7667 + 3 / 24)]
         got = S.take_points(f, "pr", points, 4)
@@ -297,6 +316,10 @@ def test_yearly_file():
         check([S.nearest_cell(*p) for p in points] == [(4, 1), (2, 3)],
               "the same rows and columns for the heights")
         check("over 5 days" in stops(S.take_points, f, "pr", points, 5), "a short year stops")
+        with netCDF4.Dataset(f, "a") as d:
+            d["precipitation_amount"][2, 4, 1] = np.ma.masked
+        check("no value on a day" in stops(S.take_points, f, "pr", points, 4),
+              "a day with no value stops")
         check("no cell at" in stops(S.take_points, f, "pr", [(45.0, -124.0)], 4),
               "a point off the grid stops")
 
@@ -328,11 +351,16 @@ def test_heights():
 
 def test_download():
     asked, points = [], [(39.6, -105.4), (39.64, -105.44)]
-    kept = S.dry.fetch, S.cell_heights, S.take_points
+    kept = S.dry.fetch, S.cell_heights, S.take_points, S.importlib.util.find_spec
+    most = []
 
     def fetch(url, path):
         asked.append(url.rsplit("/", 1)[1])
+        if "2009" in url:
+            raise OSError("gone")
         path.write_text("x")
+        most.append(len(list(path.parent.iterdir())))
+    S.importlib.util.find_spec = lambda name: name
     S.dry.fetch, S.cell_heights = fetch, lambda p, _: [2400.0, 2800.0]
     S.take_points = lambda path, v, p, n: np.full((n, len(p)), float(path.stem[-4:]))
     try:
@@ -346,7 +374,15 @@ def test_download():
                       ["snow_points_0671.txt"] + [f"gridmet_0671_{v}_{y}.npy"
                                                   for v in ("pr", "pet") for y in (2003, 2004)]),
                   "one file for each variable and year, and nothing else left")
+            check(max(most) <= 2, "the whole files of one year at most on the disk")
+            error = stops(S.download_weather, t, "0671", points, ("pr",), (2009,))
+            check("pr_2009.nc" in error and "gone" in error and len(list(t.iterdir())) == 5,
+                  "a download that fails is named and leaves nothing")
+            S.importlib.util.find_spec = lambda name: None
             asked.clear()
+            check("needs netCDF4" in stops(S.download_weather, t, "0671", points, ("pr",), (2010,))
+                  and not asked, "no netCDF4: nothing is fetched")
+            S.importlib.util.find_spec = lambda name: name
             S.download_weather(t, "0671", points, ("pr", "tmmn"), (2004,))
             check(asked == ["tmmn_2004.nc"], "only what is not there is fetched")
             check("other points" in stops(S.download_weather, t, "0671", points[:1], ("pr",),
@@ -355,7 +391,7 @@ def test_download():
             check("without snow_points" in stops(S.download_weather, t, "0671", points, ("pr",),
                                                  (2004,)), "files without their list stop")
     finally:
-        S.dry.fetch, S.cell_heights, S.take_points = kept
+        S.dry.fetch, S.cell_heights, S.take_points, S.importlib.util.find_spec = kept
 
 
 def made_case(t):
@@ -463,6 +499,12 @@ def test_columns_and_main():
                     top, low = height.argmax(), height.argmin()
                     check((demand[:120] == 0.0).sum(0)[top] > (demand[:120] == 0.0).sum(0)[low],
                           "the snow lies longer on the highest band")
+                    check("evaporation_under_snow off" in text and "without_snow" in text,
+                          "the output says so, and has the change from no snow")
+                    text = run_main(*args, *melt, "--evaporation-under-snow")[1]
+                    check(taken["in"][1].min() > 0.0 and np.allclose(taken["in"][0], rain)
+                          and "evaporation_under_snow on" in text,
+                          "--evaporation-under-snow: the same snow, evaporation as it is")
                 else:
                     bare = rain @ w
                     check(demand.min() > 0.0, "no snow: evaporation as it is")
@@ -470,11 +512,17 @@ def test_columns_and_main():
             S.step_stores, S.snow_store = real, snow
         case = (t / "case.txt").read_text()
         for text, word in ((case + "stream_slopes cells sealed\n", "--seal-streams"),
-                           (case.replace("gauge", "gage"), "has no line gauge")):
+                           (case.replace("gauge", "gage"), "has no line gauge"),
+                           (case.replace("percolation_mm_h 2.0 ", ""), "give --percolation")):
             (t / "case.txt").write_text(text)
             stopped, out = run_main(*args)
             check(stopped and word in out, f"stops, named: {word}")
         (t / "case.txt").write_text(case)
+        bed = (t / "bed.asc").read_text()
+        (t / "bed.asc").write_text(bed[:-20])
+        stopped, out = run_main(*args)
+        check(stopped and "bed.asc: cannot be read" in out, "a grid cut short stops, named")
+        (t / "bed.asc").write_text(bed)
         (t / "daily_0671_2001_2007.rdb").unlink()
         stopped, out = run_main(*args)
         check(stopped and "daily_0671" in out and "--download" in out, "no flow file stops")
@@ -505,13 +553,22 @@ def test_stations():
         else:
             water = S.snow_store(rain[:, 0], warm[:, 0] + lift, 1.5, 2.6)[0]
         late = np.array([d.month == 9 and 9 < d.day < 20 for d in days])
-        return (water + 30.0 * late)[keep]           # late snow is not scored
+        water = water + 30.0 * late                  # late snow is not scored
+        if "935" in path.stem:                       # nor are the two years left out
+            water[(wy == 2008) | (wy == 2009)] += 200.0
+        if gap:
+            water[(wy == 2006) & (n % 9 == 0)] = np.nan
+        return water[keep]
+    gap = []
     S.read_snow_water = snow
     try:
         rows = [line.split() for line in run_main("--stations", "--case", "c", "--data", "d")[1]
                 .splitlines()]
         fixed = [line.split() for line in run_main("--stations", "--case", "c", "--data", "d",
                                                    "--melt-factor", "4")[1].splitlines()]
+        gap.append(1)
+        stopped, text = run_main("--stations", "--case", "c", "--data", "d")
+        check(stopped and "snotel_936" in text and "2006" in text, "a year with gaps stops, named")
     finally:
         (S.read_case, S.same_points, S.read_weather, S.mean_temperature, S.read_snow_water) = kept
     check(rows[0][1:] == ["-10.0"] * 12 and len(rows) == 9
@@ -526,9 +583,19 @@ def test_stations():
 def test_options():
     for bad, word in ((["--first-year", 1978], "--first-year"),
                       (["--first-year", 2022], "--first-year"),
+                      (["--first-year", 2018, "--last-year", 2021], "fewer than 2 even"),
+                      (["--leave-out", *range(1988, 2022, 2)], "fewer than 2 even"),
+                      (["--snow-temperature", 1], "--snow-temperature: not used without"),
+                      (["--evaporation-under-snow"], "--evaporation-under-snow: not used without"),
+                      (["--stations", "--leave-out", 1999], "--leave-out: not used with"),
+                      (["--stations", "--also", "share", 0.2], "--also: not used with"),
+                      (["--stations", "--window", "1999-05-01", 9], "--window: not used with"),
+                      (["--stations", "--return-time", 5], "--return-time: not used with"),
+                      (["--stations", "--percolation", 5], "--percolation: not used with"),
+                      (["--stations", "--first-year", 1999], "--first-year: not used with"),
                       (["--return-time", 0], "--return-time"), (["--return-time", "nan"], "nan"),
                       (["--percolation", -1], "--percolation"), (["--melt-factor", 0], "--melt"),
-                      (["--snow-temperature", 6], "--snow-temperature"),
+                      (["--snow-temperature", 6, "--melt-factor", 2], "from -5 to 5"),
                       (["--leave-out", 1986], "--leave-out"), (["--also", "share", 1.1], "--also"),
                       (["--also", "gone", 0.1], "--also"), (["--also", "amount", "x"], "--also"),
                       (["--window", "1999-13-01", 9], "--window"),
