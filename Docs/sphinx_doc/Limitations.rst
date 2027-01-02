@@ -306,7 +306,10 @@ See :doc:`theory/SourceTerms`.
   efficiency is still below 0 (-0.55), and the storm after it fits worse: 1.27 times the
   volume in place of 0.77 (:ref:`sec:BearCreekFreeRun`). There
   is no snow: most of the water of that warm-up is the precipitation of April
-  1999, taken as rain on the day it fell.
+  1999, taken as rain on the day it fell. A store of snow and a loss of a fixed
+  amount a day were tried outside FLUME on two creeks; no form met
+  its rules on both, and none is in FLUME (:ref:`sec:BearCreekSnowLoss`). With the deep fraction a free run has
+  too much water in dry years and too little in wet ones.
   The same set-up on three storms of 2021 gives 1.08, 1.69 and 10.9 times the
   gauge's peak with AORC rain and 0.80, 4.25 and 15.8 with radar rain
   (:ref:`sec:BearCreekFlash`). Two trials on the last, a short and hard storm, lower it

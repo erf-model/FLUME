@@ -136,10 +136,12 @@ FLASH (Expected Results).
 | `prepare_ef5.py` | Writes the input of EF5, the model behind FLASH, for a case: AORC rain on EF5's cells and a control file for each model and time step. EF5 and its maps are not in this repository. |
 | `compare_ef5.py` | Scores EF5 and FLUME runs beside the gauge on the whole flow, and draws a figure with a panel per storm. |
 | `fit_dry_weather.py` | The return time and the deep fraction of the lower store from the gauge's flow in dry weather, with no storm in the fit (How to run). |
+| `compare_snow_and_loss.py` | A store of snow and two other laws for the deep loss, on the long daily record of this gauge or of North Clear Creek, and the store of snow against three SNOTEL stations. FLUME has none of them (Expected Results). |
 | `prepare_warm_up.py` | The daily evaporation (gridMET) and the soil layer, 0 outside the basin, for a warm-up of a year or more with `tools/prepare_soil_start.py` (How to run). |
 | `plot_bear_creek.py` | Calls `tools/flume_prep/basin_plot.py`. Draws the rain on the basin and the discharge at the gauge, observed and of each run; without `--out` it writes `Docs/sphinx_doc/figures/bear_creek.png` in the repository; a case of `--start` and `--end` needs `--out`. |
 | `test_bear_creek.py` | Unit tests of the helpers of the scripts, with no download (CTest `bear_creek_helpers`). |
-| `BearCreekTests.cmake` | The CTest definition. |
+| `test_snow_and_loss.py` | Unit tests of `compare_snow_and_loss.py`, with no download (CTest `bear_creek_snow_and_loss`). |
+| `BearCreekTests.cmake` | The CTest definitions. |
 
 `prepare_bear_creek.py` also takes `--conductivity ssurgo` (the
 Green-Ampt conductivity from SSURGO's `ksat_r`; default `texture`).
@@ -174,8 +176,9 @@ the papers, which are read for context and cited.
 | AORC v1.1 | NOAA Office of Water Prediction, Analysis of Record for Calibration, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/noaa-nws-aorc/ | rain | open to the public; NOAA asks for attribution |
 | National Water Model retrospective v3.0 | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | starting moisture, and the snow water equivalent that `find_storms.py` reads | open to the public; NOAA asks for attribution |
 | National Water Model retrospective v3.0, streamflow | NOAA Office of Water Prediction, NOAA Open Data Dissemination on AWS, https://registry.opendata.aws/nwm-archive/ | read once, not by a script here: the hourly flow of reach 188199 (gauge 06710385) in the tables of Expected Results | open to the public; NOAA asks for attribution |
-| Daily mean flow of gauge 06710385 | U.S. Geological Survey, National Water Information System, https://waterservices.usgs.gov | `fit_dry_weather.py` | public domain |
-| gridMET, daily rain and grass reference evapotranspiration | J. T. Abatzoglou, Climatology Lab, https://www.climatologylab.org/gridmet.html | `fit_dry_weather.py`; the evaporation of the 90-day runs; `prepare_warm_up.py` | public domain (CC0) |
+| Daily mean flow of gauge 06710385 | U.S. Geological Survey, National Water Information System, https://waterservices.usgs.gov | `fit_dry_weather.py`, `compare_snow_and_loss.py` | public domain |
+| gridMET, daily rain and grass reference evapotranspiration | J. T. Abatzoglou, Climatology Lab, https://www.climatologylab.org/gridmet.html | `fit_dry_weather.py`; the evaporation of the 90-day runs; `prepare_warm_up.py`; with the daily temperatures, `compare_snow_and_loss.py` | public domain (CC0) |
+| SNOTEL, daily snow water of stations 936 (Echo Lake), 935 (Jackwhacker Gulch) and 937 (Michigan Creek) | USDA Natural Resources Conservation Service, National Water and Climate Center, https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html (report service) | `compare_snow_and_loss.py --stations` | public domain |
 | U.S. Climate Reference Network, Boulder 14 W, hourly | NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/ | the check of AORC's time labels (`tools/README.md`) | public domain |
 | Radar rain (`RadarOnly_QPE_15M`) and the FLASH files, May and July 2021 | NOAA National Severe Storms Laboratory, Multi-Radar Multi-Sensor (MRMS) and FLASH (developed with the University of Oklahoma; Flamig et al. 2020), from the NOAA Open Data Dissemination program, https://registry.opendata.aws/noaa-mrms-pds | the three storms of 2021 beside FLASH | open data; NOAA asks for attribution and that no endorsement by NOAA be implied |
 | EF5 1.2.3, source code | Hydrometeorology and Remote Sensing Laboratory (HyDROS), University of Oklahoma, https://github.com/HyDROSLab/EF5, commit d71621b9 | the runs beside EF5; built by the user, nothing of it is here | public domain (Unlicense) |
@@ -248,7 +251,7 @@ We thank the USGS for 3DEP, the NLCD, the gauge record and the channel
 measurements; the NOAA National Severe Storms Laboratory and the
 University of Oklahoma for MRMS and FLASH; Z. L. Flamig, H. Vergara,
 J. J. Gourley and the HyDROS Laboratory for EF5 and its parameter maps; the
-USDA NRCS for SSURGO; the MRLC consortium; the NOAA Office of Water
+USDA NRCS for SSURGO and SNOTEL; the MRLC consortium; the NOAA Office of Water
 Prediction for AORC and the National Water Model; NOAA NCEI for the
 Climate Reference Network; John Abatzoglou and the Climatology Lab for
 gridMET; the National Interagency Fire Center; B. A.
@@ -477,7 +480,27 @@ With `--free-run` at its end the same command also gives the deep fraction of st
 | `--download` | off | fetch what is not in `--data` |
 | `--table` | none | also write the output to this file |
 
-Prepare a storm with these values and run it:
+`compare_snow_and_loss.py` tries a store of snow and two other laws for the deep loss on the same record
+(Expected Results). It changes no FLUME run.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--case` | required | a case of either basin with `--soil-water` and without `--seal-streams`; a sealed one stops |
+| `--data` | required | the folder of the downloads; one for each basin |
+| `--download` | off | fetch what is not in `--data`: each variable and year of gridMET is a file of the whole country, cut to the points |
+| `--first-year`, `--last-year` | 1987, 2022 | the years stepped, from 1979; the first only warms the stores up; 2 even and 2 odd years are needed after it |
+| `--leave-out` | none | years that give no value to the fit and are scored apart; the first year gives none in any case |
+| `--melt-factor` | none: no snow | mm/°C/day, above 0: with a store of snow |
+| `--snow-temperature` | 1.5 | °C, -5 to 5: at or below it a day's precipitation is snow; stops without `--melt-factor` or `--stations` |
+| `--evaporation-under-snow` | off | soil water evaporates on days with snow on the ground too; stops without `--melt-factor` |
+| `--return-time` | 1604 | h, above 0 |
+| `--percolation` | that of the case | mm/h, above 0 |
+| `--also LAW VALUE` | none | also score this value of `share` (0 to 1), `amount` or `leak` (0 to 50 mm a day), not fitted |
+| `--window DAY N` | none | also the water of N days from DAY on, over the days with a measured flow |
+| `--stations` | off | the store of snow against the SNOTEL stations; no creek; without `--melt-factor` the factor is fitted, from 1.6 to 6.0. Of the options above it takes `--case`, `--data`, `--download`, `--melt-factor` and `--snow-temperature`, and stops with any other |
+| `--table` | none | also write the output to this file |
+
+Prepare a storm with the values of `fit_dry_weather.py` and run it:
 
 ```bash
 python3 <repo>/Tests/BearCreek/prepare_bear_creek.py --data data60 --out s2006dry --coarsen 2 --start 2006-07-05T00:00 --end 2006-07-12T12:00 --soil-water --percolation 2 --return-time 1604 --deep-fraction 0.9116 --stream-area 5 --breach-streams --stream-manning 0.08 --stream-slopes --seal-streams --conductivity ssurgo
@@ -1198,8 +1221,8 @@ year leaves up to 3.37 mm, two years 0.014 mm, so the warm-up is two years
   mm) they start with 0.0 and 1.9 mm. These two were looked at after the
   warm-up was made, and no FLUME run was made from them.
 - **Snow.** FLUME and the tool take all precipitation as rain on the day it
-  falls. How much of April's was snow was not looked at; what was may have
-  reached the soil later. That alone cannot close the gap: if all the 393 mm
+  falls. What fell as snow in April may have reached
+  the soil later (a store of snow is tried below). That alone cannot close the gap: if all the 393 mm
   from 1 November 1998 to 2 May 1999 stood in the lower store on 3 May, the
   creek would get at most 26 mm in the 90 days, 0.21 of the gauge's. That is before
   any loss on the way.
@@ -1257,8 +1280,8 @@ gauge and the storm volume stays within 0.67 to 1.5 times the gauge's. It does.
   much. The rows of the event flow in the tables above are left out here: they set the whole flow of the run
   against the gauge's flow less its start.
 - **The largest gap is in late May.** From 23 May to 1 June the gauge has 9.1 m3/s and the run 3.2: 19 of the
-  61 mm that are missing. Snow melting then is a likely part of it and is not in the run; how much of that
-  flow was melt was not looked at.
+  61 mm that are missing. Snow melting then is a likely part of it and is not in the run
+  (snow and a loss of a fixed amount, below).
 - Over all 97.5 days 80 mm more return to the surface than with 0.9116: 64 mm more pass the gauge, 14 more
   soak in again and 1.6 more evaporate from the surface. Before the run 30 to 50 mm were expected at the gauge
   in 90 days; that was too low.
@@ -1305,6 +1328,151 @@ Kirchner, J. W. (2009), Catchments as simple dynamical systems, Water Resources 
 10.1029/2008WR006912. Allen, R. G., et al. (1998), Crop evapotranspiration, FAO Irrigation and Drainage Paper
 56. We thank the NRCS for the available water storage of SSURGO, the U.S. Geological Survey for the record and
 the Climatology Lab for gridMET.
+
+*Snow and a loss of a fixed amount: tried, not in FLUME.* Two causes of the missing water were named above and not looked at: snow, and one loss fraction for dry and
+wet years alike. Both were tried on the long records of this creek and of North Clear Creek, outside FLUME,
+with `compare_snow_and_loss.py`. **Neither is in FLUME or its tools:** no form met the rules written for it on
+both creeks. The rules were written before the results they judge; rows that were not part of a rule are
+named.
+
+**Snow alone.** Precipitation of a day at or below 1.5 °C is snow, and the snow melts by a fixed amount for
+each degree above 0 °C (NEH 630, Eq. 11-5; typical values are 1.6 to 6.0 mm/°C/day, and 2.74 where nothing
+else is known). Driven by gridMET, the store was held against the daily snow water of three SNOTEL stations,
+water years 1999 to 2022. To pass at Echo Lake, inside the basin, each half of the years, with the factor of
+the other half, needed an NSE of 0.7, a mean peak within 25 % and a median error of the day the snow is gone
+of 10 days at most. With 2.74 it fails and with 1.6, fitted there between 1.6 and 6.0, it passes. The other
+two stations gave no value to it:
+
+| SNOTEL station | Melt factor, mm/°C/day | NSE, even and odd years | Mean peak over the measured | Error of the day the snow is gone, median size, days |
+| --- | --- | --- | --- | --- |
+| Echo Lake, 3249 m | 2.74 | 0.48, 0.44 | 0.95, 0.82 | 12, 12 |
+| Echo Lake | **1.6** | **0.75, 0.77** | 1.06, 0.93 | 3, 7 |
+| Jackwhacker Gulch, 3362 m | 1.6 | 0.89, 0.91 | 1.09, 0.98 | 8, 10 |
+| Michigan Creek, 3261 m | 1.6 | 0.88, 0.83 | 0.89, 0.81 | 4, 3 |
+
+Jackwhacker Gulch by itself gives 1.8 and 2.1. Its water years 2008 and 2009 are left out: 59 and 228 days
+have no temperature there, and others are as low as -58 °C. That was decided after a first run on the
+stations' own weather and before any with gridMET. With them the snow is gone 11 days off in its odd years,
+over the 10 days, and the NSE is 0.86 and 0.90.
+
+**Three laws for the loss.** `share` is FLUME's: a part `d` of what leaves the lower store. `amount` takes the
+first `L` mm of each day from the outflow of each cell. `leak` takes `L` from the store itself while it holds
+water, `dG/dt = R - G/k - L`, with `G` the water held, `R` the recharge and `k` = 1604 h. Each has one number,
+found as the deep fraction of the free run is: the water of 1 April to 31 October is the gauge's. The stores
+are those of the free run, but each cell takes the weather of its nearest gridMET point instead of the mean of
+the points, which makes the share 0.48 instead of 0.47. With snow the temperature goes by bands of 200 m of
+height.
+
+**Evaporation under snow matters as much as the snow.** With "snow" in the tables no soil water evaporates on
+a day that ends with snow on the ground; with "snow, evaporation on" it evaporates as if there were none. The
+truth is likely between the two. The first was the trial. The share was also to be run with the second and
+reported; `amount` and `leak` with it were run after all other results were known, at the suggestion of a
+review, and decide nothing.
+
+Bear Creek, 27 years: 1988 to 2022 without the storm years and 2000, which has too few measured days. The
+halves are scored with the value of the other half, the seven storm years with that of the 27 (the eighth,
+1987, warms the stores up). The yearly error is the mean of abs(ln(model / gauge)), and its change is from
+FLUME's law without snow, the first row:
+
+| Snow | Law | Value from all years | Yearly error, even and odd years | Change over all years (5 to 95 %) | Yearly error, storm years | Daily NSE, even and odd years | Water over the gauge's, driest, middle and wettest third |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| no | share (FLUME) | 0.48 | 0.325, 0.243 |  | 0.385 | 0.34, 0.34 | 1.45, 1.09, 0.78 |
+| no | amount | 0.34 mm a day | 0.203, 0.232 | -0.069 (-0.146 to -0.002) | 0.186 | 0.39, 0.47 | 1.21, 1.10, 0.86 |
+| no | leak | 0.36 mm a day | 0.224, 0.241 | -0.053 (-0.118 to +0.007) | 0.202 | 0.38, 0.45 | 1.23, 1.10, 0.85 |
+| snow | share | 0.74 | 0.371, 0.233 | +0.019 (-0.019 to +0.059) | 0.491 | 0.41, 0.35 | 1.54, 1.06, 0.76 |
+| snow | amount | 1.38 mm a day | 0.259, 0.172 | -0.068 (-0.162 to +0.023) | 0.319 | 0.16, 0.43 | 1.35, 0.98, 0.88 |
+| snow | leak | 2.09 mm a day | 0.277, 0.175 | -0.057 (-0.137 to +0.020) | 0.347 | 0.14, 0.51 | 1.41, 0.98, 0.86 |
+| snow, evaporation on | share | 0.57 | 0.341, 0.213 | -0.006 (-0.037 to +0.025) | 0.431 | 0.41, 0.37 | 1.49, 1.05, 0.78 |
+| snow, evaporation on | amount | 0.52 mm a day | 0.191, 0.142 | -0.118 (-0.203 to -0.039) | 0.225 | 0.43, 0.51 | 1.27, 1.01, 0.89 |
+| snow, evaporation on | leak | 0.72 mm a day | 0.245, 0.145 | -0.089 (-0.162 to -0.017) | 0.258 | 0.42, 0.56 | 1.35, 1.00, 0.87 |
+
+- **Snow with FLUME's law fails its rule.** The daily NSE had to rise in both halves, as it does, with the
+  yearly error at most 5 % higher in either; in the even years it is 14 % higher. With evaporation on it is
+  4.9 % higher there, just inside. Over the 27 years both changes are within the noise.
+- **Where the water goes.** Without evaporation under snow more water reaches the lower store, and the share
+  has to take it away again: 0.74 in place of 0.48. That is a deep loss of about 270 mm a year, 44 % of the
+  precipitation, which is hard to believe. It more likely stands in for evaporation, or for snow lost to the
+  air, that the columns do not have.
+- **The spring of 1999.** In the 90 days from 1 May the gauge has 125 mm and the stores 63 without snow, 102
+  with snow and the share left at 0.484, and 55 with the share fitted again. So snow can supply much of what
+  is missing there, but with that share the other years get 1.86 times their water.
+- **Without snow a fixed amount nearly passes.** Against the share with the same snow, the yearly error had to
+  fall by 10 % in both halves, the daily NSE not to fall, the error of the storm years not to rise, and the
+  range of the change to lie below 0. `amount` misses the first: 4 % in the odd years. `leak` misses that and
+  the range.
+- **With snow the answer turns on the evaporation.** Without it under snow, `amount` and `leak` fail on the
+  daily NSE of the even years. With it both meet every line of this rule.
+
+**The second creek.** `amount` without snow was then tried on North Clear Creek, fitted there. This rule was
+written after the result on Bear Creek and leaves out the 10 %, the one line `amount` had missed there, so
+Bear Creek would have passed it. All 31 years, 1995 to 2025, are in the fit, the years of large storms too:
+
+| Snow | Law | Value from all years | Yearly error, even and odd years | Change over all years (5 to 95 %) | Daily NSE, even and odd years | Water over the gauge's, driest, middle and wettest third |
+| --- | --- | --- | --- | --- | --- | --- |
+| no | share (FLUME) | 0.48 | 0.313, 0.271 |  | 0.25, 0.32 | 1.48, 1.13, 0.75 |
+| no | **amount**, the trial | 0.34 mm a day | **0.484, 0.327** | +0.112 (+0.018 to +0.211) | 0.28, 0.41 | 1.17, 1.16, 0.84 |
+| no | leak | 0.37 mm a day | 0.366, 0.331 | +0.057 (-0.020 to +0.132) | 0.26, 0.41 | 1.21, 1.16, 0.83 |
+| snow | share | 0.70 | 0.335, 0.251 | +0.000 (-0.048 to +0.052) | 0.41, 0.30 | 1.50, 1.13, 0.74 |
+| snow | amount | 1.08 mm a day | 0.225, 0.244 | -0.057 (-0.122 to +0.004) | 0.57, 0.57 | 1.09, 1.12, 0.89 |
+| snow | leak | 1.52 mm a day | 0.197, 0.250 | -0.067 (-0.129 to -0.008) | 0.61, 0.60 | 1.13, 1.14, 0.86 |
+| snow, evaporation on | share | 0.51 | 0.295, 0.245 | -0.022 (-0.052 to +0.009) | 0.30, 0.30 | 1.44, 1.12, 0.77 |
+| snow, evaporation on | amount | 0.41 mm a day | 0.301, 0.260 | -0.012 (-0.092 to +0.074) | 0.40, 0.40 | 1.08, 1.12, 0.89 |
+| snow, evaporation on | leak | 0.54 mm a day | 0.229, 0.248 | -0.053 (-0.123 to +0.020) | 0.46, 0.45 | 1.13, 1.13, 0.88 |
+
+- **The trial fails:** the yearly error is higher in both halves, though the daily flow is better. It is
+  higher on average, not by a clear margin. It rests on a few very dry years: in 2002 the amount leaves 0.26
+  of the gauge's water. Without 2002 the change is +0.080 (-0.001 to +0.164), and with the six storm years of
+  Bear Creek's list since 1995 left out of the fit here too, +0.066 (-0.025 to +0.160). One amount for all
+  years, 0.343, gives an error of 0.347 against 0.291.
+- The other rows were not part of the rule. With snow and the share, and with snow and `amount`, they were to
+  be reported only.
+
+**What this leaves.** FLUME keeps the deep fraction, and with it the error of the free run: too much water in
+dry years and too little in wet ones. A loss of a fixed amount together with snow is the best lead. Against
+FLUME's law it lowers the yearly error in both halves on both creeks, whichever way the evaporation under snow
+is taken. But on North Clear Creek the range of the change holds 0 in three of the four cases, and on Bear
+Creek the daily flow of the even years is much worse without evaporation under snow. How much water leaves a
+snow-covered basin to the air is the open question. It would have to be settled from other data than these two
+records, which have now been used to choose.
+
+- The amounts without snow are alike on the two creeks (0.34 mm a day). That is partly chance: the halves give
+  0.29 and 0.39 on North Clear Creek. The return time from that creek's own dry weather, 1603 h, is as close
+  to 1604 by chance, since its years drawn again give 1150 to 2117 h. The flow records are not the same one
+  (correlation 0.73).
+- Limits: two basins next to each other, columns that pass no water to each other, one melt factor for forest,
+  open ground, all slopes and all seasons, no rain-on-snow melt (the handbook's equation is not meant for it),
+  no water held in the snow. Chase Gulch Reservoir, and any water the towns on North Clear Creek take, are not
+  in the columns. The volume of April to June and a melt factor of 6.0 were looked at too and are not given
+  here.
+
+The tables come from these commands. Each takes about half a minute after the download: about 22 GB of yearly
+files for Bear Creek with the stations and 13 GB for North Clear Creek, of which a few MB are kept. `s2006jul`
+and `storm60` are cases of 60 m (`--coarsen 2`) of the two basins with `--soil-water` and without
+`--seal-streams`:
+
+```bash
+S="python3 <repo>/Tests/BearCreek/compare_snow_and_loss.py"
+B="--case s2006jul --data bear --download"
+N="--case storm60 --data north --download --first-year 1994 --last-year 2025"
+L="--leave-out 1987 1990 1997 1998 1999 2006 2013 2015 --window 1999-05-01 90"
+$S $B --stations                         # the factor of each station
+$S $B --stations --melt-factor 1.6       # the table; 2.74 for its first row
+$S $B $L
+$S $B $L --melt-factor 1.6 --also share 0.484
+$S $B $L --melt-factor 1.6 --evaporation-under-snow
+$S $N --also amount 0.343                # and with --leave-out 2002, or the six storm years
+$S $N --melt-factor 1.6
+$S $N --melt-factor 1.6 --evaporation-under-snow
+```
+
+The return time of 1603 h and its range, the correlation, the faults of the Jackwhacker Gulch record, its
+scores with the two years, the 270 mm and the single year 2002 were worked out once, not by this script.
+
+USDA Natural Resources Conservation Service (2004), National Engineering Handbook, Part 630, Chapter 11,
+Snowmelt. Anderson, E. A. (2006), Snow Accumulation and Ablation Model - SNOW-17, NOAA National Weather
+Service, for the temperature that parts snow from rain. We thank the NRCS for SNOTEL and the handbook, the
+National Weather Service for SNOW-17, the U.S. Geological Survey for 3DEP and the two flow records, and the
+Climatology Lab for gridMET.
 
 *Limits.* One gauge and one grid. The rain and the evaporation of the fit are
 daily gridMET values, those of the storms AORC. Sealed streams assume that the
@@ -1638,6 +1806,7 @@ This is EF5 with the maps published in 2020, which may differ from those in use 
 | Test | What is checked |
 | --- | --- |
 | `bear_creek_helpers` | the conductivity from SSURGO's ksat (the horizon read, the map units without a value, two map units by hand, the line of `case.txt`, where the values come from and when they are stored); the soil grids of two map units worked by hand from Table 4-7 (conductivity with rock as 0, suction, soil fraction, whole-soil porosity, rubble and cells outside every map unit), a basin with no soil, the run domain and its two stops, the row order of the grids, the gauge discharge as a window mean of the cumulative outflow, the Nash-Sutcliffe efficiency, the capacity of the soil layer of a map unit by hand (porosity times depth, and the drainable water with the 1/3-bar water taken off; components with no depth or no 1/3-bar water left out; more 1/3-bar water than porosity stops), the soil-layer grids of three map units by hand (the basin mean where a unit has no depth, the factor, the start inside and outside the basin), every soil option without `--soil-water` and out of its range (each stops and names the option), the two stores of the screen by hand over five steps with the first step in closed form (0.21759 mm), the depth the soil kept from a water-balance log, a case of given dates (whole hours, 3-hour start, the archive's ends, not with `--window`), scores of a record with steps up to 1 hour, the rule of `find_storms.py` on made-up records, and the row of a storm in `compare_storms.py`, the stream cells without a soil layer with `--seal-streams` and only with it, the whole of `soil_water.inputs`, and `fit_dry_weather.py` on made-up records (the spells and what ends them, the return time and the deep fraction of a record made with known ones, `--free-run` on a made record of nine years (the fraction of all, the even and the odd years, the years that must give no value, the scores by hand, the refusals), the units, the points of gridMET where pyproj is there, and the refusals: a sealed case, a flow file cut short, a missing point, options out of range), and `compare_flash.py` on a made case, run and FLASH table (the peaks, their times, the ratio, the volume, the missing files, a peak whose time the table cannot give, a second case with an hourly record and its outlet on the south, and the refusals), `prepare_ef5.py` (shared areas by hand, and with pyproj a made parameter archive: the rain files, the gauge's cell, the control files and the refusals) and `compare_ef5.py` (the 900 s means by hand, the table of two made cases with EF5 outputs, the moved flow and the refusals), and `prepare_warm_up.py` on made gridMET files (the rates of four days over a new year by hand, the soil layer inside the basin only, a missing day and the other refusals); needs numpy |
+| `bear_creek_snow_and_loss` | `compare_snow_and_loss.py`: the store of snow over five days by hand, the day the snow is gone and the scores of two years by hand, the lapse rate of each month, the store that leaks in closed form and against small steps, the three laws by hand and as one without a loss, a made record with another loss in the even and the odd years (the two values, each half with the value of the other, the years left out, the window with days not measured, the change from the share without snow, the refusals), the units and the refusals of the files, the cells read from a made yearly file (with netCDF4) and a made height file (with rasterio), what is fetched and kept, a made case whose loss it gives back with and without snow (with pyproj), `--stations` on made stations, and every option out of its range; needs numpy |
 
 The AORC rain itself is checked by `tools/tests/test_prepare_aorc.py` and
 the CTests of `Tests/AorcRain`. The case needs the downloads and is not a
@@ -1655,6 +1824,7 @@ Failing runs. These one-line changes each make a test fail:
 | `--seal-streams` ignored, always on, on the slopes instead of the streams, or on one of the two grids only | `bear_creek_helpers` |
 | the fit: a wet day at exactly 1 mm; a spell one day shorter; the mean rate for the median; the gridMET packing of 0.1 left out; the year left out kept in | `bear_creek_helpers` |
 | `--free-run`: a season from May or to September; the warm-up year, a year left out or one of few measured days kept in the fit; days with no flow kept; the halves swapped; the constant flow from the scored half; `1 - d` as `d`; the runoff left out of the scores; the option ignored or always on; the years left out, the return time or the units not handed on; a dry creek; the fit lost where there is no value; a refusal left out | `bear_creek_helpers` |
+| `compare_snow_and_loss.py`, 55 changes: snow below and not at the temperature; melt left out of the inflow; the halves swapped; the amount taken from the basin mean; the leak fed by the outflow; the store below 0; years left out kept in the fit; the lapse rate turned round; bands left out; evaporation under snow; the grid upside down; a refusal left out | `bear_creek_snow_and_loss` |
 | `compare_flash.py`: the first file near the peak for the last; the 30 min left out; 1 % left out; a missing file after the peak passed over; the starting flow taken off the gauge; a table of several cells, or of another cell, let through; the case's start ignored; the first case's run or table read for every case; an unfinished run scored | `bear_creek_helpers` |
 | `prepare_ef5.py`: the corner of the rain grids on the edges of EF5's cells; the source row one off; the rows south first; the archive's gauge or a comment kept; `FREQ=1m`; `HHUU` in the rain's name; the warm-up, the starting water or the download ignored; the folder left after a failure; a unit, the routing or the flow directions changed; a refusal left out | `bear_creek_helpers` |
 | `compare_ef5.py`: the first step left out of the mean; the window twice as long; the shift without the start taken off, or flows below 0 kept; the rain of the warm-up counted; sums for areas; the second storm read from the first's folder; a curve left out of the figure; a refusal left out | `bear_creek_helpers` |

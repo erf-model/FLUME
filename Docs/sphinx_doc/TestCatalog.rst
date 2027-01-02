@@ -2404,6 +2404,14 @@ needs downloads and is not a test.
        refusals, a missing day among them.
        Needs numpy; not
        registered without it.
+   * - ``bear_creek_snow_and_loss``
+     - ``test_snow_and_loss.py``, for ``compare_snow_and_loss.py``: the
+       store of snow and the scores by hand; the store that leaks in closed
+       form and against small steps; the three laws of the loss by hand; a
+       made record with another loss in the even and the odd years; a made
+       case whose loss it gives back, with and without snow; the files, the
+       download and the refusals. Needs numpy; not registered without it.
+       Parts need pyproj, netCDF4 or rasterio.
 
 The same workflow on a second basin
 -----------------------------------
